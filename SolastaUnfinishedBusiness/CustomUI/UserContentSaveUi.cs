@@ -398,7 +398,10 @@ internal static class UserContentSaveUi
         if (result.Outcome == UserContentFileStore.Outcome.SavedWithLeftovers)
         {
             var target = Describe(result.Target, report.Kind);
-            var left = string.Join(", ", result.Leftovers.Select(l => Describe(l, report.Kind)));
+            // each stray preview with the name it needs beside the saved file (a rename changes it)
+            var left = string.Join(", ", result.Leftovers.Select(l =>
+                Describe(l, report.Kind) + " -> " + System.IO.Path.GetFileName(
+                    UserContentFileStore.PreviewPath(result.Target, System.IO.Path.GetExtension(l)))));
             var oldJsonLeft = report.Source != null &&
                               result.Leftovers.Any(l => UserContentFileStore.SameFile(l, report.Source));
             string description;
@@ -424,7 +427,14 @@ internal static class UserContentSaveUi
                 description = "Message/&FbContentLeftoverRenameDescription";
             }
 
-            Show("Message/&FbContentLeftoverTitle", Gui.Format(description, target, left));
+            var text = Gui.Format(description, target, left);
+
+            if (result.BackupKeptAt != null)
+            {
+                text += "\n\n" + Gui.Format("Message/&FbContentBackupFailedDescription", result.BackupKeptAt);
+            }
+
+            Show("Message/&FbContentLeftoverTitle", text);
 
             return;
         }
