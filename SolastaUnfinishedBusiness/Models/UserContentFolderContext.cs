@@ -873,9 +873,13 @@ internal static class UserContentFolderContext
             SendToCloud(pool.WritingData, campaign.IsBuiltIn, result.Target, pool.ContentType, campaign.Title);
 
             // a file that was hidden behind the old title is listed now (read on its own)
-            if (!inRead && titleChanged)
+            // a file a move left behind is listed by the game's next full listing
+            var fullListing = (!inRead && titleChanged && RevealTwin(pool, oldTitle)) ||
+                              result.Outcome == UserContentFileStore.Outcome.SavedWithLeftovers;
+
+            if (!inRead)
             {
-                RevealTwin(pool, oldTitle);
+                RememberFiles(pool, fullListing);
             }
 
             if (updatePool || (!inRead && titleChanged))
@@ -1146,13 +1150,13 @@ internal static class UserContentFolderContext
     // on its own with the game's reader, which adds it to the pool, instead of reading the whole list again. Each
     // candidate is listed only once the reader has really added an entry under that title (the file may have changed
     // since the listing, or be unreadable); otherwise the next one is tried. A title with no local twin left may still
-    // have a Workshop item, which the game adds only when it lists everything: the pool's remembered file names are
-    // dropped, so its next listing does.
-    private static void RevealTwin(UserCampaignPoolManager pool, string title)
+    // have a Workshop item, which the game adds only when it lists everything: the campaign version returns true, so
+    // the caller makes the next listing read everything (RememberFiles).
+    private static bool RevealTwin(UserCampaignPoolManager pool, string title)
     {
         if (title == null || pool.pool.ContainsKey(title))
         {
-            return;
+            return false;
         }
 
         foreach (var twin in TwinCandidates(Kind.Campaign, title))
@@ -1168,14 +1172,40 @@ internal static class UserContentFolderContext
                 pool.titleToPathMap[title] = Campaigns.Listed.TryGetValue(title, out var listed) ? listed : twin;
                 DropTwin(Kind.Campaign, title, twin);
 
-                return;
+                return false;
             }
 
             Campaigns.Listed.Remove(title);
             DropTwin(Kind.Campaign, title, twin);
         }
 
-        pool.previousFilenames = null;
+        return true;
+    }
+
+    // The game's campaign listing (EnumeratePool) reads every campaign again, Workshop subscriptions included, unless
+    // the local file names equal the ones it saw last time, and only that full listing records them. After the mod's
+    // own saves and deletes, which bring the list up to date themselves, the names are recorded here, from the same
+    // listing of both folders the game is given, so the next listing has nothing to read again. Files changed outside
+    // the game still differ from what is recorded, and are read as before. `fullListing`: a title may still have a
+    // Workshop item to add, so nothing is recorded and the next listing reads everything.
+    private static void RememberFiles(UserCampaignPoolManager pool, bool fullListing)
+    {
+        if (fullListing)
+        {
+            pool.previousFilenames = null;
+
+            return;
+        }
+
+        try
+        {
+            pool.previousFilenames = List(Kind.Campaign, TopFolder(Kind.Campaign), "*.json");
+        }
+        catch (Exception e)
+        {
+            Main.Error($"Couldn't record the campaign files after a save: {e.Message}");
+            pool.previousFilenames = null;
+        }
     }
 
     private static void RevealTwin(UserLocationPoolManager pool, string title)
@@ -1363,7 +1393,7 @@ internal static class UserContentFolderContext
             Forget(Kind.Campaign, title, path);
         }
 
-        RevealTwin(pool, title);
+        RememberFiles(pool, RevealTwin(pool, title));
         pool.UserCampaignPoolRefreshed?.Invoke();
 
         return result;
