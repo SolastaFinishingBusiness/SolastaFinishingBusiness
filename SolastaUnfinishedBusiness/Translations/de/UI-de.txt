@@ -69,3 +69,4 @@ Message/&FbContentPublishSaveFailedDescription=Das Element wurde veröffentlicht
 Message/&FbContentNotMovedTitle=Gespeichert, aber nicht verschoben
 Message/&FbContentNotMovedDescription=Deine Änderungen sind gespeichert, aber die Datei konnte nicht nach {0} verschoben werden ({1}), daher liegt sie weiterhin unter {2}. Speichere erneut, um das Verschieben noch einmal zu versuchen.
 Message/&FbCampaignNotProtectedDescription=Deine Änderungen sind gespeichert, aber die Kampagne konnte nicht nach {0} verschoben werden ({1}), daher liegt sie weiterhin unter {2}, wo Solasta ohne %ModName% sie lesen und ändern kann. Speichere erneut, um das Verschieben noch einmal zu versuchen.
+Message/&FbContentSeparatedPreviewsDescription=Diese Vorschaubilder sind im anderen Ordner gelandet; verschiebe sie von Hand neben die Datei der Kampagne: {0}

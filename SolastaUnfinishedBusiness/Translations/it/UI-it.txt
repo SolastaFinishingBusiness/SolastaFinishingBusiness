@@ -69,3 +69,4 @@ Message/&FbContentPublishSaveFailedDescription=L'elemento è stato pubblicato, m
 Message/&FbContentNotMovedTitle=Salvato, ma non spostato
 Message/&FbContentNotMovedDescription=Le tue modifiche sono salvate, ma non è stato possibile spostare il file in {0} ({1}), quindi si trova ancora in {2}. Salva di nuovo per riprovare lo spostamento.
 Message/&FbCampaignNotProtectedDescription=Le tue modifiche sono salvate, ma non è stato possibile spostare la campagna in {0} ({1}), quindi si trova ancora in {2}, dove Solasta senza %ModName% può leggerla e modificarla. Salva di nuovo per riprovare lo spostamento.
+Message/&FbContentSeparatedPreviewsDescription=Queste immagini di anteprima sono finite nell'altra cartella; spostale a mano accanto al file della campagna: {0}

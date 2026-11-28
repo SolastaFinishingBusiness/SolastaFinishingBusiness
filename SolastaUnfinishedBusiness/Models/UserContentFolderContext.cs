@@ -310,7 +310,8 @@ internal static class UserContentFolderContext
             string title = null;
             var version = 0;
 
-            using (var reader = new JsonTextReader(new StringReader(text)))
+            // DateParseHandling.None: a title such as "2026-11-29T09:00:00Z" stays a string, as the game reads it
+            using (var reader = new JsonTextReader(new StringReader(text)) { DateParseHandling = DateParseHandling.None })
             {
                 while (reader.Read())
                 {
@@ -504,7 +505,8 @@ internal static class UserContentFolderContext
         var survivor = read.Committed ?? read.Input;
 
         // the title is the one found at listing: a rename during the read has already moved the index entry
-        var title = read.Title ?? content?.Title;
+        var title = read.Title ?? content?.Title ??
+                    (index.TitleByPath.TryGetValue(survivor, out var mapped) ? mapped : null);
 
         content ??= title == null ? null : find(title);
 
@@ -805,7 +807,13 @@ internal static class UserContentFolderContext
             // A rename whose move failed: the file kept its old name. Reading the list again would have the game
             // rename it on its own while the editor still holds the old file, so the old title's entries are taken
             // out here instead and the new title's are made below.
-            if (result.Outcome == UserContentFileStore.Outcome.SavedNotMoved)
+            // The JSON didn't reach the file it was meant for (the move failed, or was moved back after a partial
+            // failure): it keeps its old name, so the list isn't read again (that would have the game rename it on its
+            // own while the editor still holds the old file). The old title's entries are taken out here and the new
+            // title's are made below.
+            var intended = plan.Author ? UserContentFileStore.TargetPath(plan.Folder, plan.FileStem) : null;
+
+            if (intended != null && !UserContentFileStore.SameFile(result.Target, intended))
             {
                 moved = false;
 
@@ -841,7 +849,9 @@ internal static class UserContentFolderContext
 
                 if (!pool.pool.ContainsKey(campaign.Title))
                 {
-                    pool.pool.Add(campaign.Title, campaign);
+                    // a clone, as for an existing title: the pool never holds the editor's own object, which
+                    // later unsaved edits would change
+                    pool.pool.Add(campaign.Title, campaign.Clone());
                 }
                 else
                 {
@@ -952,7 +962,13 @@ internal static class UserContentFolderContext
             var moved = AfterCommit(plan, result, location) || (oldTitle != null && oldTitle != location.Title);
 
             // a rename whose move failed: as for campaigns, the keys change without reading the list again
-            if (result.Outcome == UserContentFileStore.Outcome.SavedNotMoved)
+            // The JSON didn't reach the file it was meant for (the move failed, or was moved back after a partial
+            // failure): it keeps its old name, so the list isn't read again (that would have the game rename it on its
+            // own while the editor still holds the old file). The old title's entries are taken out here and the new
+            // title's are made below.
+            var intended = plan.Author ? UserContentFileStore.TargetPath(plan.Folder, plan.FileStem) : null;
+
+            if (intended != null && !UserContentFileStore.SameFile(result.Target, intended))
             {
                 moved = false;
 
@@ -972,7 +988,7 @@ internal static class UserContentFolderContext
             {
                 if (!pool.pool.ContainsKey(location.Title))
                 {
-                    pool.pool.Add(location.Title, location);
+                    pool.pool.Add(location.Title, location.Clone());
                 }
                 else
                 {

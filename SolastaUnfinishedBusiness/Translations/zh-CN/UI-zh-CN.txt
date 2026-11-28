@@ -69,3 +69,4 @@ Message/&FbContentPublishSaveFailedDescription=项目已发布，但无法将其
 Message/&FbContentNotMovedTitle=已保存，但未移动
 Message/&FbContentNotMovedDescription=你的更改已保存，但无法将文件移到 {0}（{1}），因此它仍在 {2}。再次保存即可重试移动。
 Message/&FbCampaignNotProtectedDescription=你的更改已保存，但无法将战役移到 {0}（{1}），因此它仍在 {2}，不使用%ModName%的 Solasta 可以读取并修改它。再次保存即可重试移动。
+Message/&FbContentSeparatedPreviewsDescription=以下预览图留在了另一个文件夹中，请手动将它们移到战役文件旁边：{0}

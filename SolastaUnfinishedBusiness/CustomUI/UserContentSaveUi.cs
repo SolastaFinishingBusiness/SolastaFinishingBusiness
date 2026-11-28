@@ -375,8 +375,22 @@ internal static class UserContentSaveUi
                 ? "Message/&FbCampaignNotProtectedDescription"
                 : "Message/&FbContentNotMovedDescription";
 
-            Show("Message/&FbContentNotMovedTitle", Gui.Format(description, Describe(intended, report.Kind),
-                result.MoveError ?? "?", Describe(result.Target, report.Kind)));
+            var text = Gui.Format(description, Describe(intended, report.Kind), result.MoveError ?? "?",
+                Describe(result.Target, report.Kind));
+
+            // previews that a partial move-back left in the other folder, and a backup that couldn't be stored
+            if (result.Leftovers.Count > 0)
+            {
+                text += "\n\n" + Gui.Format("Message/&FbContentSeparatedPreviewsDescription",
+                    string.Join(", ", result.Leftovers.Select(l => Describe(l, report.Kind))));
+            }
+
+            if (result.BackupKeptAt != null)
+            {
+                text += "\n\n" + Gui.Format("Message/&FbContentBackupFailedDescription", result.BackupKeptAt);
+            }
+
+            Show("Message/&FbContentNotMovedTitle", text);
 
             return;
         }

@@ -237,7 +237,8 @@ internal static class UserContentFileStore
         }
 
         // The source's files, looked at once: the same set is backed up and, for a move, moved. Each one's version is
-        // noted, so a file replaced by something else during the save is neither overwritten nor moved.
+        // noted and compared just before the loaded file is overwritten and before each preview is moved, so a file
+        // replaced by something else by then is left alone.
         var sourceSet = FileSet(inPlace ? target : request.Source, ops);
         var stamps = sourceSet.ToDictionary(f => f, ops.Stamp, StringComparer.OrdinalIgnoreCase);
 

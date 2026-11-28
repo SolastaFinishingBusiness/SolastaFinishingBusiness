@@ -69,3 +69,4 @@ Message/&FbContentPublishSaveFailedDescription=アイテムは公開されまし
 Message/&FbContentNotMovedTitle=保存しましたが、移動されませんでした
 Message/&FbContentNotMovedDescription=変更内容は保存されましたが、ファイルを{0}に移動できなかったため（{1}）、ファイルは{2}にあるままです。もう一度保存すると移動を再試行します。
 Message/&FbCampaignNotProtectedDescription=変更内容は保存されましたが、キャンペーンを{0}に移動できなかったため（{1}）、キャンペーンは{2}にあるままで、%ModName%なしのSolastaが読み込んで変更できます。もう一度保存すると移動を再試行します。
+Message/&FbContentSeparatedPreviewsDescription=次のプレビュー画像はもう一方のフォルダに残りました。キャンペーンのファイルの隣へ手動で移動してください: {0}

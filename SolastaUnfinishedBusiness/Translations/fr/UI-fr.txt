@@ -69,3 +69,4 @@ Message/&FbContentPublishSaveFailedDescription=L'élément a été publié, mais
 Message/&FbContentNotMovedTitle=Enregistré, mais non déplacé
 Message/&FbContentNotMovedDescription=Vos modifications sont enregistrées, mais le fichier n'a pas pu être déplacé vers {0} ({1}) ; il se trouve donc toujours dans {2}. Enregistrez de nouveau pour retenter le déplacement.
 Message/&FbCampaignNotProtectedDescription=Vos modifications sont enregistrées, mais la campagne n'a pas pu être déplacée vers {0} ({1}) ; elle se trouve donc toujours dans {2}, où Solasta sans %ModName% peut la lire et la modifier. Enregistrez de nouveau pour retenter le déplacement.
+Message/&FbContentSeparatedPreviewsDescription=Ces images d'aperçu se sont retrouvées dans l'autre dossier ; déplacez-les à la main à côté du fichier de la campagne : {0}

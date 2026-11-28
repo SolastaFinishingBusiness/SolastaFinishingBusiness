@@ -69,3 +69,4 @@ Message/&FbContentPublishSaveFailedDescription=El elemento se publicó, pero su 
 Message/&FbContentNotMovedTitle=Guardado, pero no movido
 Message/&FbContentNotMovedDescription=Tus cambios están guardados, pero el archivo no se pudo mover a {0} ({1}), así que sigue en {2}. Vuelve a guardar para intentar moverlo de nuevo.
 Message/&FbCampaignNotProtectedDescription=Tus cambios están guardados, pero la campaña no se pudo mover a {0} ({1}), así que sigue en {2}, donde Solasta sin %ModName% puede leerla y cambiarla. Vuelve a guardar para intentar moverla de nuevo.
+Message/&FbContentSeparatedPreviewsDescription=Estas imágenes de vista previa quedaron en la otra carpeta; muévelas a mano junto al archivo de la campaña: {0}

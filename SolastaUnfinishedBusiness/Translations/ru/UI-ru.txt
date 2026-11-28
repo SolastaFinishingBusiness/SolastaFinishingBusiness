@@ -69,3 +69,4 @@ Message/&FbContentPublishSaveFailedDescription=Элемент опубликов
 Message/&FbContentNotMovedTitle=Сохранено, но не перемещено
 Message/&FbContentNotMovedDescription=Изменения сохранены, но файл не удалось переместить в {0} ({1}), поэтому он по-прежнему находится в {2}. Сохраните ещё раз, чтобы повторить перемещение.
 Message/&FbCampaignNotProtectedDescription=Изменения сохранены, но кампанию не удалось переместить в {0} ({1}), поэтому она по-прежнему находится в {2}, где Solasta без %ModName% может её читать и изменять. Сохраните ещё раз, чтобы повторить перемещение.
+Message/&FbContentSeparatedPreviewsDescription=Эти изображения предпросмотра оказались в другой папке; переместите их вручную к файлу кампании: {0}
