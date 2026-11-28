@@ -113,6 +113,9 @@ internal static class UserContentFolderContext
 
         // the title the listing found in the file, before the read could rename it
         internal string Title;
+
+        // a Workshop (gaming platform) item
+        internal bool Platform;
     }
 
     private static readonly ConditionalWeakTable<UserContent, Origin> Origins = new();
@@ -122,6 +125,10 @@ internal static class UserContentFolderContext
 
     // set when the next campaign listing must read everything (RememberFiles); cleared when that listing starts
     private static bool _campaignFullListingPending;
+
+    // the titles of the Workshop campaigns the game has read in this session: a local campaign wins its title over
+    // one of them, so freeing that title needs a full listing to bring the Workshop item back
+    private static readonly HashSet<string> WorkshopCampaignTitles = new(StringComparer.Ordinal);
 
     // the author save CheckSave approved, taken by the next save of that same object
     private static Plan _pending;
@@ -497,12 +504,13 @@ internal static class UserContentFolderContext
 
     // ---- reading ----
 
-    internal static void BeginRead(Kind kind, string filename, bool local)
+    internal static void BeginRead(Kind kind, string filename, bool local, bool platform = false)
     {
         Reads.Push(new ReadContext
         {
             Kind = kind,
             Input = filename,
+            Platform = platform,
             Local = local && IsLocal(filename, kind),
             Title = filename != null && IndexFor(kind).TitleByPath.TryGetValue(filename, out var title) ? title : null
         });
@@ -518,6 +526,11 @@ internal static class UserContentFolderContext
         }
 
         var read = Reads.Pop();
+
+        if (read.Platform && kind == Kind.Campaign && content?.Title != null)
+        {
+            WorkshopCampaignTitles.Add(content.Title);
+        }
 
         if (!read.Local)
         {
@@ -1181,8 +1194,9 @@ internal static class UserContentFolderContext
     // on its own with the game's reader, which adds it to the pool, instead of reading the whole list again. Each
     // candidate is listed only once the reader has really added an entry under that title (the file may have changed
     // since the listing, or be unreadable); otherwise the next one is tried. A title with no local twin left may still
-    // have a Workshop item, which the game adds only when it lists everything: the campaign version returns true, so
-    // the caller makes the next listing read everything (RememberFiles).
+    // have a Workshop item, which the game adds only when it lists everything: when the game has read a Workshop
+    // campaign of that title, the campaign version returns true, so the caller makes the next listing read everything
+    // (RememberFiles).
     private static bool RevealTwin(UserCampaignPoolManager pool, string title, out string revealed)
     {
         revealed = null;
@@ -1213,7 +1227,8 @@ internal static class UserContentFolderContext
             DropTwin(Kind.Campaign, title, twin);
         }
 
-        return true;
+        // no local file has the title now: only a Workshop item of that title needs the full listing
+        return WorkshopCampaignTitles.Contains(title);
     }
 
     // The game's campaign listing (EnumeratePool) reads every campaign again, Workshop subscriptions included, unless

@@ -149,7 +149,7 @@ public static class UserCampaignPoolManagerPatcher
         [UsedImplicitly]
         public static void Prefix(string filename, bool fromGamingPlatform, bool fromExternalSource)
         {
-            BeginRead(Kind.Campaign, filename, !fromGamingPlatform && !fromExternalSource);
+            BeginRead(Kind.Campaign, filename, !fromGamingPlatform && !fromExternalSource, fromGamingPlatform);
         }
 
         [UsedImplicitly]
