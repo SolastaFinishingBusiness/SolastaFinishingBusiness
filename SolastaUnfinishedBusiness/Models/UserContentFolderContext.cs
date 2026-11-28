@@ -120,6 +120,9 @@ internal static class UserContentFolderContext
     private static readonly Index Locations = new();
     private static readonly Stack<ReadContext> Reads = new();
 
+    // set when the next campaign listing must read everything (RememberFiles); cleared when that listing starts
+    private static bool _campaignFullListingPending;
+
     // the author save CheckSave approved, taken by the next save of that same object
     private static Plan _pending;
 
@@ -218,6 +221,13 @@ internal static class UserContentFolderContext
     // the index describe the same titles.
     public static string[] ListCampaignFiles(string folder, string pattern, UserCampaignPoolManager pool)
     {
+        // a full listing the mod asked for (RememberFiles) is made now, whatever the file names
+        if (_campaignFullListingPending && pool != null)
+        {
+            pool.previousFilenames = null;
+            _campaignFullListingPending = false;
+        }
+
         var before = Campaigns.Listed;
         var files = List(Kind.Campaign, folder, pattern);
         var after = Campaigns.Listed;
@@ -236,6 +246,34 @@ internal static class UserContentFolderContext
     public static string[] ListLocationFiles(string folder, string pattern) => List(Kind.Location, folder, pattern);
 
     private static string[] List(Kind kind, string folder, string pattern)
+    {
+        var (files, listing, candidates) = Compute(kind, folder, pattern);
+
+        if (listing == null)
+        {
+            return files;
+        }
+
+        var index = IndexFor(kind);
+
+        index.Listed = listing.Listed;
+        index.Hidden = listing.Hidden;
+        index.TitleByPath.Clear();
+
+        foreach (var candidate in candidates.Where(c => c.Eligible && c.Title != null))
+        {
+            index.TitleByPath[candidate.Path] = candidate.Title;
+        }
+
+        LogClashes(kind, index);
+
+        return files;
+    }
+
+    // The files the game is given for a folder and the mod's selection behind them, without changing anything. With
+    // no selection (an error while sorting), the game's own folder list.
+    private static (string[] Files, UserContentFileStore.Listing Listing, List<UserContentFileStore.Candidate> Candidates)
+        Compute(Kind kind, string folder, string pattern)
     {
         var top = Directory.GetFiles(folder, pattern);
         string[] protectedFiles;
@@ -270,27 +308,15 @@ internal static class UserContentFolderContext
             }
 
             var listing = UserContentFileStore.Select(candidates, Stem);
-            var index = IndexFor(kind);
 
-            index.Listed = listing.Listed;
-            index.Hidden = listing.Hidden;
-            index.TitleByPath.Clear();
-
-            foreach (var candidate in candidates.Where(c => c.Eligible && c.Title != null))
-            {
-                index.TitleByPath[candidate.Path] = candidate.Title;
-            }
-
-            LogClashes(kind, index);
-
-            return listing.Files.ToArray();
+            return (listing.Files.ToArray(), listing, candidates);
         }
         catch (Exception e)
         {
             // Without the mod's view of the files the game reads its own folder as it always has.
             Main.Error($"Couldn't sort the {kind} files: {e.Message}");
 
-            return top;
+            return (top, null, null);
         }
     }
 
@@ -874,12 +900,17 @@ internal static class UserContentFolderContext
 
             // a file that was hidden behind the old title is listed now (read on its own)
             // a file a move left behind is listed by the game's next full listing
-            var fullListing = (!inRead && titleChanged && RevealTwin(pool, oldTitle)) ||
+            string revealed = null;
+            var fullListing = (!inRead && titleChanged && RevealTwin(pool, oldTitle, out revealed)) ||
                               result.Outcome == UserContentFileStore.Outcome.SavedWithLeftovers;
 
             if (!inRead)
             {
-                RememberFiles(pool, fullListing);
+                var gone = plan.Source != null && !UserContentFileStore.SameFile(plan.Source, result.Target)
+                    ? new[] { plan.Source }
+                    : [];
+
+                RememberFiles(pool, fullListing, gone, [result.Target, revealed]);
             }
 
             if (updatePool || (!inRead && titleChanged))
@@ -1152,8 +1183,10 @@ internal static class UserContentFolderContext
     // since the listing, or be unreadable); otherwise the next one is tried. A title with no local twin left may still
     // have a Workshop item, which the game adds only when it lists everything: the campaign version returns true, so
     // the caller makes the next listing read everything (RememberFiles).
-    private static bool RevealTwin(UserCampaignPoolManager pool, string title)
+    private static bool RevealTwin(UserCampaignPoolManager pool, string title, out string revealed)
     {
+        revealed = null;
+
         if (title == null || pool.pool.ContainsKey(title))
         {
             return false;
@@ -1171,6 +1204,7 @@ internal static class UserContentFolderContext
             {
                 pool.titleToPathMap[title] = Campaigns.Listed.TryGetValue(title, out var listed) ? listed : twin;
                 DropTwin(Kind.Campaign, title, twin);
+                revealed = twin;
 
                 return false;
             }
@@ -1184,27 +1218,54 @@ internal static class UserContentFolderContext
 
     // The game's campaign listing (EnumeratePool) reads every campaign again, Workshop subscriptions included, unless
     // the local file names equal the ones it saw last time, and only that full listing records them. After the mod's
-    // own saves and deletes, which bring the list up to date themselves, the names are recorded here, from the same
-    // listing of both folders the game is given, so the next listing has nothing to read again. Files changed outside
-    // the game still differ from what is recorded, and are read as before. `fullListing`: a title may still have a
-    // Workshop item to add, so nothing is recorded and the next listing reads everything.
-    private static void RememberFiles(UserCampaignPoolManager pool, bool fullListing)
+    // own saves and deletes, which bring the list up to date themselves, the names are recorded here, so the next
+    // listing has nothing to read again; but only when the files on disk differ from what the game last saw by exactly
+    // this operation's files (`removed`, `added`). Any other difference (a file changed outside the game) is left for
+    // the game's full listing, as without the mod. `fullListing`: a title may still have a Workshop item to add, or a
+    // move left files behind; the next listing reads everything, also if later saves come first.
+    private static void RememberFiles(UserCampaignPoolManager pool, bool fullListing, IEnumerable<string> removed,
+        IEnumerable<string> added)
     {
-        if (fullListing)
+        if (fullListing || _campaignFullListingPending)
         {
+            _campaignFullListingPending = true;
             pool.previousFilenames = null;
 
             return;
         }
 
+        var seen = pool.previousFilenames;
+
+        if (seen == null)
+        {
+            return;
+        }
+
         try
         {
-            pool.previousFilenames = List(Kind.Campaign, TopFolder(Kind.Campaign), "*.json");
+            var expected = new HashSet<string>(seen.Select(UserContentFileStore.Normalize),
+                StringComparer.OrdinalIgnoreCase);
+
+            foreach (var file in removed.Where(f => f != null))
+            {
+                expected.Remove(UserContentFileStore.Normalize(file));
+            }
+
+            foreach (var file in added.Where(f => f != null && File.Exists(f)))
+            {
+                expected.Add(UserContentFileStore.Normalize(file));
+            }
+
+            var (files, listing, _) = Compute(Kind.Campaign, TopFolder(Kind.Campaign), "*.json");
+
+            if (listing != null && expected.SetEquals(files.Select(UserContentFileStore.Normalize)))
+            {
+                pool.previousFilenames = files;
+            }
         }
         catch (Exception e)
         {
             Main.Error($"Couldn't record the campaign files after a save: {e.Message}");
-            pool.previousFilenames = null;
         }
     }
 
@@ -1393,7 +1454,9 @@ internal static class UserContentFolderContext
             Forget(Kind.Campaign, title, path);
         }
 
-        RememberFiles(pool, RevealTwin(pool, title));
+        var fullListing = RevealTwin(pool, title, out var revealed);
+
+        RememberFiles(pool, fullListing, [path], [revealed]);
         pool.UserCampaignPoolRefreshed?.Invoke();
 
         return result;
