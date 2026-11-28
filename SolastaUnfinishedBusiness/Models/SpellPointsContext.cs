@@ -153,7 +153,8 @@ internal static class SpellPointsContext
         var rulesetCharacter = guiCharacterAction.ActingCharacter.RulesetCharacter;
 
         // a hero whose spellcasting gives no spell points (a Warlock without another casting class: pact slots
-        // don't count towards the pool) keeps the game's own counter, which shows the slots it casts with
+        // don't count towards the pool) gets no points counter; the game's Cast Spell action has no counter of
+        // its own, so the button shows none
         if (GetMaxSpellPoints(rulesetCharacter) <= 0)
         {
             return;

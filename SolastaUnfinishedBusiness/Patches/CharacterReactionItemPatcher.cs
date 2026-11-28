@@ -256,7 +256,7 @@ public static class CharacterReactionItemPatcher
         var caster = item.guiCharacter.rulesetCharacter;
 
         // a hero whose spellcasting gives no spell points (a Warlock without another casting class) keeps the
-        // game's own resource display, which shows the pact slots the reaction spends
+        // game's own reaction display, with its spell slot options (pact slots included)
         if (caster.GetMaxSpellPoints() <= 0)
         {
             return;
