@@ -46,7 +46,9 @@ public static class CampaignRequirementUiPatcher
         }
     }
 
-    //PATCH: asks the author once whether a campaign with command-like variables requires the mod
+    //PATCH: asks the author once whether a campaign with command-like variables requires the mod, then saves it
+    //with the mod's flow (UserContentSaveUi.SaveCampaignFromEditor: the folder from that choice, a used name refused,
+    //no delete of the old title before the new file is written). The game's own save never runs.
     [HarmonyPatch(typeof(UserCampaignEditorScreen), nameof(UserCampaignEditorScreen.OnSaveCb))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
     [UsedImplicitly]
@@ -55,7 +57,12 @@ public static class CampaignRequirementUiPatcher
         [UsedImplicitly]
         public static bool Prefix(UserCampaignEditorScreen __instance)
         {
-            return CampaignRequirementUi.BeforeSave(__instance);
+            if (CampaignRequirementUi.BeforeSave(__instance))
+            {
+                UserContentSaveUi.SaveCampaignFromEditor(__instance);
+            }
+
+            return false;
         }
     }
 }
