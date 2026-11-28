@@ -1,3 +1,0 @@
-- Halberds: a hero now holds a halberd around the middle of its shaft, instead of near the end with the head reaching far out. The halberd still uses the stretched battleaxe model; only where it sits in the hand changes
-- Legendary tweaks: the Skullcleaver and Imperator set to Halberd, and the Guardian morningstar set to Pike, are held around the middle of their length too. Each keeps its own model
-- Not tested in game: attacks, multiplayer, the magic and primed halberds, and the Skullcleaver and Imperator with their weapon type changed

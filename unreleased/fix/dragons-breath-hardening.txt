@@ -1,4 +1,0 @@
-- Dragon's Breath: the breath it grants no longer depends on what other rules last left in the caster's feature list when it works out the save DC, and no longer throws an error if its condition can't be found. This is hardening against the instability warning reported when a familiar uses the breath; the cause of that report wasn't confirmed.
-- Dragon's Breath: the breath's tooltip now shows the damage dice the breath will roll (3d6, plus 1d6 for each slot level above 2nd) instead of always 3d6.
-- Tooltips of powers and spells whose effect the mod changes (such as Dragon's Breath's damage dice) now show it for the character the tooltip belongs to, for example the familiar whose action bar shows the power, instead of the selected or inspected character.
-- Not tested in game: a tooltip shown while another character is selected, Dragon's Breath cast by a Sorcerer or from a scroll, a hero's breath hitting a creature, and multiplayer.
