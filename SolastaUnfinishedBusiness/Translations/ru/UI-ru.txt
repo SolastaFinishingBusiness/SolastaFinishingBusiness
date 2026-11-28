@@ -66,3 +66,6 @@ Message/&FbContentNotRestoredDescription=Не удалось сохранить 
 Message/&FbContentDeleteFailedTitle=Не удалено
 Message/&FbContentDeleteFailedDescription=Ничего не удалено, так как не удалось создать резервную копию ({0}).
 Message/&FbContentPublishSaveFailedDescription=Элемент опубликован, но его идентификатор публикации не удалось сохранить в локальном файле ({0}). Сохраните кампанию ещё раз перед следующим обновлением.
+Message/&FbContentNotMovedTitle=Сохранено, но не перемещено
+Message/&FbContentNotMovedDescription=Изменения сохранены, но файл не удалось переместить в {0} ({1}), поэтому он по-прежнему находится в {2}. Сохраните ещё раз, чтобы повторить перемещение.
+Message/&FbCampaignNotProtectedDescription=Изменения сохранены, но кампанию не удалось переместить в {0} ({1}), поэтому она по-прежнему находится в {2}, где Solasta без %ModName% может её читать и изменять. Сохраните ещё раз, чтобы повторить перемещение.

@@ -57,10 +57,6 @@ Dictionary<string, string> Snapshot(string dir) => Directory.GetFiles(dir, "*", 
 bool Same(Dictionary<string, string> a, Dictionary<string, string> b) =>
     a.Count == b.Count && a.All(kv => b.TryGetValue(kv.Key, out var v) && v == kv.Value);
 
-Dictionary<string, string> Without(Dictionary<string, string> snap, string prefix) =>
-    snap.Where(kv => !kv.Key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-        .ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.OrdinalIgnoreCase);
-
 Store.SaveRequest Request(string folder, string stem, string text, string source, string backup) => new()
 {
     Folder = folder, FileStem = stem, Text = text, Source = source, BackupFolder = backup, BackupName = stem,
@@ -222,14 +218,17 @@ Check(Store.IsSingleName("Camp 1") && Store.IsSingleName("The Mines [v2]"), "pla
     File.WriteAllText(Path.ChangeExtension(source, ".png"), "png");
     File.WriteAllText(Path.ChangeExtension(source, ".jpg"), "jpg");
 
-    var before = Snapshot(top);
-    var ops = new FailingOps((op, path) => op == "move" && path.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase));
+    var ops = new FailingOps((op, path) => op == "move" && Store.DirectlyIn(path, sub) &&
+                                           path.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase));
     var r = Store.Save(Request(sub, "Camp", "new", source, null), ops);
 
-    Check(r.Outcome == Store.Outcome.Failed, "a failure on the second image fails the save");
-    Check(Same(before, Without(Snapshot(top), "FinishingBusiness")), "the source set is byte-for-byte unchanged");
+    Check(r.Outcome == Store.Outcome.SavedNotMoved && Store.SameFile(r.Target, source) && r.MoveError != null,
+        "a move that fails on the second image is saved where it was and not moved");
+    Check(File.ReadAllText(source).StartsWith("new"), "the campaign is saved, with the new text, in its old place");
+    Check(File.ReadAllText(Path.ChangeExtension(source, ".png")) == "png" &&
+          File.ReadAllText(Path.ChangeExtension(source, ".jpg")) == "jpg", "both previews are back beside it");
     Check(!Directory.Exists(sub) || Directory.GetFiles(sub).Length == 0,
-        "nothing this attempt created is left in the target folder");
+        "nothing is left in the target folder");
 }
 
 // an in-place save that fails after its JSON was replaced, with no archival backup
@@ -273,21 +272,19 @@ Check(Store.IsSingleName("Camp 1") && Store.IsSingleName("The Mines [v2]"), "pla
     Check(r.Outcome == Store.Outcome.Failed && Same(before, Snapshot(top)), "a failed staging changes nothing");
 }
 
-// the old file of a move can't be removed: the new set stays and the survivor is reported
+// the JSON's move fails: nothing moves, and the campaign is saved in place
 {
-    var (top, sub, _, _) = Fresh("fail-retire");
+    var (top, sub, _, _) = Fresh("fail-move-json");
     var source = Path.Combine(sub, "Camp.json");
 
     Directory.CreateDirectory(sub);
     File.WriteAllText(source, "old");
 
-    var ops = new FailingOps((op, path) => op == "delete" && Store.SameFile(path, source));
+    var ops = new FailingOps((op, path) => op == "move" && Store.SameFile(path, Path.Combine(top, "Camp.json")));
     var r = Store.Save(Request(top, "Camp", "new", source, null), ops);
 
-    Check(r.Outcome == Store.Outcome.SavedWithLeftovers && r.Leftovers.Count == 1 &&
-          Store.SameFile(r.Leftovers[0], source), "a failed retirement is reported with the survivor");
-    Check(File.ReadAllText(Path.Combine(top, "Camp.json")).StartsWith("new") && File.Exists(source),
-        "the destination is complete and the old copy survives");
+    Check(r.Outcome == Store.Outcome.SavedNotMoved && File.ReadAllText(source).StartsWith("new") &&
+          !File.Exists(Path.Combine(top, "Camp.json")), "a failed move leaves the saved campaign where it was");
 }
 
 // the backup can't be published: the save stands and the staged copies are kept
@@ -381,13 +378,14 @@ Check(Store.IsSingleName("Camp 1") && Store.IsSingleName("The Mines [v2]"), "pla
     });
     var r = Store.Save(Request(sub, "Camp", "new", source, null), ops);
 
-    Check(r.Outcome == Store.Outcome.Failed, "a file that appeared at the target makes the save fail");
-    Check(File.ReadAllText(target) == "competitor" && File.ReadAllText(source) == "mine",
-        "the file that appeared and the source are both untouched");
+    Check(r.Outcome == Store.Outcome.SavedNotMoved && Store.SameFile(r.Target, source),
+        "a file that appeared at the target stops the move; the campaign is saved where it was");
+    Check(File.ReadAllText(target) == "competitor" && File.ReadAllText(source).StartsWith("new"),
+        "the file that appeared is untouched and the campaign has its new text");
     Check(Directory.GetFiles(sub).Length == 1, "no temporary file is left beside it");
 }
 
-// a preview added to the old place during the save isn't one the save retires
+// a preview added to the old place during the save isn't one the save moves
 {
     var (top, sub, _, _) = Fresh("race-retire");
     var source = Path.Combine(top, "Camp.json");

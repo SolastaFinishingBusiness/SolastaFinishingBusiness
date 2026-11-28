@@ -66,3 +66,6 @@ Message/&FbContentNotRestoredDescription=The file couldn't be saved ({0}), and p
 Message/&FbContentDeleteFailedTitle=Not deleted
 Message/&FbContentDeleteFailedDescription=Nothing was deleted, because the backup couldn't be made ({0}).
 Message/&FbContentPublishSaveFailedDescription=The item was published, but its published ID couldn't be saved in the local file ({0}). Save the campaign again before the next update.
+Message/&FbContentNotMovedTitle=Saved, but not moved
+Message/&FbContentNotMovedDescription=Your changes are saved, but the file couldn't be moved to {0} ({1}), so it is still at {2}. Save again to try the move again.
+Message/&FbCampaignNotProtectedDescription=Your changes are saved, but the campaign couldn't be moved to {0} ({1}), so it is still at {2}, where Solasta without %ModName% can read and change it. Save again to try the move again.

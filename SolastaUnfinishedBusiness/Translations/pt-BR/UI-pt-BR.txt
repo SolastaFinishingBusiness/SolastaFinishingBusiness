@@ -66,3 +66,6 @@ Message/&FbContentNotRestoredDescription=Não foi possível salvar o arquivo ({0
 Message/&FbContentDeleteFailedTitle=Não excluído
 Message/&FbContentDeleteFailedDescription=Nada foi excluído, porque não foi possível fazer o backup ({0}).
 Message/&FbContentPublishSaveFailedDescription=O item foi publicado, mas não foi possível salvar o ID de publicação no arquivo local ({0}). Salve a campanha novamente antes da próxima atualização.
+Message/&FbContentNotMovedTitle=Salvo, mas não movido
+Message/&FbContentNotMovedDescription=Suas alterações estão salvas, mas o arquivo não pôde ser movido para {0} ({1}), então continua em {2}. Salve de novo para tentar mover outra vez.
+Message/&FbCampaignNotProtectedDescription=Suas alterações estão salvas, mas a campanha não pôde ser movida para {0} ({1}), então continua em {2}, onde o Solasta sem o %ModName% pode lê-la e alterá-la. Salve de novo para tentar mover outra vez.

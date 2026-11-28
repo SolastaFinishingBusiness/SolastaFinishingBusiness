@@ -66,3 +66,6 @@ Message/&FbContentNotRestoredDescription=无法保存文件（{0}），也无法
 Message/&FbContentDeleteFailedTitle=未删除
 Message/&FbContentDeleteFailedDescription=由于无法创建备份（{0}），未删除任何内容。
 Message/&FbContentPublishSaveFailedDescription=项目已发布，但无法将其发布 ID 保存到本地文件（{0}）。请在下次更新前再次保存战役。
+Message/&FbContentNotMovedTitle=已保存，但未移动
+Message/&FbContentNotMovedDescription=你的更改已保存，但无法将文件移到 {0}（{1}），因此它仍在 {2}。再次保存即可重试移动。
+Message/&FbCampaignNotProtectedDescription=你的更改已保存，但无法将战役移到 {0}（{1}），因此它仍在 {2}，不使用%ModName%的 Solasta 可以读取并修改它。再次保存即可重试移动。

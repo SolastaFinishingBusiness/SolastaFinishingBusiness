@@ -79,21 +79,27 @@ internal static class UserContentSaveUi
         Gui.GuiService.ShowMessage(MessageModal.Severity.Attention2,
             "Message/&FbCampaignUntickTitle", "Message/&FbCampaignUntickDescription",
             "Message/&MessageYesTitle", "Message/&MessageNoTitle",
-            () =>
+            // The Yes is recorded only for the moment its retry runs, and cleared right after, so a wait that is cut
+            // short (the editor closing, the window staying open) leaves nothing a later save could use.
+            () => RunAfterHide(host, () =>
             {
+                if (!stillCurrent())
+                {
+                    return;
+                }
+
                 _confirmedContent = content;
                 _confirmedTarget = target;
-                RunAfterHide(host, () =>
-                {
-                    if (stillCurrent())
-                    {
-                        retry();
-                    }
 
-                    // the confirmation was for that one save, which has now run (or can't)
+                try
+                {
+                    retry();
+                }
+                finally
+                {
                     ConsumeConfirmation(null, null);
-                });
-            },
+                }
+            }),
             null);
     }
 
@@ -107,10 +113,6 @@ internal static class UserContentSaveUi
         if (host && host.isActiveAndEnabled)
         {
             host.StartCoroutine(AfterHide(modal, action));
-        }
-        else
-        {
-            ConsumeConfirmation(null, null);
         }
     }
 
@@ -351,10 +353,26 @@ internal static class UserContentSaveUi
             Gui.Format("Message/&FbContentSaveFailedDescription", report?.Result?.Error ?? "?"));
     }
 
-    // A committed save that left old files behind, or whose backup could not be stored.
+    // A committed save that wasn't moved, left files behind, or whose backup could not be stored.
     private static void ReportAfterCommit(SaveReport report)
     {
         var result = report.Result;
+
+        if (result.Outcome == UserContentFileStore.Outcome.SavedNotMoved)
+        {
+            var intended = report.Intended ?? result.Target;
+
+            // still outside the protected folder: the game without the mod can read it there
+            var description = report.Kind == Kind.Campaign && IsProtected(intended, report.Kind) &&
+                              !IsProtected(result.Target, report.Kind)
+                ? "Message/&FbCampaignNotProtectedDescription"
+                : "Message/&FbContentNotMovedDescription";
+
+            Show("Message/&FbContentNotMovedTitle", Gui.Format(description, Describe(intended, report.Kind),
+                result.MoveError ?? "?", Describe(result.Target, report.Kind)));
+
+            return;
+        }
 
         if (result.Outcome == UserContentFileStore.Outcome.SavedWithLeftovers)
         {

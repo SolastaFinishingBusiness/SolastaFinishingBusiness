@@ -275,6 +275,92 @@ internal static class UserContentFolderPatcher
         return instructions.ReplaceCalls(showAlert, context, new CodeInstruction(OpCodes.Call, ifSaved));
     }
 
+    //PATCH: the Workshop and mod.io upload the file of the item being published: the file it was read from, while it
+    //is still that version (UserContentFolderContext.UploadCampaignFile and the others), not whichever file now has
+    //its title
+    [HarmonyPatch]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    internal static class Upload_Patch
+    {
+        [UsedImplicitly]
+        internal static IEnumerable<System.Reflection.MethodBase> TargetMethods()
+        {
+            yield return AccessTools.Method(typeof(GamingPlatformManager),
+                nameof(GamingPlatformManager.UpdatePublishedUserCampaign));
+            yield return AccessTools.Method(typeof(GamingPlatformManager),
+                nameof(GamingPlatformManager.UpdatePublishedUserLocation));
+
+            foreach (var method in AccessTools.GetDeclaredMethods(typeof(ModsPublisher))
+                         .Where(m => m.Name == nameof(ModsPublisher.ModProfileSubmissionSucceeded)))
+            {
+                yield return method;
+            }
+        }
+
+        [UsedImplicitly]
+        internal static IEnumerable<CodeInstruction> Transpiler([NotNull] IEnumerable<CodeInstruction> instructions,
+            System.Reflection.MethodBase original)
+        {
+            // the method's own UserContent argument (the item being published), loaded after the title
+            var parameters = original.GetParameters();
+            var index = Array.FindIndex(parameters, p => typeof(UserContent).IsAssignableFrom(p.ParameterType));
+
+            if (index < 0)
+            {
+                Main.Error($"Failed to apply transpiler patch [{original.Name}.Upload]: no UserContent argument!");
+
+                foreach (var instruction in instructions)
+                {
+                    yield return instruction;
+                }
+
+                yield break;
+            }
+
+            var load = new CodeInstruction(OpCodes.Ldarg, (short)(index + (original.IsStatic ? 0 : 1)));
+            var replacements = new (System.Reflection.MethodInfo From, System.Reflection.MethodInfo To)[]
+            {
+                (AccessTools.Method(typeof(IUserCampaignPoolService),
+                        nameof(IUserCampaignPoolService.BuildUserCampaignFilename)),
+                    new Func<IUserCampaignPoolService, string, UserContent, string>(
+                        UserContentFolderContext.UploadCampaignFile).Method),
+                (AccessTools.Method(typeof(IUserCampaignPoolService),
+                        nameof(IUserCampaignPoolService.BuildUserCampaignImageFilename)),
+                    new Func<IUserCampaignPoolService, string, UserContent, string>(
+                        UserContentFolderContext.UploadCampaignImage).Method),
+                (AccessTools.Method(typeof(IUserLocationPoolService),
+                        nameof(IUserLocationPoolService.BuildUserLocationFilename)),
+                    new Func<IUserLocationPoolService, string, UserContent, string>(
+                        UserContentFolderContext.UploadLocationFile).Method),
+                (AccessTools.Method(typeof(IUserLocationPoolService),
+                        nameof(IUserLocationPoolService.BuildUserLocationImageFilename)),
+                    new Func<IUserLocationPoolService, string, UserContent, string>(
+                        UserContentFolderContext.UploadLocationImage).Method)
+            };
+
+            foreach (var instruction in instructions)
+            {
+                var replacement = replacements.FirstOrDefault(r => instruction.Calls(r.From));
+
+                if (replacement.To == null)
+                {
+                    yield return instruction;
+
+                    continue;
+                }
+
+                var first = load.Clone();
+
+                first.labels.AddRange(instruction.labels);
+                instruction.labels.Clear();
+
+                yield return first;
+                yield return new CodeInstruction(OpCodes.Call, replacement.To);
+            }
+        }
+    }
+
     //PATCH: mod.io looks up every item's preview with the location method, also for a campaign; the campaign's own
     //method finds a campaign's preview, wherever its file is
     [HarmonyPatch(typeof(ModsPublisher), nameof(ModsPublisher.GetEditableModProfileFromUserContent))]

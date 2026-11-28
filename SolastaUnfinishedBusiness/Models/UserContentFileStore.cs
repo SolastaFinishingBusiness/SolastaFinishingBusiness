@@ -14,15 +14,15 @@ namespace SolastaUnfinishedBusiness.Models;
 //      preview names it will need). A refused save changes nothing.
 //   2. The files the save is about to replace or retire are copied aside for the backup first (staging); if that
 //      fails, nothing has changed yet.
-//   3. The new JSON (and, for a move or rename, the previews) are written to temporary files beside their targets.
-//   4. The JSON of an in-place save is copied to a rollback file, then replaced; every other target is created with
-//      a move that fails if a file appeared there since the preflight.
-//   5. Any failure in 3 and 4 restores every replaced target from its rollback copy and deletes what this attempt
+//   3. The new JSON is written to a temporary file beside the file it replaces: the loaded file (an in-place save,
+//      and also a move or rename, which is saved where it is first), or a new file at the target.
+//   4. The loaded file is copied to a rollback file, then replaced; a new file is created with a move that fails if
+//      a file appeared there since the preflight.
+//   5. Any failure in 3 and 4 restores the replaced file from its rollback copy and deletes what this attempt
 //      created, so every original byte is as it was. If that restore itself fails, the staged copies are kept and
 //      their place reported.
-//   6. Commit point: the whole new set is in place. Only then are the old files of a move or rename deleted (those
-//      found at the preflight). A file that can't be deleted is reported back (SavedWithLeftovers); the new set
-//      stays.
+//   6. A move or rename then moves the saved JSON and its previews to the new names with file moves (MoveSet); a
+//      failure moves them back, leaving the campaign saved where it was (SavedNotMoved).
 //   7. The staged backup is copied out as one set (all members or none), and old sets are pruned only after that.
 internal static class UserContentFileStore
 {
@@ -36,7 +36,12 @@ internal static class UserContentFileStore
     internal enum Outcome
     {
         Saved,
+
+        // saved, but some files of the set stayed in the other place (Leftovers)
         SavedWithLeftovers,
+
+        // a move or rename: saved where the file was, but the move itself failed and was undone (MoveError)
+        SavedNotMoved,
         Refused,
         Failed
     }
@@ -86,7 +91,10 @@ internal static class UserContentFileStore
         internal bool NotRestored;
         internal string RecoveryAt;
 
-        internal bool Committed => Outcome is Outcome.Saved or Outcome.SavedWithLeftovers;
+        // why the move of a saved file failed, for SavedNotMoved
+        internal string MoveError;
+
+        internal bool Committed => Outcome is Outcome.Saved or Outcome.SavedWithLeftovers or Outcome.SavedNotMoved;
     }
 
     // Replaceable file operations, so the checks can make a chosen step fail.
@@ -99,6 +107,14 @@ internal static class UserContentFileStore
         internal virtual void Move(string from, string to) => File.Move(from, to);
         internal virtual void Delete(string path) => File.Delete(path);
         internal virtual void CreateDirectory(string path) => Directory.CreateDirectory(path);
+
+        // what identifies a file's version here: its size and last write time
+        internal virtual string Stamp(string path)
+        {
+            var info = new FileInfo(path);
+
+            return info.Exists ? info.Length + ":" + info.LastWriteTimeUtc.Ticks : null;
+        }
 
         internal virtual void WriteText(string path, string text)
         {
@@ -220,21 +236,17 @@ internal static class UserContentFileStore
             return Refuse(result, Refusal.Occupied);
         }
 
+        // The source's files, looked at once: the same set is backed up and, for a move, moved.
+        var sourceSet = FileSet(inPlace ? target : request.Source, ops);
+
         // a move or rename carries its previews; their new names must be free (an orphan preview is someone's file)
         var previews = new List<(string From, string To)>();
 
         if (moving)
         {
-            foreach (var extension in PreviewExtensions)
+            foreach (var from in sourceSet.Where(f => !SameFile(f, request.Source)))
             {
-                var from = PreviewPath(request.Source, extension);
-
-                if (!ops.Exists(from))
-                {
-                    continue;
-                }
-
-                var to = PreviewPath(target, extension);
+                var to = PreviewPath(target, Path.GetExtension(from));
 
                 if (ops.Exists(to))
                 {
@@ -245,20 +257,21 @@ internal static class UserContentFileStore
             }
         }
 
-        // the files a move or rename retires, fixed now: a file that appears in the old place later is not ours
-        var retire = moving ? FileSet(request.Source, ops) : [];
-
         string staging;
 
         try
         {
             ops.CreateDirectory(request.Folder);
-            staging = Stage(request, inPlace ? target : request.Source, ops);
+            staging = Stage(request, sourceSet, ops);
         }
         catch (Exception e)
         {
             return Fail(result, "backup: " + e.Message);
         }
+
+        // A move or rename is saved where the file is first, then moved: the loaded file is replaced in place, and a
+        // new file is created at the target.
+        var writeAt = moving ? request.Source : target;
 
         // temporary names of this attempt only, so a leftover of another attempt is never taken for ours
         var attempt = "." + Guid.NewGuid().ToString("N").Substring(0, 8) + TempSuffix;
@@ -268,34 +281,25 @@ internal static class UserContentFileStore
 
         try
         {
-            // registered before they are written, so a half-written temporary is removed on failure too
-            temps.Add((target + attempt, target));
-            ops.WriteText(target + attempt, request.Text);
+            // registered before it is written, so a half-written temporary is removed on failure too
+            temps.Add((writeAt + attempt, writeAt));
+            ops.WriteText(writeAt + attempt, request.Text);
 
-            foreach (var (from, to) in previews)
+            if (request.Source != null)
             {
-                temps.Add((to + attempt, to));
-                ops.Copy(from, to + attempt);
+                // the file this save loaded: kept as a rollback copy until the new text is in place
+                var rollback = writeAt + attempt + RollbackSuffix;
+
+                ops.Copy(writeAt, rollback);
+                replaced.Add((writeAt, rollback));
+                ops.Copy(writeAt + attempt, writeAt);
+                ops.Delete(writeAt + attempt);
             }
-
-            foreach (var (temp, to) in temps)
+            else
             {
-                // Only the in-place JSON may replace a file: the one this save loaded. Every other target was free
-                // at the preflight and is created with a move, which fails if a file appeared there since.
-                if (inPlace && SameFile(to, target))
-                {
-                    var rollback = to + attempt + RollbackSuffix;
-
-                    ops.Copy(to, rollback);
-                    replaced.Add((to, rollback));
-                    ops.Copy(temp, to);
-                    ops.Delete(temp);
-                }
-                else
-                {
-                    ops.Move(temp, to);
-                    created.Add(to);
-                }
+                // a new file, created with a move, which fails if a file appeared there since the preflight
+                ops.Move(writeAt + attempt, writeAt);
+                created.Add(writeAt);
             }
         }
         catch (Exception e)
@@ -307,31 +311,90 @@ internal static class UserContentFileStore
                 return Fail(result, e.Message);
             }
 
-            // some earlier file couldn't be put back: the staged copies are the way back, so they are kept
+            // the earlier file couldn't be put back: the staged copies are the way back, so they are kept
             result.NotRestored = true;
             result.RecoveryAt = staging;
 
             return Fail(result, e.Message);
         }
 
-        // commit point: the whole new set is in place
+        // the save is done
         foreach (var (_, rollback) in replaced)
         {
             TryDelete(rollback, ops);
         }
 
-        foreach (var old in retire)
+        result.Outcome = Outcome.Saved;
+
+        if (moving)
         {
-            if (!TryDelete(old, ops))
-            {
-                result.Leftovers.Add(old);
-            }
+            MoveSet(request.Source, target, previews, result, ops);
         }
 
-        result.Outcome = result.Leftovers.Count == 0 ? Outcome.Saved : Outcome.SavedWithLeftovers;
         Publish(request, staging, result, ops);
 
         return result;
+    }
+
+    // Moves a saved JSON and its previews to their new names, each with a file move (a rename on the same drive, so
+    // nothing is copied), which fails if a file appeared at the new name. A failure moves back what had moved: the
+    // set stays together where it was (SavedNotMoved). If moving back fails too, the result says where the JSON is
+    // and lists the files left in the other place.
+    private static void MoveSet(string source, string target, List<(string From, string To)> previews,
+        SaveResult result, FileOps ops)
+    {
+        var moves = new List<(string From, string To)> { (source, target) };
+        var done = new List<(string From, string To)>();
+
+        moves.AddRange(previews);
+
+        try
+        {
+            foreach (var (from, to) in moves)
+            {
+                ops.Move(from, to);
+                done.Add((from, to));
+            }
+
+            result.Target = target;
+
+            return;
+        }
+        catch (Exception e)
+        {
+            result.MoveError = e.Message;
+        }
+
+        var stuck = new List<(string From, string To)>();
+
+        foreach (var (from, to) in Enumerable.Reverse(done))
+        {
+            try
+            {
+                ops.Move(to, from);
+            }
+            catch (Exception)
+            {
+                stuck.Add((from, to));
+            }
+        }
+
+        if (stuck.Count == 0)
+        {
+            result.Outcome = Outcome.SavedNotMoved;
+            result.Target = source;
+
+            return;
+        }
+
+        // the set is split: the JSON is where it ended up, and the files not beside it are listed
+        var jsonMoved = stuck.Any(s => SameFile(s.From, source));
+
+        result.Outcome = Outcome.SavedWithLeftovers;
+        result.Target = jsonMoved ? target : source;
+        result.Leftovers.AddRange(jsonMoved
+            ? moves.Where(m => !stuck.Contains(m)).Select(m => m.From)
+            : stuck.Select(s => s.To));
     }
 
     internal sealed class DeleteResult
@@ -362,7 +425,7 @@ internal static class UserContentFileStore
 
         try
         {
-            staging = Stage(request, json, ops);
+            staging = Stage(request, files, ops);
         }
         catch (Exception e)
         {
@@ -389,16 +452,14 @@ internal static class UserContentFileStore
         return result;
     }
 
-    // Copies the files that belong to json into a folder of their own under the backup folder; null when there is
-    // nothing to back up or no backup folder.
-    private static string Stage(SaveRequest request, string json, FileOps ops)
+    // Copies the given files (a JSON and its previews) into a folder of their own under the backup folder; null when
+    // there is nothing to back up or no backup folder.
+    private static string Stage(SaveRequest request, List<string> files, FileOps ops)
     {
         if (string.IsNullOrEmpty(request.BackupFolder) || string.IsNullOrEmpty(request.BackupName))
         {
             return null;
         }
-
-        var files = FileSet(json, ops);
 
         if (files.Count == 0)
         {

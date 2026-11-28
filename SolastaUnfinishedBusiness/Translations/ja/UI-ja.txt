@@ -66,3 +66,6 @@ Message/&FbContentNotRestoredDescription=ファイルを保存できず（{0}）
 Message/&FbContentDeleteFailedTitle=削除されませんでした
 Message/&FbContentDeleteFailedDescription=バックアップを作成できなかったため（{0}）、何も削除されませんでした。
 Message/&FbContentPublishSaveFailedDescription=アイテムは公開されましたが、公開IDをローカルファイルに保存できませんでした（{0}）。次の更新の前にキャンペーンをもう一度保存してください。
+Message/&FbContentNotMovedTitle=保存しましたが、移動されませんでした
+Message/&FbContentNotMovedDescription=変更内容は保存されましたが、ファイルを{0}に移動できなかったため（{1}）、ファイルは{2}にあるままです。もう一度保存すると移動を再試行します。
+Message/&FbCampaignNotProtectedDescription=変更内容は保存されましたが、キャンペーンを{0}に移動できなかったため（{1}）、キャンペーンは{2}にあるままで、%ModName%なしのSolastaが読み込んで変更できます。もう一度保存すると移動を再試行します。

@@ -66,3 +66,6 @@ Message/&FbContentNotRestoredDescription=Die Datei konnte nicht gespeichert werd
 Message/&FbContentDeleteFailedTitle=Nicht gelöscht
 Message/&FbContentDeleteFailedDescription=Es wurde nichts gelöscht, da die Sicherung nicht angelegt werden konnte ({0}).
 Message/&FbContentPublishSaveFailedDescription=Das Element wurde veröffentlicht, aber seine Veröffentlichungs-ID konnte nicht in der lokalen Datei gespeichert werden ({0}). Speichere die Kampagne vor der nächsten Aktualisierung erneut.
+Message/&FbContentNotMovedTitle=Gespeichert, aber nicht verschoben
+Message/&FbContentNotMovedDescription=Deine Änderungen sind gespeichert, aber die Datei konnte nicht nach {0} verschoben werden ({1}), daher liegt sie weiterhin unter {2}. Speichere erneut, um das Verschieben noch einmal zu versuchen.
+Message/&FbCampaignNotProtectedDescription=Deine Änderungen sind gespeichert, aber die Kampagne konnte nicht nach {0} verschoben werden ({1}), daher liegt sie weiterhin unter {2}, wo Solasta ohne %ModName% sie lesen und ändern kann. Speichere erneut, um das Verschieben noch einmal zu versuchen.
