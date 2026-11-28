@@ -407,6 +407,49 @@ Check(Store.IsSingleName("Camp 1") && Store.IsSingleName("The Mines [v2]"), "pla
         "a preview added after the preflight is left where it is");
 }
 
+// the loaded file replaced by something else during the save: nothing is written over it
+{
+    var (top, _, backup, _) = Fresh("race-replaced-inplace");
+    var json = Path.Combine(top, "Camp.json");
+
+    File.WriteAllText(json, "mine");
+
+    var ops = new FailingOps((_, _) => false, (op, path) =>
+    {
+        if (op == "write" && File.ReadAllText(json) == "mine")
+        {
+            File.WriteAllText(json, "someone else's, and longer");
+        }
+    });
+    var r = Store.Save(Request(top, "Camp", "new", json, backup), ops);
+
+    Check(r.Outcome == Store.Outcome.Failed && File.ReadAllText(json) == "someone else's, and longer",
+        "a loaded file replaced during the save is not written over");
+}
+
+// a preview replaced during a move is not moved: the move is undone
+{
+    var (top, sub, _, _) = Fresh("race-replaced-preview");
+    var source = Path.Combine(top, "Camp.json");
+    var png = Path.ChangeExtension(source, ".png");
+
+    File.WriteAllText(source, "mine");
+    File.WriteAllText(png, "p");
+
+    var ops = new FailingOps((_, _) => false, (op, path) =>
+    {
+        if (op == "move" && path.EndsWith("Camp.json", StringComparison.OrdinalIgnoreCase) &&
+            Store.DirectlyIn(path, sub) && File.ReadAllText(png) == "p")
+        {
+            File.WriteAllText(png, "replaced, and longer");
+        }
+    });
+    var r = Store.Save(Request(sub, "Camp", "new", source, null), ops);
+
+    Check(r.Outcome == Store.Outcome.SavedNotMoved && File.ReadAllText(source).StartsWith("new") &&
+          File.ReadAllText(png) == "replaced, and longer", "a replaced preview stops the move, which is undone");
+}
+
 // ---- recovery when the restore itself fails ----
 {
     var (top, _, backup, _) = Fresh("not-restored");

@@ -236,8 +236,10 @@ internal static class UserContentFileStore
             return Refuse(result, Refusal.Occupied);
         }
 
-        // The source's files, looked at once: the same set is backed up and, for a move, moved.
+        // The source's files, looked at once: the same set is backed up and, for a move, moved. Each one's version is
+        // noted, so a file replaced by something else during the save is neither overwritten nor moved.
         var sourceSet = FileSet(inPlace ? target : request.Source, ops);
+        var stamps = sourceSet.ToDictionary(f => f, ops.Stamp, StringComparer.OrdinalIgnoreCase);
 
         // a move or rename carries its previews; their new names must be free (an orphan preview is someone's file)
         var previews = new List<(string From, string To)>();
@@ -287,7 +289,13 @@ internal static class UserContentFileStore
 
             if (request.Source != null)
             {
-                // the file this save loaded: kept as a rollback copy until the new text is in place
+                // the file this save loaded, still the version that was backed up
+                if (!stamps.TryGetValue(writeAt, out var noted) || ops.Stamp(writeAt) != noted)
+                {
+                    throw new IOException($"{Path.GetFileName(writeAt)} was changed by something else during the save");
+                }
+
+                // kept as a rollback copy until the new text is in place
                 var rollback = writeAt + attempt + RollbackSuffix;
 
                 ops.Copy(writeAt, rollback);
@@ -328,7 +336,7 @@ internal static class UserContentFileStore
 
         if (moving)
         {
-            MoveSet(request.Source, target, previews, result, ops);
+            MoveSet(request.Source, target, previews, stamps, result, ops);
         }
 
         Publish(request, staging, result, ops);
@@ -341,7 +349,7 @@ internal static class UserContentFileStore
     // set stays together where it was (SavedNotMoved). If moving back fails too, the result says where the JSON is
     // and lists the files left in the other place.
     private static void MoveSet(string source, string target, List<(string From, string To)> previews,
-        SaveResult result, FileOps ops)
+        Dictionary<string, string> stamps, SaveResult result, FileOps ops)
     {
         var moves = new List<(string From, string To)> { (source, target) };
         var done = new List<(string From, string To)>();
@@ -352,6 +360,12 @@ internal static class UserContentFileStore
         {
             foreach (var (from, to) in moves)
             {
+                // a preview replaced by something else during the save is not this campaign's to move
+                if (!SameFile(from, source) && stamps.TryGetValue(from, out var noted) && ops.Stamp(from) != noted)
+                {
+                    throw new IOException($"{Path.GetFileName(from)} was changed by something else during the save");
+                }
+
                 ops.Move(from, to);
                 done.Add((from, to));
             }

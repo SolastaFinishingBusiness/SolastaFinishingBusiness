@@ -159,8 +159,9 @@ internal static class UserContentSaveUi
             return;
         }
 
-        // the game's DoSave after a save: no unsaved changes, buttons refreshed, the "saved" notice
-        screen.anythingModified = false;
+        // The game's DoSave after a save: no unsaved changes, buttons refreshed, the "saved" notice. A save whose move
+        // failed stays marked unsaved, so Save is still available to try the move again.
+        screen.anythingModified = !Moved(report);
         screen.initialUserCampaignTitle = campaign.Title;
         screen.RefreshButtons();
         Gui.GuiService.ShowAlert("Screen/&LocationSavedDescription", "5CB59A", 1.5f, false, false);
@@ -194,7 +195,7 @@ internal static class UserContentSaveUi
             return;
         }
 
-        screen.anythingModified = false;
+        screen.anythingModified = !Moved(report);
         screen.initialUserLocationTitle = location.Title;
         screen.RefreshButtons();
         Gui.GuiService.ShowAlert("Screen/&LocationSavedDescription", "5CB59A", 1.5f, false, false);
@@ -353,12 +354,18 @@ internal static class UserContentSaveUi
             Gui.Format("Message/&FbContentSaveFailedDescription", report?.Result?.Error ?? "?"));
     }
 
+    // whether a committed save ended where it was meant to (a move or rename that failed didn't)
+    private static bool Moved(SaveReport report) =>
+        report.Intended == null || UserContentFileStore.SameFile(report.Result.Target, report.Intended);
+
     // A committed save that wasn't moved, left files behind, or whose backup could not be stored.
     private static void ReportAfterCommit(SaveReport report)
     {
         var result = report.Result;
 
-        if (result.Outcome == UserContentFileStore.Outcome.SavedNotMoved)
+        // A move that failed, also when moving back left some previews in the other folder: the campaign is saved
+        // where it was, and that is what the author needs to know first (the stray previews are in the mod's log).
+        if (result.Outcome == UserContentFileStore.Outcome.SavedNotMoved || !Moved(report))
         {
             var intended = report.Intended ?? result.Target;
 
@@ -384,6 +391,7 @@ internal static class UserContentSaveUi
 
             if (!oldJsonLeft)
             {
+                // moved, but some previews stayed in the old folder
                 description = "Message/&FbContentLeftoverPreviewDescription";
             }
             else if (report.Kind == Kind.Campaign && IsProtected(report.Source, report.Kind) &&

@@ -110,6 +110,9 @@ internal static class UserContentFolderContext
         internal string Input;
         internal bool Local;
         internal string Committed;
+
+        // the title the listing found in the file, before the read could rename it
+        internal string Title;
     }
 
     private static readonly ConditionalWeakTable<UserContent, Origin> Origins = new();
@@ -469,7 +472,13 @@ internal static class UserContentFolderContext
 
     internal static void BeginRead(Kind kind, string filename, bool local)
     {
-        Reads.Push(new ReadContext { Kind = kind, Input = filename, Local = local && IsLocal(filename, kind) });
+        Reads.Push(new ReadContext
+        {
+            Kind = kind,
+            Input = filename,
+            Local = local && IsLocal(filename, kind),
+            Title = filename != null && IndexFor(kind).TitleByPath.TryGetValue(filename, out var title) ? title : null
+        });
     }
 
     // The read is over. For a local file, the file that is left (the input, or the file a rename wrote in its place)
@@ -494,10 +503,8 @@ internal static class UserContentFolderContext
         var renamed = read.Committed != null && !UserContentFileStore.SameFile(read.Committed, read.Input);
         var survivor = read.Committed ?? read.Input;
 
-        if (!index.TitleByPath.TryGetValue(read.Input, out var title))
-        {
-            title = content?.Title;
-        }
+        // the title is the one found at listing: a rename during the read has already moved the index entry
+        var title = read.Title ?? content?.Title;
 
         content ??= title == null ? null : find(title);
 
@@ -795,6 +802,21 @@ internal static class UserContentFolderContext
             // is case-sensitive, so it is handled like a rename: the list is read again.
             var moved = AfterCommit(plan, result, campaign) || (oldTitle != null && oldTitle != campaign.Title);
 
+            // A rename whose move failed: the file kept its old name. Reading the list again would have the game
+            // rename it on its own while the editor still holds the old file, so the old title's entries are taken
+            // out here instead and the new title's are made below.
+            if (result.Outcome == UserContentFileStore.Outcome.SavedNotMoved)
+            {
+                moved = false;
+
+                if (oldTitle != null && oldTitle != campaign.Title)
+                {
+                    pool.pool.Remove(oldTitle);
+                    pool.titleToPathMap.Remove(oldTitle);
+                    Campaigns.Listed.Remove(oldTitle);
+                }
+            }
+
             if (moved && oldTitle != null && oldTitle != campaign.Title &&
                 pool.titleToPathMap.TryGetValue(oldTitle, out var oldPath) &&
                 UserContentFileStore.SameFile(oldPath, plan.Source))
@@ -928,6 +950,18 @@ internal static class UserContentFolderContext
 
             var oldTitle = plan.Source != null && Locations.TitleByPath.TryGetValue(plan.Source, out var t) ? t : null;
             var moved = AfterCommit(plan, result, location) || (oldTitle != null && oldTitle != location.Title);
+
+            // a rename whose move failed: as for campaigns, the keys change without reading the list again
+            if (result.Outcome == UserContentFileStore.Outcome.SavedNotMoved)
+            {
+                moved = false;
+
+                if (oldTitle != null && oldTitle != location.Title)
+                {
+                    pool.pool.Remove(oldTitle);
+                    Locations.Listed.Remove(oldTitle);
+                }
+            }
 
             if (Reads.Count > 0 && Reads.Peek() is { Local: true } read && read.Kind == Kind.Location)
             {
@@ -1140,21 +1174,30 @@ internal static class UserContentFolderContext
     }
 
     // The Workshop and mod.io publishers ask the pool for the file of the item they publish by its title, which gives
-    // the title's listed file. These replace those calls: the file the item was read from, when it is still that
-    // version, else the listed file as before.
+    // the title's listed file. These replace those calls: the item's own local file whenever it has one (the file it
+    // was read from), never another file that has its title now; the listed file only for an item with no local
+    // file. A missing own file is passed on as it is, and the platform finds no content there, as it would without
+    // the mod.
+    private static string OwnFile(UserContent content, Kind kind)
+    {
+        var origin = OriginOf(content);
+
+        return origin != null && IsLocal(origin, kind) ? origin : null;
+    }
+
     public static string UploadCampaignFile(IUserCampaignPoolService pool, string title, UserContent content) =>
-        VerifiedOrigin(content, Kind.Campaign) ?? pool.BuildUserCampaignFilename(title);
+        OwnFile(content, Kind.Campaign) ?? pool.BuildUserCampaignFilename(title);
 
     public static string UploadCampaignImage(IUserCampaignPoolService pool, string title, UserContent content) =>
-        VerifiedOrigin(content, Kind.Campaign) is { } file
+        OwnFile(content, Kind.Campaign) is { } file
             ? UserContentFileStore.PreviewPath(file, ".png")
             : pool.BuildUserCampaignImageFilename(title);
 
     public static string UploadLocationFile(IUserLocationPoolService pool, string title, UserContent content) =>
-        VerifiedOrigin(content, Kind.Location) ?? pool.BuildUserLocationFilename(title);
+        OwnFile(content, Kind.Location) ?? pool.BuildUserLocationFilename(title);
 
     public static string UploadLocationImage(IUserLocationPoolService pool, string title, UserContent content) =>
-        VerifiedOrigin(content, Kind.Location) is { } file
+        OwnFile(content, Kind.Location) is { } file
             ? UserContentFileStore.PreviewPath(file, ".png")
             : pool.BuildUserLocationImageFilename(title);
 
