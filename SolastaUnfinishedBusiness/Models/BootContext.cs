@@ -212,7 +212,8 @@ internal static class BootContext
             return;
         }
 
-        var userCampaigns = Directory.GetFiles(TacticalAdventuresApplication.UserCampaignsDirectory);
+        // the campaign files directly in Campaigns and in its protected folder (issue #130); only .json files
+        var userCampaigns = UserContentFolderContext.CampaignFilesForChecks();
 
         foreach (var userCampaign in userCampaigns)
         {
@@ -233,7 +234,7 @@ internal static class BootContext
                     }
 
                     Main.Error(
-                        $"User campaign {Path.GetFileName(userCampaign)} has an invalid item reference: {referenceDefinition}");
+                        $"User campaign {UserContentFolderContext.Describe(userCampaign, UserContentFolderContext.Kind.Campaign)} has an invalid item reference: {referenceDefinition}");
                 }
 
                 foreach (var userMonster in infoJson["userMonsters"]!)
@@ -248,12 +249,12 @@ internal static class BootContext
                     }
 
                     Main.Error(
-                        $"User campaign {Path.GetFileName(userCampaign)} has an invalid monster reference: {referenceDefinition}");
+                        $"User campaign {UserContentFolderContext.Describe(userCampaign, UserContentFolderContext.Kind.Campaign)} has an invalid monster reference: {referenceDefinition}");
                 }
             }
             catch
             {
-                Main.Error($"User campaign {Path.GetFileName(userCampaign)} is really messed up.");
+                Main.Error($"User campaign {UserContentFolderContext.Describe(userCampaign, UserContentFolderContext.Kind.Campaign)} is really messed up.");
             }
         }
     }

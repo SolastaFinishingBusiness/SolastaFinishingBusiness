@@ -16,7 +16,6 @@ namespace SolastaUnfinishedBusiness.Models;
 
 internal static class DungeonMakerContext
 {
-    private const string BackupFolder = "../UserContentBackup";
     internal static readonly List<string> OutdoorRooms = [];
 
     internal static void Load()
@@ -31,32 +30,6 @@ internal static class DungeonMakerContext
         //BUGFIX: This NPC cannot fight without sense
         DatabaseHelper.MonsterDefinitions.DLC3_ElvenClans_Leralyn.Features.Add(
             DatabaseHelper.FeatureDefinitionSenses.SenseDarkvision24);
-    }
-
-    internal static void BackupAndDelete([NotNull] string path, [NotNull] UserContent userContent)
-    {
-        const int MaxBackupFilesPerLocationCampaign = 20;
-
-        var backupDirectory = Path.Combine(Main.ModFolder, BackupFolder);
-
-        Main.EnsureFolderExists(backupDirectory);
-
-        var title = userContent.Title;
-        var compliantTitle = IOHelper.GetOsCompliantFilename(title);
-        var destinationPath =
-            Path.Combine(backupDirectory, compliantTitle) + "." + DateTime.Now.ToString("yyyy-MM-dd-HH-mm-ss");
-        var backupFiles = Directory
-            .EnumerateFiles(backupDirectory, compliantTitle + "*")
-            .OrderBy(f => f)
-            .ToArray();
-
-        for (var i = 0; i <= backupFiles.Length - MaxBackupFilesPerLocationCampaign; i++)
-        {
-            File.Delete(backupFiles[i]);
-        }
-
-        File.Copy(path, destinationPath);
-        File.Delete(path);
     }
 
     internal static void AddCustomDungeonSizes(UserLocationSettingsModal __instance)
