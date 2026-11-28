@@ -1,0 +1,641 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+
+namespace SolastaUnfinishedBusiness.Models;
+
+// The file side of the Dungeon Maker's campaign and location saves, with no game code, so it can be checked on its
+// own (Tests/UserContentStoreChecks). UserContentFolderContext decides what to write and where; this class writes it.
+//
+// A save never removes the only copy of anything:
+//   1. Preflight: the target is one file name directly inside the chosen folder, and no other file holds it (or the
+//      preview names it will need). A refused save changes nothing.
+//   2. The files the save is about to replace or retire are copied aside for the backup first (staging); if that
+//      fails, nothing has changed yet.
+//   3. The new JSON (and, for a move or rename, the previews) are written to temporary files beside their targets.
+//   4. Each target that already exists is copied to a rollback file, then the temporaries are put in place.
+//   5. Any failure in 3 and 4 restores every replaced target from its rollback copy and deletes what this attempt
+//      created, so every original byte is as it was.
+//   6. Commit point: the whole new set is in place. Only then are the old files of a move or rename deleted. A file
+//      that can't be deleted is reported back (SavedWithLeftovers); the new set stays.
+//   7. The staged backup is published as one set, and old sets are pruned only after that succeeds.
+internal static class UserContentFileStore
+{
+    internal const string TempSuffix = ".fbtmp";
+    internal const string RollbackSuffix = ".fbrollback";
+    private const string StagingFolder = ".staging";
+
+    // The preview images the game and the Workshop look for beside a JSON file: the same name, .png or .jpg.
+    internal static readonly string[] PreviewExtensions = [".png", ".jpg"];
+
+    internal enum Outcome
+    {
+        Saved,
+        SavedWithLeftovers,
+        Refused,
+        Failed
+    }
+
+    internal enum Refusal
+    {
+        None,
+        InvalidName,
+        Occupied,
+        PreviewOccupied
+    }
+
+    internal sealed class SaveRequest
+    {
+        // the folder the file must sit directly in
+        internal string Folder;
+
+        // the file name without extension (already made OS-compliant by the caller)
+        internal string FileStem;
+
+        // the file's whole text, written with a line end after it as the game writes it
+        internal string Text;
+
+        // The JSON file the content was loaded from, when it is a local file, or null. Equal to the target: the file
+        // is rewritten in place. Different: a move or rename, whose old files go once the new set is complete.
+        internal string Source;
+
+        // backups: the folder, the set's name (the title's file name) and how many sets to keep; no folder, no backup
+        internal string BackupFolder;
+        internal string BackupName;
+        internal int BackupKeep = 20;
+    }
+
+    internal sealed class SaveResult
+    {
+        internal Outcome Outcome;
+        internal Refusal Refusal;
+        internal string Target;
+        internal string Error;
+        internal readonly List<string> Leftovers = [];
+
+        // set when the save succeeded but its backup could not be published; the staged copies are kept there
+        internal string BackupKeptAt;
+
+        internal bool Committed => Outcome is Outcome.Saved or Outcome.SavedWithLeftovers;
+    }
+
+    // Replaceable file operations, so the checks can make a chosen step fail.
+    internal class FileOps
+    {
+        internal static readonly FileOps Real = new();
+
+        internal virtual bool Exists(string path) => File.Exists(path);
+        internal virtual void Copy(string from, string to) => File.Copy(from, to, true);
+        internal virtual void Move(string from, string to) => File.Move(from, to);
+        internal virtual void Delete(string path) => File.Delete(path);
+        internal virtual void CreateDirectory(string path) => Directory.CreateDirectory(path);
+
+        internal virtual void WriteText(string path, string text)
+        {
+            using var writer = new StreamWriter(path);
+
+            writer.WriteLine(text);
+        }
+    }
+
+    // A full path for comparisons: absolute, normalized separators, no trailing separator.
+    internal static string Normalize(string path) =>
+        Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+
+    // Whether two paths name the same file. Windows file names ignore case, and so does the game when it compares a
+    // file name with a title (ReadCampaignFromDisk, OrdinalIgnoreCase).
+    internal static bool SameFile(string a, string b) =>
+        a != null && b != null && string.Equals(Normalize(a), Normalize(b), StringComparison.OrdinalIgnoreCase);
+
+    // Whether the path is a file directly inside the folder (not in a folder below it, not elsewhere).
+    internal static bool DirectlyIn(string path, string folder)
+    {
+        if (string.IsNullOrEmpty(path) || string.IsNullOrEmpty(folder))
+        {
+            return false;
+        }
+
+        try
+        {
+            var parent = Path.GetDirectoryName(Normalize(path));
+
+            return parent != null && string.Equals(parent, Normalize(folder), StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    // A title becomes a file name as it is (IOHelper.GetOsCompliantFilename only changes reserved device names), so
+    // a title typed into a JSON file by hand could hold a folder separator or "..". Only one plain name is accepted.
+    internal static bool IsSingleName(string stem)
+    {
+        if (string.IsNullOrWhiteSpace(stem) || stem == "." || stem == ".." ||
+            stem.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+            stem.IndexOf(Path.DirectorySeparatorChar) >= 0 || stem.IndexOf(Path.AltDirectorySeparatorChar) >= 0 ||
+            stem.IndexOf(Path.VolumeSeparatorChar) >= 0)
+        {
+            return false;
+        }
+
+        // a name ending in a dot or space is stored without it by Windows, so it would address another file
+        return !stem.EndsWith(".", StringComparison.Ordinal) && !stem.EndsWith(" ", StringComparison.Ordinal);
+    }
+
+    // The target path for a stem in a folder, or null when the stem isn't one plain name inside that folder.
+    internal static string TargetPath(string folder, string stem)
+    {
+        if (!IsSingleName(stem))
+        {
+            return null;
+        }
+
+        string target;
+
+        try
+        {
+            target = Path.Combine(folder, stem + ".json");
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+
+        return DirectlyIn(target, folder) ? target : null;
+    }
+
+    internal static string PreviewPath(string json, string extension) => Path.ChangeExtension(json, extension);
+
+    // The files that belong to a JSON file: itself and whichever previews exist.
+    internal static List<string> FileSet(string json, FileOps ops)
+    {
+        var set = new List<string>();
+
+        if (json == null)
+        {
+            return set;
+        }
+
+        if (ops.Exists(json))
+        {
+            set.Add(json);
+        }
+
+        set.AddRange(PreviewExtensions.Select(e => PreviewPath(json, e)).Where(ops.Exists));
+
+        return set;
+    }
+
+    internal static SaveResult Save(SaveRequest request, FileOps ops = null)
+    {
+        ops ??= FileOps.Real;
+
+        var result = new SaveResult();
+        var target = TargetPath(request.Folder, request.FileStem);
+
+        result.Target = target;
+
+        if (target == null)
+        {
+            return Refuse(result, Refusal.InvalidName);
+        }
+
+        var inPlace = request.Source != null && SameFile(request.Source, target);
+        var moving = request.Source != null && !inPlace;
+
+        // another file already holds the target: never overwritten by a save that didn't load it
+        if (!inPlace && ops.Exists(target))
+        {
+            return Refuse(result, Refusal.Occupied);
+        }
+
+        // a move or rename carries its previews; their new names must be free (an orphan preview is someone's file)
+        var previews = new List<(string From, string To)>();
+
+        if (moving)
+        {
+            foreach (var extension in PreviewExtensions)
+            {
+                var from = PreviewPath(request.Source, extension);
+
+                if (!ops.Exists(from))
+                {
+                    continue;
+                }
+
+                var to = PreviewPath(target, extension);
+
+                if (ops.Exists(to))
+                {
+                    return Refuse(result, Refusal.PreviewOccupied);
+                }
+
+                previews.Add((from, to));
+            }
+        }
+
+        string staging;
+
+        try
+        {
+            ops.CreateDirectory(request.Folder);
+            staging = Stage(request, inPlace ? target : request.Source, ops);
+        }
+        catch (Exception e)
+        {
+            return Fail(result, "backup: " + e.Message);
+        }
+
+        var temps = new List<(string Temp, string To)>();
+        var replaced = new List<(string To, string Rollback)>();
+        var created = new List<string>();
+
+        try
+        {
+            var jsonTemp = target + TempSuffix;
+
+            DeleteIfThere(jsonTemp, ops);
+            ops.WriteText(jsonTemp, request.Text);
+            temps.Add((jsonTemp, target));
+
+            foreach (var (from, to) in previews)
+            {
+                var temp = to + TempSuffix;
+
+                DeleteIfThere(temp, ops);
+                ops.Copy(from, temp);
+                temps.Add((temp, to));
+            }
+
+            foreach (var (temp, to) in temps)
+            {
+                if (ops.Exists(to))
+                {
+                    var rollback = to + RollbackSuffix;
+
+                    ops.Copy(to, rollback);
+                    replaced.Add((to, rollback));
+                    ops.Copy(temp, to);
+                    ops.Delete(temp);
+                }
+                else
+                {
+                    ops.Move(temp, to);
+                    created.Add(to);
+                }
+            }
+        }
+        catch (Exception e)
+        {
+            var undone = RollBack(temps, replaced, created, ops);
+
+            DiscardStaging(staging, ops);
+
+            return Fail(result, undone ? e.Message : e.Message + " (and restoring the earlier files failed)");
+        }
+
+        // commit point: the whole new set is in place
+        foreach (var (_, rollback) in replaced)
+        {
+            TryDelete(rollback, ops);
+        }
+
+        if (moving)
+        {
+            foreach (var old in FileSet(request.Source, ops))
+            {
+                if (!TryDelete(old, ops))
+                {
+                    result.Leftovers.Add(old);
+                }
+            }
+        }
+
+        result.Outcome = result.Leftovers.Count == 0 ? Outcome.Saved : Outcome.SavedWithLeftovers;
+        Publish(request, staging, result, ops);
+
+        return result;
+    }
+
+    // Deletes a JSON file and its previews, with a backup of them first. Returns the files that could not be deleted.
+    internal static List<string> DeleteSet(string json, string backupFolder, string backupName, int keep,
+        FileOps ops = null)
+    {
+        ops ??= FileOps.Real;
+
+        var request = new SaveRequest { BackupFolder = backupFolder, BackupName = backupName, BackupKeep = keep };
+        var leftovers = new List<string>();
+        string staging = null;
+
+        try
+        {
+            staging = Stage(request, json, ops);
+        }
+        catch (Exception)
+        {
+            // a delete the author confirmed still goes ahead without its backup
+        }
+
+        foreach (var file in FileSet(json, ops))
+        {
+            if (!TryDelete(file, ops))
+            {
+                leftovers.Add(file);
+            }
+        }
+
+        Publish(request, staging, new SaveResult(), ops);
+
+        return leftovers;
+    }
+
+    // Copies the files that belong to json into a folder of their own under the backup folder; null when there is
+    // nothing to back up or no backup folder.
+    private static string Stage(SaveRequest request, string json, FileOps ops)
+    {
+        if (string.IsNullOrEmpty(request.BackupFolder) || string.IsNullOrEmpty(request.BackupName))
+        {
+            return null;
+        }
+
+        var files = FileSet(json, ops);
+
+        if (files.Count == 0)
+        {
+            return null;
+        }
+
+        var staging = Path.Combine(request.BackupFolder, StagingFolder, Guid.NewGuid().ToString("N"));
+
+        ops.CreateDirectory(staging);
+
+        try
+        {
+            foreach (var file in files)
+            {
+                ops.Copy(file, Path.Combine(staging, "content" + Path.GetExtension(file).ToLowerInvariant()));
+            }
+        }
+        catch (Exception)
+        {
+            DiscardStaging(staging, ops);
+
+            throw;
+        }
+
+        return staging;
+    }
+
+    // Moves the staged copies to "<name>.<time>.<ext>" in the backup folder, then prunes the oldest sets of that name.
+    private static void Publish(SaveRequest request, string staging, SaveResult result, FileOps ops)
+    {
+        if (staging == null)
+        {
+            return;
+        }
+
+        try
+        {
+            var stamp = DateTime.Now.ToString("yyyy-MM-dd-HH-mm-ss-fff");
+            var setName = request.BackupName + "." + stamp;
+            var number = 1;
+
+            while (ops.Exists(Path.Combine(request.BackupFolder, setName + ".json")))
+            {
+                setName = request.BackupName + "." + stamp + "-" + number++;
+            }
+
+            foreach (var extension in new[] { ".json" }.Concat(PreviewExtensions))
+            {
+                var staged = Path.Combine(staging, "content" + extension);
+
+                if (ops.Exists(staged))
+                {
+                    ops.Move(staged, Path.Combine(request.BackupFolder, setName + extension));
+                }
+            }
+
+            DiscardStaging(staging, ops);
+        }
+        catch (Exception)
+        {
+            result.BackupKeptAt = staging;
+
+            return;
+        }
+
+        try
+        {
+            Prune(request.BackupFolder, request.BackupName, request.BackupKeep, ops);
+        }
+        catch (Exception)
+        {
+            // pruning is housekeeping; the new backup is already in place
+        }
+    }
+
+    // Keeps the newest `keep` backup sets of a name. Sets are "<name>.<time>" plus an optional "-n" and extension;
+    // files made before this store (no extension, time to the second) count as sets of their own.
+    internal static void Prune(string folder, string name, int keep, FileOps ops = null)
+    {
+        ops ??= FileOps.Real;
+
+        if (!Directory.Exists(folder))
+        {
+            return;
+        }
+
+        var pattern = new Regex("^" + Regex.Escape(name) +
+                                @"\.(\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}(?:-\d{3})?(?:-\d+)?)(?:\.(?:json|png|jpg))?$",
+            RegexOptions.IgnoreCase);
+        var sets = Directory.GetFiles(folder)
+            .Select(f => (File: f, Match: pattern.Match(Path.GetFileName(f))))
+            .Where(x => x.Match.Success)
+            .GroupBy(x => x.Match.Groups[1].Value, StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(g => g.Key, StringComparer.Ordinal)
+            .ToList();
+
+        foreach (var set in sets.Skip(Math.Max(keep, 1)))
+        {
+            foreach (var (file, _) in set)
+            {
+                TryDelete(file, ops);
+            }
+        }
+    }
+
+    private static bool RollBack(List<(string Temp, string To)> temps, List<(string To, string Rollback)> replaced,
+        List<string> created, FileOps ops)
+    {
+        var ok = true;
+
+        foreach (var (to, rollback) in replaced)
+        {
+            try
+            {
+                ops.Copy(rollback, to);
+                ops.Delete(rollback);
+            }
+            catch (Exception)
+            {
+                // the rollback copy stays beside the file, so the earlier version can still be recovered by hand
+                ok = false;
+            }
+        }
+
+        foreach (var file in created)
+        {
+            ok &= TryDelete(file, ops);
+        }
+
+        foreach (var (temp, _) in temps)
+        {
+            TryDelete(temp, ops);
+        }
+
+        return ok;
+    }
+
+    private static void DiscardStaging(string staging, FileOps ops)
+    {
+        if (staging == null)
+        {
+            return;
+        }
+
+        foreach (var extension in new[] { ".json" }.Concat(PreviewExtensions))
+        {
+            TryDelete(Path.Combine(staging, "content" + extension), ops);
+        }
+
+        try
+        {
+            Directory.Delete(staging);
+        }
+        catch (Exception)
+        {
+            // an empty folder left in the backup's staging area does no harm
+        }
+    }
+
+    private static void DeleteIfThere(string path, FileOps ops)
+    {
+        if (ops.Exists(path))
+        {
+            ops.Delete(path);
+        }
+    }
+
+    private static bool TryDelete(string path, FileOps ops)
+    {
+        try
+        {
+            if (ops.Exists(path))
+            {
+                ops.Delete(path);
+            }
+
+            return true;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    private static SaveResult Refuse(SaveResult result, Refusal refusal)
+    {
+        result.Outcome = Outcome.Refused;
+        result.Refusal = refusal;
+
+        return result;
+    }
+
+    private static SaveResult Fail(SaveResult result, string error)
+    {
+        result.Outcome = Outcome.Failed;
+        result.Error = error;
+
+        return result;
+    }
+
+    // ---- listing ----
+
+    // A file found in a local folder, with what a read-only look at it found.
+    internal sealed class Candidate
+    {
+        internal string Path;
+
+        // the title in the file (the game knows content by its title)
+        internal string Title;
+
+        // whether the game's reader would admit it to its list (kind, version and the campaign marker)
+        internal bool Eligible;
+
+        // whether it is in the mod's protected folder
+        internal bool Protected;
+    }
+
+    internal sealed class Listing
+    {
+        // the files to hand to the game's reader, in order: protected winners, other winners, then files the game
+        // would reject anyway (it reads and drops those without writing them)
+        internal readonly List<string> Files = [];
+
+        // per title, the file listed for it
+        internal readonly Dictionary<string, string> Listed = new(StringComparer.Ordinal);
+
+        // per title, the other files with that title, which the game is not shown
+        internal readonly Dictionary<string, List<string>> Hidden = new(StringComparer.Ordinal);
+    }
+
+    // Picks one file per title. A valid protected file wins over a top-folder one; within a folder, the file whose
+    // name matches its title wins, then the first by name. A protected file the game would reject never hides a
+    // valid one, because only eligible files compete. `stem` turns a title into its file name.
+    internal static Listing Select(IEnumerable<Candidate> candidates, Func<string, string> stem)
+    {
+        var listing = new Listing();
+        var all = candidates.ToList();
+        var eligible = all.Where(c => c.Eligible && !string.IsNullOrEmpty(c.Title)).ToList();
+
+        foreach (var group in eligible.GroupBy(c => c.Title, StringComparer.Ordinal))
+        {
+            var ordered = group
+                .OrderByDescending(c => c.Protected)
+                .ThenByDescending(c => NameMatches(c, stem))
+                .ThenBy(c => c.Path, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            listing.Listed[group.Key] = ordered[0].Path;
+
+            if (ordered.Count > 1)
+            {
+                listing.Hidden[group.Key] = ordered.Skip(1).Select(c => c.Path).ToList();
+            }
+        }
+
+        var winners = new HashSet<string>(listing.Listed.Values, StringComparer.OrdinalIgnoreCase);
+
+        listing.Files.AddRange(all.Where(c => c.Protected && winners.Contains(c.Path)).Select(c => c.Path));
+        listing.Files.AddRange(all.Where(c => !c.Protected && winners.Contains(c.Path)).Select(c => c.Path));
+        listing.Files.AddRange(all.Where(c => !c.Eligible || string.IsNullOrEmpty(c.Title)).Select(c => c.Path));
+
+        return listing;
+    }
+
+    private static bool NameMatches(Candidate candidate, Func<string, string> stem)
+    {
+        try
+        {
+            return string.Equals(System.IO.Path.GetFileNameWithoutExtension(candidate.Path), stem(candidate.Title),
+                StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+}
