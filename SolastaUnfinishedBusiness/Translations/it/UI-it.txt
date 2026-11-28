@@ -62,3 +62,7 @@ Message/&FbContentBackupFailedDescription=Il file è stato salvato, ma non è st
 Message/&FbContentClashTitle=Nomi usati da più file
 Message/&FbCampaignClashDescription=Queste campagne condividono il nome con un altro file. %ModName% ne elenca una; le altre restano nascoste finché non vengono rinominate o rimosse:{0}
 Message/&FbLocationClashDescription=Questi luoghi condividono il nome con un altro file. %ModName% ne elenca uno; gli altri restano nascosti finché non vengono rinominati o rimossi:{0}
+Message/&FbContentNotRestoredDescription=Non è stato possibile salvare il file ({0}), e anche il ripristino dei file precedenti non è riuscito. Le copie dei file precedenti si trovano in {1}. Le tue modifiche sono ancora nell'editor.
+Message/&FbContentDeleteFailedTitle=Non eliminato
+Message/&FbContentDeleteFailedDescription=Non è stato eliminato nulla, perché non è stato possibile fare il backup ({0}).
+Message/&FbContentPublishSaveFailedDescription=L'elemento è stato pubblicato, ma non è stato possibile salvarne l'ID di pubblicazione nel file locale ({0}). Salva di nuovo la campagna prima del prossimo aggiornamento.

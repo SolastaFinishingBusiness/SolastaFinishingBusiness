@@ -62,3 +62,7 @@ Message/&FbContentBackupFailedDescription=The file was saved, but its backup cou
 Message/&FbContentClashTitle=Names used by more than one file
 Message/&FbCampaignClashDescription=These campaigns share a name with another file. %ModName% lists one of them; the others are hidden until renamed or removed:{0}
 Message/&FbLocationClashDescription=These locations share a name with another file. %ModName% lists one of them; the others are hidden until renamed or removed:{0}
+Message/&FbContentNotRestoredDescription=The file couldn't be saved ({0}), and putting the earlier files back also failed. Copies of the earlier files are kept in {1}. Your changes are still in the editor.
+Message/&FbContentDeleteFailedTitle=Not deleted
+Message/&FbContentDeleteFailedDescription=Nothing was deleted, because the backup couldn't be made ({0}).
+Message/&FbContentPublishSaveFailedDescription=The item was published, but its published ID couldn't be saved in the local file ({0}). Save the campaign again before the next update.

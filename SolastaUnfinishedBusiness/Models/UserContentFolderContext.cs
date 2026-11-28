@@ -179,9 +179,26 @@ internal static class UserContentFolderContext
     // ---- listing ----
 
     // Replaces Directory.GetFiles(UserCampaignsDirectory, "*.json") at the start of UserCampaignPoolManager.
-    // EnumeratePool. The game compares this list with the previous one to skip re-reading when nothing changed, so
-    // the protected folder's files take part in that comparison too.
-    public static string[] ListCampaignFiles(string folder, string pattern) => List(Kind.Campaign, folder, pattern);
+    // EnumeratePool (the transpiler adds the pool as a third argument). The game compares this list with the previous
+    // one to skip re-reading when nothing changed, so the protected folder's files take part in that comparison too.
+    // The comparison only sees file names: when a title moved to another file without any name changing (a title
+    // edited in a file by hand), the pool's remembered names are dropped so it reads the files again, and the pool and
+    // the index describe the same titles.
+    public static string[] ListCampaignFiles(string folder, string pattern, UserCampaignPoolManager pool)
+    {
+        var before = Campaigns.Listed;
+        var files = List(Kind.Campaign, folder, pattern);
+        var after = Campaigns.Listed;
+
+        if (pool != null && (before.Count != after.Count ||
+                             before.Any(b => !after.TryGetValue(b.Key, out var p) ||
+                                             !UserContentFileStore.SameFile(p, b.Value))))
+        {
+            pool.previousFilenames = null;
+        }
+
+        return files;
+    }
 
     // The same for UserLocationPoolManager.EnumeratePool.
     public static string[] ListLocationFiles(string folder, string pattern) => List(Kind.Location, folder, pattern);
@@ -208,6 +225,18 @@ internal static class UserContentFolderContext
             var candidates = top.Select(f => Inspect(kind, f, false))
                 .Concat(protectedFiles.Select(f => Inspect(kind, f, true)))
                 .ToList();
+
+            // A file that wins a contested title hides the others, so it must be readable as a whole: a damaged
+            // protected file never hides a valid one. Only titles with more than one file are checked this way.
+            foreach (var group in candidates.Where(c => c.Eligible && c.Title != null)
+                         .GroupBy(c => c.Title, StringComparer.Ordinal).Where(g => g.Count() > 1))
+            {
+                foreach (var candidate in group.Where(c => !WholeFileReadable(c.Path)))
+                {
+                    candidate.Eligible = false;
+                }
+            }
+
             var listing = UserContentFileStore.Select(candidates, Stem);
             var index = IndexFor(kind);
 
@@ -302,6 +331,25 @@ internal static class UserContentFolderContext
         }
 
         return candidate;
+    }
+
+    // Whether the whole file is well-formed JSON (Newtonsoft reads every token).
+    private static bool WholeFileReadable(string path)
+    {
+        try
+        {
+            using var reader = new JsonTextReader(new StringReader(File.ReadAllText(path)));
+
+            while (reader.Read())
+            {
+            }
+
+            return true;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
     }
 
     private static void LogClashes(Kind kind, Index index)
@@ -427,9 +475,10 @@ internal static class UserContentFolderContext
     }
 
     // Replaces File.Delete(filename) in ReadCampaignFromDisk and ReadLocationFromDisk. The game deletes the file it
-    // read once it has saved it under its title's name, but it counts that save as done even when it failed or was
-    // refused (its flag is set unconditionally after the call). The file is only deleted when this read committed a
-    // different file.
+    // read once it has saved it under its title's name, and counts that save as done even when it failed or was
+    // refused (its flag is set unconditionally after the call). For a local file the rename is a move in the file
+    // store (PlanFor gives the read's file as the source), which backs up the old file and its previews, moves the
+    // previews, and removes the old file only once the new one is in place; so nothing is deleted here.
     public static void DeleteReadInput(string filename)
     {
         var read = Reads.Count > 0 ? Reads.Peek() : null;
@@ -441,22 +490,11 @@ internal static class UserContentFolderContext
             return;
         }
 
-        if (read.Committed == null || UserContentFileStore.SameFile(read.Committed, filename))
+        if (File.Exists(filename))
         {
-            Main.Info($"Dungeon Maker file kept: {Describe(filename, read.Kind)} wasn't saved under its title's " +
-                      "name, so it stays as it is.");
-
-            return;
-        }
-
-        try
-        {
-            File.Delete(filename);
-        }
-        catch (Exception e)
-        {
-            Main.Error($"Couldn't remove {Describe(filename, read.Kind)} after saving it as " +
-                       $"{Describe(read.Committed, read.Kind)}: {e.Message}");
+            Main.Info($"Dungeon Maker file kept: {Describe(filename, read.Kind)} " + (read.Committed == null
+                ? "wasn't saved under its title's name, so it stays as it is."
+                : $"was saved as {Describe(read.Committed, read.Kind)}, but couldn't be removed."));
         }
     }
 
@@ -590,23 +628,39 @@ internal static class UserContentFolderContext
 
         var stem = Stem(content.Title);
 
-        // a rewrite while the game reads a file: the file's own folder, under its title's name
+        // A rewrite while the game reads a file: the file's own folder, under its title's name. The file read is the
+        // source, so a changed name is a move of that file and its previews (refused when the name is taken).
         if (Reads.Count > 0 && Reads.Peek() is { Local: true } read && read.Kind == kind)
         {
-            var folder = Path.GetDirectoryName(read.Input);
-            var target = UserContentFileStore.TargetPath(folder, stem);
-
             return new Plan
             {
                 Kind = kind,
                 Content = content,
-                Folder = folder,
+                Folder = Path.GetDirectoryName(read.Input),
                 FileStem = stem,
-                Source = target != null && UserContentFileStore.SameFile(target, read.Input) ? read.Input : null
+                Source = read.Input
             };
         }
 
-        // any other save: back to the title's own file, under the name it has
+        // Any other save (the Workshop publisher writing the published item's ID, the translator): back to the file
+        // this object was read from, under the name it has, even when the list has changed since (that file was
+        // removed, or another file now wins the title). If it no longer exists, it is written there again as a new
+        // file, which is refused if another file took its place.
+        var origin = OriginOf(content);
+
+        if (origin != null && IsLocal(origin, kind))
+        {
+            return new Plan
+            {
+                Kind = kind,
+                Content = content,
+                Folder = Path.GetDirectoryName(origin),
+                FileStem = Path.GetFileNameWithoutExtension(origin),
+                Source = File.Exists(origin) ? origin : null
+            };
+        }
+
+        // with no file of its own: the title's listed file, under the name it has
         if (IndexFor(kind).Listed.TryGetValue(content.Title ?? string.Empty, out var listed) && File.Exists(listed))
         {
             return new Plan
@@ -636,23 +690,34 @@ internal static class UserContentFolderContext
 
         var plan = PlanFor(Kind.Campaign, campaign);
 
+        // A rewrite during a read belongs to that read: it never replaces the report of the save that started the
+        // read (an author save that moved files reads the list again, below).
+        var inRead = Reads.Count > 0;
+        SaveReport report = null;
+
         try
         {
             campaign.PreSaveJson();
 
             var result = Write(plan, DungeonMakerStampContext.StampedJson(campaign));
 
-            _last = new SaveReport { Result = result, Kind = Kind.Campaign, Source = plan.Source };
+            report = new SaveReport { Result = result, Kind = Kind.Campaign, Source = plan.Source };
+
+            if (!inRead)
+            {
+                _last = report;
+            }
 
             if (!result.Committed)
             {
                 return;
             }
 
-            SendToCloud(pool.WritingData, campaign.IsBuiltIn, result.Target, pool.ContentType);
-
             var oldTitle = plan.Source != null && Campaigns.TitleByPath.TryGetValue(plan.Source, out var t) ? t : null;
-            var moved = AfterCommit(plan, result, campaign);
+
+            // A title change that keeps the file (only the case of its letters differs) changes the pool's key, which
+            // is case-sensitive, so it is handled like a rename: the list is read again.
+            var moved = AfterCommit(plan, result, campaign) || (oldTitle != null && oldTitle != campaign.Title);
 
             if (moved && oldTitle != null && oldTitle != campaign.Title &&
                 pool.titleToPathMap.TryGetValue(oldTitle, out var oldPath) &&
@@ -702,8 +767,11 @@ internal static class UserContentFolderContext
                 CampaignRequirement.InstalledBySave = null;
             }
 
+            // the platform's copy comes after the local bookkeeping, which a cloud failure doesn't stop
+            SendToCloud(pool.WritingData, campaign.IsBuiltIn, result.Target, pool.ContentType, campaign.Title);
+
             // never while the game is reading the list: that read is the list being made
-            if (moved && Reads.Count == 0)
+            if (moved && !inRead)
             {
                 // A move or rename changes which files exist: the list is read again from disk with the usual
                 // rules, which also lists a file that was hidden behind the old one.
@@ -717,7 +785,15 @@ internal static class UserContentFolderContext
         catch (Exception e)
         {
             Main.Error($"Exception caught when saving user campaign file {campaign.Title}: {e}");
-            _last ??= Failed(Kind.Campaign, plan, e.Message);
+            report ??= Failed(Kind.Campaign, plan, e.Message);
+        }
+        finally
+        {
+            // the reads of a re-list may have saved files too; the report stays this save's own
+            if (!inRead)
+            {
+                _last = report;
+            }
         }
     }
 
@@ -732,6 +808,8 @@ internal static class UserContentFolderContext
         }
 
         var plan = PlanFor(Kind.Location, location);
+        var inRead = Reads.Count > 0;
+        SaveReport report = null;
 
         try
         {
@@ -739,16 +817,20 @@ internal static class UserContentFolderContext
 
             var result = Write(plan, DungeonMakerStampContext.StampedJson(location));
 
-            _last = new SaveReport { Result = result, Kind = Kind.Location, Source = plan.Source };
+            report = new SaveReport { Result = result, Kind = Kind.Location, Source = plan.Source };
+
+            if (!inRead)
+            {
+                _last = report;
+            }
 
             if (!result.Committed)
             {
                 return;
             }
 
-            SendToCloud(pool.WritingData, location.IsBuiltIn, result.Target, pool.ContentType);
-
-            var moved = AfterCommit(plan, result, location);
+            var oldTitle = plan.Source != null && Locations.TitleByPath.TryGetValue(plan.Source, out var t) ? t : null;
+            var moved = AfterCommit(plan, result, location) || (oldTitle != null && oldTitle != location.Title);
 
             if (Reads.Count > 0 && Reads.Peek() is { Local: true } read && read.Kind == Kind.Location)
             {
@@ -767,8 +849,10 @@ internal static class UserContentFolderContext
                 }
             }
 
+            SendToCloud(pool.WritingData, location.IsBuiltIn, result.Target, pool.ContentType, location.Title);
+
             // never while the game is reading the list: that read is the list being made
-            if (moved && Reads.Count == 0)
+            if (moved && !inRead)
             {
                 Relist(pool);
             }
@@ -780,7 +864,14 @@ internal static class UserContentFolderContext
         catch (Exception e)
         {
             Main.Error($"Exception caught when saving user location file {location.Title}: {e}");
-            _last ??= Failed(Kind.Location, plan, e.Message);
+            report ??= Failed(Kind.Location, plan, e.Message);
+        }
+        finally
+        {
+            if (!inRead)
+            {
+                _last = report;
+            }
         }
     }
 
@@ -804,7 +895,7 @@ internal static class UserContentFolderContext
             Text = text,
             Source = plan.Source,
             BackupFolder = BackupFolder,
-            BackupName = Stem(plan.Content.Title),
+            BackupName = plan.Source != null ? Path.GetFileNameWithoutExtension(plan.Source) : plan.FileStem,
             BackupKeep = BackupKeep
         });
 
@@ -833,16 +924,24 @@ internal static class UserContentFolderContext
         return result;
     }
 
-    // The game hands every saved file to the platform's cloud storage when a handler is set (not on Steam).
+    // The game hands every saved file to the platform's cloud storage when a handler is set. A failure there is
+    // logged; the file on disk is saved either way.
     private static void SendToCloud(CloudDataDefinitions.WritingDataHandler handler, bool builtIn, string path,
-        string contentType)
+        string contentType, string title)
     {
         if (handler == null || builtIn)
         {
             return;
         }
 
-        handler(File.ReadAllBytes(path), contentType, Path.GetFileName(path));
+        try
+        {
+            handler(File.ReadAllBytes(path), contentType, Path.GetFileName(path));
+        }
+        catch (Exception e)
+        {
+            Main.Error($"Dungeon Maker {contentType} '{title}' saved, but its cloud copy failed: {e.Message}");
+        }
     }
 
     // After a committed save: the content's record and the index follow the new file. Returns whether files moved
@@ -939,26 +1038,50 @@ internal static class UserContentFolderContext
         return locations.BuildUserLocationImageFilename(title);
     }
 
-    // Replaces UserCampaignPoolManager.DeleteUserCampaign: the listed file and both previews go (with a backup), and
-    // a file hidden behind it is listed.
-    internal static List<string> DeleteCampaign(UserCampaignPoolManager pool, string title)
+    // Replaces UserCampaignPoolManager.DeleteUserCampaign. Only the title's listed local file is deleted (with both
+    // previews and a backup first); an entry with no listed local file (a Workshop item) only leaves the list, as
+    // no file of the mod's index belongs to it. Nothing is deleted when the backup can't be made. The platform's
+    // cloud copy is told only once the local file is gone. A file hidden behind the deleted one is listed.
+    internal static UserContentFileStore.DeleteResult DeleteCampaign(UserCampaignPoolManager pool, string title)
     {
+        var result = new UserContentFileStore.DeleteResult();
+
         if (title == null || !pool.pool.ContainsKey(title))
         {
-            return [];
+            return result;
         }
 
-        var path = TryListedFile(Kind.Campaign, title, out var listed) ? listed : pool.BuildUserCampaignFilename(title);
+        if (TryListedFile(Kind.Campaign, title, out var path) && IsLocal(path, Kind.Campaign) && File.Exists(path))
+        {
+            result = UserContentFileStore.DeleteSet(path, BackupFolder, Path.GetFileNameWithoutExtension(path),
+                BackupKeep);
 
-        pool.DeletingData?.Invoke(pool.ContentType, Path.GetFileName(path));
+            if (!result.Deleted)
+            {
+                Main.Error($"Dungeon Maker campaign '{title}' not deleted: {result.Error}");
 
-        var leftovers = UserContentFileStore.DeleteSet(path, BackupFolder, Stem(title), BackupKeep);
+                return result;
+            }
+
+            if (!File.Exists(path))
+            {
+                pool.DeletingData?.Invoke(pool.ContentType, Path.GetFileName(path));
+            }
+        }
+        else
+        {
+            result.Deleted = true;
+        }
 
         pool.pool.Remove(title);
         pool.titleToPathMap.Remove(title);
-        Forget(Kind.Campaign, title, path);
 
-        if (Campaigns.Hidden.ContainsKey(title) || leftovers.Count > 0)
+        if (path != null)
+        {
+            Forget(Kind.Campaign, title, path);
+        }
+
+        if (Campaigns.Hidden.ContainsKey(title) || result.Leftovers.Count > 0)
         {
             Relist(pool);
         }
@@ -967,27 +1090,52 @@ internal static class UserContentFolderContext
             pool.UserCampaignPoolRefreshed?.Invoke();
         }
 
-        return leftovers;
+        return result;
     }
 
-    // Replaces UserLocationPoolManager.DeleteUserLocation, as DeleteCampaign does.
-    internal static List<string> DeleteLocation(UserLocationPoolManager pool, string title)
+    // Replaces UserLocationPoolManager.DeleteUserLocation. Only the title's listed local file is deleted (with both
+    // previews and a backup first); an entry with no listed local file (a Workshop item) only leaves the list, as
+    // no file of the mod's index belongs to it. Nothing is deleted when the backup can't be made. The platform's
+    // cloud copy is told only once the local file is gone. A file hidden behind the deleted one is listed.
+    internal static UserContentFileStore.DeleteResult DeleteLocation(UserLocationPoolManager pool, string title)
     {
+        var result = new UserContentFileStore.DeleteResult();
+
         if (title == null || !pool.pool.ContainsKey(title))
         {
-            return [];
+            return result;
         }
 
-        var path = TryListedFile(Kind.Location, title, out var listed) ? listed : pool.BuildUserLocationFilename(title);
+        if (TryListedFile(Kind.Location, title, out var path) && IsLocal(path, Kind.Location) && File.Exists(path))
+        {
+            result = UserContentFileStore.DeleteSet(path, BackupFolder, Path.GetFileNameWithoutExtension(path),
+                BackupKeep);
 
-        pool.DeletingData?.Invoke(pool.ContentType, Path.GetFileName(path));
+            if (!result.Deleted)
+            {
+                Main.Error($"Dungeon Maker location '{title}' not deleted: {result.Error}");
 
-        var leftovers = UserContentFileStore.DeleteSet(path, BackupFolder, Stem(title), BackupKeep);
+                return result;
+            }
+
+            if (!File.Exists(path))
+            {
+                pool.DeletingData?.Invoke(pool.ContentType, Path.GetFileName(path));
+            }
+        }
+        else
+        {
+            result.Deleted = true;
+        }
 
         pool.pool.Remove(title);
-        Forget(Kind.Location, title, path);
 
-        if (Locations.Hidden.ContainsKey(title) || leftovers.Count > 0)
+        if (path != null)
+        {
+            Forget(Kind.Location, title, path);
+        }
+
+        if (Locations.Hidden.ContainsKey(title) || result.Leftovers.Count > 0)
         {
             Relist(pool);
         }
@@ -996,7 +1144,7 @@ internal static class UserContentFolderContext
             pool.UserLocationPoolRefreshed?.Invoke();
         }
 
-        return leftovers;
+        return result;
     }
 
     private static void Forget(Kind kind, string title, string path)

@@ -62,3 +62,7 @@ Message/&FbContentBackupFailedDescription=El archivo se guardó, pero no se pudo
 Message/&FbContentClashTitle=Nombres usados por más de un archivo
 Message/&FbCampaignClashDescription=Estas campañas comparten nombre con otro archivo. %ModName% muestra una de ellas; las demás quedan ocultas hasta que se les cambie el nombre o se eliminen:{0}
 Message/&FbLocationClashDescription=Estas ubicaciones comparten nombre con otro archivo. %ModName% muestra una de ellas; las demás quedan ocultas hasta que se les cambie el nombre o se eliminen:{0}
+Message/&FbContentNotRestoredDescription=No se pudo guardar el archivo ({0}), y tampoco se pudieron restaurar los archivos anteriores. Las copias de los archivos anteriores están en {1}. Tus cambios siguen en el editor.
+Message/&FbContentDeleteFailedTitle=No eliminado
+Message/&FbContentDeleteFailedDescription=No se eliminó nada porque no se pudo hacer la copia de seguridad ({0}).
+Message/&FbContentPublishSaveFailedDescription=El elemento se publicó, pero su ID de publicación no se pudo guardar en el archivo local ({0}). Vuelve a guardar la campaña antes de la próxima actualización.

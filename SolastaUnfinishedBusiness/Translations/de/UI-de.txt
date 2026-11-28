@@ -62,3 +62,7 @@ Message/&FbContentBackupFailedDescription=Die Datei wurde gespeichert, aber ihre
 Message/&FbContentClashTitle=Namen, die mehrere Dateien verwenden
 Message/&FbCampaignClashDescription=Diese Kampagnen teilen ihren Namen mit einer anderen Datei. %ModName% führt eine davon auf; die anderen sind verborgen, bis sie umbenannt oder entfernt werden:{0}
 Message/&FbLocationClashDescription=Diese Orte teilen ihren Namen mit einer anderen Datei. %ModName% führt einen davon auf; die anderen sind verborgen, bis sie umbenannt oder entfernt werden:{0}
+Message/&FbContentNotRestoredDescription=Die Datei konnte nicht gespeichert werden ({0}), und auch das Zurücklegen der früheren Dateien ist fehlgeschlagen. Kopien der früheren Dateien liegen in {1}. Deine Änderungen sind noch im Editor.
+Message/&FbContentDeleteFailedTitle=Nicht gelöscht
+Message/&FbContentDeleteFailedDescription=Es wurde nichts gelöscht, da die Sicherung nicht angelegt werden konnte ({0}).
+Message/&FbContentPublishSaveFailedDescription=Das Element wurde veröffentlicht, aber seine Veröffentlichungs-ID konnte nicht in der lokalen Datei gespeichert werden ({0}). Speichere die Kampagne vor der nächsten Aktualisierung erneut.

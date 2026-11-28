@@ -62,3 +62,7 @@ Message/&FbContentBackupFailedDescription=ファイルは保存されました�
 Message/&FbContentClashTitle=複数のファイルで使われている名前
 Message/&FbCampaignClashDescription=次のキャンペーンは別のファイルと同じ名前です。%ModName%はそのうち1つを表示し、その他は名前を変更するか削除するまで表示されません:{0}
 Message/&FbLocationClashDescription=次のロケーションは別のファイルと同じ名前です。%ModName%はそのうち1つを表示し、その他は名前を変更するか削除するまで表示されません:{0}
+Message/&FbContentNotRestoredDescription=ファイルを保存できず（{0}）、以前のファイルを元に戻すこともできませんでした。以前のファイルのコピーは{1}にあります。変更内容はエディターに残っています。
+Message/&FbContentDeleteFailedTitle=削除されませんでした
+Message/&FbContentDeleteFailedDescription=バックアップを作成できなかったため（{0}）、何も削除されませんでした。
+Message/&FbContentPublishSaveFailedDescription=アイテムは公開されましたが、公開IDをローカルファイルに保存できませんでした（{0}）。次の更新の前にキャンペーンをもう一度保存してください。

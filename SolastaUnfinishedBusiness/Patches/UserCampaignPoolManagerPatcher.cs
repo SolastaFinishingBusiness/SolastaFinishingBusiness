@@ -44,7 +44,7 @@ public static class UserCampaignPoolManagerPatcher
         [UsedImplicitly]
         public static bool Prefix(UserCampaignPoolManager __instance, string title)
         {
-            UserContentSaveUi.ReportDeleteLeftovers(Kind.Campaign, DeleteCampaign(__instance, title));
+            UserContentSaveUi.ReportDelete(Kind.Campaign, DeleteCampaign(__instance, title));
 
             return false;
         }
@@ -88,13 +88,15 @@ public static class UserCampaignPoolManagerPatcher
         public static IEnumerable<CodeInstruction> Transpiler([NotNull] IEnumerable<CodeInstruction> instructions)
         {
             var getFiles = typeof(Directory).GetMethod(nameof(Directory.GetFiles), [typeof(string), typeof(string)]);
-            var list = new Func<string, string, string[]>(ListCampaignFiles).Method;
+            var list = new Func<string, string, UserCampaignPoolManager, string[]>(ListCampaignFiles).Method;
             var refreshed = AccessTools.PropertyGetter(typeof(UserCampaignPoolManager),
                 nameof(UserCampaignPoolManager.UserCampaignPoolRefreshed));
             var enumerated = new Action<UserCampaignPoolManager>(OnCampaignsEnumerated).Method;
 
+            // the pool goes in as a third argument, so the listing can make the pool read its files again
             var code = instructions
                 .ReplaceCall(getFiles, 1, "UserCampaignPoolManager.EnumeratePool.GetFiles",
+                    new CodeInstruction(OpCodes.Ldarg_0),
                     new CodeInstruction(OpCodes.Call, list))
                 .ToList();
 

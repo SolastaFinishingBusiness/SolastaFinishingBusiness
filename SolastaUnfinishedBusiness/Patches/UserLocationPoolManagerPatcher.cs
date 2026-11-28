@@ -39,7 +39,7 @@ public static class UserLocationPoolManagerPatcher
         [UsedImplicitly]
         public static bool Prefix(UserLocationPoolManager __instance, string title)
         {
-            UserContentSaveUi.ReportDeleteLeftovers(Kind.Location, DeleteLocation(__instance, title));
+            UserContentSaveUi.ReportDelete(Kind.Location, DeleteLocation(__instance, title));
 
             return false;
         }

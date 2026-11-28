@@ -135,7 +135,7 @@ internal static class UserContentFolderPatcher
 
             var screen = __instance;
 
-            __state = UserContentSaveUi.BeforeNestedSave(screen.UserCampaign, screen.embeddedLocation,
+            __state = UserContentSaveUi.BeforeNestedSave(screen.UserCampaign, screen.embeddedLocation, screen,
                 () => screen && screen.Visible, screen.OnSaveCb);
 
             return __state != null;
@@ -173,8 +173,8 @@ internal static class UserContentFolderPatcher
         {
             var screen = __instance;
 
-            __state = UserContentSaveUi.BeforeNestedSave(screen.UserCampaign, null, () => screen && screen.Visible,
-                screen.OnSaveCb);
+            __state = UserContentSaveUi.BeforeNestedSave(screen.UserCampaign, null, screen,
+                () => screen && screen.Visible, screen.OnSaveCb);
 
             return __state != null;
         }
@@ -208,7 +208,7 @@ internal static class UserContentFolderPatcher
         {
             var screen = __instance;
 
-            __state = UserContentSaveUi.BeforeNestedSave(screen.UserCampaign, screen.originalDialog,
+            __state = UserContentSaveUi.BeforeNestedSave(screen.UserCampaign, screen.originalDialog, screen,
                 () => screen && screen.Visible, screen.OnSaveCb);
 
             return __state != null;
@@ -244,7 +244,7 @@ internal static class UserContentFolderPatcher
         {
             var screen = __instance;
 
-            __state = UserContentSaveUi.BeforeNestedSave(screen.UserCampaign, screen.originalQuest,
+            __state = UserContentSaveUi.BeforeNestedSave(screen.UserCampaign, screen.originalQuest, screen,
                 () => screen && screen.Visible, screen.OnSaveCb);
 
             return __state != null;
@@ -293,6 +293,34 @@ internal static class UserContentFolderPatcher
             return instructions.ReplaceCalls(image, "ModsPublisher.GetEditableModProfileFromUserContent",
                 new CodeInstruction(OpCodes.Ldarg_1),
                 new CodeInstruction(OpCodes.Call, previewFor));
+        }
+    }
+
+    //PATCH: a published item's ID is written into the local file after the publish; a failed write is reported
+    [HarmonyPatch]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    internal static class UserContentPublisherScreen_Published_Patch
+    {
+        [UsedImplicitly]
+        internal static IEnumerable<System.Reflection.MethodBase> TargetMethods()
+        {
+            yield return AccessTools.Method(typeof(UserContentPublisherScreen),
+                nameof(UserContentPublisherScreen.UserContentItemCreated));
+            yield return AccessTools.Method(typeof(UserContentPublisherScreen),
+                nameof(UserContentPublisherScreen.UserContentItemUpdated));
+        }
+
+        [UsedImplicitly]
+        internal static void Prefix()
+        {
+            UserContentFolderContext.TakeReport();
+        }
+
+        [UsedImplicitly]
+        internal static void Postfix()
+        {
+            UserContentSaveUi.ReportPublishedSave();
         }
     }
 

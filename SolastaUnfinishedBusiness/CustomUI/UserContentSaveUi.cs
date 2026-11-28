@@ -21,9 +21,10 @@ internal static class UserContentSaveUi
     // ---- the checks before a save ----
 
     // Runs the check for a save the author asked for. True: the save may go ahead now (and is approved for this
-    // object). False: a message was shown instead; `retry` runs the save again if the author confirms a question.
-    internal static bool Check(Kind kind, UserContent content, Func<bool> stillCurrent, Action retry,
-        bool export = false, bool exportProtected = false)
+    // object). False: a message was shown instead; `retry` runs the save again if the author confirms a question,
+    // from a coroutine on `host` (the editor screen asking).
+    internal static bool Check(Kind kind, UserContent content, MonoBehaviour host, Func<bool> stillCurrent,
+        Action retry, bool export = false, bool exportProtected = false)
     {
         var verdict = CheckSave(kind, content, export, exportProtected, out var target, out var source);
 
@@ -38,7 +39,7 @@ internal static class UserContentSaveUi
                 return true;
 
             case Verdict.ConfirmUntick:
-                AskUntick(content, target, stillCurrent, retry);
+                AskUntick(content, target, host, stillCurrent, retry);
                 return false;
 
             case Verdict.NameTaken:
@@ -68,8 +69,12 @@ internal static class UserContentSaveUi
         return ok;
     }
 
-    private static void AskUntick(UserContent content, string target, Func<bool> stillCurrent, Action retry)
+    private static void AskUntick(UserContent content, string target, MonoBehaviour host, Func<bool> stillCurrent,
+        Action retry)
     {
+        // a question left unanswered (or answered No) never counts for a later save
+        ConsumeConfirmation(null, null);
+
         // Escape and closing the window run the No handler, so only Yes saves.
         Gui.GuiService.ShowMessage(MessageModal.Severity.Attention2,
             "Message/&FbCampaignUntickTitle", "Message/&FbCampaignUntickDescription",
@@ -78,30 +83,34 @@ internal static class UserContentSaveUi
             {
                 _confirmedContent = content;
                 _confirmedTarget = target;
-                RunAfterHide(() =>
+                RunAfterHide(host, () =>
                 {
                     if (stillCurrent())
                     {
                         retry();
                     }
-                    else
-                    {
-                        ConsumeConfirmation(null, null);
-                    }
+
+                    // the confirmation was for that one save, which has now run (or can't)
+                    ConsumeConfirmation(null, null);
                 });
             },
             null);
     }
 
     // The answer arrives while the message window hides (its OnEndHide calls the handler); the save can open another
-    // message in that window, which the hide would close, so it runs once the window has finished hiding.
-    private static void RunAfterHide(Action action)
+    // message in that window, which the hide would close, so it runs once the window has finished hiding. The
+    // coroutine runs on the editor: the hide deactivates the message window, which would stop a coroutine on it.
+    private static void RunAfterHide(MonoBehaviour host, Action action)
     {
         var modal = Gui.GuiService.GetScreen<MessageModal>();
 
-        if (modal)
+        if (host && host.isActiveAndEnabled)
         {
-            modal.StartCoroutine(AfterHide(modal, action));
+            host.StartCoroutine(AfterHide(modal, action));
+        }
+        else
+        {
+            ConsumeConfirmation(null, null);
         }
     }
 
@@ -131,7 +140,7 @@ internal static class UserContentSaveUi
     {
         var campaign = screen.UserCampaign;
 
-        if (!Check(Kind.Campaign, campaign, () => StillEditing(screen, campaign), screen.OnSaveCb))
+        if (!Check(Kind.Campaign, campaign, screen, () => StillEditing(screen, campaign), screen.OnSaveCb))
         {
             return;
         }
@@ -165,7 +174,7 @@ internal static class UserContentSaveUi
     {
         var location = screen.UserLocation;
 
-        if (!Check(Kind.Location, location,
+        if (!Check(Kind.Location, location, screen,
                 () => screen && screen.Visible && ReferenceEquals(screen.UserLocation, location), screen.OnSaveCb))
         {
             return;
@@ -207,7 +216,8 @@ internal static class UserContentSaveUi
         // a new file: it doesn't belong to the file any earlier copy of the location came from
         Detach(location);
 
-        if (!Check(Kind.Location, location, () => false, () => { }, true, CampaignRequirement.Get(campaign) == true))
+        if (!Check(Kind.Location, location, screen, () => false, () => { }, true,
+                CampaignRequirement.Get(campaign) == true))
         {
             return;
         }
@@ -245,10 +255,10 @@ internal static class UserContentSaveUi
 
     // A nested editor's OnSaveCb, before it runs: the check, then a copy of what its save may change. Null: the save
     // doesn't go ahead (a message was shown instead).
-    internal static NestedState BeforeNestedSave(UserCampaign campaign, object binding, Func<bool> stillCurrent,
-        Action retry)
+    internal static NestedState BeforeNestedSave(UserCampaign campaign, object binding, MonoBehaviour host,
+        Func<bool> stillCurrent, Action retry)
     {
-        if (campaign == null || !Check(Kind.Campaign, campaign, stillCurrent, retry))
+        if (campaign == null || !Check(Kind.Campaign, campaign, host, stillCurrent, retry))
         {
             return null;
         }
@@ -329,6 +339,14 @@ internal static class UserContentSaveUi
             return;
         }
 
+        if (report?.Result is { NotRestored: true } notRestored)
+        {
+            Show("Message/&FbContentSaveFailedTitle", Gui.Format("Message/&FbContentNotRestoredDescription",
+                notRestored.Error ?? "?", notRestored.RecoveryAt ?? "-"));
+
+            return;
+        }
+
         Show("Message/&FbContentSaveFailedTitle",
             Gui.Format("Message/&FbContentSaveFailedDescription", report?.Result?.Error ?? "?"));
     }
@@ -378,15 +396,48 @@ internal static class UserContentSaveUi
         }
     }
 
-    internal static void ReportDeleteLeftovers(Kind kind, List<string> leftovers)
+    internal static void ReportDelete(Kind kind, UserContentFileStore.DeleteResult result)
     {
-        if (leftovers is not { Count: > 0 })
+        if (result == null)
         {
             return;
         }
 
-        Show("Message/&FbContentLeftoverTitle", Gui.Format("Message/&FbContentDeleteLeftoverDescription",
-            string.Join(", ", leftovers.Select(l => Describe(l, kind)))));
+        if (!result.Deleted)
+        {
+            Show("Message/&FbContentDeleteFailedTitle",
+                Gui.Format("Message/&FbContentDeleteFailedDescription", result.Error ?? "?"));
+
+            return;
+        }
+
+        if (result.Leftovers.Count > 0)
+        {
+            Show("Message/&FbContentLeftoverTitle", Gui.Format("Message/&FbContentDeleteLeftoverDescription",
+                string.Join(", ", result.Leftovers.Select(l => Describe(l, kind)))));
+        }
+        else if (result.BackupKeptAt != null)
+        {
+            Show("Message/&FbContentBackupFailedTitle",
+                Gui.Format("Message/&FbContentBackupFailedDescription", result.BackupKeptAt));
+        }
+    }
+
+    // UserContentPublisherScreen.UserContentItemCreated / UserContentItemUpdated: the item was published, and the
+    // game then writes its published ID into the local file. If that write didn't happen, the author is told, since
+    // the screen already says the publish succeeded.
+    internal static void ReportPublishedSave()
+    {
+        var report = TakeReport();
+
+        if (report == null || report.Committed)
+        {
+            return;
+        }
+
+        Show("Message/&FbContentSaveFailedTitle",
+            Gui.Format("Message/&FbContentPublishSaveFailedDescription", report.Result?.Error ??
+                                                                         report.Result?.Refusal.ToString() ?? "?"));
     }
 
     // ---- names used by more than one file ----

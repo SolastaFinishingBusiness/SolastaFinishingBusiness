@@ -62,3 +62,7 @@ Message/&FbContentBackupFailedDescription=文件已保存，但无法保存其�
 Message/&FbContentClashTitle=被多个文件使用的名称
 Message/&FbCampaignClashDescription=以下战役与其他文件同名。%ModName%只列出其中一个；其余的在重命名或删除之前都会隐藏：{0}
 Message/&FbLocationClashDescription=以下地点与其他文件同名。%ModName%只列出其中一个；其余的在重命名或删除之前都会隐藏：{0}
+Message/&FbContentNotRestoredDescription=无法保存文件（{0}），也无法恢复之前的文件。之前文件的副本保存在 {1}。你的更改仍在编辑器中。
+Message/&FbContentDeleteFailedTitle=未删除
+Message/&FbContentDeleteFailedDescription=由于无法创建备份（{0}），未删除任何内容。
+Message/&FbContentPublishSaveFailedDescription=项目已发布，但无法将其发布 ID 保存到本地文件（{0}）。请在下次更新前再次保存战役。

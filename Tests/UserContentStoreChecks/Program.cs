@@ -243,7 +243,7 @@ Check(Store.IsSingleName("Camp 1") && Store.IsSingleName("The Mines [v2]"), "pla
     var failed = false;
     var ops = new FailingOps((op, path) =>
     {
-        if (failed || op != "delete" || !path.EndsWith(".json" + Store.TempSuffix))
+        if (failed || op != "delete" || !path.EndsWith(Store.TempSuffix) || !path.Contains(".json."))
         {
             return false;
         }
@@ -256,8 +256,7 @@ Check(Store.IsSingleName("Camp 1") && Store.IsSingleName("The Mines [v2]"), "pla
 
     Check(r.Outcome == Store.Outcome.Failed, "a failure after the replacement fails the save");
     Check(File.ReadAllText(json) == "original", "the replaced file is restored from its rollback copy");
-    Check(!File.Exists(json + Store.RollbackSuffix) && !File.Exists(json + Store.TempSuffix),
-        "no rollback or temporary file is left");
+    Check(Directory.GetFiles(top).Length == 1, "no rollback or temporary file is left");
 }
 
 // the backup can't be staged: nothing changes
@@ -298,7 +297,7 @@ Check(Store.IsSingleName("Camp 1") && Store.IsSingleName("The Mines [v2]"), "pla
 
     File.WriteAllText(json, "original");
 
-    var ops = new FailingOps((op, path) => op == "move" && Store.DirectlyIn(path, backup));
+    var ops = new FailingOps((op, path) => op == "copy" && Store.DirectlyIn(path, backup));
     var r = Store.Save(Request(top, "Camp", "new", json, backup), ops);
 
     Check(r.Committed && r.BackupKeptAt != null, "a failed backup publication keeps the save and reports it");
@@ -344,8 +343,116 @@ Check(Store.IsSingleName("Camp 1") && Store.IsSingleName("The Mines [v2]"), "pla
 
     var left = Store.DeleteSet(json, backup, "Camp", 20);
 
-    Check(left.Count == 0 && Directory.GetFiles(top).Length == 0, "delete removes the JSON and both previews");
+    Check(left.Deleted && left.Leftovers.Count == 0 && Directory.GetFiles(top).Length == 0,
+        "delete removes the JSON and both previews");
     Check(BackupFiles(backup).Count == 3, "delete backs up all three first");
+}
+
+{
+    var (top, _, backup, _) = Fresh("delete-no-backup");
+    var json = Path.Combine(top, "Camp.json");
+
+    File.WriteAllText(json, "j");
+
+    var before = Snapshot(top);
+    var ops = new FailingOps((op, path) => op == "copy" && path.Contains(".staging"));
+    var left = Store.DeleteSet(json, backup, "Camp", 20, ops);
+
+    Check(!left.Deleted && left.Error != null && Same(before, Snapshot(top)),
+        "a delete whose backup can't be made deletes nothing");
+}
+
+// ---- other files appearing during a save ----
+
+// a file appears at the target after the preflight: the save fails and that file is untouched
+{
+    var (top, sub, _, _) = Fresh("race-target");
+    var source = Path.Combine(top, "Camp.json");
+    var target = Path.Combine(sub, "Camp.json");
+
+    File.WriteAllText(source, "mine");
+
+    var ops = new FailingOps((_, _) => false, (op, path) =>
+    {
+        if (op == "write" && !File.Exists(target))
+        {
+            File.WriteAllText(target, "competitor");
+        }
+    });
+    var r = Store.Save(Request(sub, "Camp", "new", source, null), ops);
+
+    Check(r.Outcome == Store.Outcome.Failed, "a file that appeared at the target makes the save fail");
+    Check(File.ReadAllText(target) == "competitor" && File.ReadAllText(source) == "mine",
+        "the file that appeared and the source are both untouched");
+    Check(Directory.GetFiles(sub).Length == 1, "no temporary file is left beside it");
+}
+
+// a preview added to the old place during the save isn't one the save retires
+{
+    var (top, sub, _, _) = Fresh("race-retire");
+    var source = Path.Combine(top, "Camp.json");
+    var lateJpg = Path.ChangeExtension(source, ".jpg");
+
+    File.WriteAllText(source, "mine");
+
+    var ops = new FailingOps((_, _) => false, (op, path) =>
+    {
+        if (op == "move" && path.EndsWith("Camp.json", StringComparison.OrdinalIgnoreCase) && !File.Exists(lateJpg))
+        {
+            File.WriteAllText(lateJpg, "late");
+        }
+    });
+    var r = Store.Save(Request(sub, "Camp", "new", source, null), ops);
+
+    Check(r.Outcome == Store.Outcome.Saved && !File.Exists(source), "the move retires the JSON it found");
+    Check(File.Exists(lateJpg) && File.ReadAllText(lateJpg) == "late",
+        "a preview added after the preflight is left where it is");
+}
+
+// ---- recovery when the restore itself fails ----
+{
+    var (top, _, backup, _) = Fresh("not-restored");
+    var json = Path.Combine(top, "Camp.json");
+
+    File.WriteAllText(json, "original");
+
+    var step = 0;
+    var ops = new FailingOps((op, path) =>
+    {
+        // the first failure: removing the temporary after the replacement; the second: copying the rollback back
+        if (op == "delete" && step == 0 && path.EndsWith(Store.TempSuffix))
+        {
+            step = 1;
+
+            return true;
+        }
+
+        return op == "copy" && step == 1 && Store.SameFile(path, json);
+    });
+    var r = Store.Save(Request(top, "Camp", "new", json, backup), ops);
+
+    Check(r.Outcome == Store.Outcome.Failed && r.NotRestored && r.RecoveryAt != null,
+        "a failed restore is reported with the place of the staged copies");
+    Check(File.ReadAllText(Path.Combine(r.RecoveryAt, "content.json")) == "original",
+        "the staged copy holds the earlier file");
+}
+
+// ---- a backup that can't be published keeps its whole set ----
+{
+    var (top, _, backup, _) = Fresh("publish-split");
+    var json = Path.Combine(top, "Camp.json");
+
+    File.WriteAllText(json, "j");
+    File.WriteAllText(Path.ChangeExtension(json, ".png"), "p");
+
+    var ops = new FailingOps((op, path) => op == "copy" && Store.DirectlyIn(path, backup) && path.EndsWith(".png"));
+    var r = Store.Save(Request(top, "Camp", "new", json, backup), ops);
+
+    Check(r.Committed && r.BackupKeptAt != null, "the save stands when its backup can't be published");
+    Check(File.ReadAllText(Path.Combine(r.BackupKeptAt, "content.json")) == "j" &&
+          File.ReadAllText(Path.Combine(r.BackupKeptAt, "content.png")) == "p",
+        "the kept staging folder holds every member");
+    Check(!Directory.GetFiles(backup).Any(), "no partial set is left in the backup folder");
 }
 
 // ---- listing ----
@@ -383,11 +490,14 @@ Console.WriteLine($"{count} checks passed");
 
 return 0;
 
-// File operations that fail on a chosen step.
-internal sealed class FailingOps(Func<string, string, bool> fail) : Store.FileOps
+// File operations that fail on a chosen step, and can do something else just before one.
+internal sealed class FailingOps(Func<string, string, bool> fail, Action<string, string> before = null)
+    : Store.FileOps
 {
     private void Maybe(string op, string path)
     {
+        before?.Invoke(op, path);
+
         if (fail(op, path))
         {
             throw new IOException($"injected failure: {op} {path}");

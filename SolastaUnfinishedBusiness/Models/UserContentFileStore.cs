@@ -15,12 +15,15 @@ namespace SolastaUnfinishedBusiness.Models;
 //   2. The files the save is about to replace or retire are copied aside for the backup first (staging); if that
 //      fails, nothing has changed yet.
 //   3. The new JSON (and, for a move or rename, the previews) are written to temporary files beside their targets.
-//   4. Each target that already exists is copied to a rollback file, then the temporaries are put in place.
+//   4. The JSON of an in-place save is copied to a rollback file, then replaced; every other target is created with
+//      a move that fails if a file appeared there since the preflight.
 //   5. Any failure in 3 and 4 restores every replaced target from its rollback copy and deletes what this attempt
-//      created, so every original byte is as it was.
-//   6. Commit point: the whole new set is in place. Only then are the old files of a move or rename deleted. A file
-//      that can't be deleted is reported back (SavedWithLeftovers); the new set stays.
-//   7. The staged backup is published as one set, and old sets are pruned only after that succeeds.
+//      created, so every original byte is as it was. If that restore itself fails, the staged copies are kept and
+//      their place reported.
+//   6. Commit point: the whole new set is in place. Only then are the old files of a move or rename deleted (those
+//      found at the preflight). A file that can't be deleted is reported back (SavedWithLeftovers); the new set
+//      stays.
+//   7. The staged backup is copied out as one set (all members or none), and old sets are pruned only after that.
 internal static class UserContentFileStore
 {
     internal const string TempSuffix = ".fbtmp";
@@ -77,6 +80,11 @@ internal static class UserContentFileStore
 
         // set when the save succeeded but its backup could not be published; the staged copies are kept there
         internal string BackupKeptAt;
+
+        // set when a failed save could not put every earlier file back; the staged copies of the earlier files
+        // (when there was a backup folder) are kept there
+        internal bool NotRestored;
+        internal string RecoveryAt;
 
         internal bool Committed => Outcome is Outcome.Saved or Outcome.SavedWithLeftovers;
     }
@@ -237,6 +245,9 @@ internal static class UserContentFileStore
             }
         }
 
+        // the files a move or rename retires, fixed now: a file that appears in the old place later is not ours
+        var retire = moving ? FileSet(request.Source, ops) : [];
+
         string staging;
 
         try
@@ -249,32 +260,31 @@ internal static class UserContentFileStore
             return Fail(result, "backup: " + e.Message);
         }
 
+        // temporary names of this attempt only, so a leftover of another attempt is never taken for ours
+        var attempt = "." + Guid.NewGuid().ToString("N").Substring(0, 8) + TempSuffix;
         var temps = new List<(string Temp, string To)>();
         var replaced = new List<(string To, string Rollback)>();
         var created = new List<string>();
 
         try
         {
-            var jsonTemp = target + TempSuffix;
-
-            DeleteIfThere(jsonTemp, ops);
-            ops.WriteText(jsonTemp, request.Text);
-            temps.Add((jsonTemp, target));
+            // registered before they are written, so a half-written temporary is removed on failure too
+            temps.Add((target + attempt, target));
+            ops.WriteText(target + attempt, request.Text);
 
             foreach (var (from, to) in previews)
             {
-                var temp = to + TempSuffix;
-
-                DeleteIfThere(temp, ops);
-                ops.Copy(from, temp);
-                temps.Add((temp, to));
+                temps.Add((to + attempt, to));
+                ops.Copy(from, to + attempt);
             }
 
             foreach (var (temp, to) in temps)
             {
-                if (ops.Exists(to))
+                // Only the in-place JSON may replace a file: the one this save loaded. Every other target was free
+                // at the preflight and is created with a move, which fails if a file appeared there since.
+                if (inPlace && SameFile(to, target))
                 {
-                    var rollback = to + RollbackSuffix;
+                    var rollback = to + attempt + RollbackSuffix;
 
                     ops.Copy(to, rollback);
                     replaced.Add((to, rollback));
@@ -290,11 +300,18 @@ internal static class UserContentFileStore
         }
         catch (Exception e)
         {
-            var undone = RollBack(temps, replaced, created, ops);
+            if (RollBack(temps, replaced, created, ops))
+            {
+                DiscardStaging(staging, ops);
 
-            DiscardStaging(staging, ops);
+                return Fail(result, e.Message);
+            }
 
-            return Fail(result, undone ? e.Message : e.Message + " (and restoring the earlier files failed)");
+            // some earlier file couldn't be put back: the staged copies are the way back, so they are kept
+            result.NotRestored = true;
+            result.RecoveryAt = staging;
+
+            return Fail(result, e.Message);
         }
 
         // commit point: the whole new set is in place
@@ -303,14 +320,11 @@ internal static class UserContentFileStore
             TryDelete(rollback, ops);
         }
 
-        if (moving)
+        foreach (var old in retire)
         {
-            foreach (var old in FileSet(request.Source, ops))
+            if (!TryDelete(old, ops))
             {
-                if (!TryDelete(old, ops))
-                {
-                    result.Leftovers.Add(old);
-                }
+                result.Leftovers.Add(old);
             }
         }
 
@@ -320,36 +334,59 @@ internal static class UserContentFileStore
         return result;
     }
 
-    // Deletes a JSON file and its previews, with a backup of them first. Returns the files that could not be deleted.
-    internal static List<string> DeleteSet(string json, string backupFolder, string backupName, int keep,
+    internal sealed class DeleteResult
+    {
+        // whether the delete went ahead (it doesn't when the backup can't be made)
+        internal bool Deleted;
+        internal string Error;
+        internal readonly List<string> Leftovers = [];
+        internal string BackupKeptAt;
+    }
+
+    // Deletes a JSON file and its previews, with a backup of them first. Nothing is deleted when the backup can't be
+    // made.
+    internal static DeleteResult DeleteSet(string json, string backupFolder, string backupName, int keep,
         FileOps ops = null)
     {
         ops ??= FileOps.Real;
 
-        var request = new SaveRequest { BackupFolder = backupFolder, BackupName = backupName, BackupKeep = keep };
-        var leftovers = new List<string>();
-        string staging = null;
+        var result = new DeleteResult();
+        var request = new SaveRequest
+        {
+            BackupFolder = backupFolder,
+            BackupName = IsSingleName(backupName) ? backupName : "content",
+            BackupKeep = keep
+        };
+        var files = FileSet(json, ops);
+        string staging;
 
         try
         {
             staging = Stage(request, json, ops);
         }
-        catch (Exception)
+        catch (Exception e)
         {
-            // a delete the author confirmed still goes ahead without its backup
+            result.Error = "backup: " + e.Message;
+
+            return result;
         }
 
-        foreach (var file in FileSet(json, ops))
+        result.Deleted = true;
+
+        foreach (var file in files)
         {
             if (!TryDelete(file, ops))
             {
-                leftovers.Add(file);
+                result.Leftovers.Add(file);
             }
         }
 
-        Publish(request, staging, new SaveResult(), ops);
+        var published = new SaveResult();
 
-        return leftovers;
+        Publish(request, staging, published, ops);
+        result.BackupKeptAt = published.BackupKeptAt;
+
+        return result;
     }
 
     // Copies the files that belong to json into a folder of their own under the backup folder; null when there is
@@ -408,14 +445,34 @@ internal static class UserContentFileStore
                 setName = request.BackupName + "." + stamp + "-" + number++;
             }
 
-            foreach (var extension in new[] { ".json" }.Concat(PreviewExtensions))
-            {
-                var staged = Path.Combine(staging, "content" + extension);
+            // every member is copied before the staged set is let go, so a failure leaves the whole set in staging
+            var published = new List<string>();
 
-                if (ops.Exists(staged))
+            try
+            {
+                foreach (var extension in new[] { ".json" }.Concat(PreviewExtensions))
                 {
-                    ops.Move(staged, Path.Combine(request.BackupFolder, setName + extension));
+                    var staged = Path.Combine(staging, "content" + extension);
+
+                    if (!ops.Exists(staged))
+                    {
+                        continue;
+                    }
+
+                    var to = Path.Combine(request.BackupFolder, setName + extension);
+
+                    ops.Copy(staged, to);
+                    published.Add(to);
                 }
+            }
+            catch (Exception)
+            {
+                foreach (var file in published)
+                {
+                    TryDelete(file, ops);
+                }
+
+                throw;
             }
 
             DiscardStaging(staging, ops);

@@ -62,3 +62,7 @@ Message/&FbContentBackupFailedDescription=파일은 저장되었지만 백업을
 Message/&FbContentClashTitle=여러 파일이 쓰는 이름
 Message/&FbCampaignClashDescription=다음 캠페인은 다른 파일과 이름이 같습니다. %ModName%은(는) 그중 하나를 표시하고, 나머지는 이름을 바꾸거나 제거할 때까지 숨겨집니다:{0}
 Message/&FbLocationClashDescription=다음 장소는 다른 파일과 이름이 같습니다. %ModName%은(는) 그중 하나를 표시하고, 나머지는 이름을 바꾸거나 제거할 때까지 숨겨집니다:{0}
+Message/&FbContentNotRestoredDescription=파일을 저장하지 못했고({0}), 이전 파일을 되돌리는 것도 실패했습니다. 이전 파일의 사본은 {1}에 있습니다. 변경 내용은 편집기에 남아 있습니다.
+Message/&FbContentDeleteFailedTitle=삭제되지 않음
+Message/&FbContentDeleteFailedDescription=백업을 만들지 못해({0}) 아무것도 삭제하지 않았습니다.
+Message/&FbContentPublishSaveFailedDescription=항목은 게시되었지만 게시 ID를 로컬 파일에 저장하지 못했습니다({0}). 다음 업데이트 전에 캠페인을 다시 저장하세요.

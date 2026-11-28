@@ -62,3 +62,7 @@ Message/&FbContentBackupFailedDescription=Файл сохранён, но его
 Message/&FbContentClashTitle=Имена, которые используют несколько файлов
 Message/&FbCampaignClashDescription=У этих кампаний такое же имя, как у другого файла. %ModName% показывает одну из них; остальные скрыты, пока их не переименуют или не удалят:{0}
 Message/&FbLocationClashDescription=У этих локаций такое же имя, как у другого файла. %ModName% показывает одну из них; остальные скрыты, пока их не переименуют или не удалят:{0}
+Message/&FbContentNotRestoredDescription=Не удалось сохранить файл ({0}), и вернуть прежние файлы тоже не удалось. Копии прежних файлов находятся в {1}. Ваши изменения остались в редакторе.
+Message/&FbContentDeleteFailedTitle=Не удалено
+Message/&FbContentDeleteFailedDescription=Ничего не удалено, так как не удалось создать резервную копию ({0}).
+Message/&FbContentPublishSaveFailedDescription=Элемент опубликован, но его идентификатор публикации не удалось сохранить в локальном файле ({0}). Сохраните кампанию ещё раз перед следующим обновлением.
