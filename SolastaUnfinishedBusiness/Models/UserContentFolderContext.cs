@@ -754,7 +754,7 @@ internal static class UserContentFolderContext
         var plan = PlanFor(Kind.Campaign, campaign);
 
         // A rewrite during a read belongs to that read: it never replaces the report of the save that started the
-        // read (an author save that moved files reads the list again, below).
+        // read (revealing a hidden file after a rename reads that file, below).
         var inRead = Reads.Count > 0;
         SaveReport report = null;
 
@@ -799,37 +799,31 @@ internal static class UserContentFolderContext
             }
 
             var oldTitle = plan.Source != null && Campaigns.TitleByPath.TryGetValue(plan.Source, out var t) ? t : null;
+            var titleChanged = oldTitle != null && oldTitle != campaign.Title;
 
-            // A title change that keeps the file (only the case of its letters differs) changes the pool's key, which
-            // is case-sensitive, so it is handled like a rename: the list is read again.
-            var moved = AfterCommit(plan, result, campaign) || (oldTitle != null && oldTitle != campaign.Title);
+            AfterCommit(plan, result, campaign);
 
-            // A rename whose move failed: the file kept its old name. Reading the list again would have the game
-            // rename it on its own while the editor still holds the old file, so the old title's entries are taken
-            // out here instead and the new title's are made below.
-            // The JSON didn't reach the file it was meant for (the move failed, or was moved back after a partial
-            // failure): it keeps its old name, so the list isn't read again (that would have the game rename it on its
-            // own while the editor still holds the old file). The old title's entries are taken out here and the new
-            // title's are made below.
-            var intended = plan.Author ? UserContentFileStore.TargetPath(plan.Folder, plan.FileStem) : null;
-
-            if (intended != null && !UserContentFileStore.SameFile(result.Target, intended))
+            // A rename (also one that only changes the case of letters, as the pool's keys are case-sensitive, and one
+            // whose move failed): the old title's entries belonged to this file and go. The new title's are made
+            // below. The list isn't read again: only this file changed, and the game reads every campaign, Workshop
+            // ones included, when it lists them.
+            if (!inRead && titleChanged)
             {
-                moved = false;
+                pool.pool.Remove(oldTitle);
 
-                if (oldTitle != null && oldTitle != campaign.Title)
+                if (pool.titleToPathMap.TryGetValue(oldTitle, out var oldPath) &&
+                    (UserContentFileStore.SameFile(oldPath, plan.Source) ||
+                     UserContentFileStore.SameFile(oldPath, result.Target)))
                 {
-                    pool.pool.Remove(oldTitle);
                     pool.titleToPathMap.Remove(oldTitle);
+                }
+
+                if (Campaigns.Listed.TryGetValue(oldTitle, out var oldListed) &&
+                    (UserContentFileStore.SameFile(oldListed, plan.Source) ||
+                     UserContentFileStore.SameFile(oldListed, result.Target)))
+                {
                     Campaigns.Listed.Remove(oldTitle);
                 }
-            }
-
-            if (moved && oldTitle != null && oldTitle != campaign.Title &&
-                pool.titleToPathMap.TryGetValue(oldTitle, out var oldPath) &&
-                UserContentFileStore.SameFile(oldPath, plan.Source))
-            {
-                pool.titleToPathMap.Remove(oldTitle);
             }
 
             if (Reads.Count > 0 && Reads.Peek() is { Local: true } read && read.Kind == Kind.Campaign)
@@ -878,14 +872,13 @@ internal static class UserContentFolderContext
             // the platform's copy comes after the local bookkeeping, which a cloud failure doesn't stop
             SendToCloud(pool.WritingData, campaign.IsBuiltIn, result.Target, pool.ContentType, campaign.Title);
 
-            // never while the game is reading the list: that read is the list being made
-            if (moved && !inRead)
+            // a file that was hidden behind the old title is listed now (read on its own)
+            if (!inRead && titleChanged)
             {
-                // A move or rename changes which files exist: the list is read again from disk with the usual
-                // rules, which also lists a file that was hidden behind the old one.
-                Relist(pool);
+                RevealTwin(pool, oldTitle);
             }
-            else if (updatePool)
+
+            if (updatePool || (!inRead && titleChanged))
             {
                 pool.UserCampaignPoolRefreshed?.Invoke();
             }
@@ -959,22 +952,19 @@ internal static class UserContentFolderContext
             }
 
             var oldTitle = plan.Source != null && Locations.TitleByPath.TryGetValue(plan.Source, out var t) ? t : null;
-            var moved = AfterCommit(plan, result, location) || (oldTitle != null && oldTitle != location.Title);
+            var titleChanged = oldTitle != null && oldTitle != location.Title;
 
-            // a rename whose move failed: as for campaigns, the keys change without reading the list again
-            // The JSON didn't reach the file it was meant for (the move failed, or was moved back after a partial
-            // failure): it keeps its old name, so the list isn't read again (that would have the game rename it on its
-            // own while the editor still holds the old file). The old title's entries are taken out here and the new
-            // title's are made below.
-            var intended = plan.Author ? UserContentFileStore.TargetPath(plan.Folder, plan.FileStem) : null;
+            AfterCommit(plan, result, location);
 
-            if (intended != null && !UserContentFileStore.SameFile(result.Target, intended))
+            // a rename: as for campaigns, the old title's entries go without reading the list again
+            if (!inRead && titleChanged)
             {
-                moved = false;
+                pool.pool.Remove(oldTitle);
 
-                if (oldTitle != null && oldTitle != location.Title)
+                if (Locations.Listed.TryGetValue(oldTitle, out var oldListed) &&
+                    (UserContentFileStore.SameFile(oldListed, plan.Source) ||
+                     UserContentFileStore.SameFile(oldListed, result.Target)))
                 {
-                    pool.pool.Remove(oldTitle);
                     Locations.Listed.Remove(oldTitle);
                 }
             }
@@ -998,12 +988,12 @@ internal static class UserContentFolderContext
 
             SendToCloud(pool.WritingData, location.IsBuiltIn, result.Target, pool.ContentType, location.Title);
 
-            // never while the game is reading the list: that read is the list being made
-            if (moved && !inRead)
+            if (!inRead && titleChanged)
             {
-                Relist(pool);
+                RevealTwin(pool, oldTitle);
             }
-            else if (updatePool)
+
+            if (updatePool || (!inRead && titleChanged))
             {
                 pool.UserLocationPoolRefreshed?.Invoke();
             }
@@ -1106,7 +1096,7 @@ internal static class UserContentFolderContext
     }
 
     // After a committed save: the content's record and the index follow the new file. Returns whether files moved
-    // (a rename or a change of folder), which calls for the list to be read again.
+    // (a rename or a change of folder).
     private static bool AfterCommit(Plan plan, UserContentFileStore.SaveResult result, UserContent content)
     {
         var index = IndexFor(plan.Kind);
@@ -1152,16 +1142,65 @@ internal static class UserContentFolderContext
         return moved || result.Outcome == UserContentFileStore.Outcome.SavedWithLeftovers;
     }
 
-    private static void Relist(UserCampaignPoolManager pool)
+    // A file hidden behind a title (it lost the title to another file) is listed once that title is free: it is read
+    // on its own with the game's reader, which adds it to the pool, instead of reading the whole list again.
+    private static void RevealTwin(UserCampaignPoolManager pool, string title)
     {
-        // forget the previous file list, so the game doesn't skip the read because the names look unchanged
-        pool.previousFilenames = null;
-        pool.EnumeratePool(out _, null);
+        var twin = TakeTwin(Kind.Campaign, title);
+
+        if (twin == null || pool.pool.ContainsKey(title))
+        {
+            return;
+        }
+
+        var removed = false;
+        var campaign = pool.ReadCampaignFromDisk(twin, ref removed, false, false, null);
+
+        if (campaign != null)
+        {
+            pool.titleToPathMap[title] = Campaigns.Listed.TryGetValue(title, out var listed) ? listed : twin;
+        }
     }
 
-    private static void Relist(UserLocationPoolManager pool)
+    private static void RevealTwin(UserLocationPoolManager pool, string title)
     {
-        pool.EnumeratePool(out _, null);
+        var twin = TakeTwin(Kind.Location, title);
+
+        if (twin == null || pool.pool.ContainsKey(title))
+        {
+            return;
+        }
+
+        var removed = false;
+
+        pool.ReadLocationFromDisk(twin, ref removed, false, null);
+    }
+
+    // The first hidden file of a title that still exists, now listed for it; null when there is none.
+    private static string TakeTwin(Kind kind, string title)
+    {
+        var index = IndexFor(kind);
+
+        if (title == null || index.Listed.ContainsKey(title) || !index.Hidden.TryGetValue(title, out var twins))
+        {
+            return null;
+        }
+
+        var twin = twins.FirstOrDefault(File.Exists);
+
+        twins.RemoveAll(h => !File.Exists(h) || UserContentFileStore.SameFile(h, twin));
+
+        if (twins.Count == 0)
+        {
+            index.Hidden.Remove(title);
+        }
+
+        if (twin != null)
+        {
+            index.Listed[title] = twin;
+        }
+
+        return twin;
     }
 
     // ---- other paths ----
@@ -1285,14 +1324,8 @@ internal static class UserContentFolderContext
             Forget(Kind.Campaign, title, path);
         }
 
-        if (Campaigns.Hidden.ContainsKey(title) || result.Leftovers.Count > 0)
-        {
-            Relist(pool);
-        }
-        else
-        {
-            pool.UserCampaignPoolRefreshed?.Invoke();
-        }
+        RevealTwin(pool, title);
+        pool.UserCampaignPoolRefreshed?.Invoke();
 
         return result;
     }
@@ -1347,14 +1380,8 @@ internal static class UserContentFolderContext
             Forget(Kind.Location, title, path);
         }
 
-        if (Locations.Hidden.ContainsKey(title) || result.Leftovers.Count > 0)
-        {
-            Relist(pool);
-        }
-        else
-        {
-            pool.UserLocationPoolRefreshed?.Invoke();
-        }
+        RevealTwin(pool, title);
+        pool.UserLocationPoolRefreshed?.Invoke();
 
         return result;
     }
