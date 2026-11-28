@@ -1143,64 +1143,97 @@ internal static class UserContentFolderContext
     }
 
     // A file hidden behind a title (it lost the title to another file) is listed once that title is free: it is read
-    // on its own with the game's reader, which adds it to the pool, instead of reading the whole list again.
+    // on its own with the game's reader, which adds it to the pool, instead of reading the whole list again. Each
+    // candidate is listed only once the reader has really added an entry under that title (the file may have changed
+    // since the listing, or be unreadable); otherwise the next one is tried. A title with no local twin left may still
+    // have a Workshop item, which the game adds only when it lists everything: the pool's remembered file names are
+    // dropped, so its next listing does.
     private static void RevealTwin(UserCampaignPoolManager pool, string title)
     {
-        var twin = TakeTwin(Kind.Campaign, title);
-
-        if (twin == null || pool.pool.ContainsKey(title))
+        if (title == null || pool.pool.ContainsKey(title))
         {
             return;
         }
 
-        var removed = false;
-        var campaign = pool.ReadCampaignFromDisk(twin, ref removed, false, false, null);
-
-        if (campaign != null)
+        foreach (var twin in TwinCandidates(Kind.Campaign, title))
         {
-            pool.titleToPathMap[title] = Campaigns.Listed.TryGetValue(title, out var listed) ? listed : twin;
+            Campaigns.Listed[title] = twin;
+
+            var removed = false;
+
+            pool.ReadCampaignFromDisk(twin, ref removed, false, false, null);
+
+            if (pool.pool.ContainsKey(title))
+            {
+                pool.titleToPathMap[title] = Campaigns.Listed.TryGetValue(title, out var listed) ? listed : twin;
+                DropTwin(Kind.Campaign, title, twin);
+
+                return;
+            }
+
+            Campaigns.Listed.Remove(title);
+            DropTwin(Kind.Campaign, title, twin);
         }
+
+        pool.previousFilenames = null;
     }
 
     private static void RevealTwin(UserLocationPoolManager pool, string title)
     {
-        var twin = TakeTwin(Kind.Location, title);
-
-        if (twin == null || pool.pool.ContainsKey(title))
+        if (title == null || pool.pool.ContainsKey(title))
         {
             return;
         }
 
-        var removed = false;
+        foreach (var twin in TwinCandidates(Kind.Location, title))
+        {
+            Locations.Listed[title] = twin;
 
-        pool.ReadLocationFromDisk(twin, ref removed, false, null);
+            var removed = false;
+
+            pool.ReadLocationFromDisk(twin, ref removed, false, null);
+
+            DropTwin(Kind.Location, title, twin);
+
+            if (pool.pool.ContainsKey(title))
+            {
+                return;
+            }
+
+            Locations.Listed.Remove(title);
+        }
     }
 
-    // The first hidden file of a title that still exists, now listed for it; null when there is none.
-    private static string TakeTwin(Kind kind, string title)
+    // The hidden files of a title that still exist and still hold that title (looked at again now), in listing order.
+    private static List<string> TwinCandidates(Kind kind, string title)
     {
         var index = IndexFor(kind);
 
-        if (title == null || index.Listed.ContainsKey(title) || !index.Hidden.TryGetValue(title, out var twins))
+        if (index.Listed.ContainsKey(title) || !index.Hidden.TryGetValue(title, out var twins))
         {
-            return null;
+            return [];
         }
 
-        var twin = twins.FirstOrDefault(File.Exists);
+        return twins.Where(t => File.Exists(t) && Inspect(kind, t, IsProtected(t, kind)) is
+                { Eligible: true } c && c.Title == title)
+            .ToList();
+    }
 
-        twins.RemoveAll(h => !File.Exists(h) || UserContentFileStore.SameFile(h, twin));
+    private static void DropTwin(Kind kind, string title, string twin)
+    {
+        var index = IndexFor(kind);
+
+        if (!index.Hidden.TryGetValue(title, out var twins))
+        {
+            return;
+        }
+
+        twins.RemoveAll(h => UserContentFileStore.SameFile(h, twin) || !File.Exists(h));
 
         if (twins.Count == 0)
         {
             index.Hidden.Remove(title);
         }
-
-        if (twin != null)
-        {
-            index.Listed[title] = twin;
-        }
-
-        return twin;
     }
 
     // ---- other paths ----
@@ -1298,7 +1331,13 @@ internal static class UserContentFolderContext
                 return result;
             }
 
-            if (!File.Exists(path))
+            // the JSON couldn't be deleted: it stays listed as it is, and the author is told (only previews that
+            // couldn't be deleted leave the entry to go)
+            if (File.Exists(path))
+            {
+                return result;
+            }
+
             {
                 try
                 {
@@ -1355,7 +1394,13 @@ internal static class UserContentFolderContext
                 return result;
             }
 
-            if (!File.Exists(path))
+            // the JSON couldn't be deleted: it stays listed as it is, and the author is told (only previews that
+            // couldn't be deleted leave the entry to go)
+            if (File.Exists(path))
+            {
+                return result;
+            }
+
             {
                 try
                 {
