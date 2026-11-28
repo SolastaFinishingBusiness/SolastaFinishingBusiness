@@ -354,6 +354,13 @@ internal static class UserContentSaveUi
             Gui.Format("Message/&FbContentSaveFailedDescription", report?.Result?.Error ?? "?"));
     }
 
+    // Each stray preview where it is, with the name it needs beside the saved JSON (a rename changes it, also when
+    // the JSON went back to its old name): "Campaigns\New.png -> Old.png".
+    private static string StrayPreviews(UserContentFileStore.SaveResult result, Kind kind) =>
+        string.Join(", ", result.Leftovers.Select(l =>
+            Describe(l, kind) + " -> " + System.IO.Path.GetFileName(
+                UserContentFileStore.PreviewPath(result.Target, System.IO.Path.GetExtension(l)))));
+
     // whether a committed save ended where it was meant to (a move or rename that failed didn't)
     private static bool Moved(SaveReport report) =>
         report.Intended == null || UserContentFileStore.SameFile(report.Result.Target, report.Intended);
@@ -382,7 +389,7 @@ internal static class UserContentSaveUi
             if (result.Leftovers.Count > 0)
             {
                 text += "\n\n" + Gui.Format("Message/&FbContentSeparatedPreviewsDescription",
-                    string.Join(", ", result.Leftovers.Select(l => Describe(l, report.Kind))));
+                    StrayPreviews(result, report.Kind));
             }
 
             if (result.BackupKeptAt != null)
@@ -398,10 +405,7 @@ internal static class UserContentSaveUi
         if (result.Outcome == UserContentFileStore.Outcome.SavedWithLeftovers)
         {
             var target = Describe(result.Target, report.Kind);
-            // each stray preview with the name it needs beside the saved file (a rename changes it)
-            var left = string.Join(", ", result.Leftovers.Select(l =>
-                Describe(l, report.Kind) + " -> " + System.IO.Path.GetFileName(
-                    UserContentFileStore.PreviewPath(result.Target, System.IO.Path.GetExtension(l)))));
+            var left = StrayPreviews(result, report.Kind);
             var oldJsonLeft = report.Source != null &&
                               result.Leftovers.Any(l => UserContentFileStore.SameFile(l, report.Source));
             string description;
