@@ -550,6 +550,8 @@ internal static class MultiplayerSessionContext
         Tabletop2024Context.SwitchPaladinRechargeLv20Power();
         Tabletop2024Context.SwitchBarbarianPrimalKnowledge();
         Tabletop2024Context.SwitchRangerSpellCastingAtOne();
+        // sets the Paladin's caster progression, which sizes spell slots and the spell points pool
+        Tabletop2024Context.SwitchPaladinSpellCastingAtOne();
     }
 
     // what to save when the mod menu closes: never the host's copy
