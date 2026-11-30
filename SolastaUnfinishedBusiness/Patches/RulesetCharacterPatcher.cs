@@ -769,11 +769,11 @@ public static class RulesetCharacterPatcher
             ref RulesetSpellRepertoire matchingRepertoire)
         {
             //PATCH: a spell a Wizard can cast free at its own level is cast at that level through the list that
-            // makes it free, when the game found no slot for it or only a higher one (it looks for the lowest
-            // level with a slot left, IL_00f4-012e). A slot of the spell's own level, when the game found one,
-            // stays the answer.
-            if (spellDefinitionToCast.spellLevel > 0 &&
-                (matchingRepertoire == null || __result != spellDefinitionToCast.SpellLevel))
+            // makes it free. The game looks for the lowest level with a slot left (IL_00f4-012e) and keeps the
+            // first list that has one, so it can find no slot, only a higher one, or a slot of the spell's own
+            // level in an earlier list (a Sorcerer / Wizard with the spell in both): in each case the free cast
+            // is the answer. This method picks the list by itself; a list a caller chose is never passed in.
+            if (spellDefinitionToCast.spellLevel > 0)
             {
                 var freeCastList = SpellPointsContext.GetFreeCastList(__instance, spellDefinitionToCast);
 

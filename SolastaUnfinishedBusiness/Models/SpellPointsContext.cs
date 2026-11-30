@@ -847,9 +847,9 @@ internal static class SpellPointsContext
         return null;
     }
 
-    // The spells the caster can cast free at their own level right now, each with the list that makes it free.
-    // Only tagged spells can be (the mastered and the signature spells are kept among a list's extra spells), so
-    // those are the ones looked at. Reads only.
+    // The spells the caster can cast free at their own level right now. Only tagged spells can be (the mastered
+    // and the signature spells are kept among a list's extra spells), so those are the ones looked at. A spell
+    // tagged in two lists comes out twice. Reads only.
     private static IEnumerable<SpellDefinition> GetFreeCastSpells(RulesetCharacter caster)
     {
         foreach (var repertoire in caster.SpellRepertoires)
@@ -870,8 +870,10 @@ internal static class SpellPointsContext
 
     // Adds the spells the caster can cast free at their own level to the game's list of usable spells. The game
     // only lists a leveled spell there when a slot of its level or above is left
-    // (RulesetCharacter.EnumerateUsableSpells IL_021c-0267), and everything that finds a spell to cast starts from
-    // that list: the reactions (Shield, Counterspell and the others) and the Cast Spell actions.
+    // (RulesetCharacter.EnumerateUsableSpells IL_021c-0267). The reaction finders (Shield, Counterspell and the
+    // others) and the Cast Spell action check start from that list. Being listed isn't enough for all its
+    // readers: some check slots again by themselves (CanCastSpellOfActionType, patched separately, and the
+    // game's AI planning and its CastMagic activity, which still pass over a free cast with no slot left).
     internal static void AddFreeCastSpells(RulesetCharacter caster, List<SpellDefinition> usableSpells)
     {
         foreach (var spell in GetFreeCastSpells(caster))
