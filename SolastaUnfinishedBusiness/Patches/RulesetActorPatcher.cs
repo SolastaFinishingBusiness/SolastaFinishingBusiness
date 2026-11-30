@@ -156,6 +156,14 @@ public static class RulesetActorPatcher
             definition.Features
                 .SelectMany(f => f.GetAllSubFeaturesOfType<IOnConditionAddedOrRemoved>())
                 .Do(c => c.OnConditionAdded(rulesetCharacter, newCondition));
+
+            //PATCH: a bonus spell slot granted to a hero using spell points becomes points here, where the
+            //effect or command that grants it adds the condition on every computer; only for a condition actually
+            //added
+            if (__result != null)
+            {
+                SpellPointsContext.ConvertBonusSlot(rulesetCharacter, __result);
+            }
         }
     }
 

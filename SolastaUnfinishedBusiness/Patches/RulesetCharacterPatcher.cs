@@ -1706,12 +1706,6 @@ public static class RulesetCharacterPatcher
             {
                 SpellPointsContext.BindRepertoires(hero);
             }
-
-            if (hero.IsSpellPointsEnabled())
-            {
-                SpellPointsContext.ConvertAdditionalSlotsIntoSpellPointsBeforeRefreshSpellRepertoire(
-                    __instance.GetOriginalHero());
-            }
         }
 
         [UsedImplicitly]
@@ -2609,6 +2603,9 @@ public static class RulesetCharacterPatcher
             }
 
             hero.RefreshAll();
+
+            //PATCH: a hero using spell points that was saved carrying a bonus spell slot gets its points now
+            SpellPointsContext.ConvertBonusSlotsAfterLoad(hero);
         }
     }
 

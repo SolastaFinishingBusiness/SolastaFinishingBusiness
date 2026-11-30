@@ -313,6 +313,12 @@ internal static class SpellPointsContext
         // markers to migrate.
         mode.MarkersVersion = CurrentMarkersVersion;
         ApplyMode(hero, mode.Points);
+
+        if (mode.Points)
+        {
+            ConvertBonusSlotsCarried(hero);
+        }
+
         hero.RefreshSpellRepertoires();
     }
 
@@ -1167,15 +1173,11 @@ internal static class SpellPointsContext
     //
     // The markers are never edited one by one. RebuildMarkers works all of them out from four things: the pool,
     // the highest shared level, the level VI to IX casts held by PowersOncePerRestLevel, and the pact slots spent.
-    // It runs after every change to the pool (ChangeSpellPoints), after the game's slot recovery, and when a
+    // It runs after every change to the pool (ChangeSpellPoints), when a hero's highest level changes, and when a
     // shape-changed hero turns back: rules code that every computer of a multiplayer game runs from the same
     // command or the same save. It is not called from displays, and no rest hook calls it: a long rest empties
     // the slot table and recharges the pool and the once-per-rest powers inside the game's own ApplyRest, which
     // skips all of that when it only simulates the rest, and an empty table reads as "every level available".
-    //
-    // Unresolved: the bonus-slot conversion still writes the pool, and so rebuilds the markers, from the
-    // RefreshSpellRepertoires prefix. A refresh can be started on one computer alone (a menu toggle, the party
-    // editor), so a bonus slot waiting to be converted at that moment is converted there first.
 
     // The copy of a once-per-rest power a character holds, or null.
     private static RulesetUsablePower GetOncePerRestCopy(RulesetCharacter character, int level)
@@ -1360,71 +1362,80 @@ internal static class SpellPointsContext
 
     #endregion
 
-    // Set while the conversion below runs. Removing a condition can refresh the character, which calls the
-    // conversion again; the inner call would turn the conditions the outer loop still holds into points a second
-    // time.
-    private static bool _convertingAdditionalSlots;
+    // A bonus spell slot is a condition whose magic affinity grants additional slots (a slot made with Flexible
+    // Casting, 2024 Wild Resurgence, the Archdruid's Nature Magician, a Wild Magic surge). A hero using spell
+    // points gets the slot's cost in points instead, which may take the pool above its maximum, and the
+    // condition is removed, so each one is converted exactly once.
+    //
+    // The conversion happens when the condition is added (RulesetActor.AddConditionOfCategory), which is part of
+    // the effect or command that grants the slot and so runs on every computer. A refresh of the spell lists
+    // never converts anything: a refresh can be started on one computer alone.
 
-    internal static void ConvertAdditionalSlotsIntoSpellPointsBeforeRefreshSpellRepertoire(RulesetCharacter character)
-    {
-        if (_convertingAdditionalSlots)
-        {
-            return;
-        }
-
-        _convertingAdditionalSlots = true;
-
-        try
-        {
-            var points = RemoveAdditionalSlotConditions(character);
-
-            // A bonus slot is worth its level's cost in points and may take the pool above its maximum. The
-            // write comes after the conditions are gone, so each of them is counted once.
-            if (points > 0)
-            {
-                ChangeSpellPoints(character, SpellPointsRules.PoolChange.Bonus, points, "bonus spell slot");
-            }
-        }
-        finally
-        {
-            _convertingAdditionalSlots = false;
-        }
-    }
-
-    // Removes every condition that grants additional spell slots and returns what those slots cost in points.
-    private static int RemoveAdditionalSlotConditions(RulesetCharacter character)
+    // What the additional slots a condition grants cost in points; 0 for a condition that grants none.
+    private static int GetBonusSlotPoints(ConditionDefinition condition)
     {
         var points = 0;
 
-        // need ToArray to avoid enumerator issues with RemoveCondition
-        foreach (var activeCondition in character.ConditionsByCategory
-                     .SelectMany(x => x.Value)
-                     .ToArray())
+        foreach (var magicAffinity in condition.Features.OfType<FeatureDefinitionMagicAffinity>())
         {
-            var removeCondition = false;
-
-            foreach (var magicAffinity in activeCondition.ConditionDefinition.Features
-                         .OfType<FeatureDefinitionMagicAffinity>()
-                         .Where(x => x.AdditionalSlots.Count > 0))
+            // ReSharper disable once ForeachCanBePartlyConvertedToQueryUsingAnotherGetEnumerator
+            foreach (var additionalSlot in magicAffinity.AdditionalSlots)
             {
-                // ReSharper disable once ForeachCanBePartlyConvertedToQueryUsingAnotherGetEnumerator
-                foreach (var additionalSlot in magicAffinity.AdditionalSlots)
-                {
-                    var slotCount = additionalSlot.SlotsNumber;
-                    var slotLevel = additionalSlot.SlotLevel;
-                    points += slotCount * SpellCostByLevel[slotLevel];
-
-                    removeCondition = true;
-                }
-            }
-
-            if (removeCondition)
-            {
-                character.RemoveCondition(activeCondition);
+                points += additionalSlot.SlotsNumber * SpellCostByLevel[additionalSlot.SlotLevel];
             }
         }
 
         return points;
+    }
+
+    // Turns one condition that was just added to "character" (a hero, or the form of a shape-changed hero) into
+    // points. The condition is removed before the pool is written: the removal can refresh the character, and by
+    // then nothing is left for anything to count twice.
+    internal static void ConvertBonusSlot(RulesetCharacter character, RulesetCondition condition)
+    {
+        if (condition?.ConditionDefinition == null || !character.GetOriginalHero().IsSpellPointsEnabled())
+        {
+            return;
+        }
+
+        var points = GetBonusSlotPoints(condition.ConditionDefinition);
+
+        if (points <= 0)
+        {
+            return;
+        }
+
+        character.RemoveCondition(condition);
+        ChangeSpellPoints(character, SpellPointsRules.PoolChange.Bonus, points,
+            $"bonus spell slot ({condition.ConditionDefinition.Name})");
+    }
+
+    // Converts the bonus slot conditions a hero already carries when it starts to use spell points: a hero loaded
+    // from a save (RulesetCharacter.PostLoad) or switched to spell points by a long rest. Both happen on every
+    // computer.
+    private static void ConvertBonusSlotsCarried(RulesetCharacterHero hero)
+    {
+        // need ToArray to avoid enumerator issues with RemoveCondition
+        foreach (var condition in hero.ConditionsByCategory.SelectMany(x => x.Value).ToArray())
+        {
+            ConvertBonusSlot(hero, condition);
+        }
+    }
+
+    // Called at the end of RulesetCharacter.PostLoad, once the hero is refreshed. Like the rest of the load it
+    // works on the hero's own copy of the pool (see InitializeMode).
+    internal static void ConvertBonusSlotsAfterLoad(RulesetCharacterHero hero)
+    {
+        _ownCopiesOnly = true;
+
+        try
+        {
+            ConvertBonusSlotsCarried(hero);
+        }
+        finally
+        {
+            _ownCopiesOnly = false;
+        }
     }
 
     // Refreshes the cast-spell action items when a flexible-casting choice closes, so the costs shown on them
