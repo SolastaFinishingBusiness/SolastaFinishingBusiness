@@ -82,7 +82,8 @@ internal static class MulticlassGameUi
     {
         var spellRepertoire = __instance.SpellRepertoire;
         var hero = __instance.GuiCharacter.RulesetCharacterHero;
-        var isMulticaster = SharedSpellsContext.IsMulticaster(hero);
+        // a spell list that keeps its own slots is laid out like a single caster's, even on a multiclass hero
+        var isMulticaster = SharedSpellsContext.SharesSlots(hero, spellRepertoire);
         var sharedSpellLevel = SharedSpellsContext.GetSharedSpellLevel(hero);
         var warlockSpellLevel = SharedSpellsContext.GetWarlockSpellLevel(hero);
         var classSpellLevel = spellRepertoire.spellCastingRace
@@ -330,10 +331,14 @@ internal static class MulticlassGameUi
         var selectedSlot = -1;
 
         var warlockSpellLevel = SharedSpellsContext.GetWarlockSpellLevel(hero);
-        var isMulticaster = SharedSpellsContext.IsMulticaster(hero);
-        var hasPactMagic = warlockSpellLevel > 0;
+        // a spell list that keeps its own slots is laid out like a single caster's, even on a multiclass hero
+        var isMulticaster = SharedSpellsContext.SharesSlots(hero, spellRepertoire);
+        // a lone Warlock list only offers the pact slot level
+        var hasPactMagic = warlockSpellLevel > 0 && spellRepertoire == SharedSpellsContext.GetWarlockSpellRepertoire(hero);
 
-        var maxRepertoireLevel = SharedSpellsContext.GetSharedSpellLevel(hero);
+        // the list's own highest level unless it shares slots: a lone half caster reaches a spell level sooner
+        // than the shared level worked out from the same class levels
+        var maxRepertoireLevel = SharedSpellsContext.GetHighestSlotLevel(hero, spellRepertoire);
         var selected = false;
 
         if (maxSpellLevel == 0)

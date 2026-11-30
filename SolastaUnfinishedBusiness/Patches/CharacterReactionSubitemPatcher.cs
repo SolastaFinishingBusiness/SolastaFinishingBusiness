@@ -39,7 +39,7 @@ public static class CharacterReactionSubitemPatcher
             // don't use GetOriginalHero here
             var hero = character as RulesetCharacterHero;
 
-            if (hero == null || !SharedSpellsContext.IsMulticaster(hero))
+            if (hero == null || !SharedSpellsContext.SharesSlots(hero, spellRepertoire))
             {
                 //PATCH: support alternate spell system to avoid displaying spell slots on selection (SPELL_POINTS)
                 SpellPointsContext.HideSpellSlots(hero, __instance.slotStatusTable);

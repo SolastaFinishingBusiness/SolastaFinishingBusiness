@@ -100,6 +100,25 @@ internal static class SharedSpellsContext
                CasterProgression.None;
     }
 
+    // Whether this spell list of the hero shares slots with another of its lists: the hero is a multiclass caster
+    // and the list is one of those that take part. A list for which this is false is shown and spent like a
+    // single caster's, even on a multiclass hero.
+    internal static bool SharesSlots([CanBeNull] RulesetCharacterHero hero, [CanBeNull] RulesetSpellRepertoire repertoire)
+    {
+        return IsMulticaster(hero) && IsSharedSpellList(repertoire);
+    }
+
+    // The highest slot level the hero can spend through this spell list: the shared spell level when the list
+    // shares slots, the list's own highest level otherwise. The shared level comes from the multiclass caster
+    // level, which rounds a single half or third caster's levels down, so it must not be used for a list that
+    // stands alone.
+    internal static int GetHighestSlotLevel(RulesetCharacterHero hero, RulesetSpellRepertoire repertoire)
+    {
+        return SharesSlots(hero, repertoire)
+            ? GetSharedSpellLevel(hero)
+            : MaxSpellLevelOfSpellCastingLevel(repertoire);
+    }
+
     // The spell lists of a hero that share slots, in the hero's own order.
     internal static IEnumerable<RulesetSpellRepertoire> GetSharedSpellLists(RulesetCharacterHero hero)
     {

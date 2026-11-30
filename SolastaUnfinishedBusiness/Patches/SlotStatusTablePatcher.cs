@@ -28,7 +28,8 @@ public static class SlotStatusTablePatcher
             var hero = rulesetSpellRepertoire.GetCaster() as RulesetCharacterHero;
 
             //PATCH: displays slots on any multicaster hero so Warlocks can see their spell slots
-            return featureDefinitionCastSpell.UniqueLevelSlots && !SharedSpellsContext.IsMulticaster(hero);
+            return featureDefinitionCastSpell.UniqueLevelSlots &&
+                   !SharedSpellsContext.SharesSlots(hero, rulesetSpellRepertoire);
         }
 
         [UsedImplicitly]
@@ -70,7 +71,7 @@ public static class SlotStatusTablePatcher
 
             // NPCs cannot be multicasters so try to get a hero here
             if (character is not RulesetCharacterHero hero ||
-                !SharedSpellsContext.IsMulticaster(hero))
+                !SharedSpellsContext.SharesSlots(hero, spellRepertoire))
             {
                 //PATCH: support display cost on spell level blocks (SPELL_POINTS)
                 if (!character.IsSpellPointsEnabled() ||
