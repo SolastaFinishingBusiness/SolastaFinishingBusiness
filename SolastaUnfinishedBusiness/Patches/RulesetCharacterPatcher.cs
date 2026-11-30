@@ -700,6 +700,9 @@ public static class RulesetCharacterPatcher
                     heroUsablePower.remainingUses = usablePower.remainingUses;
                 }
             }
+
+            //PATCH: the spell points pool comes back from the form at 0 or above
+            SpellPointsContext.CopyPoolBetweenForms(monster, __instance);
         }
     }
 
@@ -1208,8 +1211,9 @@ public static class RulesetCharacterPatcher
         {
             if (__instance.IsSpellPointsEnabled())
             {
-                __instance.AddSpellPoints(recoveredSlots.Sum(e =>
-                    SpellPointsContext.SpellCostByLevel[e.Key] * e.Value));
+                __instance.AddSpellPoints(
+                    recoveredSlots.Sum(e => SpellPointsContext.SpellCostByLevel[e.Key] * e.Value),
+                    "slot recovery");
             }
         }
     }
@@ -2532,6 +2536,12 @@ public static class RulesetCharacterPatcher
         [UsedImplicitly]
         public static void Postfix(RulesetCharacter __instance)
         {
+            //PATCH: a shape-changed form saved with its copy of the spell points pool below 0 gets it back at 0
+            if (__instance is RulesetCharacterMonster monster)
+            {
+                SpellPointsContext.RepairFormPool(monster);
+            }
+
             if (__instance is not RulesetCharacterHero hero)
             {
                 return;

@@ -1,0 +1,4 @@
+- Spell points: the points pool can no longer go below 0. A cast or feature that would take it below 0 leaves it at 0, and the mod's log records which one. A save whose pool is already below 0 is repaired when it loads.
+- Spell points: recovering spell slots (Arcane Recovery and similar) no longer takes away points a hero has above the pool's maximum, for example from a bonus spell slot.
+- Spell points: a hero in Wild Shape keeps one points pool with the beast form, so turning back can't bring back an older value.
+- Not tested in game: any of the above.

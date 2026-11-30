@@ -182,6 +182,14 @@ internal static class SpellPointsContext
         }
 
         ApplyMode(hero, mode.Points);
+
+        // A save can hold a pool below 0. This runs from RulesetCharacter.PostLoad on every computer that loads
+        // the save, so all of them bring it back to 0 the same way. Nothing is logged for a pool at 0 or above,
+        // so loading an already repaired hero again is silent.
+        if (mode.Points)
+        {
+            ChangeSpellPoints(hero, SpellPointsRules.PoolChange.Repair, 0, "load");
+        }
     }
 
     // The campaign and location rest wrappers call the real recovery, before RestCompleted can
@@ -214,11 +222,173 @@ internal static class SpellPointsContext
         return rulesetCharacter.GetRemainingUsesOfPower(usablePower);
     }
 
-    internal static void AddSpellPoints(this RulesetCharacter rulesetCharacter, int points)
+    // Gives back points up to the pool's maximum, for a feature that recovers spell slots. A pool that is already
+    // above its maximum keeps its points.
+    internal static void AddSpellPoints(this RulesetCharacter rulesetCharacter, int points, string source)
     {
-        var usablePower = PowerProvider.Get(PowerSpellPoints, rulesetCharacter);
-        usablePower.remainingUses = Math.Min(usablePower.remainingUses + points, rulesetCharacter.GetMaxSpellPoints());
+        ChangeSpellPoints(rulesetCharacter, SpellPointsRules.PoolChange.Recover, points, source);
     }
+
+    #region Pool ownership
+
+    // The spell points pool is the remaining uses of PowerSpellPoints. Every change the mod makes to it goes
+    // through ChangeSpellPoints, which is the only place that enforces the floor at 0, the recovery cap and the
+    // two copies a shape-changed hero has. The one write that stays with the game is its long rest, which
+    // recharges the power to its maximum.
+
+    private static RulesetUsablePower GetPoolCopy(RulesetCharacter character)
+    {
+        // Not PowerProvider.Get: for a character without the power it returns a new, detached usable power, and
+        // a write to that object would be lost.
+        return character.UsablePowers.FirstOrDefault(x => x.PowerDefinition == PowerSpellPoints);
+    }
+
+    // The form a hero currently has through a shape change (Wild Shape), or null.
+    // The game makes a separate character for the form and swaps it into the party in the hero's place
+    // (RulesetImplementationManagerLocation.ApplyShapeChangeForm). The form browses the hero's features
+    // (RulesetCharacterMonster.EnumerateFeaturesToBrowse), so its GrantPowers gives it its own usable power for
+    // the pool, which MulticlassWildshapeContext fills from the hero and SetupFromSubstituteCharacter copies
+    // back when the form ends.
+    private static RulesetCharacterMonster GetActiveForm(RulesetCharacterHero hero)
+    {
+        var characterService = ServiceRepository.GetService<IGameLocationCharacterService>();
+
+        if (characterService == null)
+        {
+            return null;
+        }
+
+        // The party and guest lists are part of the synchronized game state and are walked in their own order,
+        // so every computer finds the same form.
+        foreach (var locationCharacter in characterService.PartyCharacters)
+        {
+            if (locationCharacter.RulesetCharacter is RulesetCharacterMonster monster &&
+                monster.OriginalFormCharacter == hero)
+            {
+                return monster;
+            }
+        }
+
+        foreach (var locationCharacter in characterService.GuestCharacters)
+        {
+            if (locationCharacter.RulesetCharacter is RulesetCharacterMonster monster &&
+                monster.OriginalFormCharacter == hero)
+            {
+                return monster;
+            }
+        }
+
+        return null;
+    }
+
+    // The points the hero has now. While the hero is shape-changed the form's copy is the one in use: it is what
+    // the game shows and compares between computers, and what is copied back over the hero's when the form ends.
+    private static int GetPool(RulesetCharacterHero hero)
+    {
+        var form = GetActiveForm(hero);
+        var pool = (form == null ? null : GetPoolCopy(form)) ?? GetPoolCopy(hero);
+
+        return pool?.remainingUses ?? 0;
+    }
+
+    // Changes the pool of the hero behind "character" (the hero itself or its shape-changed form).
+    // - The value is read from the copy in use and the result is written to both copies, so neither the copy made
+    //   when a form starts nor the copy back when it ends can bring back an older value.
+    // - A result below 0 becomes 0 and is logged with what asked for it. "source" names the caller (the cast, the
+    //   feature or the spell list) and "level" the spell level involved, 0 when there is none.
+    // - A hero whose own casting mode isn't spell points has no pool and is left alone.
+    // The inputs are the hero's saved state and the arguments, so the same call gives the same pool on every
+    // computer of a multiplayer game. Returns the pool after the change.
+    internal static int ChangeSpellPoints(
+        RulesetCharacter character, SpellPointsRules.PoolChange kind, int amount, string source, int level = 0)
+    {
+        var hero = character?.GetOriginalHero();
+
+        if (hero == null || !hero.IsSpellPointsEnabled())
+        {
+            return 0;
+        }
+
+        var heroPool = GetPoolCopy(hero);
+        var form = character as RulesetCharacterMonster ?? GetActiveForm(hero);
+        var formPool = form == null ? null : GetPoolCopy(form);
+        var poolInUse = formPool ?? heroPool;
+
+        if (poolInUse == null)
+        {
+            return 0;
+        }
+
+        var before = poolInUse.remainingUses;
+        var result = SpellPointsRules.ChangePool(kind, before, amount, hero.GetMaxSpellPoints());
+
+        if (result.Floored)
+        {
+            // Always written to the mod's log: a pool below 0 means some path spent points that weren't there.
+            Main.Info(
+                $"Spell points: [{hero.Name}] pool kept at 0. source={source}, level={level}, change={kind}, " +
+                $"before={before}, delta={result.Attempted - before}, attempted={result.Attempted}, " +
+                $"applied={result.Applied}");
+        }
+
+        if (heroPool != null)
+        {
+            heroPool.remainingUses = result.Applied;
+        }
+
+        if (formPool != null)
+        {
+            formPool.remainingUses = result.Applied;
+        }
+
+        return result.Applied;
+    }
+
+    // Brings a shape-changed form's own copy of the pool back to 0 when a save holds it below 0. The form is
+    // loaded as a character of its own, possibly before its hero, so its copy is repaired on its own here; the
+    // hero's copy is repaired by InitializeMode. Both run from RulesetCharacter.PostLoad, which every computer
+    // runs when it loads the save, so all of them repair the same way.
+    internal static void RepairFormPool(RulesetCharacterMonster form)
+    {
+        var formPool = GetPoolCopy(form);
+
+        if (formPool == null || formPool.remainingUses >= 0)
+        {
+            return;
+        }
+
+        Main.Info(
+            $"Spell points: [{form.Name}] pool kept at 0. source=load (shape-changed form), level=0, " +
+            $"change={SpellPointsRules.PoolChange.Repair}, before={formPool.remainingUses}, " +
+            $"delta={-formPool.remainingUses}, attempted={formPool.remainingUses}, applied=0");
+        formPool.remainingUses = 0;
+    }
+
+    // Carries the pool between a hero and its form when the form starts ("from" is the hero) or ends ("from" is
+    // the form). The mod copies every usable power's remaining uses across at both moments; this runs right after
+    // and keeps the copy at 0 or above, so a value below 0 can't travel in either direction.
+    internal static void CopyPoolBetweenForms(RulesetCharacter from, RulesetCharacter to)
+    {
+        var source = GetPoolCopy(from);
+        var target = GetPoolCopy(to);
+
+        if (source == null || target == null)
+        {
+            return;
+        }
+
+        if (source.remainingUses < 0)
+        {
+            Main.Info(
+                $"Spell points: [{to.Name}] pool kept at 0. source=shape change ({from.Name}), level=0, " +
+                $"change={SpellPointsRules.PoolChange.Repair}, before={source.remainingUses}, " +
+                $"delta={-source.remainingUses}, attempted={source.remainingUses}, applied=0");
+        }
+
+        target.remainingUses = Math.Max(0, source.remainingUses);
+    }
+
+    #endregion
 
     internal static void HideSpellSlots(RulesetCharacter character, RectTransform table)
     {
@@ -343,9 +513,10 @@ internal static class SpellPointsContext
 
         if (hero.UsablePowers.All(x => x.PowerDefinition != PowerSpellPoints))
         {
-            var usablePower = PowerProvider.Get(PowerSpellPoints, hero);
-            usablePower.remainingUses = hero.GetMaxUsesOfPower(usablePower);
-            hero.UsablePowers.Add(usablePower);
+            // PowerProvider.Get returns a detached usable power for a hero that has none; it becomes the hero's
+            // pool once added, and the pool writer then fills it to its maximum.
+            hero.UsablePowers.Add(PowerProvider.Get(PowerSpellPoints, hero));
+            ChangeSpellPoints(hero, SpellPointsRules.PoolChange.Initialize, 0, "new pool");
         }
     }
 
@@ -355,14 +526,14 @@ internal static class SpellPointsContext
         int slotLevel, bool consume = true, bool isMulticaster = false)
     {
         // consume points
-        var usablePower = PowerProvider.Get(PowerSpellPoints, character);
-
         if (consume)
         {
-            var cost = SpellCostByLevel[slotLevel];
-
-            usablePower.remainingUses -= cost;
+            ChangeSpellPoints(character, SpellPointsRules.PoolChange.Spend, SpellCostByLevel[slotLevel],
+                $"slot spend ({repertoire.SpellCastingFeature?.Name})", slotLevel);
         }
+
+        // read after the write: the levels marked below depend on what is left
+        var usablePower = PowerProvider.Get(PowerSpellPoints, character);
 
         // NPCs cannot be multicasters so try to get a hero here
         var hero = character as RulesetCharacterHero;
@@ -409,9 +580,41 @@ internal static class SpellPointsContext
         }
     }
 
+    // Set while the conversion below runs. Removing a condition can refresh the character, which calls the
+    // conversion again; the inner call would turn the conditions the outer loop still holds into points a second
+    // time.
+    private static bool _convertingAdditionalSlots;
+
     internal static void ConvertAdditionalSlotsIntoSpellPointsBeforeRefreshSpellRepertoire(RulesetCharacter character)
     {
-        var usablePower = PowerProvider.Get(PowerSpellPoints, character);
+        if (_convertingAdditionalSlots)
+        {
+            return;
+        }
+
+        _convertingAdditionalSlots = true;
+
+        try
+        {
+            var points = RemoveAdditionalSlotConditions(character);
+
+            // A bonus slot is worth its level's cost in points and may take the pool above its maximum. The
+            // write comes after the conditions are gone, so each of them is counted once.
+            if (points > 0)
+            {
+                ChangeSpellPoints(character, SpellPointsRules.PoolChange.Bonus, points, "bonus spell slot");
+            }
+        }
+        finally
+        {
+            _convertingAdditionalSlots = false;
+        }
+    }
+
+    // Removes every condition that grants additional spell slots and returns what those slots cost in points.
+    private static int RemoveAdditionalSlotConditions(RulesetCharacter character)
+    {
+        var points = 0;
 
         // need ToArray to avoid enumerator issues with RemoveCondition
         foreach (var activeCondition in character.ConditionsByCategory
@@ -429,9 +632,7 @@ internal static class SpellPointsContext
                 {
                     var slotCount = additionalSlot.SlotsNumber;
                     var slotLevel = additionalSlot.SlotLevel;
-                    var totalPoints = slotCount * SpellCostByLevel[slotLevel];
-
-                    usablePower.remainingUses += totalPoints;
+                    points += slotCount * SpellCostByLevel[slotLevel];
 
                     removeCondition = true;
                 }
@@ -442,6 +643,8 @@ internal static class SpellPointsContext
                 character.RemoveCondition(activeCondition);
             }
         }
+
+        return points;
     }
 
     // Refreshes the cast-spell action items when a flexible-casting choice closes, so the costs shown on them
