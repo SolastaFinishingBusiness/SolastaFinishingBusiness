@@ -1298,6 +1298,9 @@ public sealed class SorcerousWildMagic : AbstractSubclass
                     extra: [(ConsoleStyleDuplet.ParameterType.Base, slotLevel.ToString())]);
                 InflictConditionOnCreaturesWithinRange(
                     caster, $"ConditionAdditionalSpellSlot{slotLevel}", DurationType.UntilLongRest);
+                // the condition is inflicted directly, outside any condition form: a caster using spell points
+                // gets the slot's points now that the game is done adding it
+                SpellPointsContext.ConvertBonusSlotsCarried(rulesetCaster);
                 break;
 
             // maximize the damage of the next damaging spell you cast within the next minute

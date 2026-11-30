@@ -985,7 +985,8 @@ public static class RulesetImplementationManagerPatcher
         [UsedImplicitly]
         public static void Finalizer(RulesetImplementationDefinitions.ApplyFormsParams formsParams)
         {
-            SpellPointsContext.ConditionFormApplied(formsParams.targetCharacter);
+            // both ends of the form: one applied to self reaches its source (IL_0141 to IL_0157)
+            SpellPointsContext.ConditionFormApplied(formsParams.targetCharacter, formsParams.sourceCharacter);
         }
 
         private static readonly List<CodeInstruction> MatchPattern =

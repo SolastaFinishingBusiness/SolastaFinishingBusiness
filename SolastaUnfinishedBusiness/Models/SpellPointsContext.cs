@@ -634,16 +634,26 @@ internal static class SpellPointsContext
     internal static int GetRecoveryGrant(RulesetSpellRepertoire repertoire, int grantLevel)
     {
         var hero = repertoire.GetCaster().GetOriginalHero();
-        var pool = GetPool(hero);
 
-        return SpellPointsRules.ChangePool(SpellPointsRules.PoolChange.Recover, pool,
-            SpellCostByLevel[grantLevel], hero.GetMaxSpellPoints()).Applied - pool;
+        // The credit converts a bonus slot the hero still carries before it is worked out (ChangeSpellPoints),
+        // so the pool it will meet already holds those points. Only read here: this runs for one player.
+        var form = GetActiveForm(hero);
+        var pool = GetPool(hero) + GetCarriedBonusSlotPoints(hero) +
+                   (form == null ? 0 : GetCarriedBonusSlotPoints(form));
+
+        return grantLevel <= 0
+            ? 0
+            : SpellPointsRules.ChangePool(SpellPointsRules.PoolChange.Recover, pool,
+                SpellCostByLevel[grantLevel], hero.GetMaxSpellPoints()).Applied - pool;
     }
 
     // The dictionary the confirming player's RecoverSpellSlots command carries for a recovery that gives points.
     internal static Dictionary<int, int> EncodeRecovery(int grantLevel)
     {
-        return new Dictionary<int, int> { { RecoveryGrantKey + grantLevel, 1 } };
+        // a recovery with nothing to pay for sends no entry at all
+        return grantLevel > 0
+            ? new Dictionary<int, int> { { RecoveryGrantKey + grantLevel, 1 } }
+            : new Dictionary<int, int>();
     }
 
     // Called on every computer when the RecoverSpellSlots command runs, before the game reads the dictionary.
@@ -659,7 +669,7 @@ internal static class SpellPointsContext
 
         var grantLevel = 0;
 
-        foreach (var key in recoveredSlots.Keys.Where(x => x > RecoveryGrantKey).ToArray())
+        foreach (var key in recoveredSlots.Keys.Where(x => x >= RecoveryGrantKey).ToArray())
         {
             grantLevel = Math.Max(grantLevel, key - RecoveryGrantKey);
             recoveredSlots.Remove(key);
@@ -1298,6 +1308,15 @@ internal static class SpellPointsContext
                    GetPool(hero), slotLevel, GetHighestPoolLevel(hero, repertoire), GetOncePerRestUses(hero));
     }
 
+    // Whether the pool can pay for a spell of "slotLevel" cast through "repertoire" right now, for a display or
+    // any other caller that only has the spell list. Reads only.
+    internal static bool CanSpellPointsPay(RulesetSpellRepertoire repertoire, int slotLevel)
+    {
+        var hero = repertoire?.GetCaster()?.GetOriginalHero();
+
+        return hero != null && hero.IsSpellPointsEnabled() && CanPoolPay(hero, repertoire, slotLevel);
+    }
+
     // Writes the markers of every spell list the pool pays for.
     // - Levels 1 to the highest level in play are all written, in ascending order, 0 included, so two computers
     //   that hold the same pool always hold the same keys and values (the desync check compares both).
@@ -1400,26 +1419,45 @@ internal static class SpellPointsContext
     // - when a shape-changed hero turns back, and when a long rest switches a hero to spell points.
     // A refresh of the spell lists never converts anything: a refresh can be started on one computer alone.
 
-    // How many condition forms are being applied (they can nest), and whether a conversion is running.
+    // How many condition forms are being applied (they can nest), whether a conversion is running, and the
+    // characters whose conditions are to be looked at once the outermost form has finished: the target and the
+    // source of every form applied meanwhile (a form applied to self reaches its source, and a nested form can
+    // reach another hero), and any character a conversion was asked for in the meantime.
     private static int _conditionForms;
     private static bool _convertingBonusSlots;
+    private static readonly List<RulesetCharacter> BonusSlotRecipients = [];
 
     internal static void ConditionFormApplying()
     {
         _conditionForms++;
     }
 
-    // "target" is the character the form was applied to.
-    internal static void ConditionFormApplied(RulesetActor target)
+    // "target" and "source" are the characters of the form that has just been applied.
+    internal static void ConditionFormApplied(RulesetActor target, RulesetActor source)
     {
-        if (_conditionForms > 0)
+        if (target is RulesetCharacter targetCharacter)
         {
-            _conditionForms--;
+            BonusSlotRecipients.TryAdd(targetCharacter);
         }
 
-        if (target is RulesetCharacter character)
+        if (source is RulesetCharacter sourceCharacter)
         {
-            ConvertBonusSlotsCarried(character);
+            BonusSlotRecipients.TryAdd(sourceCharacter);
+        }
+
+        if (_conditionForms > 0 && --_conditionForms > 0)
+        {
+            return;
+        }
+
+        // the outermost form is done: nothing of the game still holds a condition it has just added
+        var recipients = BonusSlotRecipients.ToArray();
+
+        BonusSlotRecipients.Clear();
+
+        foreach (var recipient in recipients)
+        {
+            ConvertBonusSlotsCarried(recipient);
         }
     }
 
@@ -1438,6 +1476,15 @@ internal static class SpellPointsContext
         }
 
         return points;
+    }
+
+    // What the bonus slot conditions one character carries cost in points, without touching them.
+    private static int GetCarriedBonusSlotPoints(RulesetCharacter character)
+    {
+        return character.ConditionsByCategory
+            .SelectMany(x => x.Value)
+            .Where(x => x.ConditionDefinition)
+            .Sum(x => GetBonusSlotPoints(x.ConditionDefinition));
     }
 
     // Removes the bonus slot conditions one character carries and returns their cost in points.
@@ -1463,17 +1510,26 @@ internal static class SpellPointsContext
     }
 
     // Converts the bonus slot conditions carried by the hero behind "character" and by its shape-changed form.
-    // Does nothing while a condition form is still being applied, while a hero is being loaded (its form may not
+    // While a condition form is still being applied the request is kept and served when the outermost form has
+    // finished. Does nothing while a hero is being loaded (its form may not
     // exist yet; the next call converts for both), or from inside itself: removing a condition can refresh the
     // character and come back here. The pool is written once, after every condition is gone.
     internal static void ConvertBonusSlotsCarried(RulesetCharacter character)
     {
-        if (_convertingBonusSlots || _conditionForms > 0 || _ownCopiesOnly)
+        if (character == null || _convertingBonusSlots || _ownCopiesOnly)
         {
             return;
         }
 
-        var hero = character?.GetOriginalHero();
+        // asked while a condition form is being applied: kept for when the outermost one has finished
+        if (_conditionForms > 0)
+        {
+            BonusSlotRecipients.TryAdd(character);
+
+            return;
+        }
+
+        var hero = character.GetOriginalHero();
 
         if (hero == null || !hero.IsSpellPointsEnabled())
         {
