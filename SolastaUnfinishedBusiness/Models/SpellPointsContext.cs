@@ -1161,9 +1161,11 @@ internal static class SpellPointsContext
         }
     }
 
-    // Whether one of the spell lists the pool pays holds a spell above cantrip level with this activation time,
-    // known, prepared or always prepared. Asked for a whole Cast Spell action, with no spell picked, so a spell
-    // that can't be cast right now counts too.
+    // Whether one of the spell lists the pool pays has a spell above cantrip level with this activation time ready
+    // to cast. A list's ready spells are gathered as the casting panel gathers them (SpellRepertoireLine.Bind
+    // IL_02d9-0407): the prepared spells of a list that prepares; the known and the always prepared spells of a
+    // list that casts all it knows; and the extra spells of either. Asked for a whole Cast Spell action, with no
+    // spell picked, so a spell that can't be paid for right now counts too.
     private static bool PoolPaysSpellWithActivationTime(RulesetCharacterHero hero, ActivationTime activationTime)
     {
         foreach (var repertoire in hero.SpellRepertoires)
@@ -1173,9 +1175,15 @@ internal static class SpellPointsContext
                 continue;
             }
 
-            if (repertoire.KnownSpells.Any(IsPaidSpell) || repertoire.PreparedSpells.Any(IsPaidSpell) ||
-                repertoire.AutoPreparedSpells.Any(IsPaidSpell) ||
-                repertoire.ExtraSpellsByTag.Any(x => x.Value.Any(IsPaidSpell)))
+            var ready = repertoire.SpellCastingFeature.SpellReadyness switch
+            {
+                SpellReadyness.Prepared => repertoire.PreparedSpells.Any(IsPaidSpell),
+                SpellReadyness.AllKnown => repertoire.KnownSpells.Any(IsPaidSpell) ||
+                                           repertoire.AutoPreparedSpells.Any(IsPaidSpell),
+                _ => false
+            };
+
+            if (ready || repertoire.ExtraSpellsByTag.Any(x => x.Value.Any(IsPaidSpell)))
             {
                 return true;
             }
