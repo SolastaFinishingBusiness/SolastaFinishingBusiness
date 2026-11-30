@@ -103,12 +103,19 @@ public static class CharacterReactionItemPatcher
                 TryGetSlotChoice(__instance, out _, out var shownRepertoire, out _) &&
                 SpellPointsContext.ShiftChoosesPayer(shownRepertoire))
             {
-                ShiftKeyWatcher.Watch(__instance.gameObject, () => SetupSpellPoints(__instance));
+                ShiftKeyWatcher.Watch(__instance.gameObject, () =>
+                {
+                    SetupSpellPoints(__instance);
+                    PaintSlotOptions(__instance);
+                });
             }
             else
             {
                 ShiftKeyWatcher.Stop(__instance.gameObject);
             }
+
+            //PATCH: each slot level option shows what would pay for it, the prompt's spell included (SPELL_POINTS)
+            PaintSlotOptions(__instance);
 
             //BUGFIX: vanilla is collecting KI Points instead of Sorcery Points
             var reactionParams = __instance.reactionRequest.ReactionParams;
@@ -328,6 +335,43 @@ public static class CharacterReactionItemPatcher
         slotLevel = options.Keys.ElementAt(selected);
 
         return true;
+    }
+
+    // Paints the slot level options of a slot-spending prompt by what would pay for each of them, asked the same
+    // way as for the selected choice (SetupSpellPoints): with the prompt's spell, so a free cast counts, and the
+    // Shift key as it is held now. The options are the game's rows, one per key of the request's options in
+    // order, bound to the spell list the game picks first (CharacterReactionItem.Bind IL_00e2-0116).
+    private static void PaintSlotOptions(CharacterReactionItem item)
+    {
+        if (item.ReactionRequest is IReactionRequestWithResource ||
+            !TryGetSlotChoice(item, out var activeSpell, out _, out _))
+        {
+            return;
+        }
+
+        var caster = item.guiCharacter.rulesetCharacter;
+        var repertoire = item.ReactionRequest.ReactionParams.SpellRepertoire ?? activeSpell?.SpellRepertoire;
+
+        if (repertoire == null)
+        {
+            return;
+        }
+
+        var index = 0;
+
+        foreach (var slotLevel in item.ReactionRequest.SubOptionsAvailability.Keys)
+        {
+            if (index >= item.subItemsTable.childCount)
+            {
+                break;
+            }
+
+            var option = item.subItemsTable.GetChild(index++).GetComponent<CharacterReactionSubitem>();
+
+            CharacterReactionSubitemPatcher.PaintSlots(option, repertoire, slotLevel,
+                SpellPointsContext.WhatPaysAtLevel(caster, activeSpell, repertoire, slotLevel, Global.IsShiftPressed),
+                true);
+        }
     }
 
     // Shows the spell points pool on a prompt that spends a spell slot, when the pool is what pays for the choice
