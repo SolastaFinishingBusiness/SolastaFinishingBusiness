@@ -20,10 +20,13 @@ public static class SpellActivationBoxPatcher
     {
         private static bool UniqueLevelSlots(
             FeatureDefinitionCastSpell featureDefinitionCastSpell,
-            RulesetCharacter character)
+            RulesetCharacter character,
+            RulesetSpellRepertoire repertoire)
         {
             //PATCH: offers upcast using higher spell slots on Warlock repertoire
-            if (character is not RulesetCharacterHero hero || !SharedSpellsContext.IsMulticaster(hero))
+            // Only for a spell list that shares a multiclass caster's slots. A list that keeps its own slots
+            // follows its own feature, also on a hero who has pact slots and other spellcasting beside it.
+            if (character is not RulesetCharacterHero hero || !SharedSpellsContext.SharesSlots(hero, repertoire))
             {
                 return featureDefinitionCastSpell.UniqueLevelSlots;
             }
@@ -79,7 +82,8 @@ public static class SpellActivationBoxPatcher
         {
             var uniqueLevelSlotsMethod = typeof(FeatureDefinitionCastSpell).GetMethod("get_UniqueLevelSlots");
             var myUniqueLevelSlotsMethod =
-                new Func<FeatureDefinitionCastSpell, RulesetCharacterHero, bool>(UniqueLevelSlots).Method;
+                new Func<FeatureDefinitionCastSpell, RulesetCharacter, RulesetSpellRepertoire, bool>(
+                    UniqueLevelSlots).Method;
 
             var getSlotsNumberMethod = typeof(RulesetSpellRepertoire).GetMethod("GetSlotsNumber");
             var myGetSlotsNumberMethod = typeof(BindSpell_Patch).GetMethod("MyGetSlotsNumber");
@@ -90,7 +94,9 @@ public static class SpellActivationBoxPatcher
                     new CodeInstruction(OpCodes.Ldarg_0),
                     new CodeInstruction(OpCodes.Call, myGetSlotsNumberMethod))
                 .ReplaceCalls(uniqueLevelSlotsMethod, "SpellActivationBox.BindSpell.UniqueLevelSlots",
+                    // the caster and the spell list, BindSpell's first two arguments
                     new CodeInstruction(OpCodes.Ldarg_1),
+                    new CodeInstruction(OpCodes.Ldarg_2),
                     new CodeInstruction(OpCodes.Call, myUniqueLevelSlotsMethod));
         }
     }

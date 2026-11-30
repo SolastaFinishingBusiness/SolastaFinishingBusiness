@@ -1871,8 +1871,16 @@ public static class RulesetCharacterPatcher
         // Binding a Pact of the Chain familiar recovers on a short or long rest: the game's ApplyRest resets the
         // shared Bind Chain count on every rest (IL_0155-0171), and the recharge label
         // (Rules/&RateBindChainFormatTitle in the translations) says so.
+        //PATCH: notes before the rest whether it gives spell points back, for the list of what the rest recovers
+        // (SPELL_POINTS). A real rest has already refilled the pool by the time the postfix runs.
         [UsedImplicitly]
-        public static void Postfix(RulesetCharacter __instance, RestType restType, bool simulate)
+        public static void Prefix(RulesetCharacter __instance, RestType restType, out bool __state)
+        {
+            __state = SpellPointsContext.RestRecoversPoints(__instance, restType);
+        }
+
+        [UsedImplicitly]
+        public static void Postfix(RulesetCharacter __instance, RestType restType, bool simulate, bool __state)
         {
             //PATCH: update usage for power pools
             if (!simulate)
@@ -1893,6 +1901,25 @@ public static class RulesetCharacterPatcher
                          .ToArray())
             {
                 __instance.RecoveredFeatures.Remove(feature);
+            }
+
+            //PATCH: the spell points pool is listed exactly when the rest gives points back (SPELL_POINTS).
+            // The game lists a power when its remaining uses are below the maximum stored on the usable power
+            // (RulesetCharacter.ApplyRest IL_0048-006b). For the pool that stored value is the power's fixed uses,
+            // 0: the pool's size comes from the hero's caster levels (GetMaxUsesOfPower). So the game by itself
+            // doesn't list the pool when points are spent. The entry is made here from the pool's real size, and
+            // one the game adds from a stored maximum that isn't that size is taken out, so a hero with no pool
+            // (a lone Warlock) is never told spell points come back. Like the edit above, this only touches the
+            // list the rest screens read.
+            var listsPool = __instance.RecoveredFeatures.Contains(SpellPointsContext.PowerSpellPoints);
+
+            if (listsPool && !__state)
+            {
+                __instance.RecoveredFeatures.Remove(SpellPointsContext.PowerSpellPoints);
+            }
+            else if (!listsPool && __state)
+            {
+                __instance.RecoveredFeatures.Add(SpellPointsContext.PowerSpellPoints);
             }
 
             //PATCH: support for invocations that recharge on short rest (like Fey Teleportation feat)

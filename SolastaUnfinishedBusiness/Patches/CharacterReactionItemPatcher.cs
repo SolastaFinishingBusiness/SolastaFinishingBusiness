@@ -97,6 +97,19 @@ public static class CharacterReactionItemPatcher
                 SetupSpellPoints(__instance);
             }
 
+            //PATCH: a hero with pact slots and other spellcasting picks the payer with Shift when confirming, so
+            // the points shown are worked out again whenever the key goes down or comes up (SPELL_POINTS)
+            if (__instance.ReactionRequest is not IReactionRequestWithResource &&
+                TryGetSlotChoice(__instance, out _, out var shownRepertoire, out _) &&
+                SpellPointsContext.ShiftChoosesPayer(shownRepertoire))
+            {
+                ShiftKeyWatcher.Watch(__instance.gameObject, () => SetupSpellPoints(__instance));
+            }
+            else
+            {
+                ShiftKeyWatcher.Stop(__instance.gameObject);
+            }
+
             //BUGFIX: vanilla is collecting KI Points instead of Sorcery Points
             var reactionParams = __instance.reactionRequest.ReactionParams;
             var usablePower = (reactionParams?.RulesetEffect is RulesetEffectPower rulesetEffectPower
@@ -141,10 +154,15 @@ public static class CharacterReactionItemPatcher
         }
 
         //BUGFIX: game currently gets the first spell repertoire to present slots on screen
+        // A racial or feat spell list is told by its feature's origin. The list's own race field can't tell: the
+        // lists a feat grants on level up and the fighting styles' lists are created without a race
+        // (LevelUpHelper, CharacterBuildingManagerPatcher).
         private static List<RulesetSpellRepertoire> SpellRepertoiresNoRace(RulesetCharacter rulesetCharacter)
         {
             return rulesetCharacter.SpellRepertoires
-                .Where(x => !x.SpellCastingRace)
+                .Where(x => !x.SpellCastingFeature ||
+                            x.SpellCastingFeature.SpellCastingOrigin !=
+                            FeatureDefinitionCastSpell.CastingOrigin.Race)
                 .ToList();
         }
 
@@ -209,6 +227,9 @@ public static class CharacterReactionItemPatcher
             //back to the pool
             EldritchBlastMovePrompt.Remove(__instance);
             OrcishFuryPrompt.Remove(__instance);
+
+            //PATCH: an item in the pool no longer follows the Shift key (SPELL_POINTS)
+            ShiftKeyWatcher.Stop(__instance.gameObject);
         }
     }
 
@@ -245,36 +266,113 @@ public static class CharacterReactionItemPatcher
         }
     }
 
+    // The spell, spell list and slot level of the choice a slot-spending prompt shows as selected right now.
+    // The game writes the selection into the request only when the player confirms (ReactionModal.OnReact passes
+    // GetSelectedSubItem to the command), so while the prompt is open the level is read from the selected option:
+    // the options' keys are the slot levels, and key 0 is a choice that spends no slot (the free Divine Smite).
+    // A prompt with no options takes the level the request already holds. False for any other kind of prompt.
+    private static bool TryGetSlotChoice(
+        CharacterReactionItem item, out RulesetEffectSpell activeSpell, out RulesetSpellRepertoire repertoire,
+        out int slotLevel)
+    {
+        var request = item.ReactionRequest;
+        var reactionParams = request?.ReactionParams;
+
+        activeSpell = null;
+        repertoire = null;
+        slotLevel = 0;
+
+        if (reactionParams == null)
+        {
+            return false;
+        }
+
+        switch (request)
+        {
+            // a spell cast as a reaction or on a hit: the spell decides with its own list and free casts
+            case ReactionRequestCastSpell:
+                activeSpell = reactionParams.RulesetEffect as RulesetEffectSpell;
+
+                if (activeSpell == null)
+                {
+                    return false;
+                }
+
+                repertoire = activeSpell.SpellRepertoire;
+                slotLevel = activeSpell.SlotLevel;
+                break;
+            // a slot spent with no spell behind it (Divine Smite and the like), through the list the request names
+            case ReactionRequestSpendSpellSlot or ReactionRequestSpendSpellSlotExtended:
+                repertoire = reactionParams.SpellRepertoire;
+                slotLevel = reactionParams.IntParameter;
+                break;
+            default:
+                return false;
+        }
+
+        var options = request.SubOptionsAvailability;
+
+        if (options.Count == 0)
+        {
+            return true;
+        }
+
+        var selected = item.GetSelectedSubItem();
+
+        // an index the options don't have: there is no choice to show a cost for
+        if (selected < 0 || selected >= options.Count)
+        {
+            return false;
+        }
+
+        slotLevel = options.Keys.ElementAt(selected);
+
+        return true;
+    }
+
+    // Shows the spell points pool on a prompt that spends a spell slot, when the pool is what pays for the choice
+    // selected in it: the points left, and what the choice costs. The payer is asked the way spending asks it
+    // (SpellPointsContext.WhatPays), with the Shift key as it is held now, the way confirming will register it.
+    // Any other choice (a racial or feat spell, a list that gives no points, a pact slot, an item, a free cast
+    // such as the level 0 Divine Smite) shows no points: the game's own prompt, with its slot options.
     private static void SetupSpellPoints(CharacterReactionItem item)
     {
-        if (item.ReactionRequest is not (ReactionRequestCastSpell or ReactionRequestSpendSpellSlot or ReactionRequestSpendSpellSlotExtended)
-            || !item.guiCharacter.rulesetCharacter.IsSpellPointsEnabled())
-        {
-            return;
-        }
-
         var caster = item.guiCharacter.rulesetCharacter;
+        var poolPays =
+            TryGetSlotChoice(item, out var activeSpell, out var repertoire, out var slotLevel) &&
+            slotLevel is >= 1 and <= SpellPointsRules.MaxSpellLevel &&
+            SpellPointsContext.WhatPaysAtLevel(caster, activeSpell, repertoire, slotLevel, Global.IsShiftPressed) ==
+            SpellPointsContext.SpellPayer.SpellPoints;
 
-        // a hero whose spellcasting gives no spell points (a Warlock without another casting class) keeps the
-        // game's own reaction display, with its spell slot options (pact slots included)
-        if (caster.GetMaxSpellPoints() <= 0)
+        if (!poolPays)
         {
+            // The points were shown for the choice selected before (their icons are the ones made invisible).
+            // The game shows no resource on a slot-spending prompt, so both groups go again and the icons come
+            // back for the item's next use; leaving early would keep the earlier choice's cost on screen.
+            if (Mathf.Approximately(item.remainingResourceImage.canvasRenderer.GetAlpha(), 0))
+            {
+                item.remainingResourceGroup.gameObject.SetActive(false);
+                item.resourceCostGroup.gameObject.SetActive(false);
+                item.remainingResourceImage.canvasRenderer.SetAlpha(1);
+                item.resourceCostImage.canvasRenderer.SetAlpha(1);
+            }
+
             return;
         }
 
-        var current = caster.GetRemainingSpellPoints();
-
-        var slot = item.ReactionRequest.SubOptionsAvailability.Keys.ElementAtOrDefault(item.GetSelectedSubItem());
+        var hero = caster.GetOriginalHero();
 
         Gui.ReleaseAddressableAsset(item.resourceCostSprite);
 
+        // the points left, where the game shows what is left of a power's resource
         item.remainingResourceGroup.gameObject.SetActive(true);
-        item.remainingResourceImage.canvasRenderer.SetAlpha(0); //hide resource sprite 
-        item.remainingResourceValue.Text = $"{current}";
+        item.remainingResourceImage.canvasRenderer.SetAlpha(0); //hide resource sprite
+        item.remainingResourceValue.Text = $"{hero.GetRemainingSpellPoints()}";
 
-        item.resourceCostGroup.gameObject.SetActive(slot > 0);
+        // what the selected level costs, where the game shows a power's cost
+        item.resourceCostGroup.gameObject.SetActive(true);
         item.resourceCostImage.canvasRenderer.SetAlpha(0); //hide resource sprite
-        item.resourceCostValue.Text = $"{SpellPointsContext.SpellCostByLevel[slot]}";
+        item.resourceCostValue.Text = $"{SpellPointsContext.SpellCostByLevel[slotLevel]}";
     }
 
     [HarmonyPatch(typeof(CharacterReactionItem), nameof(CharacterReactionItem.SubitemSelected))]
@@ -285,7 +383,11 @@ public static class CharacterReactionItemPatcher
         [UsedImplicitly]
         public static void Postfix([NotNull] CharacterReactionItem __instance)
         {
-            SetupSpellPoints(__instance);
+            //PATCH: the points shown follow the option now selected (SPELL_POINTS)
+            if (__instance.ReactionRequest is not IReactionRequestWithResource)
+            {
+                SetupSpellPoints(__instance);
+            }
         }
     }
 }

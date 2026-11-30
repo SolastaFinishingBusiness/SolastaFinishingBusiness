@@ -10,37 +10,110 @@ namespace SolastaUnfinishedBusiness.Patches;
 [UsedImplicitly]
 public static class FlexibleCastingItemPatcher
 {
+    // Paints one level row of the Flexible Casting window by what its spell list's slots are.
+    // - A list that shares a multiclass caster's slots gets the pact slot colors, as on the other slot displays.
+    // - A level the spell points pool pays has no slots: the single slot the game drew only stands for "the pool
+    //   can pay" and is hidden.
+    // - Turning a slot into sorcery points spends through the spell list, so the row shows what would be spent, by
+    //   the same decision as the spend and with the Shift key as it is held now: the pact slots' pips when a pact
+    //   slot pays, no pips and the cost in points on hover when the pool pays. Making a slot from sorcery points
+    //   spends no slot, and its row keeps the sorcery point price the game wrote.
+    // "repaint" is set when the row is painted again without the game having rebound it (the Shift key changed):
+    // the pips are first put back the way the game draws them.
+    private static void Paint(FlexibleCastingItem item, FlexibleCastingModal modal, bool repaint)
+    {
+        var repertoire = modal.repertoire;
+        var hero = modal.caster?.GetOriginalHero();
+        var slotLevel = item.SlotLevel;
+        var table = item.slotStatusTable;
+
+        if (hero == null || repertoire == null)
+        {
+            return;
+        }
+
+        repertoire.GetSlotsNumber(slotLevel, out var remainingSlots, out var maxSlots);
+
+        if (repaint)
+        {
+            // FlexibleCastingItem.Bind: the first "remaining" pips are available, the rest used
+            for (var index = 0; index < table.childCount && index < maxSlots; ++index)
+            {
+                var slotStatus = table.GetChild(index).GetComponent<SlotStatus>();
+
+                slotStatus.Available.gameObject.SetActive(index < remainingSlots);
+                slotStatus.Used.gameObject.SetActive(index >= remainingSlots);
+            }
+        }
+
+        var poolPays = SpellPointsContext.PoolPaysLevel(repertoire, slotLevel);
+        // only the conversion of a slot spends one
+        var payer = modal.createSlotMode
+            ? SpellPointsContext.SpellPayer.Nothing
+            : SpellPointsContext.WhatPaysAtLevel(modal.caster, null, repertoire, slotLevel, Global.IsShiftPressed);
+        var poolSpends = payer == SpellPointsContext.SpellPayer.SpellPoints;
+
+        if (!SharedSpellsContext.SharesSlots(hero, repertoire))
+        {
+            //PATCH: support alternate spell system to avoid displaying spell slots on selection (SPELL_POINTS)
+            if (poolPays)
+            {
+                SpellPointsContext.HideSpellSlots(table);
+            }
+        }
+        else
+        {
+            //PATCH: creates different slots colors and pop up messages depending on slot types (MULTICLASS)
+            // A pact slot can pay for a level below its own, where its pips aren't normally drawn: they are when
+            // it is what this conversion would spend.
+            MulticlassGameUi.PaintPactSlotsAlternate(hero, maxSlots, remainingSlots, slotLevel, table, poolPays,
+                payer == SpellPointsContext.SpellPayer.PactSlots);
+        }
+
+        if (poolSpends)
+        {
+            // the pool pays this conversion, so no slot of the row is what would be spent, pact slots included
+            SpellPointsContext.HideSpellSlots(table);
+        }
+
+        // The game leaves the row's hover text empty when the conversion is available and writes the reason
+        // there when it isn't. An available conversion the pool pays tells its cost in points instead.
+        if (item.Toggle.interactable)
+        {
+            item.convertTooltip.Content = poolSpends
+                ? SpellPointsContext.FormatSpellPointsCost(slotLevel)
+                : string.Empty;
+        }
+    }
+
     [HarmonyPatch(typeof(FlexibleCastingItem), nameof(FlexibleCastingItem.Bind))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
     [UsedImplicitly]
     public static class Bind_Patch
     {
         [UsedImplicitly]
-        public static void Postfix(
-            FlexibleCastingItem __instance,
-            int slotLevel,
-            int remainingSlots,
-            int maxSlots)
+        public static void Postfix(FlexibleCastingItem __instance)
         {
-            //PATCH: creates different slots colors and pop up messages depending on slot types (MULTICLASS)
             var flexibleCastingModal = __instance.GetComponentInParent<FlexibleCastingModal>();
-            var hero = flexibleCastingModal.caster.GetOriginalHero();
 
-            if (hero == null)
+            if (!flexibleCastingModal || flexibleCastingModal.caster == null)
             {
                 return;
             }
 
-            if (!SharedSpellsContext.IsMulticaster(hero))
+            Paint(__instance, flexibleCastingModal, false);
+
+            //PATCH: a hero with pact slots and other spellcasting picks what a conversion spends with Shift when
+            // confirming, so the row is painted again whenever the key goes down or comes up (SPELL_POINTS)
+            if (!flexibleCastingModal.createSlotMode &&
+                SpellPointsContext.ShiftChoosesPayer(flexibleCastingModal.repertoire))
             {
-                //PATCH: support alternate spell system to avoid displaying spell slots on selection (SPELL_POINTS)
-                SpellPointsContext.HideSpellSlots(hero, __instance.slotStatusTable);
-
-                return;
+                ShiftKeyWatcher.Watch(__instance.gameObject, () => Paint(__instance, flexibleCastingModal, true));
             }
-
-            MulticlassGameUi.PaintPactSlotsAlternate(
-                hero, maxSlots, remainingSlots, slotLevel, __instance.slotStatusTable);
+            else
+            {
+                ShiftKeyWatcher.Stop(__instance.gameObject);
+            }
         }
     }
 
@@ -51,6 +124,9 @@ public static class FlexibleCastingItemPatcher
         [UsedImplicitly]
         public static void Prefix(FlexibleCastingItem __instance)
         {
+            //PATCH: a row in the pool no longer follows the Shift key (SPELL_POINTS)
+            ShiftKeyWatcher.Stop(__instance.gameObject);
+
             //PATCH: support alternate spell system to ensure points display is refreshed (SPELL_POINTS)
             // The modal's caster decides whether its points display needs a refresh.
             var flexibleCastingModal = __instance.GetComponentInParent<FlexibleCastingModal>();

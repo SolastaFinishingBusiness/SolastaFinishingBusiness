@@ -177,22 +177,6 @@ internal static class SpellPointsContext
         }
     }
 
-    // Whether the points a character has pay for a spell of this level: the pool holds its cost, and a level from
-    // VI up hasn't been cast with points since the last long rest. Asked without a spell list, so the caster's
-    // highest level isn't checked here. Reads only.
-    internal static bool CanCastSpellOfLevel(RulesetCharacter rulesetCharacter, int level)
-    {
-        var hero = rulesetCharacter.GetOriginalHero();
-
-        if (hero == null || !hero.IsSpellPointsEnabled())
-        {
-            return GetRemainingSpellPoints(rulesetCharacter) >= SpellCostByLevel[level];
-        }
-
-        return SpellPointsRules.CanPoolPay(
-            GetPool(hero), level, SpellPointsRules.MaxSpellLevel, GetOncePerRestUses(hero));
-    }
-
     internal static bool IsSpellPointsEnabled(this RulesetCharacter character)
     {
         return character is RulesetCharacterHero hero && Modes.TryGetValue(hero, out var mode) && mode.Points;
@@ -1048,15 +1032,87 @@ internal static class SpellPointsContext
 
     #endregion
 
-    internal static void HideSpellSlots(RulesetCharacter character, RectTransform table)
+    #region Displays
+
+    // What the screens ask before they show spell points. Everything here only reads: the same state and the same
+    // decision as spending (WhatPays), so a screen never shows points for something the pool doesn't pay, and
+    // asking never clears the Shift state, uses up a free cast or rolls anything.
+
+    // Whether the pool is what a slot of "slotLevel" spent through this spell list can be paid from, whatever the
+    // pool holds right now: the list is one the pool pays for and the level is one the pool reaches. False for a
+    // racial or feat list, a list that gives no points, a lone Warlock's list, a caster who isn't a hero in spell
+    // points mode, and for a level only pact slots reach.
+    internal static bool PoolPaysLevel(RulesetSpellRepertoire repertoire, int slotLevel)
     {
-        if (!character.IsSpellPointsEnabled() ||
-            (character is RulesetCharacterHero hero &&
-             SharedSpellsContext.GetWarlockSpellRepertoire(hero) != null))
+        var hero = repertoire?.GetCaster()?.GetOriginalHero();
+
+        return hero != null && hero.IsSpellPointsEnabled() && slotLevel >= 1 &&
+               slotLevel <= SpellPointsRules.MaxSpellLevel && IsPaidByPool(hero, repertoire) &&
+               slotLevel <= GetHighestPoolLevel(hero, repertoire);
+    }
+
+    // Whether the levels of this spell list's class count towards the size of the pool: a class or subclass list
+    // with a caster progression, of a hero in spell points mode. The Warlock's list doesn't (pact slots stay
+    // slots), nor does a racial or feat list or a list with no caster progression.
+    internal static bool AddsToPool(RulesetSpellRepertoire repertoire)
+    {
+        var hero = repertoire?.GetCaster()?.GetOriginalHero();
+
+        return hero != null && hero.IsSpellPointsEnabled() && SharedSpellsContext.IsSharedSpellList(repertoire) &&
+               repertoire.SpellCastingClass != DatabaseHelper.CharacterClassDefinitions.Warlock;
+    }
+
+    // What would pay for a slot of "slotLevel" in a prompt: the level the player is looking at, which the request
+    // only takes once the choice is confirmed. "activeSpell" is the spell the prompt casts, or null when it only
+    // spends a slot through "repertoire". Nothing for a spell list without a casting feature (the placeholder
+    // lists some prompts carry).
+    //
+    // For a spell, the effect's slot level is set for the question, because the free casts are decided from it,
+    // and put back before returning. It is a plain field: RulesetEffectSpell.set_SlotLevel stores it and does
+    // nothing else.
+    internal static SpellPayer WhatPaysAtLevel(
+        RulesetCharacter caster, RulesetEffectSpell activeSpell, RulesetSpellRepertoire repertoire, int slotLevel,
+        bool shift)
+    {
+        if (activeSpell == null)
         {
-            return;
+            return repertoire == null || !repertoire.SpellCastingFeature
+                ? SpellPayer.Nothing
+                : WhatPays(repertoire, slotLevel, shift);
         }
 
+        if (activeSpell.SpellRepertoire != null && !activeSpell.SpellRepertoire.SpellCastingFeature)
+        {
+            return SpellPayer.Nothing;
+        }
+
+        var slotLevelBefore = activeSpell.SlotLevel;
+
+        activeSpell.SlotLevel = slotLevel;
+
+        try
+        {
+            return WhatPays(caster, activeSpell, shift);
+        }
+        finally
+        {
+            activeSpell.SlotLevel = slotLevelBefore;
+        }
+    }
+
+    // Whether Shift can change what pays for a slot spent through this spell list: only a hero with pact slots
+    // and other spellcasting chooses between two payers (SpellPointsRules.PactSlotPays).
+    internal static bool ShiftChoosesPayer(RulesetSpellRepertoire repertoire)
+    {
+        var hero = repertoire?.GetCaster()?.GetOriginalHero();
+
+        return hero != null && SharedSpellsContext.SharesSlots(hero, repertoire) &&
+               SharedSpellsContext.GetWarlockSpellRepertoire(hero) != null;
+    }
+
+    // Hides every slot pip of a table: what stands for the slots of a level the pool pays, which has no slots.
+    internal static void HideSpellSlots(RectTransform table)
+    {
         for (var index = 0; index < table.childCount; ++index)
         {
             var component = table.GetChild(index).GetComponent<SlotStatus>();
@@ -1066,26 +1122,68 @@ internal static class SpellPointsContext
         }
     }
 
+    // Whether one of the spell lists the pool pays holds a spell above cantrip level with this activation time,
+    // known, prepared or always prepared. Asked for a whole Cast Spell action, with no spell picked, so a spell
+    // that can't be cast right now counts too.
+    private static bool PoolPaysSpellWithActivationTime(RulesetCharacterHero hero, ActivationTime activationTime)
+    {
+        foreach (var repertoire in hero.SpellRepertoires)
+        {
+            if (!IsPaidByPool(hero, repertoire))
+            {
+                continue;
+            }
+
+            if (repertoire.KnownSpells.Any(IsPaidSpell) || repertoire.PreparedSpells.Any(IsPaidSpell) ||
+                repertoire.AutoPreparedSpells.Any(IsPaidSpell) ||
+                repertoire.ExtraSpellsByTag.Any(x => x.Value.Any(IsPaidSpell)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+
+        bool IsPaidSpell(SpellDefinition spell)
+        {
+            return spell && spell.SpellLevel > 0 && spell.ActivationTime == activationTime;
+        }
+    }
+
     internal static void DisplayRemainingSpellPointsOnCastActions(GuiCharacterAction guiCharacterAction,
         RectTransform useSlotsTable, GuiLabel highSlotNumber, GuiLabel attackNumber)
     {
-        if (!guiCharacterAction.ActingCharacter.RulesetCharacter.IsSpellPointsEnabled() || !guiCharacterAction.ActionDefinition.IsCastSpellAction())
+        if (!guiCharacterAction.ActionDefinition.IsCastSpellAction() ||
+            guiCharacterAction.ActingCharacter.RulesetCharacter is not RulesetCharacterHero hero ||
+            !hero.IsSpellPointsEnabled())
         {
             return;
         }
-
-        var rulesetCharacter = guiCharacterAction.ActingCharacter.RulesetCharacter;
 
         // a hero whose spellcasting gives no spell points (a Warlock without another casting class: pact slots
         // don't count towards the pool) gets no points counter; the game's Cast Spell action has no counter of
         // its own, so the button shows none
-        if (GetMaxSpellPoints(rulesetCharacter) <= 0)
+        if (GetMaxSpellPoints(hero) <= 0)
         {
             return;
         }
 
-        var remainingSpellPoints = GetRemainingSpellPoints(rulesetCharacter).ToString();
+        // The counter is the pool's balance for the whole action: no spell is picked yet. It is left out when
+        // nothing the action casts is paid from the pool, as for a bonus action whose only spells are racial.
+        // Cast Main casts the spells that take an action and Cast Bonus those that take a bonus action; the
+        // quickened cast is a bonus action that casts action spells.
+        var activationTime = guiCharacterAction.ActionDefinition.Id == ActionDefinitions.Id.CastBonus
+            ? ActivationTime.BonusAction
+            : ActivationTime.Action;
 
+        if (!PoolPaysSpellWithActivationTime(hero, activationTime))
+        {
+            return;
+        }
+
+        var remainingSpellPoints = GetRemainingSpellPoints(hero).ToString();
+
+        // the small action button has no slot counter: the attack number's place shows the balance
         if (!highSlotNumber)
         {
             attackNumber.Text = remainingSpellPoints;
@@ -1093,6 +1191,7 @@ internal static class SpellPointsContext
             return;
         }
 
+        // the large action button shows the balance where a power shows its remaining uses
         highSlotNumber.gameObject.SetActive(true);
         useSlotsTable.gameObject.SetActive(false);
         highSlotNumber.Text = remainingSpellPoints;
@@ -1104,43 +1203,60 @@ internal static class SpellPointsContext
     internal static void DisplayMaxSpellPointsOnInspectionScreen(
         CharacterInspectionScreen __instance, RulesetCharacterHero heroCharacter)
     {
-        var maxSpellPoints = GetMaxSpellPoints(heroCharacter).ToString();
+        var maxSpellPoints = GetMaxSpellPoints(heroCharacter);
+        var repertoires = __instance.InspectedCharacter.RulesetCharacterHero.SpellRepertoires;
 
-        for (var i = 0; i < __instance.spellPanelsContainer.childCount; i++)
+        for (var i = 0; i < __instance.spellPanelsContainer.childCount && i < repertoires.Count; i++)
         {
             var child = __instance.spellPanelsContainer.GetChild(i);
             var repertoireTitle = child.GetChild(1).GetChild(1).GetComponent<TextMeshProUGUI>();
-            var spellRepertoire = __instance.InspectedCharacter.RulesetCharacterHero.SpellRepertoires[i];
+            var title = Gui.Localize("Screen/&RepertoireSpellsTitle");
 
-            if (heroCharacter.IsSpellPointsEnabled() &&
-                (SharedSpellsContext.IsMulticaster(heroCharacter) ||
-                 SharedSpellsContext.GetWarlockSpellRepertoire(heroCharacter) == null) &&
-                spellRepertoire.SpellCastingFeature.SpellCastingOrigin
-                    is CastingOrigin.Class
-                    or CastingOrigin.Subclass)
-            {
-                var postfix = Gui.Format("Screen/&SpellAlternatePointsCostTooltip", maxSpellPoints);
-
-                repertoireTitle.text = Gui.Localize("Screen/&RepertoireSpellsTitle") + ": " + postfix;
-            }
-            else
-            {
-                repertoireTitle.text = Gui.Localize("Screen/&RepertoireSpellsTitle");
-            }
+            // Only a spell list whose class levels make up the pool carries the pool's size in its header. A
+            // racial or feat list, a list that gives no points and the Warlock's list keep the plain title. The
+            // title is written either way, so a panel that showed another list before doesn't keep the suffix.
+            repertoireTitle.text = maxSpellPoints > 0 && AddsToPool(repertoires[i])
+                ? title + ": " + Gui.Format("Screen/&SpellAlternatePointsCostTooltip", maxSpellPoints.ToString())
+                : title;
         }
     }
 
+    // Shows what a spell of this level costs in points on a level box, in the label the game uses for a compact
+    // "remaining / maximum" slot count. The caller hides the slot pips the cost stands for.
     internal static void DisplayCostOnSpellLevelBlocks(
-        SlotStatusTable slotStatusTable, SlotStatus slotStatus, int slotLevel, int spellsAtLevel)
+        SlotStatusTable slotStatusTable, int slotLevel, int spellsAtLevel)
     {
         var cost = SpellCostByLevel[slotLevel].ToString();
 
-        slotStatus.Used.gameObject.SetActive(false);
-        slotStatus.Available.gameObject.SetActive(false);
         slotStatusTable.slotsText.gameObject.SetActive(true);
+        // a box with a single spell is too narrow for the word
         slotStatusTable.slotsText.Text =
             spellsAtLevel < 2 ? cost : Gui.Format("Screen/&SpellAlternatePointsCostTooltip", cost);
     }
+
+    // The text a level the pool pays shows when hovered: the points the hero has left.
+    internal static string FormatRemainingSpellPoints(RulesetCharacter caster)
+    {
+        var hero = caster?.GetOriginalHero();
+
+        return Gui.Format("Screen/&SpellAlternatePointsTooltip", (hero == null ? 0 : GetPool(hero)).ToString());
+    }
+
+    // The cost of a slot of this level in points, as shown to the player ("5 points").
+    internal static string FormatSpellPointsCost(int slotLevel)
+    {
+        return Gui.Format("Screen/&SpellAlternatePointsCostTooltip", SpellCostByLevel[slotLevel].ToString());
+    }
+
+    // Whether a rest of this type gives the character spell points back: a long rest of a hero in spell points
+    // mode whose pool holds less than its maximum. Asked before the rest is applied.
+    internal static bool RestRecoversPoints(RulesetCharacter character, RestType restType)
+    {
+        return restType == RestType.LongRest && character is RulesetCharacterHero hero &&
+               hero.IsSpellPointsEnabled() && GetPool(hero) < GetMaxSpellPoints(hero);
+    }
+
+    #endregion
 
     private static void ApplyMode(RulesetCharacterHero hero, bool points)
     {

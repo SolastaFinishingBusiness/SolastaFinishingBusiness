@@ -5,6 +5,7 @@ using SolastaUnfinishedBusiness.Api.GameExtensions;
 using SolastaUnfinishedBusiness.CustomUI;
 using SolastaUnfinishedBusiness.Models;
 using UnityEngine;
+using static FeatureDefinitionCastSpell;
 
 namespace SolastaUnfinishedBusiness.Patches;
 
@@ -30,28 +31,62 @@ public static class CharacterReactionSubitemPatcher
                 return;
             }
 
-            if (spellRepertoire.SpellCastingRace)
+            // A racial or feat spell list (told by its feature's origin: the list's own race field is empty for
+            // some of them), a monster's and the placeholder lists some prompts carry keep the game's own slots. So does a choice that spends no
+            // slot (level 0, the free Divine Smite). The game has just redrawn the pips and their hover text
+            // from the list's slots, so nothing of an earlier binding of this option is left to undo.
+            var feature = spellRepertoire.SpellCastingFeature;
+
+            if (slotLevel <= 0 || !feature ||
+                feature.SpellCastingOrigin is not (CastingOrigin.Class or CastingOrigin.Subclass))
             {
                 return;
             }
+
+            // Whether the points pool pays for this level of this list. A list that gives no points and a lone
+            // Warlock's keep their pips.
+            var poolPays = SpellPointsContext.PoolPaysLevel(spellRepertoire, slotLevel);
 
             // NPCs cannot be multicasters so try to get a hero here
             // don't use GetOriginalHero here
             var hero = character as RulesetCharacterHero;
 
+            var pactSlotsText = string.Empty;
+
             if (hero == null || !SharedSpellsContext.SharesSlots(hero, spellRepertoire))
             {
                 //PATCH: support alternate spell system to avoid displaying spell slots on selection (SPELL_POINTS)
-                SpellPointsContext.HideSpellSlots(hero, __instance.slotStatusTable);
+                if (poolPays)
+                {
+                    // the level's single slot only stands for "the pool can pay"
+                    SpellPointsContext.HideSpellSlots(__instance.slotStatusTable);
+                }
+            }
+            else
+            {
+                spellRepertoire.GetSlotsNumber(
+                    slotLevel, out var totalSlotsRemainingCount, out var totalSlotsCount);
 
-                return;
+                // hides the pool's stand-in slot and keeps the pact slots' pips at the pact slot level
+                MulticlassGameUi.PaintPactSlotsAlternate(
+                    hero, totalSlotsCount, totalSlotsRemainingCount, slotLevel,
+                    __instance.slotStatusTable, poolPays);
+
+                if (SharedSpellsContext.GetWarlockSpellRepertoire(hero) != null &&
+                    slotLevel == SharedSpellsContext.GetWarlockSpellLevel(hero))
+                {
+                    pactSlotsText = "\n" + Gui.Format("Screen/&SpellSlotsUsedShortDescription",
+                        SharedSpellsContext.GetWarlockUsedSlots(hero).ToString());
+                }
             }
 
-            spellRepertoire.GetSlotsNumber(slotLevel, out var totalSlotsRemainingCount, out var totalSlotsCount);
-
-            MulticlassGameUi.PaintPactSlotsAlternate(
-                hero, totalSlotsCount, totalSlotsRemainingCount, slotLevel,
-                __instance.slotStatusTable);
+            if (poolPays)
+            {
+                // The option's hover text counts slots used, and the pool's stand-in isn't a slot: it tells what
+                // the level costs in points, and the pact slots spent where the option shows their pips.
+                __instance.slotStatusTable.GetComponent<GuiTooltip>().Content =
+                    SpellPointsContext.FormatSpellPointsCost(slotLevel) + pactSlotsText;
+            }
         }
     }
 

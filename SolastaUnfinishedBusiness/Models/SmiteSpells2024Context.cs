@@ -183,10 +183,9 @@ public static class SmiteSpells2024Context
         //Wrong service, can't properly add custom reactions - should never trigger
         if (actionService is not GameLocationActionManager actionManager) { yield break; }
 
-        var spellPoints = attackerCharacter.IsSpellPointsEnabled();
         var hasFreeUseDivineSmite = attackerCharacter.HasAnyFeature(Tabletop2024Context.DivineSmite2024AutoSpell);
         var freeUseDivineSmiteAvailable = !attackerCharacter.HasAnyConditionOfType(ConditionMarkUsedFreeSmite.Name);
-        var smites = GetSmiteOptions(attackerCharacter, false, spellPoints,
+        var smites = GetSmiteOptions(attackerCharacter, false,
             hasFreeUseDivineSmite && freeUseDivineSmiteAvailable);
 
         var availableSmites = smites.Where(x => x.Available).ToList();
@@ -251,7 +250,7 @@ public static class SmiteSpells2024Context
 
     private static readonly HashSet<SpellDefinition> SpellsToBrowse = [];
 
-    private static List<SmiteOption> GetSmiteOptions(RulesetCharacter character, bool divineSmiteOnly, bool spellPoints,
+    private static List<SmiteOption> GetSmiteOptions(RulesetCharacter character, bool divineSmiteOnly,
         bool canFreeUseDivineSmite)
     {
         List<SmiteOption> options = [];
@@ -297,9 +296,11 @@ public static class SmiteSpells2024Context
         {
             return character.AreSpellComponentsValid(spell)
                    && ((canFreeUseDivineSmite && spell == Tabletop2024Context.DivineSmiteSpell)
-                       || (spellPoints && repertoire.SpellCastingFeature?.UniqueLevelSlots != true
-                           ? SpellPointsContext.CanCastSpellOfLevel(character, spell.SpellLevel)
-                           : repertoire.CanCastSpellOfLevel(spell.SpellLevel)));
+                       // Asked of the spell list the smite is in, whatever pays for that list: its own slots (a
+                       // racial or feat list, a list that gives no spell points, pact slots), or the spell points
+                       // pool, whose lists mark a level as used while the pool can't pay for it
+                       // (SpellPointsContext.RebuildMarkers). The slot prompt that follows reads the same table.
+                       || repertoire.CanCastSpellOfLevel(spell.SpellLevel));
         }
     }
     
