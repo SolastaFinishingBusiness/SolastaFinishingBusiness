@@ -177,11 +177,20 @@ internal static class SpellPointsContext
         }
     }
 
+    // Whether the points a character has pay for a spell of this level: the pool holds its cost, and a level from
+    // VI up hasn't been cast with points since the last long rest. Asked without a spell list, so the caster's
+    // highest level isn't checked here. Reads only.
     internal static bool CanCastSpellOfLevel(RulesetCharacter rulesetCharacter, int level)
     {
-        var remaining = GetRemainingSpellPoints(rulesetCharacter);
+        var hero = rulesetCharacter.GetOriginalHero();
 
-        return remaining >= SpellCostByLevel[level];
+        if (hero == null || !hero.IsSpellPointsEnabled())
+        {
+            return GetRemainingSpellPoints(rulesetCharacter) >= SpellCostByLevel[level];
+        }
+
+        return SpellPointsRules.CanPoolPay(
+            GetPool(hero), level, SpellPointsRules.MaxSpellLevel, GetOncePerRestUses(hero));
     }
 
     internal static bool IsSpellPointsEnabled(this RulesetCharacter character)

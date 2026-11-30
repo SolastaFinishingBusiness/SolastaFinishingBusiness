@@ -18,4 +18,5 @@
 - Pact slot recovery (Eldritch Master, Magical Cunning, Eldritch Versatility, short rests) gives pact slots back and no spell points, also for a hero using spell points. For a hero with pact slots and other spellcasting, Magical Cunning, Eldritch Versatility and Eldritch Master now really give the pact slots back; before, the slots stayed spent.
 - A slot recovery is offered on a rest only when what it gives back is missing: spell points for a spell points caster, pact slots for a Warlock.
 - Spell points: a bonus spell slot (made with Flexible Casting, Wild Resurgence, Nature Magician or a Wild Magic surge) becomes points at the moment it is granted, once. Refreshing a character no longer converts anything, which in multiplayer could happen on one computer before the others.
+- Spell points: a level VI to IX spell already cast since the last long rest is no longer offered as castable by the 2024 smites and the casting panel just because the pool can pay for it.
 - Not tested in game: any of the above. Spells from racial and feat lists, items and free casts still show spell point costs on screen where they did before; the display changes come in a later change.
