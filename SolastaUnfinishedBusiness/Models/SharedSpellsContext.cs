@@ -77,7 +77,77 @@ internal static class SharedSpellsContext
     {
         return rulesetCharacterHero != null
                && rulesetCharacterHero.SpellRepertoires
-                   .Count(sr => sr.SpellCastingFeature.SpellCastingOrigin != CastingOrigin.Race) > 1;
+                   .Count(IsSharedSpellList) > 1;
+    }
+
+    // A spell list that takes part in multiclass spellcasting: a class or subclass list whose class has a caster
+    // progression (its levels count towards the shared slots), or the Warlock's (pact slots are spent and
+    // restored through the same slot table). Racial and feat lists, and a class list with no caster progression
+    // such as a Way of Light Monk's, keep their own slot table, are never mirrored, and don't make a hero a
+    // multiclass caster.
+    internal static bool IsSharedSpellList([CanBeNull] RulesetSpellRepertoire repertoire)
+    {
+        var feature = repertoire?.SpellCastingFeature;
+
+        if (!feature || feature.SpellCastingOrigin is not (CastingOrigin.Class or CastingOrigin.Subclass))
+        {
+            return false;
+        }
+
+        return repertoire.SpellCastingClass == Warlock ||
+               GetCasterTypeForClassOrSubclass(
+                   repertoire.SpellCastingClass?.Name, repertoire.SpellCastingSubclass?.Name) !=
+               CasterProgression.None;
+    }
+
+    // The spell lists of a hero that share slots, in the hero's own order.
+    internal static IEnumerable<RulesetSpellRepertoire> GetSharedSpellLists(RulesetCharacterHero hero)
+    {
+        return hero.SpellRepertoires.Where(IsSharedSpellList);
+    }
+
+    // Gives back "count" spent pact slots, no more than are spent. A multiclass caster's slot table counts a
+    // spent pact slot under PactMagicSlotsTab and again at every level up to the pact slot level, in each shared
+    // spell list (RulesetSpellRepertoirePatcher.SpendWarlockSlots), so all of those entries are lowered
+    // together; a lone Warlock's table counts it at the pact slot level only.
+    internal static void RestorePactSlots(RulesetCharacterHero hero, int count)
+    {
+        var warlockRepertoire = GetWarlockSpellRepertoire(hero);
+
+        if (warlockRepertoire == null)
+        {
+            return;
+        }
+
+        var restored = Math.Min(count, GetWarlockUsedSlots(hero));
+
+        if (restored <= 0)
+        {
+            return;
+        }
+
+        var warlockSpellLevel = GetWarlockSpellLevel(hero);
+
+        if (!IsMulticaster(hero))
+        {
+            warlockRepertoire.usedSpellsSlots[warlockSpellLevel] -= restored;
+            warlockRepertoire.RepertoireRefreshed?.Invoke(warlockRepertoire);
+
+            return;
+        }
+
+        foreach (var spellRepertoire in GetSharedSpellLists(hero))
+        {
+            for (var i = PactMagicSlotsTab; i <= warlockSpellLevel; i++)
+            {
+                if (i != 0 && spellRepertoire.usedSpellsSlots.TryGetValue(i, out var used))
+                {
+                    spellRepertoire.usedSpellsSlots[i] = Math.Max(0, used - restored);
+                }
+            }
+
+            spellRepertoire.RepertoireRefreshed?.Invoke(spellRepertoire);
+        }
     }
 
     // factor mystic arcanum level if Warlock repertoire

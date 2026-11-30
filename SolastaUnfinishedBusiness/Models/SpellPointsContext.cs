@@ -703,30 +703,23 @@ internal static class SpellPointsContext
 
     // A class or subclass spell list that takes no part in multiclass spellcasting: its class has no caster
     // progression and isn't the Warlock (the Way of Light Monk's, for example). It adds nothing to the spell
-    // points pool, so the pool never pays for it.
+    // points pool and doesn't share slots, with spell points or with spell slots: it pays with its own slots.
     internal static bool GivesNoSpellPoints(RulesetSpellRepertoire repertoire)
     {
         var feature = repertoire.SpellCastingFeature;
 
-        if (!feature || feature.SpellCastingOrigin is not (CastingOrigin.Class or CastingOrigin.Subclass))
-        {
-            return false;
-        }
-
-        return repertoire.SpellCastingClass != DatabaseHelper.CharacterClassDefinitions.Warlock &&
-               SharedSpellsContext.GetCasterTypeForClassOrSubclass(
-                   repertoire.SpellCastingClass?.Name, repertoire.SpellCastingSubclass?.Name) ==
-               CasterProgression.None;
+        return feature && feature.SpellCastingOrigin is (CastingOrigin.Class or CastingOrigin.Subclass) &&
+               !SharedSpellsContext.IsSharedSpellList(repertoire);
     }
 
     // What pays when a slot of "slotLevel" is spent through "repertoire", with no spell behind it or once the
     // cast has no explicit payment.
     // 1. A racial, feat or monster spell list pays with its own uses.
-    // 2. So does anything cast by a character that isn't a hero (or a hero's shape-changed form), and, for a hero
-    //    using spell points, a spell list that gives no points.
-    // 3. A hero with a single class spell list: the pool with spell points, unless the list is the Warlock's
+    // 2. So does anything cast by a character that isn't a hero (or a hero's shape-changed form), and a hero's
+    //    class spell list that shares no slots (GivesNoSpellPoints), in either casting mode.
+    // 3. A hero with a single sharing spell list: the pool with spell points, unless the list is the Warlock's
     //    (pact slots are that list's own slots); the list's own slots otherwise.
-    // 4. A hero with several class spell lists and no Warlock levels: the pool, or the shared slots.
+    // 4. A hero with several sharing spell lists and no Warlock levels: the pool, or the shared slots.
     // 5. With Warlock levels as well, PactSlotPays chooses between a pact slot and the pool or shared slots, from
     //    the level, "shift" and the "Always spend Warlock pact slots first" setting.
     // The hero is the original one when the caster is shape-changed: the form itself isn't in spell points mode.
@@ -752,7 +745,7 @@ internal static class SpellPointsContext
 
         var spellPoints = hero.IsSpellPointsEnabled();
 
-        if (spellPoints && GivesNoSpellPoints(repertoire))
+        if (GivesNoSpellPoints(repertoire))
         {
             return SpellPayer.OwnSlots;
         }
@@ -761,7 +754,7 @@ internal static class SpellPointsContext
 
         if (!SharedSpellsContext.IsMulticaster(hero))
         {
-            return spellPoints && warlockRepertoire == null ? SpellPayer.SpellPoints : SpellPayer.OwnSlots;
+            return spellPoints && repertoire != warlockRepertoire ? SpellPayer.SpellPoints : SpellPayer.OwnSlots;
         }
 
         var other = spellPoints ? SpellPayer.SpellPoints : SpellPayer.SharedSlots;
@@ -1446,10 +1439,8 @@ internal static class SpellPointsContext
                 return SharedSpellsContext.GetSharedCasterLevel(hero);
             }
 
-            var spellRepertoire = hero.SpellRepertoires.FirstOrDefault(x =>
-                x.SpellCastingFeature.SpellCastingOrigin
-                    is CastingOrigin.Class
-                    or CastingOrigin.Subclass);
+            // the one spell list that gives points; a list with no caster progression beside it gives none
+            var spellRepertoire = hero.SpellRepertoires.FirstOrDefault(SharedSpellsContext.IsSharedSpellList);
 
             if (spellRepertoire == null)
             {

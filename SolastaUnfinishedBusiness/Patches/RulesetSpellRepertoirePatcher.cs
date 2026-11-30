@@ -140,11 +140,10 @@ public static class RulesetSpellRepertoirePatcher
                     ConsumeSlot(__instance, slotLevel);
 
                     break;
-                // a multiclass caster's slots are counted in every spell list that isn't a racial one
+                // A multiclass caster's slots are counted in every spell list that shares them. A racial list and
+                // a class list with no caster progression keep their own counts.
                 case SpellPointsContext.SpellPayer.SharedSlots:
-                    foreach (var spellRepertoire in hero.SpellRepertoires
-                                 .Where(x => x.SpellCastingFeature.SpellCastingOrigin !=
-                                             FeatureDefinitionCastSpell.CastingOrigin.Race))
+                    foreach (var spellRepertoire in SharedSpellsContext.GetSharedSpellLists(hero))
                     {
                         ConsumeSlot(spellRepertoire, slotLevel);
                     }
@@ -152,9 +151,7 @@ public static class RulesetSpellRepertoirePatcher
                     break;
                 // a pact slot is counted the same way, at every level up to the pact slot level
                 case SpellPointsContext.SpellPayer.PactSlots:
-                    foreach (var spellRepertoire in hero.SpellRepertoires
-                                 .Where(x => x.SpellCastingFeature.SpellCastingOrigin !=
-                                             FeatureDefinitionCastSpell.CastingOrigin.Race))
+                    foreach (var spellRepertoire in SharedSpellsContext.GetSharedSpellLists(hero))
                     {
                         SpendWarlockSlots(spellRepertoire, hero);
                     }
@@ -209,8 +206,8 @@ public static class RulesetSpellRepertoirePatcher
                 return;
             }
 
-            if (__instance.SpellCastingFeature.SpellCastingOrigin is FeatureDefinitionCastSpell.CastingOrigin.Race
-                or FeatureDefinitionCastSpell.CastingOrigin.Monster)
+            // only a spell list that shares a multiclass caster's slots is handled here
+            if (!SharedSpellsContext.IsSharedSpellList(__instance))
             {
                 return;
             }
@@ -243,8 +240,8 @@ public static class RulesetSpellRepertoirePatcher
         [UsedImplicitly]
         public static bool Prefix(RulesetSpellRepertoire __instance, Dictionary<int, int> recoveredSlots)
         {
-            if (__instance.SpellCastingFeature.SpellCastingOrigin is FeatureDefinitionCastSpell.CastingOrigin.Race
-                or FeatureDefinitionCastSpell.CastingOrigin.Monster)
+            // only a spell list that shares a multiclass caster's slots is handled here
+            if (!SharedSpellsContext.IsSharedSpellList(__instance))
             {
                 return true;
             }
@@ -259,7 +256,7 @@ public static class RulesetSpellRepertoirePatcher
                 return true;
             }
 
-            foreach (var spellRepertoire in hero.SpellRepertoires)
+            foreach (var spellRepertoire in SharedSpellsContext.GetSharedSpellLists(hero))
             {
                 var usedSpellsSlots = spellRepertoire.usedSpellsSlots;
 
@@ -291,8 +288,8 @@ public static class RulesetSpellRepertoirePatcher
             RulesetSpellRepertoire __instance,
             List<int> availableSlotLevels)
         {
-            if (__instance.SpellCastingFeature.SpellCastingOrigin is FeatureDefinitionCastSpell.CastingOrigin.Race
-                or FeatureDefinitionCastSpell.CastingOrigin.Monster)
+            // only a spell list that shares a multiclass caster's slots is handled here
+            if (!SharedSpellsContext.IsSharedSpellList(__instance))
             {
                 return;
             }
@@ -354,8 +351,9 @@ public static class RulesetSpellRepertoirePatcher
         [UsedImplicitly]
         public static bool Prefix(RulesetSpellRepertoire __instance, ref int __result)
         {
-            // get off here if not multicaster
-            if (__instance.GetCaster() is not RulesetCharacterHero hero ||
+            // get off here if not multicaster, or if this spell list keeps its own slots
+            if (!SharedSpellsContext.IsSharedSpellList(__instance) ||
+                __instance.GetCaster() is not RulesetCharacterHero hero ||
                 !SharedSpellsContext.IsMulticaster(hero))
             {
                 return true;

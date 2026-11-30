@@ -1775,11 +1775,9 @@ public static class RulesetCharacterPatcher
                 slots[i] += SharedSpellsContext.GetWarlockMaxSlots(hero);
             }
 
-            // reassign slots back to repertoires except for race ones
-            foreach (var spellRepertoire in hero.SpellRepertoires
-                         .Where(x => x.SpellCastingFeature.SpellCastingOrigin
-                             is FeatureDefinitionCastSpell.CastingOrigin.Class
-                             or FeatureDefinitionCastSpell.CastingOrigin.Subclass))
+            // reassign slots back to the spell lists that share them; a racial list and a class list with no
+            // caster progression keep the slots the game computed for them
+            foreach (var spellRepertoire in SharedSpellsContext.GetSharedSpellLists(hero))
             {
                 spellRepertoire.spellsSlotCapacities = slots.DeepCopy();
                 spellRepertoire.RepertoireRefreshed?.Invoke(spellRepertoire);
@@ -2023,33 +2021,28 @@ public static class RulesetCharacterPatcher
             RulesetCharacter rulesetCharacter,
             RestType restType)
         {
-            if (restType == RestType.LongRest
-                || rulesetCharacter is not RulesetCharacterHero hero
-                || !SharedSpellsContext.IsMulticaster(hero))
+            if (restType == RestType.LongRest)
             {
                 rulesetCharacter.RestoreAllSpellSlots();
 
                 return;
             }
 
-            var warlockSpellLevel = SharedSpellsContext.GetWarlockSpellLevel(hero);
-            var warlockUsedSlots = SharedSpellsContext.GetWarlockUsedSlots(hero);
-
-            foreach (var spellRepertoire in hero.SpellRepertoires
-                         .Where(x => x.SpellCastingFeature.SpellCastingOrigin
-                             is FeatureDefinitionCastSpell.CastingOrigin.Class
-                             or FeatureDefinitionCastSpell.CastingOrigin.Subclass))
+            // A short rest. The game calls this for each spell list whose slots recharge on a short rest
+            // (RulesetCharacter.ApplyRest IL_0431-045d), and only that list is restored: a racial list or another
+            // class's list that recharges on a long rest keeps what it has used.
+            if (rulesetCharacter is not RulesetCharacterHero hero
+                || !SharedSpellsContext.IsMulticaster(hero)
+                || __instance != SharedSpellsContext.GetWarlockSpellRepertoire(hero))
             {
-                for (var i = SharedSpellsContext.PactMagicSlotsTab; i <= warlockSpellLevel; i++)
-                {
-                    if (spellRepertoire.usedSpellsSlots.ContainsKey(i))
-                    {
-                        spellRepertoire.usedSpellsSlots[i] -= warlockUsedSlots;
-                    }
-                }
+                __instance.RestoreAllSpellSlots();
 
-                spellRepertoire.RepertoireRefreshed?.Invoke(spellRepertoire);
+                return;
             }
+
+            // The Warlock's list of a multiclass caster also holds the shared slots, which a short rest doesn't
+            // give back: only the pact slots spent are taken off, in every list that shares them.
+            SharedSpellsContext.RestorePactSlots(hero, SharedSpellsContext.GetWarlockUsedSlots(hero));
         }
     }
 
