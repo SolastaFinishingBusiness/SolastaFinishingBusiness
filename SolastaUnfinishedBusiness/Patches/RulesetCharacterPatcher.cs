@@ -1083,10 +1083,17 @@ public static class RulesetCharacterPatcher
         [UsedImplicitly]
         public static void Postfix(RulesetCharacter __instance, int slotLevel, RulesetSpellRepertoire repertoire)
         {
-            if (__instance.OriginalFormCharacter is RulesetCharacterHero hero && hero != __instance)
+            if (__instance.OriginalFormCharacter is not RulesetCharacterHero hero || hero == __instance)
             {
-                hero.CreateSorceryPoints(slotLevel, repertoire);
+                return;
             }
+
+            // The form and its hero share the spell list (SpellRepertoires_Getter_Patch), so the slot is already
+            // spent once by the game's call on the form. Only the sorcery points are counted per character: the
+            // hero's count is lowered here the way RulesetCharacter.CreateSorceryPoints lowers the form's, without
+            // calling it again, which would spend a second slot from the same list.
+            hero.usedSorceryPoints = Math.Max(0, hero.usedSorceryPoints - slotLevel);
+            hero.SorceryPointsAltered?.Invoke(hero, hero.RemainingSorceryPoints, null);
         }
     }
 

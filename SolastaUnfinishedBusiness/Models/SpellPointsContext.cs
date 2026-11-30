@@ -527,7 +527,11 @@ internal static class SpellPointsContext
     // A pool at or under its old maximum is kept under the new one, which a level down can lower; a pool above its
     // old maximum (bonus points) is put back as it was.
     // "ownCopiesOnly" is for a hero that is being loaded, which doesn't look for its form (see InitializeMode).
-    internal static void GrantPowersKeepingSpellPoints(RulesetCharacterHero hero, bool ownCopiesOnly)
+    // "oldMaximum" is the pool's maximum before whatever led to the rebuild. A caller that changes the hero's
+    // classes first (a level down) has to read it before that change and pass it in; when it is left out the
+    // maximum is read here, which is right only if nothing has changed yet.
+    internal static void GrantPowersKeepingSpellPoints(
+        RulesetCharacterHero hero, bool ownCopiesOnly, int oldMaximum = -1)
     {
         var poolCopy = hero.IsSpellPointsEnabled() ? GetPoolCopy(hero) : null;
 
@@ -539,7 +543,11 @@ internal static class SpellPointsContext
         }
 
         var pool = Math.Max(0, poolCopy.remainingUses);
-        var hadBonusPoints = pool > hero.GetMaxSpellPoints();
+        if (oldMaximum < 0)
+        {
+            oldMaximum = hero.GetMaxSpellPoints();
+        }
+
         var uses = new bool[SpellPointsRules.MaxSpellLevel + 1];
 
         for (var level = SpellPointsRules.FirstOncePerRestLevel; level <= SpellPointsRules.MaxSpellLevel; level++)
@@ -561,7 +569,7 @@ internal static class SpellPointsContext
             }
 
             ChangeSpellPoints(hero, SpellPointsRules.PoolChange.Restore,
-                hadBonusPoints ? pool : Math.Min(pool, hero.GetMaxSpellPoints()), "powers rebuilt");
+                SpellPointsRules.RestoredPool(pool, oldMaximum, hero.GetMaxSpellPoints()), "powers rebuilt");
         }
         finally
         {
@@ -822,8 +830,7 @@ internal static class SpellPointsContext
     }
 
     // Opens a scope in which slot spends are decided with "actor"'s registered Shift state, taken once. A scope
-    // opened inside another keeps the outer state: the game's conversion of a slot into sorcery points is run a
-    // second time for the hero behind a shape-changed form, and both runs belong to one confirmation.
+    // opened inside another keeps the outer state, so one confirmation is never read twice.
     internal static void BeginShiftSpend(RulesetCharacter actor)
     {
         if (_shiftScopes++ == 0)

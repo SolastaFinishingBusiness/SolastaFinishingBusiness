@@ -53,6 +53,13 @@ Check(restore.Applied == 6 && !restore.Floored, "a restore puts the saved value 
 restore = ChangePool(PoolChange.Restore, 27, 40, 27);
 Check(restore.Applied == 40, "a restore keeps a saved value above the maximum");
 
+// The pool put back after a level down: a Wizard 5 (maximum 27) dropping to level 4 (maximum 17)
+Check(RestoredPool(25, 27, 17) == 17, "a pool within its old maximum is kept within the new one");
+Check(RestoredPool(30, 27, 17) == 30, "bonus points above the old maximum are kept");
+Check(RestoredPool(27, 27, 17) == 17, "a full pool isn't taken for bonus points");
+Check(RestoredPool(6, 27, 17) == 6, "a pool under the new maximum is unchanged");
+Check(RestoredPool(-3, 27, 17) == 0, "a saved value below 0 is put back as 0");
+
 // Pact slot or the other spellcasting (a hero with both), pact slot level 3
 bool Pact(int level, bool otherCanPay, bool pactFirst, bool warlockList, bool shift, bool pactLeft = true) =>
     PactSlotPays(pactLeft, level, 3, otherCanPay, pactFirst, warlockList, shift);
