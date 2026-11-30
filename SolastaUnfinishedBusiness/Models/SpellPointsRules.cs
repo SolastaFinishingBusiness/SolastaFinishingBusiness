@@ -179,6 +179,21 @@ internal static class SpellPointsRules
         return result;
     }
 
+    // The free use a cast of a Wizard's signature spell takes, or 0 when none is left for it. Each of the two
+    // signature spells has one free cast at its own level between rests, and one number holds both: 1 stands for
+    // the first spell's free cast and 2 for the second's, so 3 means both are left, 2 only the second's, 1 only
+    // the first's. "index" is the spell's place among the signature spells.
+    internal static int SignatureFreeCastUse(int index, int remainingUses)
+    {
+        return index switch
+        {
+            0 when remainingUses is 1 or 3 => 1,
+            1 when remainingUses is 2 or 3 => 2,
+            // not a signature spell (the list holds two), or its free cast is used
+            _ => 0
+        };
+    }
+
     // Whether a pact slot pays, for a caster who has both pact slots and another kind of spellcasting.
     // - A pact slot can pay when one is left and the spell is cast at the pact slot level, or below it unless
     //   pact slots are spent first (then only the exact level qualifies).

@@ -808,14 +808,22 @@ internal static class SpellPointsContext
     internal static SpellPayer WhatPaysForSpell(
         RulesetCharacter caster, RulesetSpellRepertoire repertoire, SpellDefinition spell, int slotLevel, bool shift)
     {
-        if (caster != null && repertoire != null && spell &&
-            GetFreeCastPayment(caster, repertoire, spell, slotLevel + GetEffectLevelBonus(caster, spell)) !=
-            ExplicitPayment.None)
-        {
-            return SpellPayer.Explicit;
-        }
+        return IsFreeCastAtLevel(caster, repertoire, spell, slotLevel)
+            ? SpellPayer.Explicit
+            : WhatPays(repertoire, slotLevel, shift);
+    }
 
-        return WhatPays(repertoire, slotLevel, shift);
+    // Whether a Wizard free cast pays for "spell" cast through "repertoire" with a slot of "slotLevel", before
+    // any cast exists. Only a mastered or signature spell can be free, so the caster's features are looked at
+    // (GetEffectLevelBonus) for those alone. Reads only: the same state gives the same answer on every computer.
+    internal static bool IsFreeCastAtLevel(
+        RulesetCharacter caster, RulesetSpellRepertoire repertoire, SpellDefinition spell, int slotLevel)
+    {
+        return caster != null && repertoire != null && spell &&
+               (Level20Context.WizardSpellMastery.IsMastered(repertoire, spell) ||
+                Level20Context.WizardSignatureSpells.IsSignature(repertoire, spell)) &&
+               GetFreeCastPayment(caster, repertoire, spell, slotLevel + GetEffectLevelBonus(caster, spell)) !=
+               ExplicitPayment.None;
     }
 
     // What pays for casting "activeSpell". "shift" is the Shift state that goes with the cast: the live key for a

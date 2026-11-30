@@ -884,6 +884,19 @@ internal static class Level20Context
             return activity != RestActivitySpellMastery || hero.GetClassLevel(Wizard) >= 18;
         }
 
+        // Where "spell" stands in a list of tagged spells (the mastered or the signature spells): its own place,
+        // or the place of the tagged spell it is a variant of, or -1. A spell with variants (Chromatic Orb and
+        // its damage types) is tagged as the parent, which lists its variants (SpellDefinition.SpellsBundle and
+        // SubspellsList), but is cast as the variant the player picks: the cast's spell is then the variant.
+        internal static int IndexOfSpellOrItsBundle(List<SpellDefinition> taggedSpells, SpellDefinition spell)
+        {
+            var index = taggedSpells.IndexOf(spell);
+
+            return index >= 0
+                ? index
+                : taggedSpells.FindIndex(x => x && x.SpellsBundle && x.SubspellsList.Contains(spell));
+        }
+
         internal static bool IsInvalidSelectedSpell(RulesetSpellRepertoire repertoire, SpellDefinition spell)
         {
             return TaggedSpellPreparation.IsMode(repertoire, Mastery) && spell.SpellLevel is not (1 or 2);
@@ -907,10 +920,22 @@ internal static class Level20Context
         // level "effectLevel" (the slot level plus what the caster's features add to it). Reads only.
         internal static bool IsFreeCast(RulesetSpellRepertoire repertoire, SpellDefinition spell, int effectLevel)
         {
+            if (repertoire == null || !repertoire.ExtraSpellsByTag.TryGetValue(Mastery, out var masteredSpells))
+            {
+                return false;
+            }
+
+            var index = IndexOfSpellOrItsBundle(masteredSpells, spell);
+
+            return index >= 0 && effectLevel == masteredSpells[index].SpellLevel;
+        }
+
+        // Whether the spell is one of this list's mastered spells, whatever level it is cast at.
+        internal static bool IsMastered(RulesetSpellRepertoire repertoire, SpellDefinition spell)
+        {
             return repertoire != null &&
                    repertoire.ExtraSpellsByTag.TryGetValue(Mastery, out var masteredSpells) &&
-                   masteredSpells.Contains(spell) &&
-                   effectLevel == spell.SpellLevel;
+                   IndexOfSpellOrItsBundle(masteredSpells, spell) >= 0;
         }
 
         // Records in the game log that a cast IsFreeCast accepted was paid by Spell Mastery.
@@ -1006,22 +1031,29 @@ internal static class Level20Context
             RulesetCharacter caster, RulesetSpellRepertoire repertoire, SpellDefinition spell, int effectLevel)
         {
             if (repertoire == null ||
-                effectLevel != spell.SpellLevel ||
                 !repertoire.ExtraSpellsByTag.TryGetValue(Signature, out var signatureSpells))
             {
                 return 0;
             }
 
-            var remainingUses = PowerProvider.Get(PowerSignatureSpells, caster).remainingUses;
-            var index = signatureSpells.IndexOf(spell);
+            var index = WizardSpellMastery.IndexOfSpellOrItsBundle(signatureSpells, spell);
 
-            return index switch
+            if (index < 0 || effectLevel != signatureSpells[index].SpellLevel)
             {
-                0 when remainingUses is 1 or 3 => 1,
-                1 when remainingUses is 2 or 3 => 2,
-                // not a signature spell (the list holds two), or its free cast is used
-                _ => 0
-            };
+                return 0;
+            }
+
+            return SpellPointsRules.SignatureFreeCastUse(
+                index, PowerProvider.Get(PowerSignatureSpells, caster).remainingUses);
+        }
+
+        // Whether the spell is one of this list's signature spells, whatever level it is cast at and whether or
+        // not its free cast is left.
+        internal static bool IsSignature(RulesetSpellRepertoire repertoire, SpellDefinition spell)
+        {
+            return repertoire != null &&
+                   repertoire.ExtraSpellsByTag.TryGetValue(Signature, out var signatureSpells) &&
+                   WizardSpellMastery.IndexOfSpellOrItsBundle(signatureSpells, spell) >= 0;
         }
 
         // Whether Signature Spells pays for this cast. Reads only: asking doesn't use the free cast up.

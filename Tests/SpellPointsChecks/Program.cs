@@ -137,4 +137,12 @@ read = ReadOldOncePerRestUses(100, 9, old);
 Check(!read[3], "levels below VI are never read as once-per-rest casts");
 Check(ReadOldOncePerRestUses(100, 9, null).Length == MaxSpellLevel + 1, "no table reads as no casts");
 
+// Signature Spells: one number holds the free cast of each of the two spells
+Check(SignatureFreeCastUse(0, 3) == 1 && SignatureFreeCastUse(1, 3) == 2, "both free casts left: each spell has its own");
+Check(SignatureFreeCastUse(0, 1) == 1 && SignatureFreeCastUse(1, 1) == 0, "only the first spell's free cast is left");
+Check(SignatureFreeCastUse(0, 2) == 0 && SignatureFreeCastUse(1, 2) == 2, "only the second spell's free cast is left");
+Check(SignatureFreeCastUse(0, 0) == 0 && SignatureFreeCastUse(1, 0) == 0, "no free cast left");
+Check(SignatureFreeCastUse(-1, 3) == 0 && SignatureFreeCastUse(2, 3) == 0, "a spell that isn't a signature spell has none");
+Check(3 - SignatureFreeCastUse(0, 3) - SignatureFreeCastUse(1, 2) == 0, "using both in turn leaves nothing");
+
 Console.WriteLine($"{count} checks passed");
