@@ -1059,6 +1059,20 @@ public static class RulesetCharacterPatcher
         }
     }
 
+    //PATCH: Flexible Casting's new slot is a condition the game inflicts here, from a command every computer runs;
+    //for a hero using spell points it becomes points as soon as the game is done with it
+    [HarmonyPatch(typeof(RulesetCharacter), nameof(RulesetCharacter.CreateSpellSlot))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class CreateSpellSlot_Patch
+    {
+        [UsedImplicitly]
+        public static void Postfix(RulesetCharacter __instance)
+        {
+            SpellPointsContext.ConvertBonusSlotsCarried(__instance);
+        }
+    }
+
     //PATCH: ensures that original character sorcery point pool is in sync with substitute (Multiclass)
     [HarmonyPatch(typeof(RulesetCharacter), nameof(RulesetCharacter.CreateSorceryPoints))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
@@ -2603,9 +2617,6 @@ public static class RulesetCharacterPatcher
             }
 
             hero.RefreshAll();
-
-            //PATCH: a hero using spell points that was saved carrying a bonus spell slot gets its points now
-            SpellPointsContext.ConvertBonusSlotsAfterLoad(hero);
         }
     }
 

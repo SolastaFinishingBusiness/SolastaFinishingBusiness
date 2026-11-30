@@ -962,6 +962,21 @@ public static class RulesetImplementationManagerPatcher
     [UsedImplicitly]
     public static class ApplyConditionForm_Patch
     {
+        //PATCH: A condition that grants a hero using spell points a bonus spell slot is turned into points once
+        //the form has finished applying, effect tracking included, never while the game still holds the
+        //condition it has just added. The finalizer runs even when applying the form throws.
+        [UsedImplicitly]
+        public static void Prefix()
+        {
+            SpellPointsContext.ConditionFormApplying();
+        }
+
+        [UsedImplicitly]
+        public static void Finalizer(RulesetImplementationDefinitions.ApplyFormsParams formsParams)
+        {
+            SpellPointsContext.ConditionFormApplied(formsParams.targetCharacter);
+        }
+
         private static readonly List<CodeInstruction> MatchPattern =
         [
             new(OpCodes.Ldarg_2),

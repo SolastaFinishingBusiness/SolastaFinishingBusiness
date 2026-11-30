@@ -430,6 +430,9 @@ internal static class SpellPointsContext
             return 0;
         }
 
+        // a bonus slot the hero still carries becomes points first, so the change below is worked out with them
+        ConvertBonusSlotsCarried(character);
+
         var heroPool = GetPoolCopy(hero);
         var form = character as RulesetCharacterMonster ?? GetActiveForm(hero);
         var formPool = form == null ? null : GetPoolCopy(form);
@@ -518,10 +521,12 @@ internal static class SpellPointsContext
         source.remainingUses = Math.Max(0, source.remainingUses);
         target.remainingUses = source.remainingUses;
 
-        // Back in its own shape, the hero's slot table is brought in line with the pool it came back with. The
-        // form ending is a rules event every computer runs.
+        // Back in its own shape, the hero gets the points of any bonus slot it or the form still carries (one
+        // saved with them, for which this is the first moment both are known to exist), and its slot table is
+        // brought in line with the pool. The form ending is a rules event every computer runs.
         if (to is RulesetCharacterHero hero)
         {
+            ConvertBonusSlotsCarried(from);
             RebuildMarkers(hero);
         }
     }
@@ -1376,9 +1381,39 @@ internal static class SpellPointsContext
     // points gets the slot's cost in points instead, which may take the pool above its maximum, and the
     // condition is removed, so each one is converted exactly once.
     //
-    // The conversion happens when the condition is added (RulesetActor.AddConditionOfCategory), which is part of
-    // the effect or command that grants the slot and so runs on every computer. A refresh of the spell lists
-    // never converts anything: a refresh can be started on one computer alone.
+    // The condition can't be removed while the game is still adding it: RulesetImplementationManager
+    // .ApplyConditionForm keeps writing to the condition RulesetActor.InflictCondition returned and then has the
+    // effect track it (IL_02c9 to IL_041f), and a condition removed in between would be tracked after its
+    // removal. So nothing is done when the condition is added. The conditions a character carries are converted
+    // at the first point after that which every computer reaches the same way:
+    // - when the outermost condition form has finished applying (ConditionFormApplied);
+    // - after the game's command that makes a slot from sorcery points (RulesetCharacter.CreateSpellSlot);
+    // - before any change to the pool (ChangeSpellPoints), which also picks up one carried from a save;
+    // - when a shape-changed hero turns back, and when a long rest switches a hero to spell points.
+    // A refresh of the spell lists never converts anything: a refresh can be started on one computer alone.
+
+    // How many condition forms are being applied (they can nest), and whether a conversion is running.
+    private static int _conditionForms;
+    private static bool _convertingBonusSlots;
+
+    internal static void ConditionFormApplying()
+    {
+        _conditionForms++;
+    }
+
+    // "target" is the character the form was applied to.
+    internal static void ConditionFormApplied(RulesetActor target)
+    {
+        if (_conditionForms > 0)
+        {
+            _conditionForms--;
+        }
+
+        if (target is RulesetCharacter character)
+        {
+            ConvertBonusSlotsCarried(character);
+        }
+    }
 
     // What the additional slots a condition grants cost in points; 0 for a condition that grants none.
     private static int GetBonusSlotPoints(ConditionDefinition condition)
@@ -1397,53 +1432,66 @@ internal static class SpellPointsContext
         return points;
     }
 
-    // Turns one condition that was just added to "character" (a hero, or the form of a shape-changed hero) into
-    // points. The condition is removed before the pool is written: the removal can refresh the character, and by
-    // then nothing is left for anything to count twice.
-    internal static void ConvertBonusSlot(RulesetCharacter character, RulesetCondition condition)
+    // Removes the bonus slot conditions one character carries and returns their cost in points.
+    private static int RemoveBonusSlotConditions(RulesetCharacter character)
     {
-        if (condition?.ConditionDefinition == null || !character.GetOriginalHero().IsSpellPointsEnabled())
-        {
-            return;
-        }
+        var points = 0;
 
-        var points = GetBonusSlotPoints(condition.ConditionDefinition);
-
-        if (points <= 0)
-        {
-            return;
-        }
-
-        character.RemoveCondition(condition);
-        ChangeSpellPoints(character, SpellPointsRules.PoolChange.Bonus, points,
-            $"bonus spell slot ({condition.ConditionDefinition.Name})");
-    }
-
-    // Converts the bonus slot conditions a hero already carries when it starts to use spell points: a hero loaded
-    // from a save (RulesetCharacter.PostLoad) or switched to spell points by a long rest. Both happen on every
-    // computer.
-    private static void ConvertBonusSlotsCarried(RulesetCharacterHero hero)
-    {
         // need ToArray to avoid enumerator issues with RemoveCondition
-        foreach (var condition in hero.ConditionsByCategory.SelectMany(x => x.Value).ToArray())
+        foreach (var condition in character.ConditionsByCategory.SelectMany(x => x.Value).ToArray())
         {
-            ConvertBonusSlot(hero, condition);
+            var conditionPoints = condition.ConditionDefinition ? GetBonusSlotPoints(condition.ConditionDefinition) : 0;
+
+            if (conditionPoints <= 0)
+            {
+                continue;
+            }
+
+            points += conditionPoints;
+            character.RemoveCondition(condition);
         }
+
+        return points;
     }
 
-    // Called at the end of RulesetCharacter.PostLoad, once the hero is refreshed. Like the rest of the load it
-    // works on the hero's own copy of the pool (see InitializeMode).
-    internal static void ConvertBonusSlotsAfterLoad(RulesetCharacterHero hero)
+    // Converts the bonus slot conditions carried by the hero behind "character" and by its shape-changed form.
+    // Does nothing while a condition form is still being applied, while a hero is being loaded (its form may not
+    // exist yet; the next call converts for both), or from inside itself: removing a condition can refresh the
+    // character and come back here. The pool is written once, after every condition is gone.
+    internal static void ConvertBonusSlotsCarried(RulesetCharacter character)
     {
-        _ownCopiesOnly = true;
+        if (_convertingBonusSlots || _conditionForms > 0 || _ownCopiesOnly)
+        {
+            return;
+        }
+
+        var hero = character?.GetOriginalHero();
+
+        if (hero == null || !hero.IsSpellPointsEnabled())
+        {
+            return;
+        }
+
+        _convertingBonusSlots = true;
 
         try
         {
-            ConvertBonusSlotsCarried(hero);
+            var form = character as RulesetCharacterMonster ?? GetActiveForm(hero);
+            var points = RemoveBonusSlotConditions(hero);
+
+            if (form != null)
+            {
+                points += RemoveBonusSlotConditions(form);
+            }
+
+            if (points > 0)
+            {
+                ChangeSpellPoints(character, SpellPointsRules.PoolChange.Bonus, points, "bonus spell slot");
+            }
         }
         finally
         {
-            _ownCopiesOnly = false;
+            _convertingBonusSlots = false;
         }
     }
 
