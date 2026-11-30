@@ -25,6 +25,15 @@ public static class ReactionRequestCastSpellPatcher
                 return;
             }
 
+            // The spell list the reaction was built with stays when it holds the spell: the same spell can be in
+            // two lists (Shield from a feat's list and from a class), and the list decides what pays for it.
+            var current = rulesetEffectSpell.SpellRepertoire;
+
+            if (current != null && current.HasKnowledgeOfSpell(rulesetEffectSpell.SpellDefinition))
+            {
+                return;
+            }
+
             // this is a collateral case to support spells from race repertoires
             // but UI for some reason still displays slots from the caster class
             var repertoire = __instance.Character.RulesetCharacter.SpellRepertoires.FirstOrDefault(x =>
