@@ -900,10 +900,17 @@ internal static class Level20Context
         // number of times. Reads only, so it can be asked before the cast as well as when spending.
         internal static bool IsFreeCast(RulesetEffectSpell activeSpell)
         {
-            return activeSpell.SpellRepertoire != null &&
-                   activeSpell.SpellRepertoire.ExtraSpellsByTag.TryGetValue(Mastery, out var masteredSpells) &&
-                   masteredSpells.Contains(activeSpell.SpellDefinition) &&
-                   activeSpell.EffectLevel == activeSpell.SpellDefinition.SpellLevel;
+            return IsFreeCast(activeSpell.SpellRepertoire, activeSpell.SpellDefinition, activeSpell.EffectLevel);
+        }
+
+        // The same question for a cast that isn't under way: "spell" cast through "repertoire" at the effect
+        // level "effectLevel" (the slot level plus what the caster's features add to it). Reads only.
+        internal static bool IsFreeCast(RulesetSpellRepertoire repertoire, SpellDefinition spell, int effectLevel)
+        {
+            return repertoire != null &&
+                   repertoire.ExtraSpellsByTag.TryGetValue(Mastery, out var masteredSpells) &&
+                   masteredSpells.Contains(spell) &&
+                   effectLevel == spell.SpellLevel;
         }
 
         // Records in the game log that a cast IsFreeCast accepted was paid by Spell Mastery.
@@ -990,15 +997,23 @@ internal static class Level20Context
         // both are left, 2 only the second's, 1 only the first's. Reads only.
         private static int FreeCastUse(RulesetCharacter caster, RulesetEffectSpell activeSpell)
         {
-            if (activeSpell.SpellRepertoire == null ||
-                activeSpell.EffectLevel != activeSpell.SpellDefinition.SpellLevel ||
-                !activeSpell.SpellRepertoire.ExtraSpellsByTag.TryGetValue(Signature, out var signatureSpells))
+            return FreeCastUse(
+                caster, activeSpell.SpellRepertoire, activeSpell.SpellDefinition, activeSpell.EffectLevel);
+        }
+
+        // "spell" cast through "repertoire" at the effect level "effectLevel", with or without a cast under way.
+        private static int FreeCastUse(
+            RulesetCharacter caster, RulesetSpellRepertoire repertoire, SpellDefinition spell, int effectLevel)
+        {
+            if (repertoire == null ||
+                effectLevel != spell.SpellLevel ||
+                !repertoire.ExtraSpellsByTag.TryGetValue(Signature, out var signatureSpells))
             {
                 return 0;
             }
 
             var remainingUses = PowerProvider.Get(PowerSignatureSpells, caster).remainingUses;
-            var index = signatureSpells.IndexOf(activeSpell.SpellDefinition);
+            var index = signatureSpells.IndexOf(spell);
 
             return index switch
             {
@@ -1013,6 +1028,13 @@ internal static class Level20Context
         internal static bool IsFreeCast(RulesetCharacter caster, RulesetEffectSpell activeSpell)
         {
             return FreeCastUse(caster, activeSpell) > 0;
+        }
+
+        // The same question for a cast that isn't under way, at a given effect level. Reads only.
+        internal static bool IsFreeCast(
+            RulesetCharacter caster, RulesetSpellRepertoire repertoire, SpellDefinition spell, int effectLevel)
+        {
+            return FreeCastUse(caster, repertoire, spell, effectLevel) > 0;
         }
 
         // Uses up the free cast IsFreeCast accepted. Called only when the cast is actually paid for.

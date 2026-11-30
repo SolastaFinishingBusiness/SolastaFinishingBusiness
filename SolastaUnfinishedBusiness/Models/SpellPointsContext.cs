@@ -735,6 +735,15 @@ internal static class SpellPointsContext
     // What pays for a cast other than a spell list, if anything. Shift plays no part in it.
     internal static ExplicitPayment GetExplicitPayment(RulesetCharacter caster, RulesetEffectSpell activeSpell)
     {
+        return GetExplicitPayment(caster, activeSpell, activeSpell.SlotLevel);
+    }
+
+    // The same for the cast as it would be with a slot of "slotLevel", which the effect needn't hold: a level a
+    // prompt offers. The effect is only read. Its effect level is its slot level plus what the caster's features
+    // add for this spell (RulesetEffectSpell.get_EffectLevel), so the level asked about gets the same addition.
+    private static ExplicitPayment GetExplicitPayment(
+        RulesetCharacter caster, RulesetEffectSpell activeSpell, int slotLevel)
+    {
         if (Patches.RulesetCharacterPatcher.SpendSpellSlot_Patch.CastsWithoutSlot.TryGetValue(activeSpell, out _))
         {
             return ExplicitPayment.FreeCast;
@@ -762,24 +771,68 @@ internal static class SpellPointsContext
             return ExplicitPayment.MysticArcanum;
         }
 
-        if (Level20Context.WizardSpellMastery.IsFreeCast(activeSpell))
+        var effectLevel = slotLevel + activeSpell.EffectLevel - activeSpell.SlotLevel;
+
+        return GetFreeCastPayment(caster, repertoire, activeSpell.SpellDefinition, effectLevel);
+    }
+
+    // The Wizard free cast that pays for "spell" cast through "repertoire" at this effect level, if any.
+    private static ExplicitPayment GetFreeCastPayment(
+        RulesetCharacter caster, RulesetSpellRepertoire repertoire, SpellDefinition spell, int effectLevel)
+    {
+        if (Level20Context.WizardSpellMastery.IsFreeCast(repertoire, spell, effectLevel))
         {
             return ExplicitPayment.SpellMastery;
         }
 
-        return Level20Context.WizardSignatureSpells.IsFreeCast(caster, activeSpell)
+        return Level20Context.WizardSignatureSpells.IsFreeCast(caster, repertoire, spell, effectLevel)
             ? ExplicitPayment.SignatureSpells
             : ExplicitPayment.None;
+    }
+
+    // What a caster's features add to the slot level of a cast of "spell" to make its effect level, as
+    // RulesetEffectSpell.get_EffectLevel sums it (ISpellCastingAffinityProvider.ComputeWarListSlotBonus).
+    private static int GetEffectLevelBonus(RulesetCharacter caster, SpellDefinition spell)
+    {
+        var features = new List<FeatureDefinition>();
+
+        caster.EnumerateFeaturesToBrowse<ISpellCastingAffinityProvider>(features);
+
+        return features.OfType<ISpellCastingAffinityProvider>().Sum(x => x.ComputeWarListSlotBonus(spell));
+    }
+
+    // What would pay for casting "spell" from the casting panel through "repertoire" with a slot of
+    // "slotLevel", before any cast exists: a Wizard free cast (Spell Mastery, Signature Spells) or what pays for
+    // a slot of that level. The panel's other explicit payments (a Mystic Arcanum use, an item, an invocation)
+    // are shown by boxes that don't ask this. Reads only.
+    internal static SpellPayer WhatPaysForSpell(
+        RulesetCharacter caster, RulesetSpellRepertoire repertoire, SpellDefinition spell, int slotLevel, bool shift)
+    {
+        if (caster != null && repertoire != null && spell &&
+            GetFreeCastPayment(caster, repertoire, spell, slotLevel + GetEffectLevelBonus(caster, spell)) !=
+            ExplicitPayment.None)
+        {
+            return SpellPayer.Explicit;
+        }
+
+        return WhatPays(repertoire, slotLevel, shift);
     }
 
     // What pays for casting "activeSpell". "shift" is the Shift state that goes with the cast: the live key for a
     // display, the state sent with the command for rules code.
     internal static SpellPayer WhatPays(RulesetCharacter caster, RulesetEffectSpell activeSpell, bool shift)
     {
-        switch (GetExplicitPayment(caster, activeSpell))
+        return WhatPays(caster, activeSpell, activeSpell.SlotLevel, shift);
+    }
+
+    // The same for the cast as it would be with a slot of "slotLevel"; the effect is only read.
+    private static SpellPayer WhatPays(
+        RulesetCharacter caster, RulesetEffectSpell activeSpell, int slotLevel, bool shift)
+    {
+        switch (GetExplicitPayment(caster, activeSpell, slotLevel))
         {
             case ExplicitPayment.None:
-                return WhatPays(activeSpell.SpellRepertoire, activeSpell.SlotLevel, shift);
+                return WhatPays(activeSpell.SpellRepertoire, slotLevel, shift);
             // An invocation that also consumes a spell slot: RulesetInvocation.Consume spends the lowest available
             // slot of the caster's invocation spell list through RulesetSpellRepertoire.SpendSpellSlot. That
             // spend carries no Shift state, so it is decided with Shift up, and so is this answer.
@@ -1065,11 +1118,8 @@ internal static class SpellPointsContext
     // What would pay for a slot of "slotLevel" in a prompt: the level the player is looking at, which the request
     // only takes once the choice is confirmed. "activeSpell" is the spell the prompt casts, or null when it only
     // spends a slot through "repertoire". Nothing for a spell list without a casting feature (the placeholder
-    // lists some prompts carry).
-    //
-    // For a spell, the effect's slot level is set for the question, because the free casts are decided from it,
-    // and put back before returning. It is a plain field: RulesetEffectSpell.set_SlotLevel stores it and does
-    // nothing else.
+    // lists some prompts carry). The effect is only read: the level asked about is passed along to the checks that
+    // would otherwise take it from the effect.
     internal static SpellPayer WhatPaysAtLevel(
         RulesetCharacter caster, RulesetEffectSpell activeSpell, RulesetSpellRepertoire repertoire, int slotLevel,
         bool shift)
@@ -1086,18 +1136,7 @@ internal static class SpellPointsContext
             return SpellPayer.Nothing;
         }
 
-        var slotLevelBefore = activeSpell.SlotLevel;
-
-        activeSpell.SlotLevel = slotLevel;
-
-        try
-        {
-            return WhatPays(caster, activeSpell, shift);
-        }
-        finally
-        {
-            activeSpell.SlotLevel = slotLevelBefore;
-        }
+        return WhatPays(caster, activeSpell, slotLevel, shift);
     }
 
     // Whether Shift can change what pays for a slot spent through this spell list: only a hero with pact slots

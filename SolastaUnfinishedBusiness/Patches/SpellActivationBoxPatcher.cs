@@ -53,27 +53,34 @@ public static class SpellActivationBoxPatcher
             RulesetCharacter caster,
             SpellActivationBox spellActivationBox)
         {
-            //PATCH: The box is available, and offers upcasting, by what would pay for the spell (SPELL_POINTS).
-            // The game's answer counts slots, which is right for everything but the spell points pool: a racial
-            // or feat spell list, a list that gives no points and a pact slot keep it. Only when the pool pays is
-            // the pool asked instead. Asked with the Shift key as it is held now, the way the click will register
-            // it; nothing is read from or written to the character.
-            if (SpellPointsContext.WhatPays(repertoire, spellLevel, Global.IsShiftPressed) !=
-                SpellPointsContext.SpellPayer.SpellPoints)
+            //PATCH: The box can cast at the spell's own level by what would pay for that cast (SPELL_POINTS).
+            // The game's answer counts slots, which is right for everything but two payers: a racial or feat
+            // spell list, a list that gives no points and a pact slot keep it.
+            // - A Wizard free cast (Spell Mastery, a Signature Spell not used yet) needs no slot and no points.
+            // - When the pool pays, the pool is asked.
+            // Asked with the Shift key as it is held now, the way the click will register it. The questions read
+            // the caster's spell lists, pool and powers and write nothing.
+            // The higher levels the box offers were worked out before this call, by the game's CanUpcastSpell on
+            // the spell list's slot table (BindSpell IL_010d-012c), and are left alone: a level VI spell whose
+            // own level was already cast with points can still be cast with a level VII slot.
+            var spell = spellActivationBox.guiSpellDefinition?.SpellDefinition;
+
+            switch (SpellPointsContext.WhatPaysForSpell(caster, repertoire, spell, spellLevel, Global.IsShiftPressed))
             {
-                repertoire.GetSlotsNumber(spellLevel, out remaining, out max);
+                case SpellPointsContext.SpellPayer.Explicit:
+                    max = 1; // irrelevant
+                    remaining = 1;
 
-                return;
-            }
+                    break;
+                case SpellPointsContext.SpellPayer.SpellPoints:
+                    max = 1; // irrelevant
+                    remaining = SpellPointsContext.CanSpellPointsPay(repertoire, spellLevel) ? 1 : 0;
 
-            var canCastSpell = SpellPointsContext.CanSpellPointsPay(repertoire, spellLevel);
+                    break;
+                default:
+                    repertoire.GetSlotsNumber(spellLevel, out remaining, out max);
 
-            max = 1; // irrelevant
-            remaining = canCastSpell ? 1 : 0;
-
-            if (!canCastSpell)
-            {
-                spellActivationBox.hasUpcast = false;
+                    break;
             }
         }
 
