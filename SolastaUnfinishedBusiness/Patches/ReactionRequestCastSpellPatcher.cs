@@ -3,6 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using HarmonyLib;
 using JetBrains.Annotations;
+using SolastaUnfinishedBusiness.Api.GameExtensions;
 using SolastaUnfinishedBusiness.CustomUI;
 using SolastaUnfinishedBusiness.Models;
 
@@ -25,23 +26,35 @@ public static class ReactionRequestCastSpellPatcher
                 return;
             }
 
-            // The spell list the reaction was built with stays when it holds the spell: the same spell can be in
-            // two lists (Shield from a feat's list and from a class), and the list decides what pays for it.
+            // The spell list the reaction was built with stays when it has the spell ready: the same spell can be
+            // in two lists (Shield from a feat's list and from a class), and the list decides what pays for it.
+            // Knowing the spell isn't enough: the game picks the first list that knows it and has a slot
+            // (RulesetCharacter.GetLowestSlotLevelAndRepertoireToCastSpell IL_00ca), which can be a Wizard's list
+            // with the spell scribed but not prepared, while another list is the one that can cast it.
+            var spell = rulesetEffectSpell.SpellDefinition;
             var current = rulesetEffectSpell.SpellRepertoire;
 
-            if (current != null && current.HasKnowledgeOfSpell(rulesetEffectSpell.SpellDefinition))
+            if (current != null && current.HasSpellReady(spell))
             {
                 return;
             }
 
             // this is a collateral case to support spells from race repertoires
             // but UI for some reason still displays slots from the caster class
-            var repertoire = __instance.Character.RulesetCharacter.SpellRepertoires.FirstOrDefault(x =>
-                x.KnownSpells.Contains(rulesetEffectSpell.SpellDefinition));
+            var repertoire = __instance.Character.RulesetCharacter.SpellRepertoires
+                .FirstOrDefault(x => x.HasSpellReady(spell));
 
-            if (repertoire != null)
+            if (repertoire == null)
             {
-                rulesetEffectSpell.spellRepertoire = repertoire;
+                return;
+            }
+
+            rulesetEffectSpell.spellRepertoire = repertoire;
+
+            // the prompt draws its slot options from the list the request names: it follows the cast's list
+            if (__instance.ReactionParams.SpellRepertoire == current)
+            {
+                __instance.ReactionParams.SpellRepertoire = repertoire;
             }
         }
 
