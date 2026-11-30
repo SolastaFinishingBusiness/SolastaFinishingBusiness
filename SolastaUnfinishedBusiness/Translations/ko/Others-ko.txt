@@ -584,6 +584,7 @@ Screen/&SpellAlternatePointsCostTooltip={0}포인트
 Screen/&SpellAlternatePointsTooltip=주문 포인트가 {0}개 남았습니다.
 Screen/&SpellPointsRecoveredDescription=모든 주문 지점이 복구됩니다.
 Screen/&SpellPointsRecoveredTitle=주문 지점
+Screen/&SpellPointsRecoveryDescription=주문 포인트를 {0}개 회복합니다.
 Screen/&SpellSlotsUsedLongDescription=이 레벨에서 {0}개의 주문 슬롯을 사용했습니다.
 Screen/&SpellSlotsUsedShortDescription={0}개의 협정 매직 슬롯을 사용했습니다.
 Screen/&SpellSlotsUsedShortLongDescription=이 레벨에서 조약 마법 슬롯 {0}개와 주문 슬롯 {1}개를 사용했습니다.

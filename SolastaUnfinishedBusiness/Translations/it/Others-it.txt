@@ -584,6 +584,7 @@ Screen/&SpellAlternatePointsCostTooltip={0} punti
 Screen/&SpellAlternatePointsTooltip=Ti restano {0} punti incantesimo.
 Screen/&SpellPointsRecoveredDescription=Tutti i punti incantesimi vengono recuperati.
 Screen/&SpellPointsRecoveredTitle=Punti incantesimi
+Screen/&SpellPointsRecoveryDescription=Recuperi {0} punti incantesimo.
 Screen/&SpellSlotsUsedLongDescription=Hai speso {0} slot incantesimo a questo livello.
 Screen/&SpellSlotsUsedShortDescription=Hai speso {0} slot magico del patto.
 Screen/&SpellSlotsUsedShortLongDescription=Hai speso {0} slot magia patto e {1} slot incantesimo a questo livello.

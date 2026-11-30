@@ -584,6 +584,7 @@ Screen/&SpellAlternatePointsCostTooltip={0} pontos
 Screen/&SpellAlternatePointsTooltip=Você tem {0} pontos de magia restantes.
 Screen/&SpellPointsRecoveredDescription=Todos os pontos de feitiços são recuperados.
 Screen/&SpellPointsRecoveredTitle=Pontos de feitiço
+Screen/&SpellPointsRecoveryDescription=Você recupera {0} pontos de magia.
 Screen/&SpellSlotsUsedLongDescription=Você gastou {0} espaço(s) de magia neste nível.
 Screen/&SpellSlotsUsedShortDescription=Você gastou {0} espaço(s) de magia de pacto.
 Screen/&SpellSlotsUsedShortLongDescription=Você gastou {0} espaço(s) de magia de pacto e {1} espaço(s) de magia neste nível.

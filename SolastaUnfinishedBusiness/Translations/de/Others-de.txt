@@ -584,6 +584,7 @@ Screen/&SpellAlternatePointsCostTooltip={0} Punkte
 Screen/&SpellAlternatePointsTooltip=Dir verbleiben {0} Zauberpunkte.
 Screen/&SpellPointsRecoveredDescription=Alle Zauberpunkte werden wiederhergestellt.
 Screen/&SpellPointsRecoveredTitle=Zauberspunkte
+Screen/&SpellPointsRecoveryDescription=Du erhältst {0} Zauberpunkte zurück.
 Screen/&SpellSlotsUsedLongDescription=Du hast auf dieser Ebene {0} Zauberplätze verbraucht.
 Screen/&SpellSlotsUsedShortDescription=Du hast {0} Paktmagieplätze verbraucht.
 Screen/&SpellSlotsUsedShortLongDescription=Sie haben auf dieser Ebene {0} Paktmagieplätze und {1} Zauberplätze verbraucht.

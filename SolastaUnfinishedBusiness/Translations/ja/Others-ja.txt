@@ -584,6 +584,7 @@ Screen/&SpellAlternatePointsCostTooltip={0} ポイント
 Screen/&SpellAlternatePointsTooltip=残りのスペルポイントは {0} です。
 Screen/&SpellPointsRecoveredDescription=すべてのスペルポイントが回復されます。
 Screen/&SpellPointsRecoveredTitle=スペルポイント
+Screen/&SpellPointsRecoveryDescription=スペルポイントを {0} 回復します。
 Screen/&SpellSlotsUsedLongDescription=このレベルで {0} 個の呪文スロットを消費しました。
 Screen/&SpellSlotsUsedShortDescription={0} 個の契約魔法スロットを消費しました。
 Screen/&SpellSlotsUsedShortLongDescription=このレベルで、{0} 個の契約魔法スロットと {1} 個の呪文スロットを消費しました。

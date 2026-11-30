@@ -21,9 +21,8 @@ internal static class SpellPointsRecoveryPrompt
         Gui.GuiService.ShowMessage(
             MessageModal.Severity.Informative1,
             usablePower?.PowerDefinition.GuiPresentation.Title ?? "Screen/&SpellPointsRecoveredTitle",
-            // shows the points the pool will gain, which is less than the recovery's worth near the maximum
-            Gui.Localize("Screen/&SpellPointsRecoveredTitle") + ": " +
-            Gui.Format("Screen/&SpellAlternatePointsCostTooltip", grant.ToString()),
+            // says the points the pool will gain, which is less than the recovery's worth near the maximum
+            Gui.Format("Screen/&SpellPointsRecoveryDescription", grant.ToString()),
             "Message/&MessageOkTitle",
             "Message/&MessageCancelTitle",
             // The level to pay for travels with the command, which every computer runs.

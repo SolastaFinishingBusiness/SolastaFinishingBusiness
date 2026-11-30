@@ -584,6 +584,7 @@ Screen/&SpellAlternatePointsCostTooltip={0} puntos
 Screen/&SpellAlternatePointsTooltip=Te quedan {0} puntos de hechizo.
 Screen/&SpellPointsRecoveredDescription=Todos los puntos de hechizos se recuperan.
 Screen/&SpellPointsRecoveredTitle=Puntos de hechizo
+Screen/&SpellPointsRecoveryDescription=Recuperas {0} puntos de hechizo.
 Screen/&SpellSlotsUsedLongDescription=Has gastado {0} espacios para hechizos en este nivel.
 Screen/&SpellSlotsUsedShortDescription=Has gastado {0} espacio(s) de magia de pacto.
 Screen/&SpellSlotsUsedShortLongDescription=Has gastado {0} espacio(s) de magia de pacto y {1} espacio(s) de hechizo en este nivel.
