@@ -744,6 +744,19 @@ public static class RulesetCharacterPatcher
         }
     }
 
+    //PATCH: spells a Wizard can cast free at their own level count as usable without a slot left
+    [HarmonyPatch(typeof(RulesetCharacter), "EnumerateUsableSpells")]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class EnumerateUsableSpells_Patch
+    {
+        [UsedImplicitly]
+        public static void Postfix(RulesetCharacter __instance)
+        {
+            SpellPointsContext.AddFreeCastSpells(__instance, __instance.UsableSpells);
+        }
+    }
+
     [HarmonyPatch(typeof(RulesetCharacter), nameof(RulesetCharacter.GetLowestSlotLevelAndRepertoireToCastSpell))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
     [UsedImplicitly]
@@ -755,6 +768,24 @@ public static class RulesetCharacterPatcher
             ref int __result,
             ref RulesetSpellRepertoire matchingRepertoire)
         {
+            //PATCH: a spell a Wizard can cast free at its own level is cast at that level through the list that
+            // makes it free, when the game found no slot for it or only a higher one (it looks for the lowest
+            // level with a slot left, IL_00f4-012e). A slot of the spell's own level, when the game found one,
+            // stays the answer.
+            if (spellDefinitionToCast.spellLevel > 0 &&
+                (matchingRepertoire == null || __result != spellDefinitionToCast.SpellLevel))
+            {
+                var freeCastList = SpellPointsContext.GetFreeCastList(__instance, spellDefinitionToCast);
+
+                if (freeCastList != null)
+                {
+                    matchingRepertoire = freeCastList;
+                    __result = spellDefinitionToCast.SpellLevel;
+                }
+
+                return;
+            }
+
             //PATCH: game doesn't consider cantrips gained from BonusCantrips feature
             //because of __instance issue Inventor can't use Light cantrip from quick-cast button on UI
             //__instance patch tries to find requested cantrip in repertoire's ExtraSpellsByTag
@@ -1793,6 +1824,16 @@ public static class RulesetCharacterPatcher
             bool canOnlyUseCantrips)
         {
             if (__result) { return; }
+
+            //PATCH: a spell a Wizard can cast free at its own level (Spell Mastery, an unused Signature Spell)
+            // needs no slot, so it keeps the Cast Spell action of its casting time available. The game asks for a
+            // slot of the spell's level or above (IL_005c-0066). Not when only cantrips may be cast.
+            if (!canOnlyUseCantrips && SpellPointsContext.HasFreeCastOfActionType(__instance, actionType))
+            {
+                __result = true;
+
+                return;
+            }
 
             if (actionType != ActionType.Bonus) { return; }
 

@@ -826,6 +826,68 @@ internal static class SpellPointsContext
                ExplicitPayment.None;
     }
 
+    // The spell list through which casting "spell" at its own level is free right now, or null: the first of the
+    // caster's lists, in their own order, where a Wizard free cast pays for it. Reads only.
+    internal static RulesetSpellRepertoire GetFreeCastList(RulesetCharacter caster, SpellDefinition spell)
+    {
+        if (caster == null || !spell || spell.SpellLevel <= 0)
+        {
+            return null;
+        }
+
+        // ReSharper disable once LoopCanBeConvertedToQuery
+        foreach (var repertoire in caster.SpellRepertoires)
+        {
+            if (IsFreeCastAtLevel(caster, repertoire, spell, spell.SpellLevel))
+            {
+                return repertoire;
+            }
+        }
+
+        return null;
+    }
+
+    // The spells the caster can cast free at their own level right now, each with the list that makes it free.
+    // Only tagged spells can be (the mastered and the signature spells are kept among a list's extra spells), so
+    // those are the ones looked at. Reads only.
+    private static IEnumerable<SpellDefinition> GetFreeCastSpells(RulesetCharacter caster)
+    {
+        foreach (var repertoire in caster.SpellRepertoires)
+        {
+            foreach (var spells in repertoire.ExtraSpellsByTag.Values)
+            {
+                foreach (var spell in spells)
+                {
+                    if (spell && spell.SpellLevel > 0 &&
+                        IsFreeCastAtLevel(caster, repertoire, spell, spell.SpellLevel))
+                    {
+                        yield return spell;
+                    }
+                }
+            }
+        }
+    }
+
+    // Adds the spells the caster can cast free at their own level to the game's list of usable spells. The game
+    // only lists a leveled spell there when a slot of its level or above is left
+    // (RulesetCharacter.EnumerateUsableSpells IL_021c-0267), and everything that finds a spell to cast starts from
+    // that list: the reactions (Shield, Counterspell and the others) and the Cast Spell actions.
+    internal static void AddFreeCastSpells(RulesetCharacter caster, List<SpellDefinition> usableSpells)
+    {
+        foreach (var spell in GetFreeCastSpells(caster))
+        {
+            usableSpells.TryAdd(spell);
+        }
+    }
+
+    // Whether the caster has a spell it can cast free at its own level with this kind of action.
+    internal static bool HasFreeCastOfActionType(RulesetCharacter caster, ActionDefinitions.ActionType actionType)
+    {
+        return GetFreeCastSpells(caster).Any(spell =>
+            ActionDefinitions.CastingTimeToActionDefinition.TryGetValue(spell.ActivationTime, out var type) &&
+            type == actionType);
+    }
+
     // What pays for casting "activeSpell". "shift" is the Shift state that goes with the cast: the live key for a
     // display, the state sent with the command for rules code.
     internal static SpellPayer WhatPays(RulesetCharacter caster, RulesetEffectSpell activeSpell, bool shift)

@@ -76,6 +76,26 @@ public static class ReactionRequestCastSpellPatcher
             var selected =
                 MulticlassGameUi.AddAvailableSubLevels(optionsAvailability, hero, repertoire, spellLevel);
 
+            //PATCH: A spell the Wizard can cast free at its own level (Spell Mastery, an unused Signature Spell)
+            // can be confirmed at that level with no slot left there. The levels above were listed from the
+            // slots left; the spell's own level is put first, available, and is the one selected. Asked of the
+            // list the cast is paid through, the way spending asks; nothing is used up by asking.
+            if (SpellPointsContext.IsFreeCastAtLevel(
+                    hero, rulesetEffectSpell.SpellRepertoire, rulesetEffectSpell.SpellDefinition, spellLevel))
+            {
+                var higherLevels = optionsAvailability.Where(x => x.Key != spellLevel).ToArray();
+
+                optionsAvailability.Clear();
+                optionsAvailability.Add(spellLevel, true);
+
+                foreach (var option in higherLevels)
+                {
+                    optionsAvailability.Add(option.Key, option.Value);
+                }
+
+                selected = 0;
+            }
+
             if (selected >= 0)
             {
                 __instance.SelectSubOption(selected);
