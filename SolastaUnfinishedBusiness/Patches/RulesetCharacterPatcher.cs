@@ -1065,6 +1065,21 @@ public static class RulesetCharacterPatcher
     [UsedImplicitly]
     public static class CreateSorceryPoints_Patch
     {
+        //PATCH: Flexible Casting's conversion carries the Shift state the player confirmed it with (registered
+        //by the modal, sent with the slot level in multiplayer); the slot the game spends inside is decided with it.
+        //The finalizer closes the scope even when the conversion throws.
+        [UsedImplicitly]
+        public static void Prefix(RulesetCharacter __instance)
+        {
+            SpellPointsContext.BeginShiftSpend(__instance);
+        }
+
+        [UsedImplicitly]
+        public static void Finalizer()
+        {
+            SpellPointsContext.EndShiftSpend();
+        }
+
         [UsedImplicitly]
         public static void Postfix(RulesetCharacter __instance, int slotLevel, RulesetSpellRepertoire repertoire)
         {
@@ -2587,7 +2602,8 @@ public static class RulesetCharacterPatcher
             if (featureDefinitionPowers.Any(x => hero.GetPowerFromDefinition(x) == null))
             {
                 Main.Info($"Hero [{hero.Name}] had missing powers, granting them");
-                hero.GrantPowers();
+                // the rebuild recharges every power; the spell points state loaded above is kept
+                SpellPointsContext.GrantPowersKeepingSpellPoints(hero, true);
             }
 
             //BUGFIX: fix Sorcerer Child of the Rift missing PowerSorcererChildRiftRiftwalkDamage at 14th
@@ -2916,6 +2932,10 @@ public static class RulesetCharacterPatcher
         [UsedImplicitly]
         public static bool Prefix(RulesetCharacter __instance, RulesetEffectSpell activeSpell)
         {
+            //PATCH: The Shift state registered for this cast is taken here, whatever ends up paying, so a cast
+            //that spends no slot (marked free, slot kept by the roll, a free cast) can't leave it for a later one.
+            var shift = SpellPointsContext.TakeShift(__instance);
+
             // a cast marked as spending no slot pays nothing and rolls nothing
             if (SpellPointsContext.GetExplicitPayment(__instance, activeSpell) ==
                 SpellPointsContext.ExplicitPayment.FreeCast)
@@ -2979,7 +2999,7 @@ public static class RulesetCharacterPatcher
                             return false;
                         // the spell list pays: with its own slots, a pact slot, shared slots or spell points
                         case SpellPointsContext.ExplicitPayment.None:
-                            SpellPointsContext.SpendSlotForCast(activeSpell);
+                            SpellPointsContext.SpendSlotForCast(activeSpell, shift);
 
                             break;
                         // An item, an invocation and Mystic Arcanum are spent by the game before it calls this

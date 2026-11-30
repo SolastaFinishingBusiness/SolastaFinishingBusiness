@@ -48,6 +48,11 @@ repair = ChangePool(PoolChange.Repair, 0, 0, 27);
 Check(repair.Applied == 0 && !repair.Floored, "a repaired pool isn't flagged again");
 repair = ChangePool(PoolChange.Repair, 31, 0, 27);
 Check(repair.Applied == 31 && !repair.Floored, "a repair leaves a pool above its maximum alone");
+var restore = ChangePool(PoolChange.Restore, 27, 6, 27);
+Check(restore.Applied == 6 && !restore.Floored, "a restore puts the saved value back over a recharged pool");
+restore = ChangePool(PoolChange.Restore, 27, 40, 27);
+Check(restore.Applied == 40, "a restore keeps a saved value above the maximum");
+
 // Pact slot or the other spellcasting (a hero with both), pact slot level 3
 bool Pact(int level, bool otherCanPay, bool pactFirst, bool warlockList, bool shift, bool pactLeft = true) =>
     PactSlotPays(pactLeft, level, 3, otherCanPay, pactFirst, warlockList, shift);

@@ -131,11 +131,10 @@ public static class RulesetSpellRepertoirePatcher
             // the caster's original hero: a shape-changed form isn't a hero and isn't in spell points mode
             var hero = __instance.GetCaster()?.GetOriginalHero();
 
-            // The one place the Shift state of the running command is read (and cleared). It runs as part of the
-            // command on every computer, which all hold the state the command carried.
-            var shift = SpellPointsContext.ReadShiftForSpend(hero);
-
-            switch (SpellPointsContext.WhatPays(__instance, slotLevel, shift))
+            // Shift counts only for a spend whose command carries it (a cast, the Spend Spell Slot action, Flexible
+            // Casting), which hands it over through SpellPointsContext. Every other spend that arrives here is
+            // decided with Shift up and leaves the state registered on the character alone.
+            switch (SpellPointsContext.WhatPays(__instance, slotLevel, SpellPointsContext.SpendShift))
             {
                 case SpellPointsContext.SpellPayer.OwnSlots:
                     ConsumeSlot(__instance, slotLevel);

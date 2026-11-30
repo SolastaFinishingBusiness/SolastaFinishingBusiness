@@ -224,7 +224,8 @@ internal static class LevelDownContext
         hero.RemoveClassLevel();
         hero.UpgradeSpellRepertoires();
         hero.GrantInvocations();
-        hero.GrantPowers();
+        // rebuilds and recharges every power; spell points spent before the level down stay spent
+        SpellPointsContext.GrantPowersKeepingSpellPoints(hero, false);
         hero.RefreshAll();
 
         Main.Info($"Level down [{hero.Name}] from level {level} to {level - 1}");

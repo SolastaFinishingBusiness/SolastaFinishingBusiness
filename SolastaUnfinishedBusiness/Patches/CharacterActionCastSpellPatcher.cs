@@ -280,6 +280,22 @@ public static class CharacterActionCastSpellPatcher
         }
     }
 
+    //PATCH: once a cast has paid (a slot, points, an item charge, an invocation, nothing at all) the Shift state
+    //registered for it is spent. A cast paid through its spell list has already taken it; clearing it here as well
+    //covers the casts that never ask, so no state is left for a later cast or reaction of the same character.
+    //Part of the cast action, so every computer clears it.
+    [HarmonyPatch(typeof(CharacterActionCastSpell), nameof(CharacterActionCastSpell.SpendMagicEffectUses))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class SpendMagicEffectUses_Patch
+    {
+        [UsedImplicitly]
+        public static void Postfix(CharacterActionCastSpell __instance)
+        {
+            __instance.ActingCharacter?.SetShiftState(false);
+        }
+    }
+
     [HarmonyPatch(typeof(CharacterActionCastSpell), nameof(CharacterActionCastSpell.HandleTargetImmunity))]
     [UsedImplicitly]
     public static class HandleTargetImmunity_Patch

@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
@@ -140,9 +141,16 @@ internal static class SpellPointsContext
     internal static List<SlotsByLevelDuplet> GetCapacityTable(FeatureDefinitionCastSpell feature,
         RulesetSpellRepertoire repertoire)
     {
-        if (RepertoireModes.TryGetValue(repertoire, out var mode) && mode.Points &&
-            !UsesLevelOneProgression(feature.Name))
+        if (RepertoireModes.TryGetValue(repertoire, out var mode) && mode.Points)
         {
+            // A Paladin or Ranger who casts from level 1 follows the half-round-up progression. Its points table
+            // unlocks the same levels with one slot each; the ordinary table holds several slots per level, and a
+            // marker of 1 would leave the rest of them spendable against an empty pool.
+            if (UsesLevelOneProgression(feature.Name))
+            {
+                return SpellPointsHalfRoundUpCastingSlots;
+            }
+
             foreach (var (name, _, points) in FeatureDefinitionCastSpellTab)
             {
                 if (feature.Name == name)
@@ -223,7 +231,26 @@ internal static class SpellPointsContext
     // loaded or received hero and when a new hero is finished. PostLoad runs on every computer that loads a save
     // (each one loads the file itself), and everything here reads only the hero's saved state and the session's
     // casting mode, so the repair and the migration below come out the same on all of them.
+    //
+    // A hero saved while shape-changed is loaded apart from its form, in no fixed order, so nothing here looks for
+    // the form: the hero's own saved copies are repaired and migrated (the form's copy of the pool is repaired by
+    // RepairFormPool from its own data), and the two are brought together by the next pool write or when the
+    // form ends.
     internal static void InitializeMode(RulesetCharacterHero hero)
+    {
+        _ownCopiesOnly = true;
+
+        try
+        {
+            InitializeOwnCopies(hero);
+        }
+        finally
+        {
+            _ownCopiesOnly = false;
+        }
+    }
+
+    private static void InitializeOwnCopies(RulesetCharacterHero hero)
     {
         if (!Modes.TryGetValue(hero, out var mode))
         {
@@ -317,6 +344,9 @@ internal static class SpellPointsContext
     // two copies a shape-changed hero has. The one write that stays with the game is its long rest, which
     // recharges the power to its maximum.
 
+    // Set while InitializeMode runs: GetActiveForm then finds no form.
+    private static bool _ownCopiesOnly;
+
     private static RulesetUsablePower GetPoolCopy(RulesetCharacter character)
     {
         // Not PowerProvider.Get: for a character without the power it returns a new, detached usable power, and
@@ -334,7 +364,9 @@ internal static class SpellPointsContext
     {
         var characterService = ServiceRepository.GetService<IGameLocationCharacterService>();
 
-        if (characterService == null)
+        // While a hero is being loaded the lists below may or may not hold its form yet, depending on the order
+        // the characters are read in, so the load works on the hero's own copies alone.
+        if (_ownCopiesOnly || characterService == null)
         {
             return null;
         }
@@ -486,6 +518,57 @@ internal static class SpellPointsContext
         }
     }
 
+    // Rebuilds a hero's usable powers without refilling the spell points state.
+    // RulesetCharacter.GrantPowers empties the list of usable powers and makes every one again, recharged, and the
+    // mod's postfix on it then sets every pool power to its maximum (PowerBundle.RechargeLinkedPowers). For the
+    // repairs that call it on a hero in play (a power missing after a load, a level down) that would hand back
+    // spent points and the level VI to IX casts. So the hero's own values are read first and put back afterwards
+    // through the pool writer, whose marker rebuild then runs on the final state.
+    // A pool at or under its old maximum is kept under the new one, which a level down can lower; a pool above its
+    // old maximum (bonus points) is put back as it was.
+    // "ownCopiesOnly" is for a hero that is being loaded, which doesn't look for its form (see InitializeMode).
+    internal static void GrantPowersKeepingSpellPoints(RulesetCharacterHero hero, bool ownCopiesOnly)
+    {
+        var poolCopy = hero.IsSpellPointsEnabled() ? GetPoolCopy(hero) : null;
+
+        if (poolCopy == null)
+        {
+            hero.GrantPowers();
+
+            return;
+        }
+
+        var pool = Math.Max(0, poolCopy.remainingUses);
+        var hadBonusPoints = pool > hero.GetMaxSpellPoints();
+        var uses = new bool[SpellPointsRules.MaxSpellLevel + 1];
+
+        for (var level = SpellPointsRules.FirstOncePerRestLevel; level <= SpellPointsRules.MaxSpellLevel; level++)
+        {
+            uses[level] = GetOncePerRestCopy(hero, level) is { remainingUses: <= 0 };
+        }
+
+        hero.GrantPowers();
+
+        var outerOwnCopiesOnly = _ownCopiesOnly;
+
+        _ownCopiesOnly = ownCopiesOnly || outerOwnCopiesOnly;
+
+        try
+        {
+            for (var level = SpellPointsRules.FirstOncePerRestLevel; level <= SpellPointsRules.MaxSpellLevel; level++)
+            {
+                SetOncePerRestUse(hero, level, uses[level]);
+            }
+
+            ChangeSpellPoints(hero, SpellPointsRules.PoolChange.Restore,
+                hadBonusPoints ? pool : Math.Min(pool, hero.GetMaxSpellPoints()), "powers rebuilt");
+        }
+        finally
+        {
+            _ownCopiesOnly = outerOwnCopiesOnly;
+        }
+    }
+
     #endregion
 
     #region What pays for a cast
@@ -526,7 +609,8 @@ internal static class SpellPointsContext
         // A charge or use of an item (wand, scroll and so on).
         Item,
 
-        // An invocation's own use.
+        // An invocation's own use. One that also consumes a spell slot spends that slot through the caster's
+        // invocation spell list as well (see WhatPays).
         Invocation,
 
         // No spell list is involved, as for a ritual cast from a spellbook or a spell granted on its own.
@@ -586,9 +670,27 @@ internal static class SpellPointsContext
     // display, the state sent with the command for rules code.
     internal static SpellPayer WhatPays(RulesetCharacter caster, RulesetEffectSpell activeSpell, bool shift)
     {
-        return GetExplicitPayment(caster, activeSpell) != ExplicitPayment.None
-            ? SpellPayer.Explicit
-            : WhatPays(activeSpell.SpellRepertoire, activeSpell.SlotLevel, shift);
+        switch (GetExplicitPayment(caster, activeSpell))
+        {
+            case ExplicitPayment.None:
+                return WhatPays(activeSpell.SpellRepertoire, activeSpell.SlotLevel, shift);
+            // An invocation that also consumes a spell slot: RulesetInvocation.Consume spends the lowest available
+            // slot of the caster's invocation spell list through RulesetSpellRepertoire.SpendSpellSlot. That
+            // spend carries no Shift state, so it is decided with Shift up, and so is this answer.
+            case ExplicitPayment.Invocation
+                when activeSpell.RulesetInvocation.InvocationDefinition.ConsumesSpellSlot:
+            {
+                var repertoire = caster.GetSpellRepertoireForInvocations();
+                var payer = repertoire == null
+                    ? SpellPayer.Nothing
+                    : WhatPays(repertoire, repertoire.GetLowestAvailableSlotLevel(), false);
+
+                // with no slot left to take, only the invocation's own use is spent
+                return payer == SpellPayer.Nothing ? SpellPayer.Explicit : payer;
+            }
+            default:
+                return SpellPayer.Explicit;
+        }
     }
 
     // A class or subclass spell list that takes no part in multiclass spellcasting: its class has no caster
@@ -693,18 +795,101 @@ internal static class SpellPointsContext
         return sharedUsedSlots != sharedMaxSlots;
     }
 
-    // The source named in the log when a spend takes the pool to its floor, and whether the spend in progress
-    // carries a Shift state. Set only for the length of one call to RulesetSpellRepertoire.SpendSpellSlot.
+    // The source named in the log when a spend takes the pool to its floor.
     private static string _spendSource;
-    private static bool _spendHasNoShift;
 
-    private static void SpendSlot(RulesetSpellRepertoire repertoire, int slotLevel, string source, bool noShift)
+    // The Shift state of the spend in progress, and how many of the scopes below are open. A slot spent outside
+    // any scope is decided with Shift up and never looks at the state registered on a character: only a spell
+    // cast, the Spend Spell Slot action and Flexible Casting are confirmed by the player with the key in hand and
+    // carry its state to every computer (MultiplayerContext: with the cast's action parameters, the reaction's
+    // sub option and the conversion's slot level). The game's other slot costs (a power that costs a slot, an
+    // invocation) and the mod's feature costs call RulesetSpellRepertoire.SpendSpellSlot with nothing behind
+    // them, so a state left over from an earlier cast must not choose their payer.
+    private static bool _spendShift;
+    private static int _shiftScopes;
+
+    // The Shift state RulesetSpellRepertoire.SpendSpellSlot decides with.
+    internal static bool SpendShift => _shiftScopes > 0 && _spendShift;
+
+    // Reads the Shift state registered on a character and clears it, so it serves one spend only. The state is
+    // on the acting character (the form, for a shape-changed hero), which is what "actor" must be. Every computer
+    // runs this as part of the same command and holds the same state, so all of them read and clear alike.
+    internal static bool TakeShift(RulesetCharacter actor)
+    {
+        var actingCharacter = actor == null ? null : GameLocationCharacter.GetFromActor(actor);
+
+        return actingCharacter != null && actingCharacter.GetAndClearShiftState();
+    }
+
+    // Opens a scope in which slot spends are decided with "actor"'s registered Shift state, taken once. A scope
+    // opened inside another keeps the outer state: the game's conversion of a slot into sorcery points is run a
+    // second time for the hero behind a shape-changed form, and both runs belong to one confirmation.
+    internal static void BeginShiftSpend(RulesetCharacter actor)
+    {
+        if (_shiftScopes++ == 0)
+        {
+            _spendShift = TakeShift(actor);
+        }
+    }
+
+    internal static void EndShiftSpend()
+    {
+        if (_shiftScopes > 0 && --_shiftScopes == 0)
+        {
+            _spendShift = false;
+        }
+    }
+
+    // Runs a game action that spends a slot (the Spend Spell Slot action) inside a Shift scope. The action is a
+    // coroutine, so the scope is opened and closed around each of its steps and nothing else runs inside it; the
+    // state is taken at the first step, when the action executes.
+    internal static IEnumerator WithShiftSpend(IEnumerator action, GameLocationCharacter actingCharacter)
+    {
+        var first = true;
+        var shift = false;
+
+        while (true)
+        {
+            bool more;
+
+            if (first)
+            {
+                shift = TakeShift(actingCharacter?.RulesetCharacter);
+                first = false;
+            }
+
+            var outerShift = _spendShift;
+
+            _shiftScopes++;
+            _spendShift = shift;
+
+            try
+            {
+                more = action.MoveNext();
+            }
+            finally
+            {
+                _shiftScopes--;
+                _spendShift = outerShift;
+            }
+
+            if (!more)
+            {
+                yield break;
+            }
+
+            yield return action.Current;
+        }
+    }
+
+    private static void SpendSlot(RulesetSpellRepertoire repertoire, int slotLevel, string source, bool shift)
     {
         var previousSource = _spendSource;
-        var previousNoShift = _spendHasNoShift;
+        var outerShift = _spendShift;
 
         _spendSource = source;
-        _spendHasNoShift = noShift;
+        _shiftScopes++;
+        _spendShift = shift;
 
         try
         {
@@ -713,41 +898,24 @@ internal static class SpellPointsContext
         finally
         {
             _spendSource = previousSource;
-            _spendHasNoShift = previousNoShift;
+            _shiftScopes--;
+            _spendShift = outerShift;
         }
     }
 
-    // Spends the slot of a cast that no explicit payment covers. The cast's command carries a Shift state.
-    internal static void SpendSlotForCast(RulesetEffectSpell activeSpell)
+    // Spends the slot of a cast that no explicit payment covers, with the Shift state the cast's command carried
+    // (taken by the caller when the cast started to pay).
+    internal static void SpendSlotForCast(RulesetEffectSpell activeSpell, bool shift)
     {
         SpendSlot(activeSpell.SpellRepertoire, activeSpell.SlotLevel,
-            $"cast of {activeSpell.SpellDefinition?.Name}", false);
+            $"cast of {activeSpell.SpellDefinition?.Name}", shift);
     }
 
-    // Spends a slot as the cost of a feature, with no cast behind it. No command with a Shift state stands
-    // behind such a cost, so it is decided as with Shift up, and a Shift state registered for a later cast is
-    // left in place.
+    // Spends a slot as the cost of a feature, with no cast behind it: decided with Shift up, whatever scope it is
+    // called from, and named for the log.
     internal static void SpendSlotForFeature(RulesetSpellRepertoire repertoire, int slotLevel, string feature)
     {
-        SpendSlot(repertoire, slotLevel, $"feature {feature}", true);
-    }
-
-    // The Shift state for the spend in progress, read and cleared in this one place. It was registered on the
-    // acting character when the player confirmed the cast, reaction or conversion, and in multiplayer was sent
-    // with the command and set again on every computer before the command ran. It is read only when the answer
-    // can depend on it (a hero with pact slots and other spellcasting), so other heroes' state is never touched.
-    internal static bool ReadShiftForSpend(RulesetCharacterHero hero)
-    {
-        if (_spendHasNoShift || hero == null || !SharedSpellsContext.IsMulticaster(hero) ||
-            SharedSpellsContext.GetWarlockSpellRepertoire(hero) == null)
-        {
-            return false;
-        }
-
-        // the acting character is the form while the hero is shape-changed
-        var actingCharacter = GameLocationCharacter.GetFromActor((RulesetCharacter)GetActiveForm(hero) ?? hero);
-
-        return actingCharacter != null && actingCharacter.GetAndClearShiftState();
+        SpendSlot(repertoire, slotLevel, $"feature {feature}", false);
     }
 
     // Pays for a slot of "slotLevel" from the pool: one debit, whatever the number of spell lists. A level from VI
@@ -998,7 +1166,10 @@ internal static class SpellPointsContext
     }
 
     // The highest spell level the pool can pay for through this spell list: the shared level of a multiclass
-    // caster, the list's own highest level otherwise. 0 for a list that has no spellcasting level yet (the game's
+    // caster, the list's own highest level otherwise. The list's level is worked out from the hero's classes
+    // (RulesetCharacterHero.GetSpellcastingLevel), not read from the list: the list's own spellCastingLevel isn't
+    // saved and stays 0 after a load until the hero is refreshed, which is later than the load-time repair and
+    // migration that need it. 0 for a list that has no spellcasting level yet (the game's
     // getter answers 1 for one, with a warning).
     private static int GetHighestPoolLevel(RulesetCharacterHero hero, RulesetSpellRepertoire repertoire)
     {
@@ -1007,7 +1178,16 @@ internal static class SpellPointsContext
             return SharedSpellsContext.GetSharedSpellLevel(hero);
         }
 
-        return repertoire.spellCastingLevel < 1 ? 0 : repertoire.MaxSpellLevelOfSpellCastingLevel;
+        var table = repertoire.SpellCastingFeature.SlotsPerLevels;
+        var level = hero.GetSpellcastingLevel(repertoire);
+
+        if (level < 1 || level > table.Count)
+        {
+            return 0;
+        }
+
+        // the highest spell level with a slot at that spellcasting level, as the game's getter counts it
+        return table[level - 1].Slots.FindLastIndex(x => x > 0) + 1;
     }
 
     // Whether the pool can pay for a spell of "slotLevel" cast through "repertoire" right now.

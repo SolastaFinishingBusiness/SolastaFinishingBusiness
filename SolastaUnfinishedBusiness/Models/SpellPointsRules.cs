@@ -31,7 +31,10 @@ internal static class SpellPointsRules
         Initialize,
 
         // Brings a pool that is below 0 back to 0 and changes nothing else.
-        Repair
+        Repair,
+
+        // Puts back a value read from the pool earlier, after the game rebuilt and recharged the power.
+        Restore
     }
 
     // The outcome of one change to the pool.
@@ -48,7 +51,7 @@ internal static class SpellPointsRules
     }
 
     // Works out the pool after a change of the given kind. "amount" is never negative: it is the cost for Spend
-    // and the grant for Recover and Bonus, and is ignored by Initialize and Repair.
+    // the grant for Recover and Bonus and the saved value for Restore, and is ignored by Initialize and Repair.
     internal static PoolResult ChangePool(PoolChange kind, int current, int amount, int maximum)
     {
         amount = Math.Max(0, amount);
@@ -67,6 +70,9 @@ internal static class SpellPointsRules
                 break;
             case PoolChange.Bonus:
                 attempted = current + amount;
+                break;
+            case PoolChange.Restore:
+                attempted = amount;
                 break;
             case PoolChange.Initialize:
                 attempted = maximum;
@@ -138,9 +144,10 @@ internal static class SpellPointsRules
 
     // Reads the level VI to IX entries of a slot table written before the once-per-rest uses were stored on their
     // own. Such an entry was set both when the level was really cast and when the pool could no longer pay for
-    // it. It counts as a real cast only when the pool can still pay for the level, since nothing else could have
-    // set it then; when the pool can't pay, the entry is taken as the "can't pay" marker and the level becomes
-    // available again once the pool can. "oldUsed" is indexed by spell level.
+    // it, and the two can't always be told apart: a recovery could raise the pool again without clearing a
+    // "can't pay" marker. The tie-breaker: an entry counts as a cast when the pool can pay for the level now, and
+    // as a "can't pay" marker, which frees the level once the pool can pay, when it can't. "oldUsed" is indexed
+    // by spell level.
     internal static bool[] ReadOldOncePerRestUses(int pool, int highestLevel, int[] oldUsed)
     {
         var result = new bool[MaxSpellLevel + 1];

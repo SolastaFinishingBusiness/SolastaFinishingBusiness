@@ -115,7 +115,10 @@ internal class FeatureDefinitionCastSpellBuilder
         {
             var slotsForLevel = new FeatureDefinitionCastSpell.SlotsByLevelDuplet
             {
-                Level = level, Slots = SlotsByCasterLevel[index]
+                // the levels before the progression starts keep the same rule as the ones after it: with
+                // forceOnes every unlocked spell level holds exactly one slot
+                Level = level,
+                Slots = SlotsByCasterLevel[index].Select(x => x == 0 ? 0 : forceOnes ? 1 : x).ToList()
             };
 
             slotsPerLevels.Add(slotsForLevel);
