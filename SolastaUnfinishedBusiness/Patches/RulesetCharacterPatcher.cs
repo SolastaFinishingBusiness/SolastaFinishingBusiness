@@ -1243,8 +1243,9 @@ public static class RulesetCharacterPatcher
     public static class RecoverMissingSlots_Patch
     {
         //PATCH: This is what the game's RecoverSpellSlots command runs on every computer. A recovery through a spell
-        // list the spell points pool pays for credits the grant registered when the feature's effect was applied;
-        // the slot counts of that list are left alone (RulesetSpellRepertoirePatcher.RecoverMissingSlots_Patch).
+        // list the spell points pool pays for credits the level the command carries under a reserved key, which
+        // is taken out of the dictionary before the game reads it; the slot counts of that list are left alone
+        // (RulesetSpellRepertoirePatcher.RecoverMissingSlots_Patch).
         [UsedImplicitly]
         public static void Prefix(RulesetSpellRepertoire spellRepertoire, Dictionary<int, int> recoveredSlots)
         {

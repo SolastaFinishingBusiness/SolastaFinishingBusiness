@@ -10,6 +10,7 @@ using SolastaUnfinishedBusiness.Api.GameExtensions;
 using SolastaUnfinishedBusiness.Api.Helpers;
 using SolastaUnfinishedBusiness.Behaviors;
 using SolastaUnfinishedBusiness.Behaviors.Specific;
+using SolastaUnfinishedBusiness.CustomUI;
 using SolastaUnfinishedBusiness.Interfaces;
 using SolastaUnfinishedBusiness.Models;
 using SolastaUnfinishedBusiness.Spells;
@@ -735,15 +736,25 @@ public static class RulesetImplementationManagerPatcher
 
                         var slotsCapital = (currentValue % 2) + (currentValue / 2);
 
-                        //PATCH: with spell points the recovery gives points. What it gives is worked out here,
-                        // where every computer applies the effect, and credited when the confirming player's
-                        // command runs; the window below opens for that player only.
-                        SpellPointsContext.RegisterRecovery(spellRepertoire, slotsCapital, spellSlotsForm.MaxSlotLevel);
-
                         if (ServiceRepository.GetService<IPlayerControllerService>()?
                                 .ActivePlayerController?
                                 .IsCharacterControlled(originalHero) == false)
                         {
+                            break;
+                        }
+
+                        //PATCH: With spell points the recovery gives points and there are no slots to pick: the
+                        // player confirms the amount, and the command carries the level to pay for to every
+                        // computer (SpellPointsContext.CreditRecovery).
+                        if (SpellPointsContext.RecoversPoints(spellRepertoire))
+                        {
+                            SpellPointsRecoveryPrompt.Show(
+                                originalHero,
+                                formsParams.activeEffect.SourceDefinition.Name,
+                                spellRepertoire,
+                                slotsCapital,
+                                spellSlotsForm.MaxSlotLevel);
+
                             break;
                         }
 
