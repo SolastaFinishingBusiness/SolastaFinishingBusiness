@@ -60,6 +60,17 @@ Check(RestoredPool(27, 27, 17) == 17, "a full pool isn't taken for bonus points"
 Check(RestoredPool(6, 27, 17) == 6, "a pool under the new maximum is unchanged");
 Check(RestoredPool(-3, 27, 17) == 0, "a saved value below 0 is put back as 0");
 
+// The level whose cost a slot recovery gives: capital (half the class level, rounded up), feature limit, highest level
+Check(CostByLevel[RecoveryGrantLevel(3, 5, 3)] == 5, "Arcane or Natural Recovery at level 5 gives 5 points");
+Check(CostByLevel[RecoveryGrantLevel(6, 5, 6)] == 7, "Arcane or Natural Recovery at level 11 gives 7 points");
+Check(CostByLevel[RecoveryGrantLevel(10, 5, 9)] == 7, "Arcane or Natural Recovery at level 20 gives 7 points");
+Check(CostByLevel[RecoveryGrantLevel(6, 9, 6)] == 9, "Spell Master's bonus recovery at level 11 gives 9 points");
+Check(CostByLevel[RecoveryGrantLevel(10, 9, 9)] == 13, "Spell Master's bonus recovery at level 20 gives 13 points");
+Check(RecoveryGrantLevel(1, 5, 1) == 1 && RecoveryGrantLevel(0, 5, 3) == 0 && RecoveryGrantLevel(3, 5, -1) == 0,
+    "a recovery never gives more than the caster's level allows, or below nothing");
+Check(ChangePool(PoolChange.Recover, 25, CostByLevel[RecoveryGrantLevel(6, 5, 6)], 27).Applied == 27,
+    "the recovery grant stops at the pool's maximum");
+
 // Pact slot or the other spellcasting (a hero with both), pact slot level 3
 bool Pact(int level, bool otherCanPay, bool pactFirst, bool warlockList, bool shift, bool pactLeft = true) =>
     PactSlotPays(pactLeft, level, 3, otherCanPay, pactFirst, warlockList, shift);

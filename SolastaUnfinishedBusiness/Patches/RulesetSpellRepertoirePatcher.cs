@@ -251,6 +251,23 @@ public static class RulesetSpellRepertoirePatcher
                 return true;
             }
 
+            // A recovery through the Warlock's list gives pact slots back, with spell slots or spell points, for a
+            // lone Warlock or a multiclass one. The slots picked only say how many: a pact slot is counted at
+            // several entries of the table, which RestorePactSlots lowers together.
+            if (__instance == SharedSpellsContext.GetWarlockSpellRepertoire(hero))
+            {
+                SharedSpellsContext.RestorePactSlots(hero, recoveredSlots.Values.Where(x => x > 0).Sum());
+
+                return false;
+            }
+
+            // A recovery that gives spell points changes no slot count: with spell points the counts are markers
+            // worked out from the pool, which RulesetCharacter.RecoverMissingSlots has just credited.
+            if (SpellPointsContext.RecoversPoints(__instance))
+            {
+                return false;
+            }
+
             if (!SharedSpellsContext.IsMulticaster(hero))
             {
                 return true;
@@ -410,15 +427,27 @@ public static class RulesetSpellRepertoirePatcher
         [UsedImplicitly]
         public static void Postfix(RulesetSpellRepertoire __instance, ref bool __result)
         {
-            //PATCH: consider having missing Spell Slots if some Spell Points are spent - needed for Arcane Recovery to show on Short Rest
-            if (__result) { return; }
-
-            var caster = __instance.GetCaster();
-            if (caster == null) { return; }
-
-            if (caster.IsSpellPointsEnabled() && caster.GetMaxSpellPoints() > caster.GetRemainingSpellPoints())
+            //PATCH: A slot recovery is offered when the resource it gives back is missing something. The game asks
+            // the spell list (any used slot), which is wrong for two kinds of list:
+            // - one whose recovery gives spell points: its slot counts are markers, so the pool is asked instead
+            //   (needed for Arcane Recovery to show on a short rest, and not to show with a full pool);
+            // - the Warlock's list of a multiclass caster: it also counts the shared slots, so the pact slots
+            //   spent are asked instead.
+            // Any other list keeps the game's answer.
+            if (SpellPointsContext.RecoversPoints(__instance))
             {
-                __result = true;
+                var caster = __instance.GetCaster();
+
+                __result = caster.GetMaxSpellPoints() > caster.GetRemainingSpellPoints();
+
+                return;
+            }
+
+            if (__instance.GetCaster() is RulesetCharacterHero hero &&
+                SharedSpellsContext.IsMulticaster(hero) &&
+                __instance == SharedSpellsContext.GetWarlockSpellRepertoire(hero))
+            {
+                __result = SharedSpellsContext.GetWarlockUsedSlots(hero) > 0;
             }
         }
     }

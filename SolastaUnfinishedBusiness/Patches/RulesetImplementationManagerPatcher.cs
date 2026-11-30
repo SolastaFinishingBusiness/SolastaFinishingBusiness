@@ -733,14 +733,19 @@ public static class RulesetImplementationManagerPatcher
                             continue;
                         }
 
+                        var slotsCapital = (currentValue % 2) + (currentValue / 2);
+
+                        //PATCH: with spell points the recovery gives points. What it gives is worked out here,
+                        // where every computer applies the effect, and credited when the confirming player's
+                        // command runs; the window below opens for that player only.
+                        SpellPointsContext.RegisterRecovery(spellRepertoire, slotsCapital, spellSlotsForm.MaxSlotLevel);
+
                         if (ServiceRepository.GetService<IPlayerControllerService>()?
                                 .ActivePlayerController?
                                 .IsCharacterControlled(originalHero) == false)
                         {
                             break;
                         }
-
-                        var slotsCapital = (currentValue % 2) + (currentValue / 2);
 
                         Gui.GuiService.GetScreen<SlotRecoveryModal>().ShowSlotRecovery(
                             originalHero,

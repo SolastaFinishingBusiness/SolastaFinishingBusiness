@@ -24,7 +24,9 @@ public static class SlotRecoveryModalPatcher
             int slotsCapital,
             ref int maxSlotLevel)
         {
-            if (caster.IsSpellPointsEnabled())
+            // only a recovery that gives spell points is reduced to level 1 picks; one through another spell
+            // list (the Warlock's pact slots) keeps the game's own choices
+            if (SpellPointsContext.RecoversPoints(repertoire))
             {
                 maxSlotLevel = 1;
             }
@@ -60,7 +62,7 @@ public static class SlotRecoveryModalPatcher
         )
         {
             var caster = modal.caster;
-            if (!caster.IsSpellPointsEnabled())
+            if (!SpellPointsContext.RecoversPoints(modal.repertoire))
             {
                 item.Bind(slotLevel, remainingSlots, maxSlots, available, recoveredSlots, failure, slotSelected,
                     tooltipAnchor);

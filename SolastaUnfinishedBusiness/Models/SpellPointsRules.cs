@@ -98,6 +98,14 @@ internal static class SpellPointsRules
         return saved > oldMaximum ? saved : Math.Min(saved, newMaximum);
     }
 
+    // The slot level whose cost a slot recovery gives in points: one slot of the highest level the feature could
+    // recover. "slotsCapital" is the total of slot levels the feature may recover, so no single slot can be
+    // higher; "featureMaxLevel" is the feature's own limit; "highestLevel" is the highest level the caster has.
+    internal static int RecoveryGrantLevel(int slotsCapital, int featureMaxLevel, int highestLevel)
+    {
+        return Math.Max(0, Math.Min(Math.Min(slotsCapital, featureMaxLevel), Math.Min(highestLevel, MaxSpellLevel)));
+    }
+
     // Whether the pool can pay for a spell of this level: the level is one the caster's shared spellcasting
     // reaches, the pool holds its cost, and a level that works once per long rest hasn't been used since the last
     // one. "usedOncePerRest" is indexed by spell level; entries below FirstOncePerRestLevel are ignored.

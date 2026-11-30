@@ -1228,27 +1228,13 @@ public static class RulesetCharacterPatcher
     [UsedImplicitly]
     public static class RecoverMissingSlots_Patch
     {
+        //PATCH: This is what the game's RecoverSpellSlots command runs on every computer. A recovery through a spell
+        // list the spell points pool pays for credits the grant registered when the feature's effect was applied;
+        // the slot counts of that list are left alone (RulesetSpellRepertoirePatcher.RecoverMissingSlots_Patch).
         [UsedImplicitly]
-        public static void Prefix(RulesetCharacter __instance, Dictionary<int, int> recoveredSlots)
+        public static void Prefix(RulesetSpellRepertoire spellRepertoire, Dictionary<int, int> recoveredSlots)
         {
-            if (__instance.IsSpellPointsEnabled())
-            {
-                __instance.AddSpellPoints(
-                    recoveredSlots.Sum(e => SpellPointsContext.SpellCostByLevel[e.Key] * e.Value),
-                    "slot recovery");
-            }
-        }
-
-        //PATCH: the recovery itself lowers the used count of the levels picked, which with spell points are
-        // markers; they are worked out again from the pool once it has run. This is the game's recovery command,
-        // which runs on every computer.
-        [UsedImplicitly]
-        public static void Postfix(RulesetCharacter __instance)
-        {
-            if (__instance is RulesetCharacterHero hero)
-            {
-                SpellPointsContext.RebuildMarkers(hero);
-            }
+            SpellPointsContext.CreditRecovery(spellRepertoire, recoveredSlots);
         }
     }
     

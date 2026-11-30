@@ -276,23 +276,12 @@ public static partial class Tabletop2024Context
 
             hero.ClassesAndLevels.TryGetValue(Warlock, out var warlockClassLevel);
 
-            var slotLevel = SharedSpellsContext.IsMulticaster(hero)
-                ? SharedSpellsContext.PactMagicSlotsTab
-                : SharedSpellsContext.GetWarlockSpellLevel(hero);
             var maxSlots = SharedSpellsContext.GetWarlockMaxSlots(hero);
             var halfSlotsRoundUp = (maxSlots + 1) / (warlockClassLevel == 20 ? 1 : 2);
 
-            if (!repertoire.usedSpellsSlots.TryGetValue(slotLevel, out var value))
-            {
-                yield break;
-            }
-
-            repertoire.usedSpellsSlots[slotLevel] -= Math.Min(value, halfSlotsRoundUp);
-
-            if (value > 0)
-            {
-                repertoire.RepertoireRefreshed?.Invoke(repertoire);
-            }
+            // every entry of the slot table that counts a spent pact slot is lowered, in each list that shares
+            // them for a multiclass caster
+            SharedSpellsContext.RestorePactSlots(hero, halfSlotsRoundUp);
         }
     }
 }

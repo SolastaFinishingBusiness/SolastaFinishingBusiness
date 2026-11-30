@@ -330,13 +330,6 @@ internal static class SpellPointsContext
         return rulesetCharacter.GetRemainingUsesOfPower(usablePower);
     }
 
-    // Gives back points up to the pool's maximum, for a feature that recovers spell slots. A pool that is already
-    // above its maximum keeps its points.
-    internal static void AddSpellPoints(this RulesetCharacter rulesetCharacter, int points, string source)
-    {
-        ChangeSpellPoints(rulesetCharacter, SpellPointsRules.PoolChange.Recover, points, source);
-    }
-
     #region Pool ownership
 
     // The spell points pool is the remaining uses of PowerSpellPoints. Every change the mod makes to it goes
@@ -575,6 +568,89 @@ internal static class SpellPointsContext
         {
             _ownCopiesOnly = outerOwnCopiesOnly;
         }
+    }
+
+    #endregion
+
+    #region Slot recovery
+
+    // A feature that recovers spell slots (Arcane Recovery, Natural Recovery, Spell Master's bonus recovery) gives
+    // a hero using spell points the cost of one slot of the highest level it could recover, up to the pool's
+    // maximum, and changes no slot count.
+    //
+    // The game splits such a recovery in two. The feature's effect form (RulesetImplementationManager
+    // .ApplySpellSlotsForm) is applied on every computer, but opens the recovery window only for the player who
+    // controls the hero. That player's confirmation then travels as the RecoverSpellSlots command, which carries
+    // the hero, the spell list and the picked slots, but not the feature or its limits, and runs
+    // RulesetCharacter.RecoverMissingSlots on every computer. So the grant is worked out when the effect form is
+    // applied, on every computer from the same hero state, kept here for the spell list, and credited once when
+    // the command runs. A recovery the player cancels sends no command; what it left here is replaced by the
+    // next recovery's own value before any command for that list can run.
+    private sealed class PendingRecovery
+    {
+        internal int GrantLevel;
+    }
+
+    private static readonly ConditionalWeakTable<RulesetSpellRepertoire, PendingRecovery> PendingRecoveries = new();
+
+    // Whether a slot recovery through this spell list gives spell points instead of slots: the list is one the
+    // pool pays for and isn't the Warlock's, whose recovery gives pact slots back whatever the hero's casting mode.
+    // Decided by the spell list the recovery names, not by the hero alone.
+    internal static bool RecoversPoints(RulesetSpellRepertoire repertoire)
+    {
+        var hero = repertoire?.GetCaster()?.GetOriginalHero();
+
+        return hero != null && hero.IsSpellPointsEnabled() && IsPaidByPool(hero, repertoire) &&
+               repertoire.SpellCastingClass != DatabaseHelper.CharacterClassDefinitions.Warlock;
+    }
+
+    // Called on every computer when a recovery feature's effect form is applied, before the window opens.
+    // "slotsCapital" is the total of slot levels the feature may recover (half the invoking class's level,
+    // rounded up) and "maxSlotLevel" the highest slot level it may recover.
+    internal static void RegisterRecovery(RulesetSpellRepertoire repertoire, int slotsCapital, int maxSlotLevel)
+    {
+        PendingRecoveries.Remove(repertoire);
+
+        if (!RecoversPoints(repertoire))
+        {
+            return;
+        }
+
+        var hero = repertoire.GetCaster().GetOriginalHero();
+
+        PendingRecoveries.Add(repertoire, new PendingRecovery
+        {
+            GrantLevel = SpellPointsRules.RecoveryGrantLevel(
+                slotsCapital, maxSlotLevel, GetHighestPoolLevel(hero, repertoire))
+        });
+    }
+
+    // Called on every computer when the RecoverSpellSlots command runs. Returns false when the recovery isn't
+    // one that gives points. Otherwise the grant registered for the spell list is credited, once, as a recovery
+    // (never above the pool's maximum, never taking bonus points away), unless the player confirmed without
+    // picking anything. The window still lets the player pick slots; any pick stands for the whole grant.
+    internal static bool CreditRecovery(RulesetSpellRepertoire repertoire, Dictionary<int, int> recoveredSlots)
+    {
+        if (!RecoversPoints(repertoire))
+        {
+            return false;
+        }
+
+        if (!PendingRecoveries.TryGetValue(repertoire, out var pending))
+        {
+            return true;
+        }
+
+        PendingRecoveries.Remove(repertoire);
+
+        if (pending.GrantLevel > 0 && recoveredSlots != null && recoveredSlots.Values.Any(x => x > 0))
+        {
+            ChangeSpellPoints(repertoire.GetCaster(), SpellPointsRules.PoolChange.Recover,
+                SpellCostByLevel[pending.GrantLevel], $"slot recovery ({repertoire.SpellCastingFeature?.Name})",
+                pending.GrantLevel);
+        }
+
+        return true;
     }
 
     #endregion
