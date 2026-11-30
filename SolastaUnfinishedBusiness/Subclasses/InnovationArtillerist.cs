@@ -1034,7 +1034,7 @@ public sealed class InnovationArtillerist : AbstractSubclass
 
             var slotLevel = spellRepertoire.GetLowestAvailableSlotLevel();
 
-            spellRepertoire.SpendSpellSlot(slotLevel);
+            SpellPointsContext.SpendSlotForFeature(spellRepertoire, slotLevel, power.Name);
         }
 
         public bool CanUsePower(RulesetCharacter character, FeatureDefinitionPower featureDefinitionPower)

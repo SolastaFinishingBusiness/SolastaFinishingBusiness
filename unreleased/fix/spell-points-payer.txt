@@ -1,4 +1,7 @@
 - Spell points: the points pool can no longer go below 0. A cast or feature that would take it below 0 leaves it at 0, and the mod's log records which one. A save whose pool is already below 0 is repaired when it loads.
 - Spell points: recovering spell slots (Arcane Recovery and similar) no longer takes away points a hero has above the pool's maximum, for example from a bonus spell slot.
 - Spell points: a hero in Wild Shape keeps one points pool with the beast form, so turning back can't bring back an older value.
+- Spell points: a spell list that gives no spell points (a Way of Light Monk's, for example) spends its own spell slots and never takes points from the pool.
+- Spell points: what pays for a cast (an item, a free cast, a racial use, a pact slot or the points pool) is now decided in one place, the same way for casts and for features that cost a spell slot.
+- A feature that costs a spell slot (the 2024 Paladin and Druid recharges, Slay the Enemies, the Alchemist's and Artillerist's refunds) no longer reads the Shift key choice between a pact slot and other spellcasting: it takes the default.
 - Not tested in game: any of the above.

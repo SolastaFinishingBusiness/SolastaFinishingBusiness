@@ -48,5 +48,20 @@ repair = ChangePool(PoolChange.Repair, 0, 0, 27);
 Check(repair.Applied == 0 && !repair.Floored, "a repaired pool isn't flagged again");
 repair = ChangePool(PoolChange.Repair, 31, 0, 27);
 Check(repair.Applied == 31 && !repair.Floored, "a repair leaves a pool above its maximum alone");
+// Pact slot or the other spellcasting (a hero with both), pact slot level 3
+bool Pact(int level, bool otherCanPay, bool pactFirst, bool warlockList, bool shift, bool pactLeft = true) =>
+    PactSlotPays(pactLeft, level, 3, otherCanPay, pactFirst, warlockList, shift);
+
+Check(Pact(3, true, false, true, false), "a Warlock spell uses a pact slot by default");
+Check(!Pact(3, true, false, true, true), "Shift moves a Warlock spell off the pact slot");
+Check(!Pact(3, true, false, false, false), "another class's spell doesn't use a pact slot by default");
+Check(Pact(3, true, false, false, true), "Shift moves another class's spell onto a pact slot");
+Check(Pact(1, true, false, true, false), "a pact slot pays below its level");
+Check(!Pact(4, true, false, true, false), "a pact slot never pays above its level");
+Check(Pact(2, false, false, false, false), "a pact slot pays when the other spellcasting can't");
+Check(!Pact(2, false, false, false, false, false), "no pact slot left means the other spellcasting pays");
+Check(Pact(3, true, true, false, false), "pact slots first: a spell at the pact level uses one");
+Check(!Pact(2, true, true, true, false), "pact slots first: only the exact pact level qualifies");
+Check(!Pact(3, true, true, false, false, false), "pact slots first with none left falls back");
 
 Console.WriteLine($"{count} checks passed");

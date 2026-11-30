@@ -625,7 +625,8 @@ public static partial class Tabletop2024Context
             var repertoire = rulesetCharacter.GetClassSpellRepertoire(Druid);
             var usablePower = PowerProvider.Get(PowerDruidWildShape, rulesetCharacter);
 
-            repertoire!.SpendSpellSlot(repertoire.GetLowestAvailableSlotLevel());
+            SpellPointsContext.SpendSlotForFeature(
+                repertoire, repertoire!.GetLowestAvailableSlotLevel(), power.Name);
             rulesetCharacter.UpdateUsageForPowerPool(-1, usablePower);
 
             yield break;

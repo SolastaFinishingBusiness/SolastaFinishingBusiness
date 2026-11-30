@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using SolastaUnfinishedBusiness.Api;
 using SolastaUnfinishedBusiness.Api.GameExtensions;
 using SolastaUnfinishedBusiness.Behaviors;
 using SolastaUnfinishedBusiness.Builders;
@@ -390,6 +391,289 @@ internal static class SpellPointsContext
 
     #endregion
 
+    #region What pays for a cast
+
+    // What a cast or a slot cost is taken from. The questions below only read state: they never clear the Shift
+    // state, use up a free cast or roll a die, so they can be asked before a cast as well as while spending, and
+    // every computer of a multiplayer game gets the same answer from the same state and Shift input.
+    internal enum SpellPayer
+    {
+        // Nothing is spent: a cantrip.
+        Nothing,
+
+        // Something other than a spell list pays (see ExplicitPayment).
+        Explicit,
+
+        // The spell list's own slots: a racial or feat spell list, a monster's, a spell list that gives no spell
+        // points, a hero who casts with slots from a single list, and a lone Warlock's pact slots.
+        OwnSlots,
+
+        // A pact slot of a hero who also has another kind of spellcasting.
+        PactSlots,
+
+        // The spell slots a multiclass caster's spell lists share (slot mode).
+        SharedSlots,
+
+        // The spell points pool.
+        SpellPoints
+    }
+
+    // A payment that doesn't come from a spell list's slots or the pool. Checked in this order.
+    internal enum ExplicitPayment
+    {
+        None,
+
+        // The cast was started by the mod with the mark that it spends no slot (CastsWithoutSlot).
+        FreeCast,
+
+        // A charge or use of an item (wand, scroll and so on).
+        Item,
+
+        // An invocation's own use.
+        Invocation,
+
+        // No spell list is involved, as for a ritual cast from a spellbook or a spell granted on its own.
+        NoSpellList,
+
+        // The once-per-long-rest use of a Mystic Arcanum spell.
+        MysticArcanum,
+
+        // Wizard Spell Mastery: no cost at the spell's own level.
+        SpellMastery,
+
+        // Wizard Signature Spells: the spell's free cast between rests.
+        SignatureSpells
+    }
+
+    // What pays for a cast other than a spell list, if anything. Shift plays no part in it.
+    internal static ExplicitPayment GetExplicitPayment(RulesetCharacter caster, RulesetEffectSpell activeSpell)
+    {
+        if (Patches.RulesetCharacterPatcher.SpendSpellSlot_Patch.CastsWithoutSlot.TryGetValue(activeSpell, out _))
+        {
+            return ExplicitPayment.FreeCast;
+        }
+
+        if (activeSpell.OriginItem != null)
+        {
+            return ExplicitPayment.Item;
+        }
+
+        if (activeSpell.RulesetInvocation != null)
+        {
+            return ExplicitPayment.Invocation;
+        }
+
+        var repertoire = activeSpell.SpellRepertoire;
+
+        if (repertoire == null)
+        {
+            return ExplicitPayment.NoSpellList;
+        }
+
+        if (repertoire.IsMysticArcanumSpell(activeSpell.SpellDefinition))
+        {
+            return ExplicitPayment.MysticArcanum;
+        }
+
+        if (Level20Context.WizardSpellMastery.IsFreeCast(activeSpell))
+        {
+            return ExplicitPayment.SpellMastery;
+        }
+
+        return Level20Context.WizardSignatureSpells.IsFreeCast(caster, activeSpell)
+            ? ExplicitPayment.SignatureSpells
+            : ExplicitPayment.None;
+    }
+
+    // What pays for casting "activeSpell". "shift" is the Shift state that goes with the cast: the live key for a
+    // display, the state sent with the command for rules code.
+    internal static SpellPayer WhatPays(RulesetCharacter caster, RulesetEffectSpell activeSpell, bool shift)
+    {
+        return GetExplicitPayment(caster, activeSpell) != ExplicitPayment.None
+            ? SpellPayer.Explicit
+            : WhatPays(activeSpell.SpellRepertoire, activeSpell.SlotLevel, shift);
+    }
+
+    // A class or subclass spell list that takes no part in multiclass spellcasting: its class has no caster
+    // progression and isn't the Warlock (the Way of Light Monk's, for example). It adds nothing to the spell
+    // points pool, so the pool never pays for it.
+    internal static bool GivesNoSpellPoints(RulesetSpellRepertoire repertoire)
+    {
+        var feature = repertoire.SpellCastingFeature;
+
+        if (!feature || feature.SpellCastingOrigin is not (CastingOrigin.Class or CastingOrigin.Subclass))
+        {
+            return false;
+        }
+
+        return repertoire.SpellCastingClass != DatabaseHelper.CharacterClassDefinitions.Warlock &&
+               SharedSpellsContext.GetCasterTypeForClassOrSubclass(
+                   repertoire.SpellCastingClass?.Name, repertoire.SpellCastingSubclass?.Name) ==
+               CasterProgression.None;
+    }
+
+    // What pays when a slot of "slotLevel" is spent through "repertoire", with no spell behind it or once the
+    // cast has no explicit payment.
+    // 1. A racial, feat or monster spell list pays with its own uses.
+    // 2. So does anything cast by a character that isn't a hero (or a hero's shape-changed form), and, for a hero
+    //    using spell points, a spell list that gives no points.
+    // 3. A hero with a single class spell list: the pool with spell points, unless the list is the Warlock's
+    //    (pact slots are that list's own slots); the list's own slots otherwise.
+    // 4. A hero with several class spell lists and no Warlock levels: the pool, or the shared slots.
+    // 5. With Warlock levels as well, PactSlotPays chooses between a pact slot and the pool or shared slots, from
+    //    the level, "shift" and the "Always spend Warlock pact slots first" setting.
+    // The hero is the original one when the caster is shape-changed: the form itself isn't in spell points mode.
+    internal static SpellPayer WhatPays(RulesetSpellRepertoire repertoire, int slotLevel, bool shift)
+    {
+        // cantrips don't have usage
+        if (repertoire == null || slotLevel <= 0)
+        {
+            return SpellPayer.Nothing;
+        }
+
+        if (repertoire.SpellCastingFeature.SpellCastingOrigin is CastingOrigin.Race or CastingOrigin.Monster)
+        {
+            return SpellPayer.OwnSlots;
+        }
+
+        var hero = repertoire.GetCaster()?.GetOriginalHero();
+
+        if (hero == null)
+        {
+            return SpellPayer.OwnSlots;
+        }
+
+        var spellPoints = hero.IsSpellPointsEnabled();
+
+        if (spellPoints && GivesNoSpellPoints(repertoire))
+        {
+            return SpellPayer.OwnSlots;
+        }
+
+        var warlockRepertoire = SharedSpellsContext.GetWarlockSpellRepertoire(hero);
+
+        if (!SharedSpellsContext.IsMulticaster(hero))
+        {
+            return spellPoints && warlockRepertoire == null ? SpellPayer.SpellPoints : SpellPayer.OwnSlots;
+        }
+
+        var other = spellPoints ? SpellPayer.SpellPoints : SpellPayer.SharedSlots;
+
+        if (warlockRepertoire == null)
+        {
+            return other;
+        }
+
+        var pactSlotLeft =
+            SharedSpellsContext.GetWarlockMaxSlots(hero) - SharedSpellsContext.GetWarlockUsedSlots(hero) > 0;
+
+        return SpellPointsRules.PactSlotPays(
+            pactSlotLeft, slotLevel, SharedSpellsContext.GetWarlockSpellLevel(hero),
+            OtherThanPactCanPay(hero, repertoire, slotLevel), Main.Settings.AlwaysSpendPactSlotsFirst,
+            repertoire.SpellCastingClass == DatabaseHelper.CharacterClassDefinitions.Warlock, shift)
+            ? SpellPayer.PactSlots
+            : other;
+    }
+
+    // Whether a multiclass Warlock's other spellcasting has a slot of this level left: what the level holds
+    // beyond the pact slots, less what is used of it beyond the pact slots spent. With spell points that part
+    // of the level holds 1, and reads as used once the pool can't pay for the level.
+    private static bool OtherThanPactCanPay(RulesetCharacterHero hero, RulesetSpellRepertoire repertoire, int slotLevel)
+    {
+        var pactMaxSlots = SharedSpellsContext.GetWarlockMaxSlots(hero);
+        var pactUsedSlots = SharedSpellsContext.GetWarlockUsedSlots(hero);
+
+        repertoire.GetSlotsNumber(slotLevel, out var totalRemainingSlots, out var totalMaxSlots);
+
+        var sharedMaxSlots = totalMaxSlots - pactMaxSlots;
+        var sharedUsedSlots = totalMaxSlots - totalRemainingSlots - pactUsedSlots;
+
+        return sharedUsedSlots != sharedMaxSlots;
+    }
+
+    // The source named in the log when a spend takes the pool to its floor, and whether the spend in progress
+    // carries a Shift state. Set only for the length of one call to RulesetSpellRepertoire.SpendSpellSlot.
+    private static string _spendSource;
+    private static bool _spendHasNoShift;
+
+    private static void SpendSlot(RulesetSpellRepertoire repertoire, int slotLevel, string source, bool noShift)
+    {
+        var previousSource = _spendSource;
+        var previousNoShift = _spendHasNoShift;
+
+        _spendSource = source;
+        _spendHasNoShift = noShift;
+
+        try
+        {
+            repertoire.SpendSpellSlot(slotLevel);
+        }
+        finally
+        {
+            _spendSource = previousSource;
+            _spendHasNoShift = previousNoShift;
+        }
+    }
+
+    // Spends the slot of a cast that no explicit payment covers. The cast's command carries a Shift state.
+    internal static void SpendSlotForCast(RulesetEffectSpell activeSpell)
+    {
+        SpendSlot(activeSpell.SpellRepertoire, activeSpell.SlotLevel,
+            $"cast of {activeSpell.SpellDefinition?.Name}", false);
+    }
+
+    // Spends a slot as the cost of a feature, with no cast behind it. No command with a Shift state stands
+    // behind such a cost, so it is decided as with Shift up, and a Shift state registered for a later cast is
+    // left in place.
+    internal static void SpendSlotForFeature(RulesetSpellRepertoire repertoire, int slotLevel, string feature)
+    {
+        SpendSlot(repertoire, slotLevel, $"feature {feature}", true);
+    }
+
+    // The Shift state for the spend in progress, read and cleared in this one place. It was registered on the
+    // acting character when the player confirmed the cast, reaction or conversion, and in multiplayer was sent
+    // with the command and set again on every computer before the command ran. It is read only when the answer
+    // can depend on it (a hero with pact slots and other spellcasting), so other heroes' state is never touched.
+    internal static bool ReadShiftForSpend(RulesetCharacterHero hero)
+    {
+        if (_spendHasNoShift || hero == null || !SharedSpellsContext.IsMulticaster(hero) ||
+            SharedSpellsContext.GetWarlockSpellRepertoire(hero) == null)
+        {
+            return false;
+        }
+
+        // the acting character is the form while the hero is shape-changed
+        var actingCharacter = GameLocationCharacter.GetFromActor((RulesetCharacter)GetActiveForm(hero) ?? hero);
+
+        return actingCharacter != null && actingCharacter.GetAndClearShiftState();
+    }
+
+    // Pays for a slot of "slotLevel" from the pool: one debit, then every spell list the pool pays for gets its
+    // levels marked. A spell list that gives no points is left out, so its own slot counts stay untouched.
+    internal static void SpendSpellPoints(RulesetCharacterHero hero, RulesetSpellRepertoire repertoire, int slotLevel)
+    {
+        var source = $"{_spendSource ?? "slot spend"} ({repertoire.SpellCastingFeature?.Name})";
+
+        if (!SharedSpellsContext.IsMulticaster(hero))
+        {
+            ConsumeSlotsAtLevelsPointsCannotCastAnymore(hero, repertoire, slotLevel, source);
+
+            return;
+        }
+
+        var consume = true;
+
+        foreach (var spellRepertoire in hero.SpellRepertoires
+                     .Where(x => x.SpellCastingFeature.SpellCastingOrigin != CastingOrigin.Race &&
+                                 !GivesNoSpellPoints(x)))
+        {
+            ConsumeSlotsAtLevelsPointsCannotCastAnymore(hero, spellRepertoire, slotLevel, source, consume, true);
+            consume = false;
+        }
+    }
+
+    #endregion
+
     internal static void HideSpellSlots(RulesetCharacter character, RectTransform table)
     {
         if (!character.IsSpellPointsEnabled() ||
@@ -520,16 +804,16 @@ internal static class SpellPointsContext
         }
     }
 
-    internal static void ConsumeSlotsAtLevelsPointsCannotCastAnymore(
+    private static void ConsumeSlotsAtLevelsPointsCannotCastAnymore(
         RulesetCharacter character,
         RulesetSpellRepertoire repertoire,
-        int slotLevel, bool consume = true, bool isMulticaster = false)
+        int slotLevel, string source, bool consume = true, bool isMulticaster = false)
     {
         // consume points
         if (consume)
         {
             ChangeSpellPoints(character, SpellPointsRules.PoolChange.Spend, SpellCostByLevel[slotLevel],
-                $"slot spend ({repertoire.SpellCastingFeature?.Name})", slotLevel);
+                source, slotLevel);
         }
 
         // read after the write: the levels marked below depend on what is left

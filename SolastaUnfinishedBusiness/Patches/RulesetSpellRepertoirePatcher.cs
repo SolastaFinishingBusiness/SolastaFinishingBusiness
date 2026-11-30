@@ -122,77 +122,54 @@ public static class RulesetSpellRepertoirePatcher
             repertoire.RepertoireRefreshed?.Invoke(repertoire);
         }
 
+        // Spends a slot of "slotLevel" through this spell list. Every spend arrives here: a cast with no explicit
+        // payment (RulesetCharacter.SpendSpellSlot), the game's own slot costs (the Spend Spell Slot action,
+        // powers that cost a slot, Flexible Casting, invocations) and the mod's feature costs. What is spent is
+        // decided by SpellPointsContext.WhatPays alone, so displays that ask the same question match it.
         private static void SpendSpellSlot(RulesetSpellRepertoire __instance, int slotLevel)
         {
-            // cantrips don't have usage
-            if (slotLevel == 0)
+            // the caster's original hero: a shape-changed form isn't a hero and isn't in spell points mode
+            var hero = __instance.GetCaster()?.GetOriginalHero();
+
+            // The one place the Shift state of the running command is read (and cleared). It runs as part of the
+            // command on every computer, which all hold the state the command carried.
+            var shift = SpellPointsContext.ReadShiftForSpend(hero);
+
+            switch (SpellPointsContext.WhatPays(__instance, slotLevel, shift))
             {
-                return;
-            }
-
-            var character = __instance.GetCaster();
-
-            // vanilla behavior if a race or monster origin
-            if (__instance.SpellCastingFeature.SpellCastingOrigin
-                is FeatureDefinitionCastSpell.CastingOrigin.Race
-                or FeatureDefinitionCastSpell.CastingOrigin.Monster)
-            {
-                ConsumeSlot(__instance, slotLevel);
-
-                return;
-            }
-
-            var hero = character as RulesetCharacterHero;
-
-            RulesetSpellRepertoire warlockSpellRepertoire = null;
-
-            if (hero != null)
-            {
-                warlockSpellRepertoire = SharedSpellsContext.GetWarlockSpellRepertoire(hero);
-            }
-
-            // handle single caster scenarios both alternate system and vanilla
-            if (!SharedSpellsContext.IsMulticaster(hero))
-            {
-                if (hero.IsSpellPointsEnabled() &&
-                    warlockSpellRepertoire == null)
-                {
-                    SpellPointsContext.ConsumeSlotsAtLevelsPointsCannotCastAnymore(hero, __instance, slotLevel);
-                }
-                else
-                {
+                case SpellPointsContext.SpellPayer.OwnSlots:
                     ConsumeSlot(__instance, slotLevel);
-                }
 
-                return;
-            }
-
-            // handles MC non-Warlock
-            if (warlockSpellRepertoire == null)
-            {
-                var consume = true;
-
-                foreach (var spellRepertoire in character.SpellRepertoires
-                             .Where(x => x.SpellCastingFeature.SpellCastingOrigin !=
-                                         FeatureDefinitionCastSpell.CastingOrigin.Race))
-                {
-                    if (hero.IsSpellPointsEnabled())
-                    {
-                        SpellPointsContext.ConsumeSlotsAtLevelsPointsCannotCastAnymore(
-                            character, spellRepertoire, slotLevel, consume, true);
-
-                        consume = false;
-                    }
-                    else
+                    break;
+                // a multiclass caster's slots are counted in every spell list that isn't a racial one
+                case SpellPointsContext.SpellPayer.SharedSlots:
+                    foreach (var spellRepertoire in hero.SpellRepertoires
+                                 .Where(x => x.SpellCastingFeature.SpellCastingOrigin !=
+                                             FeatureDefinitionCastSpell.CastingOrigin.Race))
                     {
                         ConsumeSlot(spellRepertoire, slotLevel);
                     }
-                }
-            }
-            // handles MC Warlock
-            else
-            {
-                SpendMulticasterWarlockSlots(__instance, hero, slotLevel);
+
+                    break;
+                // a pact slot is counted the same way, at every level up to the pact slot level
+                case SpellPointsContext.SpellPayer.PactSlots:
+                    foreach (var spellRepertoire in hero.SpellRepertoires
+                                 .Where(x => x.SpellCastingFeature.SpellCastingOrigin !=
+                                             FeatureDefinitionCastSpell.CastingOrigin.Race))
+                    {
+                        SpendWarlockSlots(spellRepertoire, hero);
+                    }
+
+                    break;
+                case SpellPointsContext.SpellPayer.SpellPoints:
+                    SpellPointsContext.SpendSpellPoints(hero, __instance, slotLevel);
+
+                    break;
+                // a cantrip spends nothing, and an explicit payment never comes through a spell list
+                case SpellPointsContext.SpellPayer.Nothing:
+                case SpellPointsContext.SpellPayer.Explicit:
+                default:
+                    break;
             }
         }
 
@@ -215,70 +192,6 @@ public static class RulesetSpellRepertoirePatcher
             }
 
             rulesetSpellRepertoire.RepertoireRefreshed?.Invoke(rulesetSpellRepertoire);
-        }
-
-        private static void SpendMulticasterWarlockSlots(
-            RulesetSpellRepertoire __instance, RulesetCharacterHero hero, int slotLevel)
-        {
-            var pactMaxSlots = SharedSpellsContext.GetWarlockMaxSlots(hero);
-            var pactUsedSlots = SharedSpellsContext.GetWarlockUsedSlots(hero);
-
-            var warlockSpellLevel = SharedSpellsContext.GetWarlockSpellLevel(hero);
-            var canConsumePactSlot = pactMaxSlots - pactUsedSlots > 0 &&
-                                     (!Main.Settings.AlwaysSpendPactSlotsFirst && slotLevel <= warlockSpellLevel ||
-                                        slotLevel == warlockSpellLevel);
-
-            __instance.GetSlotsNumber(slotLevel, out var totalRemainingSlots, out var totalMaxSlots);
-
-            var totalUsedSlots = totalMaxSlots - totalRemainingSlots;
-            var sharedMaxSlots = totalMaxSlots - pactMaxSlots;
-            var sharedUsedSlots = totalUsedSlots - pactUsedSlots;
-
-            // collect shift key state registered on spell activation box, reaction, and flexible casting modals
-            var glc = GameLocationCharacter.GetFromActor(hero);
-            var wasShiftPressed = glc.GetAndClearShiftState();
-
-            // determine if a pact slot should be forced
-            var forceConsumePactSlot = sharedUsedSlots == sharedMaxSlots ||
-                                       Main.Settings.AlwaysSpendPactSlotsFirst ||
-                                       (__instance.SpellCastingClass !=
-                                           DatabaseHelper.CharacterClassDefinitions.Warlock && wasShiftPressed) ||
-                                       (__instance.SpellCastingClass ==
-                                           DatabaseHelper.CharacterClassDefinitions.Warlock && !wasShiftPressed);
-
-            // uses short rest slots across all non race repertoires
-            if (canConsumePactSlot && forceConsumePactSlot)
-            {
-                foreach (var spellRepertoire in hero.SpellRepertoires
-                             .Where(x => x.SpellCastingFeature.SpellCastingOrigin !=
-                                         FeatureDefinitionCastSpell.CastingOrigin.Race))
-                {
-                    SpendWarlockSlots(spellRepertoire, hero);
-                }
-            }
-
-            // otherwise uses long rest slots across all non-race repertoires
-            else
-            {
-                var consume = true;
-
-                foreach (var spellRepertoire in hero.SpellRepertoires
-                             .Where(x => x.SpellCastingFeature.SpellCastingOrigin !=
-                                         FeatureDefinitionCastSpell.CastingOrigin.Race))
-                {
-                    if (hero.IsSpellPointsEnabled())
-                    {
-                        SpellPointsContext.ConsumeSlotsAtLevelsPointsCannotCastAnymore(
-                            hero, spellRepertoire, slotLevel, consume, true);
-
-                        consume = false;
-                    }
-                    else
-                    {
-                        ConsumeSlot(spellRepertoire, slotLevel);
-                    }
-                }
-            }
         }
     }
 

@@ -2901,7 +2901,9 @@ public static class RulesetCharacterPatcher
         [UsedImplicitly]
         public static bool Prefix(RulesetCharacter __instance, RulesetEffectSpell activeSpell)
         {
-            if (CastsWithoutSlot.TryGetValue(activeSpell, out _))
+            // a cast marked as spending no slot pays nothing and rolls nothing
+            if (SpellPointsContext.GetExplicitPayment(__instance, activeSpell) ==
+                SpellPointsContext.ExplicitPayment.FreeCast)
             {
                 __instance.AccountUsedMagicAndPower(activeSpell.SlotLevel);
 
@@ -2947,19 +2949,28 @@ public static class RulesetCharacterPatcher
                 }
                 else
                 {
-                    //BEGIN PATCH: supports Wizard Spell Mastery and Signature Spells
-                    if (!Level20Context.WizardSpellMastery.ShouldConsumeSlot(__instance, activeSpell))
+                    //PATCH: the cast is paid by what SpellPointsContext says pays for it. The question is asked
+                    //only here, after the roll to keep the slot failed, so a kept slot uses up no free cast.
+                    switch (SpellPointsContext.GetExplicitPayment(__instance, activeSpell))
                     {
-                        return false;
-                    }
+                        //PATCH: supports Wizard Spell Mastery and Signature Spells
+                        case SpellPointsContext.ExplicitPayment.SpellMastery:
+                            Level20Context.WizardSpellMastery.UseFreeCast(__instance);
 
-                    if (!Level20Context.WizardSignatureSpells.ShouldConsumeSlot(__instance, activeSpell))
-                    {
-                        return false;
-                    }
-                    //END PATCH
+                            return false;
+                        case SpellPointsContext.ExplicitPayment.SignatureSpells:
+                            Level20Context.WizardSignatureSpells.UseFreeCast(__instance, activeSpell);
 
-                    activeSpell.SpellRepertoire.SpendSpellSlot(activeSpell.SlotLevel);
+                            return false;
+                        // the spell list pays: with its own slots, a pact slot, shared slots or spell points
+                        case SpellPointsContext.ExplicitPayment.None:
+                            SpellPointsContext.SpendSlotForCast(activeSpell);
+
+                            break;
+                        // An item, an invocation and Mystic Arcanum are spent by the game before it calls this
+                        // method (CharacterActionCastSpell.SpendMagicEffectUses, RulesetCharacter.CastSpell), and
+                        // a spell without a spell list has no slot to spend.
+                    }
                 }
             }
 

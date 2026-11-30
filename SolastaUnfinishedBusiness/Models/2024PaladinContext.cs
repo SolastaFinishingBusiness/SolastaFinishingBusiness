@@ -462,7 +462,7 @@ public static partial class Tabletop2024Context
             var repertoire = rulesetCharacter.GetClassSpellRepertoire(Paladin);
             var usablePower = PowerProvider.Get(powerToRecharge, rulesetCharacter);
 
-            repertoire!.SpendSpellSlot(5);
+            SpellPointsContext.SpendSlotForFeature(repertoire, 5, power.Name);
             rulesetCharacter.UpdateUsageForPowerPool(-1, usablePower);
 
             yield break;

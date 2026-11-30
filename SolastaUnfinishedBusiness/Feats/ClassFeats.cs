@@ -941,7 +941,10 @@ internal static class ClassFeats
             var level = int.Parse(name.Substring(name.Length - 1, 1));
             var repertoire = character.GetClassSpellRepertoire(Ranger);
 
-            repertoire?.SpendSpellSlot(level);
+            if (repertoire != null)
+            {
+                SpellPointsContext.SpendSlotForFeature(repertoire, level, name);
+            }
         }
     }
 
