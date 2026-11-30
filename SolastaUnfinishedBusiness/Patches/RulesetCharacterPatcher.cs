@@ -1216,6 +1216,18 @@ public static class RulesetCharacterPatcher
                     "slot recovery");
             }
         }
+
+        //PATCH: the recovery itself lowers the used count of the levels picked, which with spell points are
+        // markers; they are worked out again from the pool once it has run. This is the game's recovery command,
+        // which runs on every computer.
+        [UsedImplicitly]
+        public static void Postfix(RulesetCharacter __instance)
+        {
+            if (__instance is RulesetCharacterHero hero)
+            {
+                SpellPointsContext.RebuildMarkers(hero);
+            }
+        }
     }
     
     [HarmonyPatch(typeof(RulesetCharacter), nameof(RulesetCharacter.RefreshAttributeModifiersFromConditions))]
@@ -1858,8 +1870,11 @@ public static class RulesetCharacterPatcher
 
             // The player isn't recharging the shared pool features, just the pool.
             // Hide the features that use the pool from the UI.
+            // The spell points variant's once-per-rest powers are bookkeeping with nothing to show either. This
+            // only edits the list of what the rest recovers, so it is the same for a simulated rest.
             foreach (var feature in __instance.RecoveredFeatures
-                         .Where(f => f is FeatureDefinitionPowerSharedPool)
+                         .Where(f => f is FeatureDefinitionPowerSharedPool ||
+                                     SpellPointsContext.IsHiddenRestRecharge(f))
                          .ToArray())
             {
                 __instance.RecoveredFeatures.Remove(feature);

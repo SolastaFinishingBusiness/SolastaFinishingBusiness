@@ -22,9 +22,22 @@ namespace SolastaUnfinishedBusiness.Models;
 internal static class SpellPointsContext
 {
     private const string ModeElement = "FbUsesSpellPoints";
+
+    // Saved right after the mode: the version of the slot table markers the hero's spell lists hold.
+    private const string MarkersElement = "FbSpellPointsMarkers";
+
+    // Version 0: the level VI to IX entries of the slot table stand for both "cast since the last long rest" and
+    // "the pool can't pay for it". Version 1: those casts are held by PowersOncePerRestLevel and every entry of
+    // the table is worked out from the pool (RebuildMarkers).
+    private const int CurrentMarkersVersion = 1;
+
     private sealed class HeroMode
     {
         internal bool Points;
+
+        // The markers version the hero was saved or received with; a hero made in this session starts at 0 and
+        // is brought to the current version the first time its mode is initialized.
+        internal int MarkersVersion;
     }
 
     // Heroes can be recreated by loading a character or receiving it from another peer.
@@ -32,7 +45,7 @@ internal static class SpellPointsContext
     private static readonly ConditionalWeakTable<RulesetCharacterHero, HeroMode> Modes = new();
     private static readonly ConditionalWeakTable<RulesetSpellRepertoire, HeroMode> RepertoireModes = new();
 
-    internal static readonly List<int> SpellCostByLevel = [0, 2, 3, 5, 6, 7, 9, 10, 11, 13];
+    internal static readonly List<int> SpellCostByLevel = [..SpellPointsRules.CostByLevel];
 
     internal static readonly List<SlotsByLevelDuplet> SpellPointsFullCastingSlots = [];
     internal static readonly List<SlotsByLevelDuplet> SpellPointsHalfCastingSlots = [];
@@ -69,6 +82,30 @@ internal static class SpellPointsContext
             HasModifiedUses.Marker,
             new ModifyPowerPoolAmountPowerSpellPoints())
         .AddToDB();
+
+    // With spell points a spell of level VI to IX can be cast only once per long rest each. One power per level
+    // holds that: 1 remaining use while the level hasn't been cast with points since the last long rest, 0 once
+    // it has. They are never activated or shown. Being usable powers of the hero, they are saved with it, sent
+    // with it to the other players, compared by the multiplayer desync check (which hashes every usable power's
+    // remaining uses), recharged by the game's long rest, and copied to and from a shape-changed form like the
+    // pool. The array is indexed by spell level minus SpellPointsRules.FirstOncePerRestLevel.
+    private static readonly FeatureDefinitionPower[] PowersOncePerRestLevel = Enumerable
+        .Range(SpellPointsRules.FirstOncePerRestLevel,
+            SpellPointsRules.MaxSpellLevel - SpellPointsRules.FirstOncePerRestLevel + 1)
+        .Select(level => FeatureDefinitionPowerBuilder
+            .Create($"PowerSpellPointsOncePerRestLevel{level}")
+            .SetGuiPresentationNoContent(true)
+            .SetUsesFixed(ActivationTime.NoCost, RechargeRate.LongRest)
+            .AddCustomSubFeatures(ModifyPowerVisibility.Hidden)
+            .AddToDB())
+        .ToArray();
+
+    // Whether "feature" is one of the mod's own bookkeeping powers of the spell points variant that a rest
+    // recharges without anything for the player to read about.
+    internal static bool IsHiddenRestRecharge(FeatureDefinition feature)
+    {
+        return Array.IndexOf(PowersOncePerRestLevel, feature) >= 0;
+    }
 
     internal static void LateLoad()
     {
@@ -167,13 +204,25 @@ internal static class SpellPointsContext
             {
                 ApplyMode(hero, false);
             }
+
+            // A hero saved before the markers version existed has no such element on disk and is at version 0.
+            // The network always carries it, so a hero received from another player keeps the sender's version
+            // and isn't migrated a second time.
+            mode.MarkersVersion = binary.persistentContext && !LevelDownContext.IsNextElement(binary, MarkersElement)
+                ? 0
+                : serializer.SerializeElement(MarkersElement, 0);
         }
         else
         {
             serializer.SerializeElement(ModeElement, mode.Points);
+            serializer.SerializeElement(MarkersElement, mode.MarkersVersion);
         }
     }
 
+    // Brings a hero's spell points state in line with its mode. Called from RulesetCharacter.PostLoad for a
+    // loaded or received hero and when a new hero is finished. PostLoad runs on every computer that loads a save
+    // (each one loads the file itself), and everything here reads only the hero's saved state and the session's
+    // casting mode, so the repair and the migration below come out the same on all of them.
     internal static void InitializeMode(RulesetCharacterHero hero)
     {
         if (!Modes.TryGetValue(hero, out var mode))
@@ -182,15 +231,42 @@ internal static class SpellPointsContext
             mode.Points = MultiplayerSessionContext.WantedSpellPoints;
         }
 
+        // Read before anything below rewrites the slot table.
+        var oldUses = mode.Points && mode.MarkersVersion < CurrentMarkersVersion
+            ? ReadOldOncePerRestUses(hero)
+            : null;
+
         ApplyMode(hero, mode.Points);
 
-        // A save can hold a pool below 0. This runs from RulesetCharacter.PostLoad on every computer that loads
-        // the save, so all of them bring it back to 0 the same way. Nothing is logged for a pool at 0 or above,
-        // so loading an already repaired hero again is silent.
-        if (mode.Points)
+        if (!mode.Points)
         {
-            ChangeSpellPoints(hero, SpellPointsRules.PoolChange.Repair, 0, "load");
+            return;
         }
+
+        // A save can hold a pool below 0. Nothing is logged for a pool at 0 or above, so loading an already
+        // repaired hero again is silent.
+        ChangeSpellPoints(hero, SpellPointsRules.PoolChange.Repair, 0, "load");
+
+        if (mode.MarkersVersion >= CurrentMarkersVersion)
+        {
+            return;
+        }
+
+        // One-time migration of the slot table. The version is saved and sent with the hero, so neither a
+        // reload nor a player who receives the hero runs it again.
+        if (oldUses != null)
+        {
+            for (var level = SpellPointsRules.FirstOncePerRestLevel; level <= SpellPointsRules.MaxSpellLevel; level++)
+            {
+                if (oldUses[level])
+                {
+                    SetOncePerRestUse(hero, level, true);
+                }
+            }
+        }
+
+        mode.MarkersVersion = CurrentMarkersVersion;
+        RebuildMarkers(hero);
     }
 
     // The campaign and location rest wrappers call the real recovery, before RestCompleted can
@@ -205,6 +281,10 @@ internal static class SpellPointsContext
 
         var mode = Modes.GetOrCreateValue(hero);
         mode.Points = MultiplayerSessionContext.WantedSpellPoints;
+
+        // The long rest has just emptied the slot table, so a hero that starts using points here has no old
+        // markers to migrate.
+        mode.MarkersVersion = CurrentMarkersVersion;
         ApplyMode(hero, mode.Points);
         hero.RefreshSpellRepertoires();
     }
@@ -342,6 +422,14 @@ internal static class SpellPointsContext
             formPool.remainingUses = result.Applied;
         }
 
+        // The slot table follows the pool after every change, so a gain frees the levels it makes affordable just
+        // as a spend marks the ones it no longer covers. A repair that found nothing to repair is the exception:
+        // it leaves a loaded hero exactly as saved.
+        if (kind != SpellPointsRules.PoolChange.Repair || result.Floored)
+        {
+            RebuildMarkers(hero);
+        }
+
         return result.Applied;
     }
 
@@ -386,7 +474,16 @@ internal static class SpellPointsContext
                 $"delta={-source.remainingUses}, attempted={source.remainingUses}, applied=0");
         }
 
-        target.remainingUses = Math.Max(0, source.remainingUses);
+        // both copies end up equal, so it doesn't matter which of them is read while the form comes or goes
+        source.remainingUses = Math.Max(0, source.remainingUses);
+        target.remainingUses = source.remainingUses;
+
+        // Back in its own shape, the hero's slot table is brought in line with the pool it came back with. The
+        // form ending is a rules event every computer runs.
+        if (to is RulesetCharacterHero hero)
+        {
+            RebuildMarkers(hero);
+        }
     }
 
     #endregion
@@ -575,11 +672,16 @@ internal static class SpellPointsContext
             : other;
     }
 
-    // Whether a multiclass Warlock's other spellcasting has a slot of this level left: what the level holds
-    // beyond the pact slots, less what is used of it beyond the pact slots spent. With spell points that part
-    // of the level holds 1, and reads as used once the pool can't pay for the level.
+    // Whether a multiclass Warlock's other spellcasting can pay for this level. With spell points that is asked
+    // of the pool directly. With slots it is what the level holds beyond the pact slots, less what is used of it
+    // beyond the pact slots spent.
     private static bool OtherThanPactCanPay(RulesetCharacterHero hero, RulesetSpellRepertoire repertoire, int slotLevel)
     {
+        if (hero.IsSpellPointsEnabled())
+        {
+            return CanPoolPay(hero, repertoire, slotLevel);
+        }
+
         var pactMaxSlots = SharedSpellsContext.GetWarlockMaxSlots(hero);
         var pactUsedSlots = SharedSpellsContext.GetWarlockUsedSlots(hero);
 
@@ -648,28 +750,18 @@ internal static class SpellPointsContext
         return actingCharacter != null && actingCharacter.GetAndClearShiftState();
     }
 
-    // Pays for a slot of "slotLevel" from the pool: one debit, then every spell list the pool pays for gets its
-    // levels marked. A spell list that gives no points is left out, so its own slot counts stay untouched.
+    // Pays for a slot of "slotLevel" from the pool: one debit, whatever the number of spell lists. A level from VI
+    // up is also recorded as cast for this long rest. The record comes first, so that the marker rebuild the
+    // pool write ends with already shows that level as used.
     internal static void SpendSpellPoints(RulesetCharacterHero hero, RulesetSpellRepertoire repertoire, int slotLevel)
     {
-        var source = $"{_spendSource ?? "slot spend"} ({repertoire.SpellCastingFeature?.Name})";
-
-        if (!SharedSpellsContext.IsMulticaster(hero))
+        if (slotLevel is >= SpellPointsRules.FirstOncePerRestLevel and <= SpellPointsRules.MaxSpellLevel)
         {
-            ConsumeSlotsAtLevelsPointsCannotCastAnymore(hero, repertoire, slotLevel, source);
-
-            return;
+            SetOncePerRestUse(hero, slotLevel, true);
         }
 
-        var consume = true;
-
-        foreach (var spellRepertoire in hero.SpellRepertoires
-                     .Where(x => x.SpellCastingFeature.SpellCastingOrigin != CastingOrigin.Race &&
-                                 !GivesNoSpellPoints(x)))
-        {
-            ConsumeSlotsAtLevelsPointsCannotCastAnymore(hero, spellRepertoire, slotLevel, source, consume, true);
-            consume = false;
-        }
+        ChangeSpellPoints(hero, SpellPointsRules.PoolChange.Spend, SpellCostByLevel[slotLevel],
+            $"{_spendSource ?? "slot spend"} ({repertoire.SpellCastingFeature?.Name})", slotLevel);
     }
 
     #endregion
@@ -777,10 +869,11 @@ internal static class SpellPointsContext
         {
             foreach (var features in hero.ActiveFeatures.Values)
             {
-                features.RemoveAll(x => x == PowerSpellPoints);
+                features.RemoveAll(x => x == PowerSpellPoints || IsHiddenRestRecharge(x));
             }
 
-            hero.UsablePowers.RemoveAll(x => x.PowerDefinition == PowerSpellPoints);
+            hero.UsablePowers.RemoveAll(x =>
+                x.PowerDefinition == PowerSpellPoints || IsHiddenRestRecharge(x.PowerDefinition));
             return;
         }
 
@@ -788,6 +881,22 @@ internal static class SpellPointsContext
         {
             raceFeatures = [];
             hero.ActiveFeatures.Add(AttributeDefinitions.TagRace, raceFeatures);
+        }
+
+        // The once-per-rest powers go in before the pool, so the pool's first write finds them when it rebuilds
+        // the slot table. A power that is missing (a hero new to spell points, or saved before these powers
+        // existed) starts with its use available: PowerProvider.Get returns it recharged.
+        foreach (var power in PowersOncePerRestLevel)
+        {
+            if (!raceFeatures.Contains(power))
+            {
+                raceFeatures.Add(power);
+            }
+
+            if (hero.UsablePowers.All(x => x.PowerDefinition != power))
+            {
+                hero.UsablePowers.Add(PowerProvider.Get(power, hero));
+            }
         }
 
         if (!raceFeatures.Contains(PowerSpellPoints))
@@ -804,65 +913,196 @@ internal static class SpellPointsContext
         }
     }
 
-    private static void ConsumeSlotsAtLevelsPointsCannotCastAnymore(
-        RulesetCharacter character,
-        RulesetSpellRepertoire repertoire,
-        int slotLevel, string source, bool consume = true, bool isMulticaster = false)
+    #region Slot table markers
+
+    // With spell points the game's slot table (RulesetSpellRepertoire.usedSpellsSlots against
+    // spellsSlotCapacities) no longer counts slots, but the game and the mod still read it to know which levels
+    // can be cast: GetSlotsNumber, GetLowestAvailableSlotLevel, GetRemainingSlotsNumberOfAllLevels, CanUpcastSpell,
+    // the reactions, the AI and the feature costs. So each shared level, which holds 1 there, is marked used when
+    // the pool can't pay for it.
+    //
+    // The markers are never edited one by one. RebuildMarkers works all of them out from four things: the pool,
+    // the highest shared level, the level VI to IX casts held by PowersOncePerRestLevel, and the pact slots spent.
+    // It runs after every change to the pool (ChangeSpellPoints), after the game's slot recovery, and when a
+    // shape-changed hero turns back: rules code that every computer of a multiplayer game runs from the same
+    // command or the same save. It is not called from displays, and no rest hook calls it: a long rest empties
+    // the slot table and recharges the pool and the once-per-rest powers inside the game's own ApplyRest, which
+    // skips all of that when it only simulates the rest, and an empty table reads as "every level available".
+    //
+    // Unresolved: the bonus-slot conversion still writes the pool, and so rebuilds the markers, from the
+    // RefreshSpellRepertoires prefix. A refresh can be started on one computer alone (a menu toggle, the party
+    // editor), so a bonus slot waiting to be converted at that moment is converted there first.
+
+    // The copy of a once-per-rest power a character holds, or null.
+    private static RulesetUsablePower GetOncePerRestCopy(RulesetCharacter character, int level)
     {
-        // consume points
-        if (consume)
+        var power = PowersOncePerRestLevel[level - SpellPointsRules.FirstOncePerRestLevel];
+
+        return character.UsablePowers.FirstOrDefault(x => x.PowerDefinition == power);
+    }
+
+    // Which of the levels VI to IX the hero has cast with points since the last long rest, indexed by spell
+    // level. Like the pool, the form's copies are the ones in use while the hero is shape-changed.
+    private static bool[] GetOncePerRestUses(RulesetCharacterHero hero)
+    {
+        var form = GetActiveForm(hero);
+        var uses = new bool[SpellPointsRules.MaxSpellLevel + 1];
+
+        for (var level = SpellPointsRules.FirstOncePerRestLevel; level <= SpellPointsRules.MaxSpellLevel; level++)
         {
-            ChangeSpellPoints(character, SpellPointsRules.PoolChange.Spend, SpellCostByLevel[slotLevel],
-                source, slotLevel);
+            var copy = (form == null ? null : GetOncePerRestCopy(form, level)) ?? GetOncePerRestCopy(hero, level);
+
+            uses[level] = copy is { remainingUses: <= 0 };
         }
 
-        // read after the write: the levels marked below depend on what is left
-        var usablePower = PowerProvider.Get(PowerSpellPoints, character);
+        return uses;
+    }
 
-        // NPCs cannot be multicasters so try to get a hero here
-        var hero = character as RulesetCharacterHero;
+    // Records that a level from VI to IX was cast with points, or frees it again, on the hero and on its form.
+    // The caller rebuilds the markers afterwards.
+    private static void SetOncePerRestUse(RulesetCharacterHero hero, int level, bool used)
+    {
+        var remainingUses = used ? 0 : 1;
+        var heroCopy = GetOncePerRestCopy(hero, level);
+        var form = GetActiveForm(hero);
+        var formCopy = form == null ? null : GetOncePerRestCopy(form, level);
 
-        // consume spell slots at levels points cannot cast anymore
-        var level = isMulticaster
-            ? SharedSpellsContext.GetSharedSpellLevel(hero)
-            : repertoire.MaxSpellLevelOfSpellCastingLevel;
-
-        for (var i = level; i > 0; i--)
+        if (heroCopy != null)
         {
-            if (usablePower.RemainingUses >= SpellCostByLevel[i])
-            {
-                if (slotLevel > 5)
-                {
-                    ConsumeSlot(slotLevel);
-                }
+            heroCopy.remainingUses = remainingUses;
+        }
 
+        if (formCopy != null)
+        {
+            formCopy.remainingUses = remainingUses;
+        }
+    }
+
+    // Whether the pool pays for this spell list of a hero using spell points, so that its slot table holds
+    // markers: a class or subclass list that gives points, and the Warlock's list once the hero has other
+    // spellcasting that gives a shared level (its spells can then be cast with points too). A lone Warlock's
+    // list, a racial list and a list that gives no points keep their own slot counts.
+    private static bool IsPaidByPool(RulesetCharacterHero hero, RulesetSpellRepertoire repertoire)
+    {
+        var feature = repertoire.SpellCastingFeature;
+
+        if (!feature || feature.SpellCastingOrigin is not (CastingOrigin.Class or CastingOrigin.Subclass) ||
+            GivesNoSpellPoints(repertoire))
+        {
+            return false;
+        }
+
+        return SharedSpellsContext.IsMulticaster(hero)
+            ? SharedSpellsContext.GetSharedSpellLevel(hero) > 0
+            : repertoire.SpellCastingClass != DatabaseHelper.CharacterClassDefinitions.Warlock;
+    }
+
+    // The highest spell level the pool can pay for through this spell list: the shared level of a multiclass
+    // caster, the list's own highest level otherwise. 0 for a list that has no spellcasting level yet (the game's
+    // getter answers 1 for one, with a warning).
+    private static int GetHighestPoolLevel(RulesetCharacterHero hero, RulesetSpellRepertoire repertoire)
+    {
+        if (SharedSpellsContext.IsMulticaster(hero))
+        {
+            return SharedSpellsContext.GetSharedSpellLevel(hero);
+        }
+
+        return repertoire.spellCastingLevel < 1 ? 0 : repertoire.MaxSpellLevelOfSpellCastingLevel;
+    }
+
+    // Whether the pool can pay for a spell of "slotLevel" cast through "repertoire" right now.
+    private static bool CanPoolPay(RulesetCharacterHero hero, RulesetSpellRepertoire repertoire, int slotLevel)
+    {
+        return IsPaidByPool(hero, repertoire) &&
+               SpellPointsRules.CanPoolPay(
+                   GetPool(hero), slotLevel, GetHighestPoolLevel(hero, repertoire), GetOncePerRestUses(hero));
+    }
+
+    // Writes the markers of every spell list the pool pays for.
+    // - Levels 1 to the highest level in play are all written, in ascending order, 0 included, so two computers
+    //   that hold the same pool always hold the same keys and values (the desync check compares both).
+    // - Up to the pact slot level the entry is the marker plus the pact slots spent, the count a multiclass
+    //   Warlock's slot table keeps at each of those levels (SpendWarlockSlots adds 1 to every one, and the
+    //   short-rest restore takes the spent pact slots off every one). The spent pact slots come from key
+    //   PactMagicSlotsTab of the Warlock's list, which this never writes.
+    // - Nothing else in the table is touched: not the pact key, not a racial list, not a list that gives no
+    //   points.
+    internal static void RebuildMarkers(RulesetCharacterHero hero)
+    {
+        if (!hero.IsSpellPointsEnabled())
+        {
+            return;
+        }
+
+        var pool = GetPool(hero);
+        var uses = GetOncePerRestUses(hero);
+        var hasPactSlots = SharedSpellsContext.IsMulticaster(hero) &&
+                           SharedSpellsContext.GetWarlockSpellRepertoire(hero) != null;
+        var pactLevel = hasPactSlots ? SharedSpellsContext.GetWarlockSpellLevel(hero) : 0;
+        var pactUsed = hasPactSlots ? SharedSpellsContext.GetWarlockUsedSlots(hero) : 0;
+
+        foreach (var repertoire in hero.SpellRepertoires)
+        {
+            if (!IsPaidByPool(hero, repertoire))
+            {
                 continue;
             }
 
-            ConsumeSlot(i);
-        }
+            var usedSlots = SpellPointsRules.BuildUsedSlots(
+                pool, GetHighestPoolLevel(hero, repertoire), uses, pactLevel, pactUsed);
 
-        repertoire.RepertoireRefreshed?.Invoke(repertoire);
-
-        return;
-
-        void ConsumeSlot(int slot)
-        {
-            var warlockLevel = SharedSpellsContext.GetWarlockSpellLevel(hero);
-            var usedWarlockSlots = 0;
-
-            if (level == warlockLevel &&
-                repertoire.usedSpellsSlots.TryGetValue(SharedSpellsContext.PactMagicSlotsTab, out var usedSlots))
+            for (var level = 1; level <= usedSlots.Length; level++)
             {
-                usedWarlockSlots = usedSlots;
+                repertoire.usedSpellsSlots[level] = usedSlots[level - 1];
             }
 
-            var usedSpellsSlots = repertoire.usedSpellsSlots;
-
-            usedSpellsSlots.TryAdd(slot, 0);
-            usedSpellsSlots[slot] = usedWarlockSlots + 1;
+            // lets what shows the spell list redraw; the handlers only read
+            repertoire.RepertoireRefreshed?.Invoke(repertoire);
         }
     }
+
+    // The level VI to IX casts a hero saved with markers version 0 had made, read from its slot table by the
+    // rule of SpellPointsRules.ReadOldOncePerRestUses (an entry counts as a cast only when the pool can pay for
+    // that level). Uses the hero's own saved pool, floored at 0. Null when the hero has no pool yet.
+    private static bool[] ReadOldOncePerRestUses(RulesetCharacterHero hero)
+    {
+        var poolCopy = GetPoolCopy(hero);
+
+        if (poolCopy == null)
+        {
+            return null;
+        }
+
+        var pool = Math.Max(0, poolCopy.remainingUses);
+        var uses = new bool[SpellPointsRules.MaxSpellLevel + 1];
+
+        foreach (var repertoire in hero.SpellRepertoires)
+        {
+            if (!IsPaidByPool(hero, repertoire))
+            {
+                continue;
+            }
+
+            var oldUsed = new int[SpellPointsRules.MaxSpellLevel + 1];
+
+            for (var level = SpellPointsRules.FirstOncePerRestLevel; level <= SpellPointsRules.MaxSpellLevel; level++)
+            {
+                repertoire.usedSpellsSlots.TryGetValue(level, out oldUsed[level]);
+            }
+
+            var read = SpellPointsRules.ReadOldOncePerRestUses(pool, GetHighestPoolLevel(hero, repertoire), oldUsed);
+
+            // a multiclass caster's lists mirror each other; a cast recorded in any of them counts
+            for (var level = SpellPointsRules.FirstOncePerRestLevel; level <= SpellPointsRules.MaxSpellLevel; level++)
+            {
+                uses[level] |= read[level];
+            }
+        }
+
+        return uses;
+    }
+
+    #endregion
 
     // Set while the conversion below runs. Removing a condition can refresh the character, which calls the
     // conversion again; the inner call would turn the conditions the outer loop still holds into points a second

@@ -4,4 +4,8 @@
 - Spell points: a spell list that gives no spell points (a Way of Light Monk's, for example) spends its own spell slots and never takes points from the pool.
 - Spell points: what pays for a cast (an item, a free cast, a racial use, a pact slot or the points pool) is now decided in one place, the same way for casts and for features that cost a spell slot.
 - A feature that costs a spell slot (the 2024 Paladin and Druid recharges, Slay the Enemies, the Alchemist's and Artillerist's refunds) no longer reads the Shift key choice between a pact slot and other spellcasting: it takes the default.
-- Not tested in game: any of the above.
+- Spell points: gaining points (slot recovery, a bonus spell slot) now frees the spell levels they pay for everywhere, not only on the casting panel: upcast lists, reactions, the enemies' and allies' automatic choices and feature costs all see them.
+- Spell points: a Paladin / Warlock (or any hero with pact slots and other spellcasting) no longer gets spent pact slots back when points are spent, and a short rest no longer shows more pact slots than the hero has.
+- Spell points: the once-per-long-rest casts of level VI to IX spells are now kept on their own, so running out of points and getting some back no longer blocks a high-level spell that was never cast. Existing saves are converted when they load: a level VI to IX spell counts as already cast only if the pool could still pay for it.
+- Multiplayer: every player needs this version. The spell points data a hero is saved and sent with has changed.
+- Not tested in game: any of the above. Spells from racial and feat lists, items and free casts still show spell point costs on screen where they did before; the display changes, the points given by slot recovery and the sharing of slots with a spell list that gives no points come in later changes.

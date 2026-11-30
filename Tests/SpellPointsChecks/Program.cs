@@ -63,5 +63,55 @@ Check(!Pact(2, false, false, false, false, false), "no pact slot left means the 
 Check(Pact(3, true, true, false, false), "pact slots first: a spell at the pact level uses one");
 Check(!Pact(2, true, true, true, false), "pact slots first: only the exact pact level qualifies");
 Check(!Pact(3, true, true, false, false, false), "pact slots first with none left falls back");
+// Whether the pool can pay for a level
+var noUses = new bool[MaxSpellLevel + 1];
+Check(CanPoolPay(5, 3, 5, noUses), "the pool pays a level whose cost it holds");
+Check(!CanPoolPay(4, 3, 5, noUses), "the pool doesn't pay a level it can't afford");
+Check(!CanPoolPay(100, 6, 5, noUses), "the pool doesn't pay above the caster's highest level");
+Check(!CanPoolPay(100, 0, 5, noUses) && !CanPoolPay(100, 10, 9, noUses), "levels outside 1 to 9 are never paid");
+var sixUsed = new bool[MaxSpellLevel + 1];
+sixUsed[6] = true;
+Check(!CanPoolPay(100, 6, 9, sixUsed), "a level VI spell already cast this rest isn't paid again");
+Check(CanPoolPay(100, 7, 9, sixUsed), "another once-per-rest level is unaffected");
+sixUsed[3] = true;
+Check(CanPoolPay(100, 3, 9, sixUsed), "levels below VI have no once-per-rest limit");
+Check(CanPoolPay(100, 6, 9, null), "no record of once-per-rest casts means none were made");
+
+// Slot table markers
+bool Same(int[] a, params int[] b) => a.Length == b.Length && a.AsSpan().SequenceEqual(b);
+
+Check(Same(BuildUsedSlots(27, 3, noUses, 0, 0), 0, 0, 0), "a full pool marks nothing, and writes every level");
+Check(Same(BuildUsedSlots(4, 3, noUses, 0, 0), 0, 0, 1), "a level the pool can't pay is marked");
+Check(Same(BuildUsedSlots(0, 3, noUses, 0, 0), 1, 1, 1), "an empty pool marks every level");
+Check(Same(BuildUsedSlots(2, 3, noUses, 0, 0), 0, 1, 1), "2 points still pay a level I spell");
+Check(Same(BuildUsedSlots(5, 3, noUses, 0, 0), 0, 0, 0), "gaining points frees the levels they pay for");
+Check(Same(BuildUsedSlots(100, 9, sixUsed, 0, 0), 0, 0, 0, 0, 0, 1, 0, 0, 0),
+    "a once-per-rest cast marks its own level only");
+Check(BuildUsedSlots(100, 0, noUses, 0, 0).Length == 0, "no spell level means no entries");
+// a Paladin 7 / Warlock 6: shared level II, pact slots of level III (2 of them)
+Check(Same(BuildUsedSlots(14, 2, noUses, 3, 0), 0, 0, 0), "pact levels are written even when nothing is used");
+Check(Same(BuildUsedSlots(14, 2, noUses, 3, 1), 1, 1, 1), "a spent pact slot counts at every level up to its own");
+Check(Same(BuildUsedSlots(2, 2, noUses, 3, 1), 1, 2, 1), "the marker is added to the pact slots spent");
+Check(Same(BuildUsedSlots(0, 2, noUses, 3, 2), 3, 3, 2), "an empty pool and no pact slot: every level is full");
+Check(Same(BuildUsedSlots(0, 2, noUses, 3, 2), BuildUsedSlots(0, 2, noUses, 3, 2)),
+    "the same inputs give the same table");
+Check(Same(BuildUsedSlots(-5, 2, noUses, 0, -1), 1, 1), "values below 0 are read as 0");
+
+// Old slot tables: a level VI to IX entry is a real cast only when the pool can still pay for that level
+var old = new int[MaxSpellLevel + 1];
+old[6] = 1;
+old[7] = 1;
+var read = ReadOldOncePerRestUses(9, 9, old);
+Check(read[6] && !read[7], "9 points: the level VI entry is a cast, the level VII entry a marker");
+read = ReadOldOncePerRestUses(100, 9, old);
+Check(read[6] && read[7] && !read[8], "a rich pool: both entries are casts, an empty entry isn't");
+read = ReadOldOncePerRestUses(0, 9, old);
+Check(!read[6] && !read[7], "an empty pool: both entries are markers");
+read = ReadOldOncePerRestUses(100, 6, old);
+Check(read[6] && !read[7], "an entry above the caster's highest level is ignored");
+old[3] = 1;
+read = ReadOldOncePerRestUses(100, 9, old);
+Check(!read[3], "levels below VI are never read as once-per-rest casts");
+Check(ReadOldOncePerRestUses(100, 9, null).Length == MaxSpellLevel + 1, "no table reads as no casts");
 
 Console.WriteLine($"{count} checks passed");

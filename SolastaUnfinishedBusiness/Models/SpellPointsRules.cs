@@ -10,6 +10,9 @@ internal static class SpellPointsRules
     // Highest spell level there is; also the last index of the cost table.
     internal const int MaxSpellLevel = 9;
 
+    // Spell levels from this one up can be cast with points only once per long rest each.
+    internal const int FirstOncePerRestLevel = 6;
+
     // Points a spell of each level costs, indexed by the spell level (index 0, cantrips, costs nothing).
     internal static readonly int[] CostByLevel = [0, 2, 3, 5, 6, 7, 9, 10, 11, 13];
 
@@ -77,6 +80,78 @@ internal static class SpellPointsRules
         {
             Applied = Math.Max(0, attempted), Attempted = attempted, Floored = attempted < 0
         };
+    }
+
+    // Whether the pool can pay for a spell of this level: the level is one the caster's shared spellcasting
+    // reaches, the pool holds its cost, and a level that works once per long rest hasn't been used since the last
+    // one. "usedOncePerRest" is indexed by spell level; entries below FirstOncePerRestLevel are ignored.
+    internal static bool CanPoolPay(int pool, int level, int highestLevel, bool[] usedOncePerRest)
+    {
+        if (level < 1 || level > highestLevel || level > MaxSpellLevel)
+        {
+            return false;
+        }
+
+        if (pool < CostByLevel[level])
+        {
+            return false;
+        }
+
+        return level < FirstOncePerRestLevel || usedOncePerRest == null || !usedOncePerRest[level];
+    }
+
+    // The slot table reads a level as used up when its used count reaches its capacity. With spell points a
+    // shared level has a capacity of 1, so this function marks a level the pool can't pay for as used (1) and one
+    // it can pay for as free (0). Pact slots share the same table: every level up to the pact slot level also
+    // counts the pact slots already spent, on top of the marker.
+    //
+    // The result has one entry for every level from 1 to max(highestLevel, pactLevel), at index level - 1, zero
+    // entries included, so the caller always writes the same keys whatever the pool holds.
+    internal static int[] BuildUsedSlots(
+        int pool, int highestLevel, bool[] usedOncePerRest, int pactLevel, int pactUsed)
+    {
+        highestLevel = Math.Min(Math.Max(0, highestLevel), MaxSpellLevel);
+        pactLevel = Math.Min(Math.Max(0, pactLevel), MaxSpellLevel);
+        pactUsed = Math.Max(0, pactUsed);
+
+        var result = new int[Math.Max(highestLevel, pactLevel)];
+
+        for (var level = 1; level <= result.Length; level++)
+        {
+            var used = 0;
+
+            if (level <= highestLevel && !CanPoolPay(pool, level, highestLevel, usedOncePerRest))
+            {
+                used++;
+            }
+
+            if (level <= pactLevel)
+            {
+                used += pactUsed;
+            }
+
+            result[level - 1] = used;
+        }
+
+        return result;
+    }
+
+    // Reads the level VI to IX entries of a slot table written before the once-per-rest uses were stored on their
+    // own. Such an entry was set both when the level was really cast and when the pool could no longer pay for
+    // it. It counts as a real cast only when the pool can still pay for the level, since nothing else could have
+    // set it then; when the pool can't pay, the entry is taken as the "can't pay" marker and the level becomes
+    // available again once the pool can. "oldUsed" is indexed by spell level.
+    internal static bool[] ReadOldOncePerRestUses(int pool, int highestLevel, int[] oldUsed)
+    {
+        var result = new bool[MaxSpellLevel + 1];
+
+        for (var level = FirstOncePerRestLevel; level <= MaxSpellLevel && level <= highestLevel; level++)
+        {
+            result[level] = oldUsed != null && level < oldUsed.Length && oldUsed[level] > 0 &&
+                            pool >= CostByLevel[level];
+        }
+
+        return result;
     }
 
     // Whether a pact slot pays, for a caster who has both pact slots and another kind of spellcasting.
