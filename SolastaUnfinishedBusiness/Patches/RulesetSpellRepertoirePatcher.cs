@@ -300,36 +300,81 @@ public static class RulesetSpellRepertoirePatcher
     [UsedImplicitly]
     public static class CanUpcastSpell_Patch
     {
+        // Whether the levels between the shared spell level and the pact slot level are taken out of this list's
+        // upcast choices: a non-Warlock spell list of a multiclass caster with Warlock levels above its shared
+        // level.
+        private static bool RemovesGapLevels(RulesetSpellRepertoire repertoire, out int from, out int to)
+        {
+            from = to = 0;
+
+            // only a spell list that shares a multiclass caster's slots is handled here
+            if (!SharedSpellsContext.IsSharedSpellList(repertoire) ||
+                repertoire.SpellCastingClass == DatabaseHelper.CharacterClassDefinitions.Warlock ||
+                repertoire.GetCaster() is not RulesetCharacterHero hero ||
+                !SharedSpellsContext.IsMulticaster(hero))
+            {
+                return false;
+            }
+
+            from = SharedSpellsContext.GetSharedSpellLevel(hero) + 1;
+            to = SharedSpellsContext.GetWarlockSpellLevel(hero) - 1;
+
+            return from <= to;
+        }
+
+        // The game also asks without a list, only to know whether any upcast exists (CanUpcastSpell IL_006c-0079
+        // then returns at the first level with a slot). Where the postfix below would take levels away, that
+        // answer could count a removed level, so it is asked again with a list and the postfix's result is used.
+        [UsedImplicitly]
+        public static bool Prefix(
+            RulesetSpellRepertoire __instance,
+            SpellDefinition spellDefinition,
+            List<int> availableSlotLevels,
+            ref bool __result)
+        {
+            if (availableSlotLevels != null || !RemovesGapLevels(__instance, out _, out _))
+            {
+                return true;
+            }
+
+            __result = __instance.CanUpcastSpell(spellDefinition, []);
+
+            return false;
+        }
+
         [UsedImplicitly]
         public static void Postfix(
             RulesetSpellRepertoire __instance,
-            List<int> availableSlotLevels)
+            List<int> availableSlotLevels,
+            ref bool __result)
         {
-            // only a spell list that shares a multiclass caster's slots is handled here
-            if (!SharedSpellsContext.IsSharedSpellList(__instance))
+            if (availableSlotLevels == null || !RemovesGapLevels(__instance, out var from, out var to))
             {
                 return;
             }
 
-            if (__instance.SpellCastingClass == DatabaseHelper.CharacterClassDefinitions.Warlock)
-            {
-                return;
-            }
-
-            var heroWithSpellRepertoire = __instance.GetCaster() as RulesetCharacterHero;
-
-            if (!SharedSpellsContext.IsMulticaster(heroWithSpellRepertoire))
-            {
-                return;
-            }
-
-            var sharedSpellLevel = SharedSpellsContext.GetSharedSpellLevel(heroWithSpellRepertoire);
-            var warlockSpellLevel = SharedSpellsContext.GetWarlockSpellLevel(heroWithSpellRepertoire);
-
-            for (var i = sharedSpellLevel + 1; i < warlockSpellLevel; i++)
+            for (var i = from; i <= to; i++)
             {
                 availableSlotLevels.Remove(i);
             }
+
+            // the game's answer was "the list has entries", worked out before the levels above were removed
+            __result = availableSlotLevels.Count > 0;
+        }
+    }
+
+    //PATCH: leaves pact slots out of the levels below their own where they can't pay (MULTICLASS)
+    // See SharedSpellsContext.LeavePactSlotsOut. Every reader of a level's availability calls this method, so the
+    // casting panel, the upcast choices, reactions, the AI and feature costs see only what can pay for the level.
+    [HarmonyPatch(typeof(RulesetSpellRepertoire), nameof(RulesetSpellRepertoire.GetSlotsNumber))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class GetSlotsNumber_Patch
+    {
+        [UsedImplicitly]
+        public static void Postfix(RulesetSpellRepertoire __instance, int spellLevel, ref int remaining, ref int max)
+        {
+            SharedSpellsContext.LeavePactSlotsOut(__instance, spellLevel, ref remaining, ref max);
         }
     }
 

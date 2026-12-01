@@ -240,8 +240,13 @@ public static class SmiteSpells2024Context
 
         yield return battleManager.WaitForReactions(attacker, actionManager, pendingRequests);
 
-        //didn't confirm slot selection
-        if (!reactionParams.ReactionValidated || slotRequest.SelectedSubOption > 0) { yield break; }
+        // Only the free Divine Smite row uses up the free use. That row is option 0 only when the prompt has it
+        // (ReactionRequestSelectSmiteSlot puts it first for Divine Smite with the free use feature); without it,
+        // option 0 is the first paid slot level, which must leave the free use alone.
+        if (!reactionParams.ReactionValidated || !hasFreeUseDivineSmite || slotRequest.SelectedSubOption > 0)
+        {
+            yield break;
+        }
 
         attackerCharacter.InflictCondition(ConditionMarkUsedFreeSmite.Name, DurationType.UntilLongRest, 0,
             TurnOccurenceType.EndOfTurn, AttributeDefinitions.TagEffect, attackerCharacter.Guid,

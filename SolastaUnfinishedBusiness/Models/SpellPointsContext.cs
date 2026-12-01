@@ -1008,15 +1008,19 @@ internal static class SpellPointsContext
             return CanPoolPay(hero, repertoire, slotLevel);
         }
 
-        var pactMaxSlots = SharedSpellsContext.GetWarlockMaxSlots(hero);
-        var pactUsedSlots = SharedSpellsContext.GetWarlockUsedSlots(hero);
+        // the pact slots the level's count holds: none below the pact slot level when they can't pay there
+        // (SharedSpellsContext.PactSlotsLeftOutAt, applied to GetSlotsNumber's answer)
+        var pactMaxSlots = SharedSpellsContext.GetPactSlotsCountedAt(hero, slotLevel);
+        var pactUsedSlots = SharedSpellsContext.GetPactUsedSlotsCountedAt(hero, slotLevel);
 
         repertoire.GetSlotsNumber(slotLevel, out var totalRemainingSlots, out var totalMaxSlots);
 
         var sharedMaxSlots = totalMaxSlots - pactMaxSlots;
         var sharedUsedSlots = totalMaxSlots - totalRemainingSlots - pactUsedSlots;
 
-        return sharedUsedSlots != sharedMaxSlots;
+        // a slot is left only while fewer are used than the level holds; a table overspent by an older build
+        // (more used than held) has none
+        return sharedUsedSlots < sharedMaxSlots;
     }
 
     // The source named in the log when a spend takes the pool to its floor.

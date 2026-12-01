@@ -129,4 +129,25 @@ public static class SpellActivationBoxPatcher
             caster?.RegisterShiftState();
         }
     }
+
+    //PATCH: register on acting character if SHIFT is pressed when a level is picked from the upcast choices
+    // A level picked there goes through SlotAdvancementBox.OnActivateCb straight to this method (IL_001a), not
+    // through SpellActivationBox.OnActivateCb above, so without this the cast would carry no Shift state and a
+    // hero with pact slots and other spellcasting couldn't choose what pays an upcast.
+    [HarmonyPatch(typeof(SpellsByLevelBox), nameof(SpellsByLevelBox.OnActivateAdvancedBox))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class OnActivateAdvancedBox_Patch
+    {
+        [UsedImplicitly]
+        public static void Prefix(SpellsByLevelBox __instance)
+        {
+            if (__instance.spellCastEngaged == null || __instance.caster == null)
+            {
+                return;
+            }
+
+            GameLocationCharacter.GetFromActor(__instance.caster)?.RegisterShiftState();
+        }
+    }
 }

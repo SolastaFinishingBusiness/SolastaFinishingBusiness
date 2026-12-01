@@ -160,10 +160,12 @@ internal static class MulticlassGameUi
         var pactSlotsRemainingCount = 0;
         var pactSlotsUsedCount = 0;
 
+        // the pact slots the level's slot count holds: none below the pact slot level when they can't pay there
+        // (SharedSpellsContext.PactSlotsLeftOutAt), so the row is all shared slots
         if (warlockSpellRepertoire != null)
         {
-            pactSlotsCount = SharedSpellsContext.GetWarlockMaxSlots(hero);
-            pactSlotsUsedCount = SharedSpellsContext.GetWarlockUsedSlots(hero);
+            pactSlotsCount = SharedSpellsContext.GetPactSlotsCountedAt(hero, slotLevel);
+            pactSlotsUsedCount = SharedSpellsContext.GetPactUsedSlotsCountedAt(hero, slotLevel);
             pactSlotsRemainingCount = pactSlotsCount - pactSlotsUsedCount;
         }
 
@@ -295,11 +297,12 @@ internal static class MulticlassGameUi
         var pactSlotsCount = 0;
         var pactSlotsRemainingCount = 0;
 
+        // the pact slots the level's slot count holds (SharedSpellsContext.GetPactSlotsCountedAt)
         if (warlockSpellRepertoire != null)
         {
-            var pactSlotsUsedCount = SharedSpellsContext.GetWarlockUsedSlots(hero);
+            var pactSlotsUsedCount = SharedSpellsContext.GetPactUsedSlotsCountedAt(hero, slotLevel);
 
-            pactSlotsCount = SharedSpellsContext.GetWarlockMaxSlots(hero);
+            pactSlotsCount = SharedSpellsContext.GetPactSlotsCountedAt(hero, slotLevel);
             pactSlotsRemainingCount = pactSlotsCount - pactSlotsUsedCount;
         }
 
