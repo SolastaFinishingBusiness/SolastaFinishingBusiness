@@ -184,24 +184,81 @@ internal static class SharedSpellsContext
                IsMulticaster(hero);
     }
 
-    // The pact slots counted in "slotLevel"'s slot count of a shared spell list: all of them, or none where they
-    // are left out (PactSlotsLeftOutAt). What a display or a check subtracts from GetSlotsNumber's answer to get
-    // the shared part, so that it takes off exactly what the count holds.
+    // Whether "slotLevel"'s slot count of a shared spell list holds the pact slots: from level I up to the pact slot
+    // level, unless they are left out there (PactSlotsLeftOutAt). Above the pact slot level the table has none.
+    private static bool PactSlotsCountedAt(RulesetCharacterHero hero, int slotLevel)
+    {
+        return slotLevel > 0 && slotLevel <= GetWarlockSpellLevel(hero) && !PactSlotsLeftOutAt(hero, slotLevel);
+    }
+
+    // The pact slots counted in "slotLevel"'s slot count of a shared spell list (PactSlotsCountedAt): all of them or
+    // none. What a display or a check subtracts from GetSlotsNumber's answer to get the shared part, so that it
+    // takes off exactly what the count holds.
     internal static int GetPactSlotsCountedAt(RulesetCharacterHero hero, int slotLevel)
     {
-        return PactSlotsLeftOutAt(hero, slotLevel) ? 0 : GetWarlockMaxSlots(hero);
+        return PactSlotsCountedAt(hero, slotLevel) ? GetWarlockMaxSlots(hero) : 0;
     }
 
     // The spent pact slots counted in "slotLevel"'s slot count of a shared spell list, as GetPactSlotsCountedAt.
     internal static int GetPactUsedSlotsCountedAt(RulesetCharacterHero hero, int slotLevel)
     {
-        return PactSlotsLeftOutAt(hero, slotLevel) ? 0 : GetWarlockUsedSlots(hero);
+        return PactSlotsCountedAt(hero, slotLevel) ? GetWarlockUsedSlots(hero) : 0;
+    }
+
+    // Whether this spell list casts every levelled spell with a pact slot at the pact slot level: the Warlock's list
+    // of a multiclass caster while a pact slot is left and the shared spell level doesn't pass the pact slot level.
+    // The casting panel then casts a Warlock spell at RulesetSpellRepertoire.GetLowestAvailableSlotLevel, which
+    // answers the pact slot level (RulesetSpellRepertoirePatcher), and so does the AI (CastMagic IL_059f).
+    internal static bool CastsAtPactSlotLevel(RulesetCharacterHero hero, RulesetSpellRepertoire repertoire)
+    {
+        if (!SharesSlots(hero, repertoire) ||
+            repertoire.SpellCastingFeature?.UniqueLevelSlots != true ||
+            repertoire != GetWarlockSpellRepertoire(hero))
+        {
+            return false;
+        }
+
+        return GetWarlockMaxSlots(hero) - GetWarlockUsedSlots(hero) > 0 &&
+               GetSharedSpellLevel(hero) <= GetWarlockSpellLevel(hero);
+    }
+
+    // Adds to an AI's list of spells castable without an upcast the Warlock spells it casts at the pact slot level
+    // (CastsAtPactSlotLevel). RulesetCharacter.FillAvailableMagicEffectList asks for a slot at each spell's own
+    // level (IL_009c-00b0); below the pact slot level the pact slots can be left out of that answer
+    // (LeavePactSlotsOut), although the spell is cast with one at the pact slot level, as the casting panel does.
+    internal static void AddPactSlotLevelSpells(RulesetCharacter character, List<IMagicEffect> availableMagicEffects)
+    {
+        if (!Main.Settings.AlwaysSpendPactSlotsFirst || character is not RulesetCharacterHero hero)
+        {
+            return;
+        }
+
+        var warlockRepertoire = GetWarlockSpellRepertoire(hero);
+
+        if (warlockRepertoire == null || !CastsAtPactSlotLevel(hero, warlockRepertoire))
+        {
+            return;
+        }
+
+        foreach (var spell in character.UsableSpells)
+        {
+            if (spell.SpellLevel > 0 &&
+                PactSlotsLeftOutAt(hero, spell.SpellLevel) &&
+                warlockRepertoire.HasSpellReady(spell) &&
+                !availableMagicEffects.Contains(spell))
+            {
+                availableMagicEffects.Add(spell);
+            }
+        }
     }
 
     // Takes the pact slots out of the game's answer for one level of a shared spell list where they are left out
-    // (PactSlotsLeftOutAt). Called after RulesetSpellRepertoire.GetSlotsNumber, which every reader of a level's
-    // availability goes through: the casting panel, CanUpcastSpell, the reaction prompts, the smite picker, the
-    // AI's spell lists and the features that cost a slot. The table itself isn't changed: spends and short-rest
+    // (PactSlotsLeftOutAt). Called after RulesetSpellRepertoire.GetSlotsNumber, which the readers of one level's
+    // availability go through: the casting panel, CanUpcastSpell, the reaction prompts, the smite picker, the
+    // AI's spell lists and the features that check a level's slots. Readers of the table itself don't:
+    // GetRemainingSlotsNumberOfAllLevels counts the pact slots at every level they are written, and
+    // GetLowestAvailableSlotLevel answers the pact slot level while a pact slot is left, which a pact slot pays.
+    // The table itself isn't changed: spends and short-rest
     // restores keep writing the pact slots at every level, so the answer follows the setting at once when it is
     // switched, and nothing saved or sent depends on it. The answer never goes below 0, which covers a table
     // whose shared part was overspent by an older build.

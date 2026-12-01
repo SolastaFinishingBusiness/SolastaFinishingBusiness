@@ -757,6 +757,29 @@ public static class RulesetCharacterPatcher
         }
     }
 
+    //PATCH: Warlock spells cast with a pact slot at its own level count as usable without an upcast (MULTICLASS)
+    // Only the AI asks with onlyIncludeUseableWithoutUpcast; see SharedSpellsContext.AddPactSlotLevelSpells.
+    [HarmonyPatch(typeof(RulesetCharacter), nameof(RulesetCharacter.FillAvailableMagicEffectList))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class FillAvailableMagicEffectList_Patch
+    {
+        [UsedImplicitly]
+        public static void Postfix(
+            RulesetCharacter __instance,
+            List<IMagicEffect> availableMagicEffects,
+            bool onlyIncludeUseableWithoutUpcast,
+            bool onlyCantrips)
+        {
+            if (!onlyIncludeUseableWithoutUpcast || onlyCantrips)
+            {
+                return;
+            }
+
+            SharedSpellsContext.AddPactSlotLevelSpells(__instance, availableMagicEffects);
+        }
+    }
+
     [HarmonyPatch(typeof(RulesetCharacter), nameof(RulesetCharacter.GetLowestSlotLevelAndRepertoireToCastSpell))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
     [UsedImplicitly]

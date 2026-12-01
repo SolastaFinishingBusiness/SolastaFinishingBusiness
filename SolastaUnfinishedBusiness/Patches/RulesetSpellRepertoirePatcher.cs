@@ -364,7 +364,7 @@ public static class RulesetSpellRepertoirePatcher
     }
 
     //PATCH: leaves pact slots out of the levels below their own where they can't pay (MULTICLASS)
-    // See SharedSpellsContext.LeavePactSlotsOut. Every reader of a level's availability calls this method, so the
+    // See SharedSpellsContext.LeavePactSlotsOut. The readers of one level's availability call this method, so the
     // casting panel, the upcast choices, reactions, the AI and feature costs see only what can pay for the level.
     [HarmonyPatch(typeof(RulesetSpellRepertoire), nameof(RulesetSpellRepertoire.GetSlotsNumber))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
