@@ -341,18 +341,99 @@ internal static class SharedSpellsContext
             : 0;
     }
 
+    // Scratch lists for GetWarlockMaxSlots, one per nesting depth, so a call made while another is enumerating
+    // (from a feature the enumeration touches) never clears the list the outer call is reading. Game code runs on
+    // the main thread only.
+    private static readonly List<List<FeatureDefinition>> PactFeatureScratch = [];
+    private static int _pactFeatureDepth;
+
+    // A Warlock's pact slots: the Warlock level's slots, plus the slots of every Chitinous Boon magic affinity the
+    // hero has (the attuned item's property). The features come from the game's own typed enumeration, which covers
+    // item properties, feats, conditions and the feature sets of active invocations, and every match it returns is
+    // counted. It is read often (each level's slot count of a multiclass Warlock with pact slots spent first, the
+    // casting panel, the AI's spell lists), so it reuses a list instead of building new ones.
     internal static int GetWarlockMaxSlots(RulesetCharacterHero rulesetCharacterHero)
     {
         var warlockLevel = GetWarlockCasterLevel(rulesetCharacterHero);
-        var warlockAdditionalSlots = rulesetCharacterHero
-            .FeaturesByType<FeatureDefinitionMagicAffinity>()
-            .Where(x => x == DatabaseHelper.FeatureDefinitionMagicAffinitys
-                .MagicAffinityChitinousBoonAdditionalSpellSlot)
-            .SelectMany(x => x.AdditionalSlots)
-            .Sum(x => x.SlotsNumber);
         var slots = warlockLevel > 0 ? WarlockCastingSlots[warlockLevel - 1].Slots[0] : 0;
 
-        return slots + warlockAdditionalSlots;
+        if (rulesetCharacterHero == null)
+        {
+            return slots;
+        }
+
+        if (PactFeatureScratch.Count <= _pactFeatureDepth)
+        {
+            PactFeatureScratch.Add([]);
+        }
+
+        var features = PactFeatureScratch[_pactFeatureDepth++];
+
+        try
+        {
+            features.Clear();
+            rulesetCharacterHero.EnumerateFeaturesToBrowse<FeatureDefinitionMagicAffinity>(features);
+
+            var boon = DatabaseHelper.FeatureDefinitionMagicAffinitys.MagicAffinityChitinousBoonAdditionalSpellSlot;
+
+            foreach (var feature in features)
+            {
+                if (feature != boon)
+                {
+                    continue;
+                }
+
+                foreach (var additionalSlot in boon.AdditionalSlots)
+                {
+                    slots += additionalSlot.SlotsNumber;
+                }
+            }
+
+            features.Clear();
+        }
+        finally
+        {
+            _pactFeatureDepth--;
+        }
+
+        return slots;
+    }
+
+    // Whether the hero has a Warlock pact slot left. The spent count is read where each kind of hero keeps it
+    // (GetWarlockUsedSlots: the pact slot level's entry for a lone Warlock, PactMagicSlotsTab for a multiclass
+    // caster), so the answer is the same on every computer that holds the hero.
+    internal static bool HasPactSlotLeft([CanBeNull] RulesetCharacterHero hero)
+    {
+        return hero != null &&
+               GetWarlockSpellRepertoire(hero) != null &&
+               GetWarlockMaxSlots(hero) - GetWarlockUsedSlots(hero) > 0;
+    }
+
+    // Whether using "invocation" through "repertoire" spends one of the Warlock's pact slots: an invocation that
+    // consumes a spell slot (Bewitching Whispers, Dreadful Word, Minions of Chaos, Mire the Mind, Sign of Ill Omen,
+    // Thief of Five Fates), used through the Warlock's own spell list. Such an invocation is paid with a pact slot
+    // at the pact slot level only, never with another class's slot or the spell points pool, whatever the Shift
+    // key or the "spend pact slots first" setting. Read from the definition and the spell list, which every
+    // computer holds alike.
+    internal static bool SpendsPactSlot([CanBeNull] RulesetInvocation invocation,
+        [CanBeNull] RulesetSpellRepertoire repertoire)
+    {
+        return invocation?.InvocationDefinition != null &&
+               invocation.InvocationDefinition.ConsumesSpellSlot &&
+               repertoire != null &&
+               repertoire.SpellCastingClass == Warlock &&
+               repertoire.SpellCastingFeature?.SpellCastingOrigin is CastingOrigin.Class;
+    }
+
+    // Whether "effect" is the cast of an invocation paid with a pact slot (SpendsPactSlot) that can't be used now:
+    // no pact slot left, or a long-rest invocation already used. The invocation's own IsAvailable answers both
+    // (it asks IsSpellSlotAvailableToUse, which RulesetInvocationPatcher answers with the pact slots, and reads
+    // the saved "used" flag). Asked with the invocation's own spell list, from state every computer holds alike.
+    internal static bool IsUnavailablePactSlotInvocation([CanBeNull] RulesetEffect effect)
+    {
+        return effect is RulesetEffectSpell { RulesetInvocation: { } invocation } &&
+               SpendsPactSlot(invocation, invocation.invocationRepertoire) &&
+               !invocation.IsAvailable(invocation.invocationRepertoire);
     }
 
     internal static int GetWarlockUsedSlots([NotNull] RulesetCharacterHero rulesetCharacterHero)

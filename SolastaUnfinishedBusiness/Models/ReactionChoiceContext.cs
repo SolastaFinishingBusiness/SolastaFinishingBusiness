@@ -1,0 +1,255 @@
+﻿using System;
+using System.Linq;
+using JetBrains.Annotations;
+using SolastaUnfinishedBusiness.Api.GameExtensions;
+using SolastaUnfinishedBusiness.CustomUI;
+using SolastaUnfinishedBusiness.Subclasses.Builders;
+
+namespace SolastaUnfinishedBusiness.Models;
+
+// Which spell list and slot level a spell cast as a reaction may use, and whether the choice a reaction prompt
+// holds can be paid for. Everything here only reads the hero's state and definitions, which every computer holds
+// alike, never the keyboard, so the prompt, the player's confirmation and an automated answer all get the same
+// answer everywhere.
+//
+// A choice is legal when the spell list has the spell ready (RulesetSpellRepertoireExtensions.HasSpellReady) and
+// pays for it at that level:
+// - a cantrip at level 0 only;
+// - never below the spell's own level;
+// - at its own level, a Wizard's free cast (Spell Mastery, an unused Signature Spell);
+// - a list whose casting feature can't upcast (CannotUpcast: a Tiefling's racial Hellish Rebuke, for example)
+//   only at the spell's own level, with a use of that level left;
+// - otherwise with a slot of that level left (GetSlotsNumber, which already follows the spell points pool and
+//   leaves out pact slots where they can't pay).
+internal static class ReactionChoiceContext
+{
+    internal static bool IsFixedLevel([CanBeNull] RulesetSpellRepertoire repertoire)
+    {
+        return repertoire?.SpellCastingFeature?.CannotUpcast == true;
+    }
+
+    private static bool PaysAt(
+        RulesetCharacter caster, RulesetSpellRepertoire repertoire, SpellDefinition spell, int slotLevel)
+    {
+        var spellLevel = spell.SpellLevel;
+
+        if (spellLevel == 0)
+        {
+            return slotLevel == 0;
+        }
+
+        if (slotLevel < spellLevel)
+        {
+            return false;
+        }
+
+        if (slotLevel == spellLevel && SpellPointsContext.IsFreeCastAtLevel(caster, repertoire, spell, spellLevel))
+        {
+            return true;
+        }
+
+        if (IsFixedLevel(repertoire) && slotLevel != spellLevel)
+        {
+            return false;
+        }
+
+        repertoire.GetSlotsNumber(slotLevel, out var remaining, out _);
+
+        return remaining > 0;
+    }
+
+    internal static bool IsLegal(
+        [CanBeNull] RulesetCharacter caster, [CanBeNull] RulesetSpellRepertoire repertoire,
+        [CanBeNull] SpellDefinition spell, int slotLevel)
+    {
+        return caster != null && repertoire != null && spell &&
+               repertoire.HasSpellReady(spell) &&
+               PaysAt(caster, repertoire, spell, slotLevel);
+    }
+
+    // The lowest level "repertoire" can legally cast "spell" at: its own level first (a free cast, or a fixed-level
+    // list's only level), then the higher levels up to the list's highest.
+    private static bool TryLowestLegalLevel(
+        RulesetCharacter caster, [CanBeNull] RulesetSpellRepertoire repertoire, SpellDefinition spell,
+        out int slotLevel)
+    {
+        slotLevel = 0;
+
+        if (repertoire == null || !repertoire.HasSpellReady(spell))
+        {
+            return false;
+        }
+
+        var spellLevel = spell.SpellLevel;
+
+        if (spellLevel == 0)
+        {
+            return true;
+        }
+
+        var maxLevel = IsFixedLevel(repertoire)
+            ? spellLevel
+            : Math.Max(spellLevel, repertoire.MaxSpellLevelOfSpellCastingLevel);
+
+        for (var level = spellLevel; level <= maxLevel; level++)
+        {
+            if (!PaysAt(caster, repertoire, spell, level))
+            {
+                continue;
+            }
+
+            slotLevel = level;
+
+            return true;
+        }
+
+        return false;
+    }
+
+    // The spell list and level a reaction cast of "spell" uses: the one it was built with when that is legal; else
+    // the same list at its lowest legal level (a fixed-level list's own level, for example); else the first list
+    // of the caster, in their order, that has the spell ready and a legal level. False when no list can pay.
+    internal static bool TryResolve(
+        [NotNull] RulesetCharacter caster, [NotNull] SpellDefinition spell,
+        [CanBeNull] RulesetSpellRepertoire preferredRepertoire, int preferredLevel,
+        out RulesetSpellRepertoire repertoire, out int slotLevel)
+    {
+        repertoire = preferredRepertoire;
+        slotLevel = preferredLevel;
+
+        if (IsLegal(caster, preferredRepertoire, spell, preferredLevel) ||
+            TryLowestLegalLevel(caster, preferredRepertoire, spell, out slotLevel))
+        {
+            return true;
+        }
+
+        foreach (var candidate in caster.SpellRepertoires)
+        {
+            if (candidate == preferredRepertoire || !TryLowestLegalLevel(caster, candidate, spell, out slotLevel))
+            {
+                continue;
+            }
+
+            repertoire = candidate;
+
+            return true;
+        }
+
+        repertoire = null;
+        slotLevel = 0;
+
+        return false;
+    }
+
+    // Whether the choice of a reaction prompt is checked here: a hero's spell cast as a reaction or on a hit (the
+    // game's prompts and the 2024 smite slot prompt), Eldritch Smite's pact slot, and a spell the mod's Spend Spell
+    // Slot prompt casts (Elemental Infusion, Rescue the Dying). Anything else (a monster, a spell from an item, a
+    // slot spent for a feature such as Divine Smite, the mod's own prompts) keeps the game's handling.
+    internal static bool IsChecked([CanBeNull] ReactionRequest request)
+    {
+        if (request?.Character?.RulesetCharacter is not RulesetCharacterHero)
+        {
+            return false;
+        }
+
+        var reactionParams = request.ReactionParams;
+
+        return request switch
+        {
+            ReactionRequestSelectSmiteSlot => true,
+            ReactionRequestCastSpell => reactionParams?.RulesetEffect is RulesetEffectSpell
+            {
+                SpellRepertoire: not null
+            },
+            ReactionRequestSpendSpellSlotExtended => reactionParams != null &&
+                                                     (reactionParams.StringParameter ==
+                                                      InvocationsBuilders.EldritchSmiteTag ||
+                                                      reactionParams.RulesetEffect is RulesetEffectSpell),
+            _ => false
+        };
+    }
+
+    // Whether the choice the request holds right now can be paid for. True for a request that isn't checked here.
+    internal static bool IsCurrentChoiceLegal([CanBeNull] ReactionRequest request)
+    {
+        if (!IsChecked(request))
+        {
+            return true;
+        }
+
+        var caster = request.Character.RulesetCharacter;
+        var reactionParams = request.ReactionParams;
+
+        switch (request)
+        {
+            case ReactionRequestSelectSmiteSlot smiteSlot:
+                return smiteSlot.IsCurrentChoiceLegal();
+            case ReactionRequestCastSpell when reactionParams.RulesetEffect is RulesetEffectSpell spellEffect:
+                return IsLegal(caster, spellEffect.SpellRepertoire, spellEffect.SpellDefinition,
+                    spellEffect.SlotLevel);
+            case ReactionRequestSpendSpellSlotExtended
+                when reactionParams.StringParameter == InvocationsBuilders.EldritchSmiteTag:
+            {
+                var hero = caster.GetOriginalHero();
+
+                return SharedSpellsContext.HasPactSlotLeft(hero) &&
+                       reactionParams.IntParameter == SharedSpellsContext.GetWarlockSpellLevel(hero);
+            }
+            case ReactionRequestSpendSpellSlotExtended
+                when reactionParams.RulesetEffect is RulesetEffectSpell spellEffect:
+                return IsLegal(caster, reactionParams.SpellRepertoire ?? spellEffect.SpellRepertoire,
+                    spellEffect.SpellDefinition, reactionParams.IntParameter);
+            default:
+                return true;
+        }
+    }
+
+    // Whether any choice of the request can be paid for: the one it holds or one of its options. A prompt where
+    // none can is not confirmable (CharacterReactionItemPatcher turns its React button off). True for a request
+    // that isn't checked here.
+    internal static bool HasLegalChoice([CanBeNull] ReactionRequest request)
+    {
+        if (!IsChecked(request) || IsCurrentChoiceLegal(request))
+        {
+            return true;
+        }
+
+        var caster = request.Character.RulesetCharacter;
+        var reactionParams = request.ReactionParams;
+        var levels = request.SubOptionsAvailability.Keys;
+
+        switch (request)
+        {
+            case ReactionRequestSelectSmiteSlot smiteSlot:
+                return smiteSlot.HasLegalChoice();
+            case ReactionRequestCastSpell when reactionParams.RulesetEffect is RulesetEffectSpell spellEffect:
+                return levels.Any(level =>
+                    IsLegal(caster, spellEffect.SpellRepertoire, spellEffect.SpellDefinition, level));
+            case ReactionRequestSpendSpellSlotExtended
+                when reactionParams.StringParameter == InvocationsBuilders.EldritchSmiteTag:
+                return SharedSpellsContext.HasPactSlotLeft(caster.GetOriginalHero());
+            case ReactionRequestSpendSpellSlotExtended
+                when reactionParams.RulesetEffect is RulesetEffectSpell spellEffect:
+                return levels.Any(level =>
+                    IsLegal(caster, reactionParams.SpellRepertoire ?? spellEffect.SpellRepertoire,
+                        spellEffect.SpellDefinition, level));
+            default:
+                return true;
+        }
+    }
+
+    // Whether the option a player or the computer confirmed (its index in the request's options, -1 for "keep the
+    // choice the request holds") is one the request has and offers as available. Applies to checked requests only:
+    // the mod's other prompts give their own meaning to the number (an Eldritch Blast move packs its answer in it).
+    internal static bool IsOfferedOption([CanBeNull] ReactionRequest request, int subOption)
+    {
+        if (!IsChecked(request) || subOption < 0)
+        {
+            return true;
+        }
+
+        var options = request.SubOptionsAvailability;
+
+        return subOption < options.Count && options.Values.ElementAt(subOption);
+    }
+}

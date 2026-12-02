@@ -912,6 +912,21 @@ internal static class SpellPointsContext
                 when activeSpell.RulesetInvocation.InvocationDefinition.ConsumesSpellSlot:
             {
                 var repertoire = caster.GetSpellRepertoireForInvocations();
+
+                // one used through the Warlock's list is paid with a pact slot only (RulesetInvocationPatcher):
+                // the Warlock's own slots for a lone Warlock, the pact slots of a multiclass caster
+                if (SharedSpellsContext.SpendsPactSlot(activeSpell.RulesetInvocation, repertoire))
+                {
+                    var hero = caster.GetOriginalHero();
+
+                    if (!SharedSpellsContext.HasPactSlotLeft(hero))
+                    {
+                        return SpellPayer.Explicit;
+                    }
+
+                    return SharedSpellsContext.IsMulticaster(hero) ? SpellPayer.PactSlots : SpellPayer.OwnSlots;
+                }
+
                 var payer = repertoire == null
                     ? SpellPayer.Nothing
                     : WhatPays(repertoire, repertoire.GetLowestAvailableSlotLevel(), false);
@@ -1039,6 +1054,28 @@ internal static class SpellPointsContext
     // The Shift state RulesetSpellRepertoire.SpendSpellSlot decides with.
     internal static bool SpendShift => _shiftScopes > 0 && _spendShift;
 
+    // Spends that must take one of the Warlock's pact slots, how many are open: Eldritch Smite (the Spend Spell
+    // Slot action with its tag) and the invocations that consume a spell slot (SharedSpellsContext.SpendsPactSlot).
+    // RulesetSpellRepertoire.SpendSpellSlot then spends a pact slot whatever the Shift state, the "spend pact
+    // slots first" setting or spell points say. A scope is only open while the game code that spends runs, never
+    // across a yield of a coroutine, so nothing else spends inside it.
+    private static int _pactOnlyScopes;
+
+    internal static bool PactOnlySpend => _pactOnlyScopes > 0;
+
+    internal static void BeginPactOnlySpend()
+    {
+        _pactOnlyScopes++;
+    }
+
+    internal static void EndPactOnlySpend()
+    {
+        if (_pactOnlyScopes > 0)
+        {
+            _pactOnlyScopes--;
+        }
+    }
+
     // Reads the Shift state registered on a character and clears it, so it serves one spend only. The state is
     // on the acting character (the form, for a shape-changed hero), which is what "actor" must be. Every computer
     // runs this as part of the same command and holds the same state, so all of them read and clear alike.
@@ -1069,8 +1106,11 @@ internal static class SpellPointsContext
 
     // Runs a game action that spends a slot (the Spend Spell Slot action) inside a Shift scope. The action is a
     // coroutine, so the scope is opened and closed around each of its steps and nothing else runs inside it; the
-    // state is taken at the first step, when the action executes.
-    internal static IEnumerator WithShiftSpend(IEnumerator action, GameLocationCharacter actingCharacter)
+    // state is taken at the first step, when the action executes. With "pactOnly" (Eldritch Smite) each step also
+    // runs in a pact-only scope: the state is still taken, so it can't choose the payer of a later spend, but the
+    // slot spent is a pact slot whatever it says.
+    internal static IEnumerator WithShiftSpend(
+        IEnumerator action, GameLocationCharacter actingCharacter, bool pactOnly = false)
     {
         var first = true;
         var shift = false;
@@ -1090,12 +1130,22 @@ internal static class SpellPointsContext
             _shiftScopes++;
             _spendShift = shift;
 
+            if (pactOnly)
+            {
+                BeginPactOnlySpend();
+            }
+
             try
             {
                 more = action.MoveNext();
             }
             finally
             {
+                if (pactOnly)
+                {
+                    EndPactOnlySpend();
+                }
+
                 _shiftScopes--;
                 _spendShift = outerShift;
             }

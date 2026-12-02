@@ -322,4 +322,30 @@ public static class GameLocationActionManagerPatcher
             }
         }
     }
+
+    //PATCH: a reaction confirmed with a choice that can't be paid for is handled as a pass (#129): a spell list or
+    // level that can't pay, the free 2024 Divine Smite already used, an Eldritch Smite with no pact slot left. Every
+    // answer arrives here: the player's through the reaction command on every computer, the AI's and the
+    // automated ones directly (AiLocationManager.DelayedReactionResponse, DelayedProcessAutomatedReactionRequest),
+    // which every computer simulating the battle runs alike. The game's own decline then removes the request, ends
+    // the effect it made for the reaction and tells the request it was turned down; the action that waited for it
+    // goes on. The Shift state registered for the answer is taken, so it can't choose the payer of a later spend.
+    // Requests ReactionChoiceContext doesn't check keep the game's handling.
+    [HarmonyPatch(typeof(GameLocationActionManager), nameof(GameLocationActionManager.ProcessReactionRequest))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class ProcessReactionRequest_Patch
+    {
+        [UsedImplicitly]
+        public static void Prefix(ReactionRequest reactionRequest, ref bool validated)
+        {
+            if (!validated || ReactionChoiceContext.IsCurrentChoiceLegal(reactionRequest))
+            {
+                return;
+            }
+
+            validated = false;
+            SpellPointsContext.TakeShift(reactionRequest.Character?.RulesetCharacter);
+        }
+    }
 }

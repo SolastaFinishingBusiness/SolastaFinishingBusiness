@@ -1050,10 +1050,9 @@ internal static class GLBM
                                         NotificationTag: InvocationsBuilders.EldritchSmiteTag
                                     })
                                 {
-                                    var pactMagicMaxSlots = SharedSpellsContext.GetWarlockMaxSlots(hero);
-                                    var pactMagicUsedSlots = SharedSpellsContext.GetWarlockUsedSlots(hero);
-
-                                    remaining = pactMagicMaxSlots - pactMagicUsedSlots;
+                                    // the same test as its slot row and its confirmation
+                                    // (ReactionRequestSpendSpellSlotExtended, ReactionChoiceContext)
+                                    remaining = SharedSpellsContext.HasPactSlotLeft(hero) ? 1 : 0;
                                 }
 
                                 if (remaining <= 0)

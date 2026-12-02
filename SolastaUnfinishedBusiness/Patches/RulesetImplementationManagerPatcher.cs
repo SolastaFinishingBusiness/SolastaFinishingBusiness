@@ -48,6 +48,16 @@ public static class RulesetImplementationManagerPatcher
         {
             //PATCH: setup repertoire for spells cast through invocation
             __result.spellRepertoire ??= invocation.invocationRepertoire;
+
+            //PATCH: an invocation paid with a pact slot (SharedSpellsContext.SpendsPactSlot) is cast at the pact
+            // slot level. The game takes the level from the list's GetLowestAvailableSlotLevel (IL_001f-0029),
+            // which for a multiclass caster with no pact slot left answers another class's level; the cast is then
+            // stopped before anything is spent (CharacterActionMagicEffectPatcher), but its level is the pact one.
+            if (SharedSpellsContext.SpendsPactSlot(invocation, invocation.invocationRepertoire) &&
+                invocation.invocationRepertoire.GetCaster()?.GetOriginalHero() is { } hero)
+            {
+                __result.SlotLevel = SharedSpellsContext.GetWarlockSpellLevel(hero);
+            }
         }
     }
 

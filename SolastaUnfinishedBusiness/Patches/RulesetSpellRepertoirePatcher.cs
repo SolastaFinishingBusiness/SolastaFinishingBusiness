@@ -131,6 +131,29 @@ public static class RulesetSpellRepertoirePatcher
             // the caster's original hero: a shape-changed form isn't a hero and isn't in spell points mode
             var hero = __instance.GetCaster()?.GetOriginalHero();
 
+            // Eldritch Smite and the invocations that consume a spell slot spend one Warlock pact slot, written the
+            // way the hero keeps it: a lone Warlock's own slot at the pact slot level, or the pact slot counted in
+            // every shared spell list of a multiclass caster (SpendWarlockSlots). Shift, the "spend pact slots
+            // first" setting and spell points don't choose here.
+            if (SpellPointsContext.PactOnlySpend &&
+                hero != null &&
+                SharedSpellsContext.GetWarlockSpellRepertoire(hero) is { } warlockRepertoire)
+            {
+                if (SharedSpellsContext.IsMulticaster(hero))
+                {
+                    foreach (var spellRepertoire in SharedSpellsContext.GetSharedSpellLists(hero))
+                    {
+                        SpendWarlockSlots(spellRepertoire, hero);
+                    }
+                }
+                else
+                {
+                    ConsumeSlot(warlockRepertoire, SharedSpellsContext.GetWarlockSpellLevel(hero));
+                }
+
+                return;
+            }
+
             // Shift counts only for a spend whose command carries it (a cast, the Spend Spell Slot action, Flexible
             // Casting), which hands it over through SpellPointsContext. Every other spend that arrives here is
             // decided with Shift up and leaves the state registered on the character alone.
@@ -332,6 +355,18 @@ public static class RulesetSpellRepertoirePatcher
             List<int> availableSlotLevels,
             ref bool __result)
         {
+            // A spell list whose casting feature can't upcast (a Tiefling's racial Hellish Rebuke) has no upcast
+            // choices, also on a hero who has higher-level uses of it: asked with or without a list. The casting
+            // panel only asks this for lists with unique level slots (SpellActivationBox.BindSpell), but every
+            // other reader gets the same answer.
+            if (ReactionChoiceContext.IsFixedLevel(__instance))
+            {
+                availableSlotLevels?.Clear();
+                __result = false;
+
+                return false;
+            }
+
             if (availableSlotLevels != null || !RemovesGapLevels(__instance, out _, out _))
             {
                 return true;

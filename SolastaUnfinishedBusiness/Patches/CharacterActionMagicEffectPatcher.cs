@@ -369,6 +369,18 @@ public static class CharacterActionMagicEffectPatcher
             return false;
         }
 
+        // Ends a cast the way the game ends one that fails (the spell failure branch below): the action is marked
+        // failed and its effect ends without having done anything. Nothing was spent and the invocation isn't
+        // marked used, as that happens in SpendMagicEffectUses. The Shift state registered for the cast is taken,
+        // as SpendMagicEffectUses would have, so it can't choose the payer of a later spend. Every computer runs
+        // this from the same state.
+        private static void FailUnpaidInvocation(CharacterActionMagicEffect action, RulesetEffect rulesetEffect)
+        {
+            action.ExecutionFailed = true;
+            rulesetEffect.Terminate(false);
+            SpellPointsContext.TakeShift(action.ActingCharacter?.RulesetCharacter);
+        }
+
         private static IEnumerator ExecuteImpl(CharacterActionMagicEffect __instance)
         {
             var baseDefinition = __instance.GetBaseDefinition();
@@ -605,6 +617,16 @@ public static class CharacterActionMagicEffectPatcher
 
             // BEGIN PATCH
 
+            //PATCH: an invocation paid with a pact slot that has none left to take (or was already used since the
+            // long rest) is stopped before anything of it happens. It can still arrive here when the slot was spent
+            // after it was chosen (another action in between, a command crossing it in multiplayer). Checked here,
+            // before the initiation hooks, and again right before the spend below, with no yield in between.
+            if (SharedSpellsContext.IsUnavailablePactSlotInvocation(rulesetEffect))
+            {
+                FailUnpaidInvocation(__instance, rulesetEffect);
+                yield break;
+            }
+
             //PATCH: support for `IFilterRulesetEffectTargets` (Evocation wizard)
             var filters = actingCharacter.RulesetActor.GetSubFeaturesByType<IFilterRulesetEffectTargets>();
             targets.RemoveAll(c => !filters.All(f => f.CanAffectTarget(rulesetEffect, actingCharacter, c)));
@@ -646,6 +668,13 @@ public static class CharacterActionMagicEffectPatcher
             }
 
             // END PATCH
+
+            //PATCH: the hooks above can yield, so the invocation's pact slot is checked again right before it is spent
+            if (SharedSpellsContext.IsUnavailablePactSlotInvocation(rulesetEffect))
+            {
+                FailUnpaidInvocation(__instance, rulesetEffect);
+                yield break;
+            }
 
             __instance.SpendMagicEffectUses();
 

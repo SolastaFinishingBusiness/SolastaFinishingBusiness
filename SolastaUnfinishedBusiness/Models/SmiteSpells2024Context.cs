@@ -29,7 +29,7 @@ public static class SmiteSpells2024Context
 
     internal static readonly List<ConditionDefinition> SmiteConditions = [];
 
-    private static readonly ConditionDefinition ConditionMarkUsedFreeSmite = ConditionDefinitionBuilder
+    internal static readonly ConditionDefinition ConditionMarkUsedFreeSmite = ConditionDefinitionBuilder
         .Create("ConditionMarkUsedFreeSmite")
         .SetGuiPresentationNoContent(true)
         .SetSilent(Silent.Always)
@@ -537,6 +537,59 @@ internal class ReactionRequestSelectSmiteSlot : ReactionRequestCastSpell
 
     public override int SelectedSubOption => _selectedOption;
     public override string SuboptionTag => "DivineSmite";
+
+    // Whether the free Divine Smite can be taken now: the prompt offers it and the use isn't spent. Read again
+    // each time, so a use spent while the prompt is open counts.
+    private bool FreeUseAvailableNow =>
+        _hasFreeUse &&
+        !Character.RulesetCharacter.HasAnyConditionOfType(SmiteSpells2024Context.ConditionMarkUsedFreeSmite.Name);
+
+    // Whether the request's spell list has a slot of "slotLevel" left for the smite (as BuildSlotSubOptions offers
+    // the rows), the smite's own level or above.
+    private bool HasSlotAt(RulesetSpellRepertoire spellRepertoire, int slotLevel)
+    {
+        if (spellRepertoire == null || slotLevel < _spellLevel)
+        {
+            return false;
+        }
+
+        spellRepertoire.GetSlotsNumber(slotLevel, out var remaining, out _);
+
+        return remaining > 0;
+    }
+
+    // Whether the choice the request holds can be paid for: the free row (slot level 0, only when the prompt has
+    // it) while the free use is unspent, or a paid level with a slot left (ReactionChoiceContext, which checks the
+    // confirmation on every computer).
+    internal bool IsCurrentChoiceLegal()
+    {
+        if (reactionParams.RulesetEffect is not RulesetEffectSpell spellEffect)
+        {
+            return true;
+        }
+
+        var slotLevel = spellEffect.SlotLevel;
+
+        if (_hasFreeUse && slotLevel == 0)
+        {
+            return FreeUseAvailableNow;
+        }
+
+        return HasSlotAt(spellEffect.SpellRepertoire, slotLevel);
+    }
+
+    // Whether any row of the prompt can be paid for: the free use, or one of the paid levels it lists.
+    internal bool HasLegalChoice()
+    {
+        if (FreeUseAvailableNow)
+        {
+            return true;
+        }
+
+        var spellRepertoire = (reactionParams.RulesetEffect as RulesetEffectSpell)?.SpellRepertoire;
+
+        return SubOptionsAvailability.Keys.Any(slotLevel => slotLevel > 0 && HasSlotAt(spellRepertoire, slotLevel));
+    }
 
     public override string FormatTitle()
     {

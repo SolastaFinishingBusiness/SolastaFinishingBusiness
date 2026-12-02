@@ -42,6 +42,25 @@ public static class LocalCommandManagerPatcher
     [UsedImplicitly]
     public static class ProcessReactionRequest_Patch
     {
+        //PATCH: a confirmed option the request doesn't offer as available is handled as a pass (#129). The
+        // reaction answer reaches every computer here, after the received Shift state is applied
+        // (MultiplayerPatcher, first priority) and before the game applies the option with SelectSubOption, so
+        // every computer turns the same answer down. The Shift state registered for it is taken, so it can't choose
+        // the payer of a later spend. The choice the request then holds is checked again when the game handles it
+        // (GameLocationActionManagerPatcher), which also covers answers that don't come through here.
+        [UsedImplicitly]
+        public static void Prefix(ReactionRequest reactionRequest, ref bool validated, ref int subOption)
+        {
+            if (!validated || ReactionChoiceContext.IsOfferedOption(reactionRequest, subOption))
+            {
+                return;
+            }
+
+            validated = false;
+            subOption = -1;
+            SpellPointsContext.TakeShift(reactionRequest.Character?.RulesetCharacter);
+        }
+
         [UsedImplicitly]
         public static void Postfix(ReactionRequest reactionRequest, bool validated)
         {

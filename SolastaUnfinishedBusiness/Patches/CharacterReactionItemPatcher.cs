@@ -10,6 +10,7 @@ using SolastaUnfinishedBusiness.Api.Helpers;
 using SolastaUnfinishedBusiness.CustomUI;
 using SolastaUnfinishedBusiness.Interfaces;
 using SolastaUnfinishedBusiness.Models;
+using SolastaUnfinishedBusiness.Subclasses.Builders;
 using UnityEngine;
 
 namespace SolastaUnfinishedBusiness.Patches;
@@ -116,6 +117,12 @@ public static class CharacterReactionItemPatcher
 
             //PATCH: each slot level option shows what would pay for it, the prompt's spell included (SPELL_POINTS)
             PaintSlotOptions(__instance);
+
+            //PATCH: a prompt with no choice that can be paid for can't be confirmed, only passed
+            // (ReactionChoiceContext). The game's React button sends the selected option or the request's own
+            // choice without checking either (ReactionModal.OnReact); the confirmation is also checked on every
+            // computer when it is handled (LocalCommandManagerPatcher, GameLocationActionManagerPatcher).
+            UpdateReactButton(__instance);
 
             //BUGFIX: vanilla is collecting KI Points instead of Sorcery Points
             var reactionParams = __instance.reactionRequest.ReactionParams;
@@ -252,21 +259,41 @@ public static class CharacterReactionItemPatcher
             //BUGFIX: replaces `GetSelectedSubItem` to fix reaction selection crashes
             // Default one selects last item that is Selected, regardless if it is active or not, leading to wrong spell slots for smites being selected
             // This implementation returns first item that is both Selected and active
-            __result = 0;
+            // With none selected it is the first active option that can be chosen (its toggle is interactable), or
+            // -1 when there is none: the confirmation then keeps the choice the request holds
+            // (LocalCommandManager.ProcessReactionRequest skips SelectSubOption for -1), instead of applying a
+            // greyed-out first option.
+            __result = -1;
 
             var itemsTable = __instance.subItemsTable;
+            var firstChoosable = -1;
 
             for (var index = 0; index < itemsTable.childCount; ++index)
             {
                 var item = itemsTable.GetChild(index).GetComponent<CharacterReactionSubitem>();
 
-                if (!item.gameObject.activeSelf || !item.Selected)
+                if (!item.gameObject.activeSelf)
+                {
+                    continue;
+                }
+
+                if (firstChoosable < 0 && item.Toggle && item.Toggle.interactable)
+                {
+                    firstChoosable = index;
+                }
+
+                if (!item.Selected)
                 {
                     continue;
                 }
 
                 __result = index;
                 break;
+            }
+
+            if (__result < 0)
+            {
+                __result = firstChoosable;
             }
 
             return false;
@@ -308,8 +335,12 @@ public static class CharacterReactionItemPatcher
                 repertoire = activeSpell.SpellRepertoire;
                 slotLevel = activeSpell.SlotLevel;
                 break;
-            // a slot spent with no spell behind it (Divine Smite and the like), through the list the request names
+            // a slot spent with no spell behind it (Divine Smite and the like), through the list the request names;
+            // the mod's Spend Spell Slot prompt can also cast a spell (Elemental Infusion), whose free casts count
             case ReactionRequestSpendSpellSlot or ReactionRequestSpendSpellSlotExtended:
+                activeSpell = request is ReactionRequestSpendSpellSlotExtended
+                    ? reactionParams.RulesetEffect as RulesetEffectSpell
+                    : null;
                 repertoire = reactionParams.SpellRepertoire;
                 slotLevel = reactionParams.IntParameter;
                 break;
@@ -335,6 +366,56 @@ public static class CharacterReactionItemPatcher
         slotLevel = options.Keys.ElementAt(selected);
 
         return true;
+    }
+
+    // Items whose React button this turned off: items are reused for other prompts, and the game's Bind never
+    // turns the button back on itself.
+    private static readonly HashSet<CharacterReactionItem> ReactTurnedOff = [];
+
+    private static void UpdateReactButton(CharacterReactionItem item)
+    {
+        var button = item.ReactButton;
+
+        if (!button)
+        {
+            return;
+        }
+
+        if (!ReactionChoiceContext.HasLegalChoice(item.ReactionRequest))
+        {
+            button.interactable = false;
+            ReactTurnedOff.Add(item);
+        }
+        else if (ReactTurnedOff.Remove(item))
+        {
+            button.interactable = true;
+        }
+    }
+
+    // Whether the prompt spends a Warlock pact slot only (Eldritch Smite): whatever Shift or the spell points
+    // pool say, it shows the pact slot and no points (its spend is pact-only, SpellPointsContext.PactOnlySpend).
+    // Told from the request itself, not from the payer: an ordinary Divine Smite can be paid with a pact slot too.
+    private static bool IsPactOnly(CharacterReactionItem item)
+    {
+        return item.ReactionRequest is ReactionRequestSpendSpellSlotExtended &&
+               item.ReactionRequest.ReactionParams?.StringParameter == InvocationsBuilders.EldritchSmiteTag;
+    }
+
+    // What would pay for one option of the prompt: a pact slot for a pact-only prompt (the Warlock's own slot for
+    // a lone Warlock), otherwise what the spend would decide with the Shift key as it is held now.
+    private static SpellPointsContext.SpellPayer PayerOf(
+        CharacterReactionItem item, RulesetCharacter caster, RulesetEffectSpell activeSpell,
+        RulesetSpellRepertoire repertoire, int slotLevel)
+    {
+        if (!IsPactOnly(item))
+        {
+            return SpellPointsContext.WhatPaysAtLevel(caster, activeSpell, repertoire, slotLevel,
+                Global.IsShiftPressed);
+        }
+
+        return SharedSpellsContext.IsMulticaster(caster.GetOriginalHero())
+            ? SpellPointsContext.SpellPayer.PactSlots
+            : SpellPointsContext.SpellPayer.OwnSlots;
     }
 
     // Paints the slot level options of a slot-spending prompt by what would pay for each of them, asked the same
@@ -369,8 +450,7 @@ public static class CharacterReactionItemPatcher
             var option = item.subItemsTable.GetChild(index++).GetComponent<CharacterReactionSubitem>();
 
             CharacterReactionSubitemPatcher.PaintSlots(option, repertoire, slotLevel,
-                SpellPointsContext.WhatPaysAtLevel(caster, activeSpell, repertoire, slotLevel, Global.IsShiftPressed),
-                true);
+                PayerOf(item, caster, activeSpell, repertoire, slotLevel), true, IsPactOnly(item));
         }
     }
 
@@ -385,8 +465,7 @@ public static class CharacterReactionItemPatcher
         var poolPays =
             TryGetSlotChoice(item, out var activeSpell, out var repertoire, out var slotLevel) &&
             slotLevel is >= 1 and <= SpellPointsRules.MaxSpellLevel &&
-            SpellPointsContext.WhatPaysAtLevel(caster, activeSpell, repertoire, slotLevel, Global.IsShiftPressed) ==
-            SpellPointsContext.SpellPayer.SpellPoints;
+            PayerOf(item, caster, activeSpell, repertoire, slotLevel) == SpellPointsContext.SpellPayer.SpellPoints;
 
         if (!poolPays)
         {

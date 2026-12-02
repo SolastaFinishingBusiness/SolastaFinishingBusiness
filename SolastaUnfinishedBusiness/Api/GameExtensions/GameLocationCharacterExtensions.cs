@@ -220,6 +220,17 @@ public static class GameLocationCharacterExtensions
         var ruleCaster = caster.RulesetCharacter;
         var slotLevel = ruleCaster.GetLowestSlotLevelAndRepertoireToCastSpell(spell, out var repertoire);
 
+        // A hero's cast uses a spell list and level it can legally pay with (ReactionChoiceContext): the game's
+        // pick when it is legal, else another level or another list that has the spell ready (a Wizard's book
+        // with the spell scribed but not prepared, a list that can't upcast), found before the effect is made.
+        if (ruleCaster is RulesetCharacterHero &&
+            ReactionChoiceContext.TryResolve(ruleCaster, spell, repertoire, slotLevel,
+                out var resolvedRepertoire, out var resolvedLevel))
+        {
+            repertoire = resolvedRepertoire;
+            slotLevel = resolvedLevel;
+        }
+
         if (slotLevel < spell.SpellLevel || repertoire == null)
         {
             yield break;
@@ -834,6 +845,16 @@ public static class GameLocationCharacterExtensions
                         isValid = false;
                     }
                 }
+            }
+
+            // An invocation paid with a pact slot offers the action only while it can be cast: a pact slot left,
+            // its long-rest use unspent and its components valid (the game's CanCastInvocation, whose slot check
+            // RulesetInvocationPatcher answers with the pact slots). Other invocations keep being looked at.
+            if (isValid &&
+                SharedSpellsContext.SpendsPactSlot(invocation, invocation.invocationRepertoire) &&
+                !character.CanCastInvocation(invocation))
+            {
+                isValid = false;
             }
 
             if (isValid)

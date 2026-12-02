@@ -22,15 +22,27 @@ internal sealed class ReactionRequestSpendSpellSlotExtended : ReactionRequest
 
         if (actionParams.StringParameter == InvocationsBuilders.EldritchSmiteTag)
         {
-            var minLevel = SharedSpellsContext.GetWarlockSpellLevel(hero);
+            // Eldritch Smite spends a pact slot only: one row, the pact slot level, available while a pact slot is
+            // left (the same test as its offer in GLBM and its confirmation in ReactionChoiceContext), not while
+            // the level holds some other slot
+            var pactLevel = SharedSpellsContext.GetWarlockSpellLevel(hero);
+            var pactSlotLeft = SharedSpellsContext.HasPactSlotLeft(hero);
 
-            selected = MulticlassGameUi.AddAvailableSubLevels(SubOptionsAvailability, hero, spellRepertoire,
-                minLevel, minLevel);
+            SubOptionsAvailability.Add(pactLevel, pactSlotLeft);
+            selected = pactSlotLeft ? 0 : -1;
         }
         else
         {
+            // a spell this prompt casts (Elemental Infusion, Rescue the Dying) from a list that can't upcast is
+            // offered at its own level only
+            var minLevel = actionParams.IntParameter;
+            var maxLevel = actionParams.RulesetEffect is RulesetEffectSpell &&
+                           ReactionChoiceContext.IsFixedLevel(spellRepertoire)
+                ? minLevel
+                : 0;
+
             selected = MulticlassGameUi.AddAvailableSubLevels(SubOptionsAvailability, hero, spellRepertoire,
-                actionParams.IntParameter);
+                minLevel, maxLevel);
         }
 
         if (selected >= 0)
@@ -77,8 +89,17 @@ internal sealed class ReactionRequestSpendSpellSlotExtended : ReactionRequest
             ReactionParams.StringParameter));
     }
 
+    // The level chosen is the action's (IntParameter, which the spend and Elemental Infusion's callback read) and,
+    // when the prompt casts a spell, the spell's too, so the cast, its payment and its effects agree.
     public override void SelectSubOption(int option)
     {
-        ReactionParams.IntParameter = SubOptionsAvailability.Keys.ToArray()[option];
+        var slotLevel = SubOptionsAvailability.Keys.ToArray()[option];
+
+        ReactionParams.IntParameter = slotLevel;
+
+        if (ReactionParams.RulesetEffect is RulesetEffectSpell spellEffect)
+        {
+            spellEffect.SlotLevel = slotLevel;
+        }
     }
 }

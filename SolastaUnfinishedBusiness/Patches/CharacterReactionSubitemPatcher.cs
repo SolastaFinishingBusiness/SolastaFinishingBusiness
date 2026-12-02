@@ -46,9 +46,12 @@ public static class CharacterReactionSubitemPatcher
     //   Anything else (a free cast): no pips and no hover text.
     // "repaint" is set when the option is painted again without the game having rebound it (the Shift key
     // changed, or the prompt supplies the exact payer): the pips are first put back the way the game draws them.
+    // "pactOnly" is set for a prompt that only ever spends a pact slot (Eldritch Smite): a multiclass caster's
+    // option shows the pact slots alone, and the hover text counts the pact slots spent, also in slot mode. The
+    // game's Bind sets the hover text again whenever the option is reused for another prompt.
     internal static void PaintSlots(
         CharacterReactionSubitem instance, RulesetSpellRepertoire spellRepertoire, int slotLevel,
-        SpellPointsContext.SpellPayer payer, bool repaint)
+        SpellPointsContext.SpellPayer payer, bool repaint, bool pactOnly = false)
     {
         var character = spellRepertoire?.GetCaster();
 
@@ -99,9 +102,19 @@ public static class CharacterReactionSubitemPatcher
         else
         {
             //PATCH: creates different slots colors and pop up messages depending on slot types
+            // a pact-only option hides the shared slots' pips, as a pool-paid level hides its stand-in slot
             MulticlassGameUi.PaintPactSlotsAlternate(
-                hero, totalSlotsCount, totalSlotsRemainingCount, slotLevel, table, poolReaches,
+                hero, totalSlotsCount, totalSlotsRemainingCount, slotLevel, table, poolReaches || pactOnly,
                 payer == SpellPointsContext.SpellPayer.PactSlots);
+        }
+
+        // a pact-only option counts the pact slots spent, not the level's other slots
+        if (pactOnly && character.GetOriginalHero() is { } pactHero)
+        {
+            table.GetComponent<GuiTooltip>().Content = Gui.Format("Screen/&SpellSlotsUsedShortDescription",
+                SharedSpellsContext.GetWarlockUsedSlots(pactHero).ToString());
+
+            return;
         }
 
         // a level with real slots only: the game's hover text counts them
