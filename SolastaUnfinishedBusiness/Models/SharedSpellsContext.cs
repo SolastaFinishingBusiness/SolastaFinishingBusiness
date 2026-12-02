@@ -214,6 +214,9 @@ internal static class SharedSpellsContext
     // left (RulesetSpellRepertoirePatcher). So a spell is added only when that first list is the Warlock's and a
     // pact slot is left: the cast is then paid by a pact slot at its own level. A spell the first list is another
     // one for (a Paladin and Warlock spell, Paladin list first) would be cast at its own level, which nothing pays.
+    // Only the lists that lead to CastMagic's cast get these spells (FillAvailableMagicEffectListForCasting): the
+    // AI's other readers of FillAvailableMagicEffectList (teleport positions, special moves) don't cast through
+    // CastMagic, so a spell added for them would be used at its own level or not cast at all.
     internal static void AddPactSlotLevelSpells(RulesetCharacter character, List<IMagicEffect> availableMagicEffects)
     {
         if (!Main.Settings.AlwaysSpendPactSlotsFirst || character is not RulesetCharacterHero hero)
@@ -242,6 +245,28 @@ internal static class SharedSpellsContext
                 availableMagicEffects.Add(spell);
             }
         }
+    }
+
+    // Stands in for RulesetCharacter.FillAvailableMagicEffectList where the AI builds the spells it plans and casts
+    // with CastMagic (SituationalInformation.InitializeAvailableMagicEffectList and CastMagic's own list): the
+    // game's list, plus the Warlock spells CastMagic would pay with a pact slot (AddPactSlotLevelSpells). Both
+    // callers ask for spells usable without an upcast; a list of cantrips only gets nothing added.
+    internal static void FillAvailableMagicEffectListForCasting(
+        RulesetCharacter character,
+        List<IMagicEffect> availableMagicEffects,
+        bool onlyIncludeUseableWithoutUpcast,
+        bool sortBySpellLevel,
+        bool onlyCantrips)
+    {
+        character.FillAvailableMagicEffectList(
+            availableMagicEffects, onlyIncludeUseableWithoutUpcast, sortBySpellLevel, onlyCantrips);
+
+        if (!onlyIncludeUseableWithoutUpcast || onlyCantrips)
+        {
+            return;
+        }
+
+        AddPactSlotLevelSpells(character, availableMagicEffects);
     }
 
     // Takes the pact slots out of the game's answer for one level of a shared spell list where they are left out
