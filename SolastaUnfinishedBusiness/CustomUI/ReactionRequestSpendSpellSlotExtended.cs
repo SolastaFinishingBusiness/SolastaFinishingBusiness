@@ -43,6 +43,27 @@ internal sealed class ReactionRequestSpendSpellSlotExtended : ReactionRequest
 
             selected = MulticlassGameUi.AddAvailableSubLevels(SubOptionsAvailability, hero, spellRepertoire,
                 minLevel, maxLevel);
+
+            // A spell's rows are available by what can pay for the spell (ReactionChoiceContext), so a level a
+            // free cast pays (Spell Mastery, an unused Signature Spell) is available with no slot left, and the
+            // level the cast was resolved to (MyReactToCastSpell) stays selected when it is legal.
+            if (actionParams.RulesetEffect is RulesetEffectSpell spellEffect)
+            {
+                var caster = actionParams.ActingCharacter.RulesetCharacter;
+
+                foreach (var slotLevel in SubOptionsAvailability.Keys.ToArray())
+                {
+                    SubOptionsAvailability[slotLevel] = ReactionChoiceContext.IsLegal(
+                        caster, spellRepertoire, spellEffect.SpellDefinition, slotLevel);
+                }
+
+                var levels = SubOptionsAvailability.Keys.ToArray();
+                var resolved = Array.IndexOf(levels, minLevel);
+
+                selected = resolved >= 0 && SubOptionsAvailability[minLevel]
+                    ? resolved
+                    : Array.FindIndex(levels, slotLevel => SubOptionsAvailability[slotLevel]);
+            }
         }
 
         if (selected >= 0)

@@ -244,6 +244,10 @@ public static class CharacterReactionItemPatcher
 
             //PATCH: an item in the pool no longer follows the Shift key (SPELL_POINTS)
             ShiftKeyWatcher.Stop(__instance.gameObject);
+
+            //PATCH: a React button turned off for an unpayable prompt is turned back on before the item goes back to
+            // the pool, and the item is no longer held (CharacterReactionItemPatcher.UpdateReactButton)
+            ReleaseReactButton(__instance);
         }
     }
 
@@ -371,6 +375,14 @@ public static class CharacterReactionItemPatcher
     // Items whose React button this turned off: items are reused for other prompts, and the game's Bind never
     // turns the button back on itself.
     private static readonly HashSet<CharacterReactionItem> ReactTurnedOff = [];
+
+    private static void ReleaseReactButton(CharacterReactionItem item)
+    {
+        if (ReactTurnedOff.Remove(item) && item && item.ReactButton)
+        {
+            item.ReactButton.interactable = true;
+        }
+    }
 
     private static void UpdateReactButton(CharacterReactionItem item)
     {

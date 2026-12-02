@@ -239,13 +239,19 @@ internal static class ReactionChoiceContext
     }
 
     // Whether the option a player or the computer confirmed (its index in the request's options, -1 for "keep the
-    // choice the request holds") is one the request has and offers as available. Applies to checked requests only:
-    // the mod's other prompts give their own meaning to the number (an Eldritch Blast move packs its answer in it).
+    // choice the request holds", the only negative value the game skips SelectSubOption for) is one the request
+    // has and offers as available. Applies to checked requests only: the mod's other prompts give their own
+    // meaning to the number (an Eldritch Blast move packs its answer in it).
     internal static bool IsOfferedOption([CanBeNull] ReactionRequest request, int subOption)
     {
-        if (!IsChecked(request) || subOption < 0)
+        if (!IsChecked(request) || subOption == -1)
         {
             return true;
+        }
+
+        if (subOption < 0)
+        {
+            return false;
         }
 
         var options = request.SubOptionsAvailability;
