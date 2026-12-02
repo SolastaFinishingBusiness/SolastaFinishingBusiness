@@ -309,12 +309,12 @@ public static partial class Tabletop2024Context
         }
         else
         {
-            // the same table SpellPointsContext.SwitchFeatureDefinitionCastSpellSlots gives a level 2 Paladin, so
-            // running this switch after startup (from the menu, a preset or a host's settings) never puts the
-            // ordinary slot table back while alternate spell points are on
-            FeatureDefinitionCastSpells.CastSpellPaladin.slotsPerLevels = Main.Settings.UseAlternateSpellPointsSystem
-                ? SpellPointsContext.SpellPointsHalfCastingSlots
-                : SharedSpellsContext.HalfCastingSlots;
+            // The shared definition always holds the ordinary slot table, as SpellPointsContext
+            // .SwitchFeatureDefinitionCastSpellSlots writes it at startup: a spell list in spell points mode gets its
+            // points table from SpellPointsContext.GetCapacityTable, and one in slot mode reads this table. So
+            // running this switch after startup (from the menu, a preset, or a client taking the host's settings)
+            // leaves every computer with the same table, whatever the spell points setting.
+            FeatureDefinitionCastSpells.CastSpellPaladin.slotsPerLevels = SharedSpellsContext.HalfCastingSlots;
             SharedSpellsContext.ClassCasterType[PaladinClass] =
                 FeatureDefinitionCastSpellBuilder.CasterProgression.Half;
         }
