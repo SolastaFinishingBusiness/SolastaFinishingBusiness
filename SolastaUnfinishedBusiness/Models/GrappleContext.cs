@@ -56,9 +56,7 @@ internal static class GrappleContext
         .SetEffectDescription(
             EffectDescriptionBuilder
                 .Create()
-                // Only an outer limit: CustomBehaviorGrapple.IsValid narrows targets to the grapple range
-                // (GetGrappleRange), whose largest value is well under 7 cells, so this limit never cuts it short.
-                .SetTargetingData(Side.All, RangeType.Distance, 7, TargetType.IndividualsUnique)
+                .SetTargetingData(Side.All, RangeType.Distance, 6, TargetType.IndividualsUnique)
                 .ExcludeCaster()
                 .SetImpactEffectParameters(Knock)
                 .Build())
