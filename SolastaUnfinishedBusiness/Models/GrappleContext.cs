@@ -1201,10 +1201,10 @@ internal static class GrappleContext
     // the creature really is and the range check sees the damage the drag caused. The wait is on game state only,
     // as the game's own waits are (GameLocationBattleManager.WaitForReactions, the IsCharacterActing loops), never
     // on a clock. It waits while the held creature is still in play and:
-    //  - its action chain has anything queued or running (the push, and what runs inside it at its end, such as the
-    //    mod's Cauterizing Flames prompt);
-    //  - a reaction request opened since the push was queued is still pending (compared by count, as
-    //    WaitForReactions does);
+    //  - its action chain is still busy (ActiveInChain): the push, and what runs inside it at its end, such as the
+    //    mod's Cauterizing Flames prompt;
+    //  - a reaction request group opened since the push was queued, in which the held creature reacts, acts or is
+    //    targeted, is still pending (NewPendingReactionsConcern);
     //  - a coroutine the action manager started since the push was queued, and that concerns the held creature
     //    (TiedToHeldCreature), is still running in its unstoppable list (GameLocationActionManager
     //    .unstoppableCoroutines). The game runs instant actions there (ExecuteInstantSingleAction, which the mod's
@@ -1218,15 +1218,25 @@ internal static class GrappleContext
     //  - the held creature leaving play: when a creature is removed the game discards its action chain
     //    (CharacterBodyDestroyed), and its Pushed and moving flags may be left set, so those flags aren't waited on;
     //  - a coroutine that threw: TA.Coroutine.Run catches the exception, logs it and sets IsSuspended (IL_0025 to
-    //    IL_0032), keeping its enumerator stack, and CoroutineList.Run only resets finished entries, so such an
-    //    entry would otherwise look like it's still running forever. A suspended one counts as over.
+    //    IL_0032), keeping its enumerator stack. The action manager only clears an action slot or a list entry once
+    //    its coroutine IsFinished, so a suspended one would otherwise look busy forever. A suspended unstoppable
+    //    coroutine counts as over, and so does the held creature's chain when its running action's coroutine is
+    //    suspended.
+    // What is left as the game has it: a reaction whose coroutine throws before it finishes leaves its group on the
+    // pending stack (ExecuteReactionRequestGroupAsync only pops it when it completes, IL_0304), and the game's own
+    // WaitForReactions then waits forever too (it loops while the count is above the one it started with,
+    // IL_0045 to IL_006F, with no other way out), so whatever action raised that reaction stalls already. This wait
+    // stalls in that case as well, rather than walking on past a reaction the game itself treats as unfinished.
     // The wait has no time limit: it ends when those effects end. One of them waiting for the grappler's own walk
     // would hold both; none of the kinds listed above does, but that isn't checked for every possible effect.
     //
-    // Multiplayer: every computer runs the same actions, reactions and damage for the same events, so the same
-    // coroutines are started and tied to the same creatures, and the walk resumes after the same events. The frame
-    // on which a coroutine ends (an animation finishing) differs between computers, as it does for the game's own
-    // waits on animations; what the walk waited for doesn't.
+    // Multiplayer. What is established: the wait reads only game state (action chains, the pending reaction stack,
+    // the action manager's coroutines), with no clock or input of its own, and every computer runs the walk step,
+    // the push and the effects it raises from the same lockstep events. What isn't: whether the set of coroutines
+    // and pending reactions is the same on every computer at the moment the push is queued (which decides what
+    // counts as new), and suspension, which happens only on a computer where an exception was thrown. Each computer
+    // resumes the walk once its own copy of those effects is over; that they resume after the same events isn't
+    // proven, and it hasn't been tested on two computers.
     private static IEnumerator WaitForDrag(DragPlan plan)
     {
         var actionService = ServiceRepository.GetService<IGameLocationActionService>();
@@ -1234,12 +1244,50 @@ internal static class GrappleContext
         var target = plan.Target;
 
         while (GameLocationCharacter.IsValidCharacter(target) &&
-               (ForcedMovementFallContext.IsActing(manager, target) ||
-                (actionService?.PendingReactionRequestGroups?.Count ?? 0) > plan.ReactionsBefore ||
+               (ActiveInChain(manager, target) ||
+                NewPendingReactionsConcern(actionService, plan.ReactionsBefore, target) ||
                 HasNewUnstoppable(manager, plan.CoroutinesBefore, target)))
         {
             yield return null;
         }
+    }
+
+    // Whether the creature's action chain is still busy (ForcedMovementFallContext.IsActing), unless the action
+    // running in it has a suspended coroutine: the chain then never moves on (the manager removes an action only
+    // when its coroutine IsFinished), so it counts as over.
+    private static bool ActiveInChain([CanBeNull] GameLocationActionManager manager, GameLocationCharacter character)
+    {
+        if (!ForcedMovementFallContext.IsActing(manager, character))
+        {
+            return false;
+        }
+
+        if (manager?.actionChainByCharacter == null ||
+            !manager.actionChainByCharacter.TryGetValue(character, out var slot) ||
+            slot?.actionQueue == null)
+        {
+            return true;
+        }
+
+        return !slot.actionQueue.Any(queueSlot => queueSlot?.actionCoroutine is { IsSuspended: true });
+    }
+
+    // Whether a reaction request group pushed since the push was queued, and concerning the held creature, is still
+    // pending. PendingReactionRequestGroups is a stack: the groups above the count taken when the push was queued
+    // are the new ones, and they are the first ones it enumerates. A group whose requests can't be read counts.
+    private static bool NewPendingReactionsConcern(
+        [CanBeNull] IGameLocationActionService actionService, int before, GameLocationCharacter target)
+    {
+        var groups = actionService?.PendingReactionRequestGroups;
+
+        if (groups == null || groups.Count <= before)
+        {
+            return false;
+        }
+
+        return groups
+            .Take(groups.Count - before)
+            .Any(group => group?.Requests == null || group.Requests.Any(request => Concerns(request, target)));
     }
 
     // The root enumerators of the coroutines running in the action manager's unstoppable list.
