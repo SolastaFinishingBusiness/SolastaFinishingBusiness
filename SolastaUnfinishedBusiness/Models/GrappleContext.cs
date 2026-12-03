@@ -1227,13 +1227,11 @@ internal static class GrappleContext
     // The wait has no time limit: it ends when those effects end. One of them waiting for the grappler's own walk
     // would hold both; none of the kinds listed above does, but that isn't checked for every possible effect.
     //
-    // Multiplayer. What is established: the wait reads only game state (action chains, the pending reaction stack,
-    // the action manager's coroutines), with no clock or input of its own, and every computer runs the walk step,
-    // the push and the effects it raises from the same lockstep events. What isn't: whether the set of coroutines
-    // and pending reactions is the same on every computer at the moment the push is queued (which decides what
-    // counts as new), and suspension, which happens only on a computer where an exception was thrown. Each computer
-    // resumes the walk once its own copy of those effects is over; that they resume after the same events isn't
-    // established.
+    // Multiplayer: the wait reads only game state (action chains, the pending reaction stack, the action manager's
+    // coroutines), with no clock or input of its own. Each computer takes its own snapshot of the pending reactions
+    // and running coroutines when it queues the push, so what counts as new is decided against that computer's own
+    // state; a coroutine is skipped as suspended only on a computer where it threw. Each computer resumes the walk
+    // once the effects that count on its own state are over.
     private static IEnumerator WaitForDrag(DragPlan plan)
     {
         var actionService = ServiceRepository.GetService<IGameLocationActionService>();
