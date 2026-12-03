@@ -187,10 +187,13 @@ public static class RulesetCharacterMonsterPatcher
                 .Do(provider => provider.TryAddExtraAttack(__instance));
 
             //PATCH: Allows changing damage and other stats of an attack mode
+            // IModifyWeaponAttackModeLast modifiers run after all the others (OrderBy is a stable sort, so the others
+            // keep their order)
             __instance.AttackModes
                 .ForEach(attackMode =>
                     __instance.GetSubFeaturesByType<IModifyWeaponAttackMode>()
-                        .ForEach(provider => provider.ModifyWeaponAttackMode(__instance, attackMode, null, false)));
+                        .OrderBy(provider => provider is IModifyWeaponAttackModeLast)
+                        .Do(provider => provider.ModifyWeaponAttackMode(__instance, attackMode, null, false)));
 
             //refresh character if needed after postfix
             if (_callRefresh)

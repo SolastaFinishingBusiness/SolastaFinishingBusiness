@@ -754,7 +754,9 @@ public static class RulesetCharacterHeroPatcher
                 weaponAttackModeModifiers.AddRange(item.GetSubFeaturesByType<IModifyWeaponAttackMode>());
             }
 
-            foreach (var modifier in weaponAttackModeModifiers)
+            // IModifyWeaponAttackModeLast modifiers run after all the others (OrderBy is a stable sort, so the others
+            // keep their order)
+            foreach (var modifier in weaponAttackModeModifiers.OrderBy(x => x is IModifyWeaponAttackModeLast))
             {
                 modifier.ModifyWeaponAttackMode(__instance, __result, weapon, canAddAbilityDamageBonus);
             }

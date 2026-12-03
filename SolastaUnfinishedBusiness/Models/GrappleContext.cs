@@ -56,7 +56,9 @@ internal static class GrappleContext
         .SetEffectDescription(
             EffectDescriptionBuilder
                 .Create()
-                .SetTargetingData(Side.All, RangeType.Distance, 6, TargetType.IndividualsUnique)
+                // Only an outer limit: CustomBehaviorGrapple.IsValid narrows targets to the grapple range
+                // (GetGrappleRange), whose largest value is well under 7 cells, so this limit never cuts it short.
+                .SetTargetingData(Side.All, RangeType.Distance, 7, TargetType.IndividualsUnique)
                 .ExcludeCaster()
                 .SetImpactEffectParameters(Knock)
                 .Build())
@@ -292,8 +294,8 @@ internal static class GrappleContext
     // Ends the holds this creature takes part in that can't go on: as the grappler and as the one held.
     // A hold ends when:
     //  - the held creature is farther from the grappler than the grapple range (GetGrappleRange), measured between
-    //    the cells they occupy. This also covers the range shrinking, e.g. Chaos Channeling ending at the end of
-    //    the grappler's turn, or Astral Reach's hand condition no longer holding;
+    //    the cells they occupy. This also covers the range shrinking, e.g. the Path of the Beast tail ending with
+    //    the rage, or Astral Reach's hand condition no longer holding;
     //  - the other side no longer exists or isn't on the map;
     //  - the held creature is dead (a dying or unconscious creature can still be held);
     //  - the grappler is dead, dying or unconscious. The grappler conditions' cancelling conditions and
@@ -498,8 +500,8 @@ internal static class GrappleContext
     }
 
     // The grapple range in cells: how far from its grappler a creature can be grappled and stay held. It is the
-    // reach of the grappler's unarmed attacks, made only of what lasts or applies to all of its unarmed attacks for
-    // as long as a condition lasts. Reach added for a single attack or action doesn't count.
+    // reach of the grappler's unarmed attacks, made only of lasting reach. Reach that only extends attacks doesn't
+    // count, for offering Grappler or for keeping a hold.
     //
     // Counted:
     //  - base reach 1; a monster form (Wild Shape, polymorph, a monster) uses its longest melee attack's reach,
@@ -507,13 +509,13 @@ internal static class GrappleContext
     //  - the Path of the Beast tail: 2 while its Form of the Beast condition lasts (it ends with the rage);
     //  - Astral Reach +1, only while its hand condition holds with the hold counted (ValidatorsCharacter
     //    .HasFreeHandConsiderGrapple takes a hand off for a hold, so it needs both hands free while holding);
-    //  - the Wendigo's Natural Lunger +1 (racial, every attack);
-    //  - Chaos Channeling +6 while its condition lasts (until the end of the monk's turn).
-    // Not counted:
-    //  - Force Knight's Force Drive (+6 to every attack mode while its condition lasts, without setting reach):
-    //    it launches weapons for an attack, not unarmed reach;
-    //  - the Lunging gambit, the Lunger style, Acrobat's quarterstaff and the spear feat: reach for melee weapons,
-    //    whose weapon checks can also pass for an unarmed attack when such a weapon is held.
+    //  - the Wendigo's Natural Lunger +1 (racial, every attack).
+    // Not counted, as they extend attacks only:
+    //  - Way of the Discordance's Chaos Channeling (unarmed strikes reach 30 feet until the end of the turn);
+    //  - Force Knight's Force Drive (+6 to every attack mode while its condition lasts, without setting reach);
+    //  - the Lunging gambit (+1 to melee attacks until the end of the turn).
+    // Also not counted: the Lunger style, Acrobat's quarterstaff and the spear feat, reach for melee weapons whose
+    // weapon checks can also pass for an unarmed attack when such a weapon is held.
     // The parts are read straight from features and conditions, not from the character's attack modes: those are
     // only rebuilt by RefreshAll, which RulesetActor.RemoveConditionOfCategory calls after the removal hooks run,
     // so they still show the old reach when ValidateGrapple runs for a removed condition.
@@ -551,11 +553,6 @@ internal static class GrappleContext
             {
                 range += 1;
             }
-        }
-
-        if (grappler.HasConditionOfType(WayOfTheDiscordance.ConditionChaosChannelingName))
-        {
-            range += 6;
         }
 
         return range;
@@ -974,8 +971,7 @@ internal static class GrappleContext
     // Player-controlled and AI-controlled walks both run CharacterActionMoveStepWalk, so both stop the same way. Every
     // computer runs the same walk step from the same lockstep events and makes the drag checks on its own copy of
     // the positions. The end-of-step wait reads local state (what was pending when the push was queued, and whether
-    // a coroutine was suspended by an exception), so computers may differ there; see WaitForDrag. Not tested on two
-    // computers.
+    // a coroutine was suspended by an exception), so computers may differ there; see WaitForDrag.
     //
     // If the wrappers couldn't be installed (the game's walk changed, see ExecuteImpl_Patch), the drag can't be
     // decided at those points. Then a step that needs a drag is refused at the start of the step instead
@@ -1239,7 +1235,7 @@ internal static class GrappleContext
     // and pending reactions is the same on every computer at the moment the push is queued (which decides what
     // counts as new), and suspension, which happens only on a computer where an exception was thrown. Each computer
     // resumes the walk once its own copy of those effects is over; that they resume after the same events isn't
-    // proven, and it hasn't been tested on two computers.
+    // established.
     private static IEnumerator WaitForDrag(DragPlan plan)
     {
         var actionService = ServiceRepository.GetService<IGameLocationActionService>();

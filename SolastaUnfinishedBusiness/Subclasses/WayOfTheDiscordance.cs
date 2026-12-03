@@ -26,10 +26,6 @@ namespace SolastaUnfinishedBusiness.Subclasses;
 public sealed class WayOfTheDiscordance : AbstractSubclass
 {
     private const string Name = "WayOfTheDiscordance";
-
-    // Chaos Channeling's condition (+6 cells of unarmed reach until the end of the monk's turn). Also read by
-    // GrappleContext.GetGrappleRange, as it lengthens the reach a grapple is kept at while it lasts.
-    internal const string ConditionChaosChannelingName = $"Condition{Name}ChaosChanneling";
     private const int TurmoilLevel = 6;
     private const int EntropicStrikesLevel = 11;
 
@@ -82,7 +78,7 @@ public sealed class WayOfTheDiscordance : AbstractSubclass
         // Chaos Channeling
 
         var conditionChaosChanneling = ConditionDefinitionBuilder
-            .Create(ConditionChaosChannelingName)
+            .Create($"Condition{Name}ChaosChanneling")
             .SetGuiPresentation(Category.Condition, ConditionSpiritGuardiansSelf)
             .SetSilent(Silent.WhenAddedOrRemoved)
             .AddCustomSubFeatures(new ModifyWeaponAttackModeChaosChanneling())
@@ -440,8 +436,14 @@ public sealed class WayOfTheDiscordance : AbstractSubclass
     // Chaos Channeling
     //
 
-    private sealed class ModifyWeaponAttackModeChaosChanneling : IModifyWeaponAttackMode
+    // Unarmed strikes reach 6 cells (30 feet) and deal necrotic damage while the condition lasts. The reach is set to
+    // 6, not raised by 6: it runs after every other attack mode modifier (IModifyWeaponAttackModeLast), so reach
+    // from Astral Reach, Natural Lunger or a reach weapon is already counted, and a reach of 6 or more is left as it
+    // is (then only the damage changes).
+    private sealed class ModifyWeaponAttackModeChaosChanneling : IModifyWeaponAttackModeLast
     {
+        private const int ChaosChannelingReach = 6;
+
         public void ModifyWeaponAttackMode
         (RulesetCharacter character,
             RulesetAttackMode attackMode,
@@ -453,7 +455,7 @@ public sealed class WayOfTheDiscordance : AbstractSubclass
                 return;
             }
 
-            attackMode.reachRange += 6;
+            attackMode.reachRange = System.Math.Max(attackMode.reachRange, ChaosChannelingReach);
             attackMode.reach = true;
 
             var damageForm = attackMode.EffectDescription.FindFirstDamageForm();
