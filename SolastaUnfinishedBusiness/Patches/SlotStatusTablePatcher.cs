@@ -103,6 +103,17 @@ public static class SlotStatusTablePatcher
 
             spellRepertoire.GetSlotsNumber(spellLevel, out var totalSlotsRemainingCount, out var totalSlotsCount);
 
+            // The box shows the points cost only while the pool is what a plain cast at this level would spend: once
+            // the pool can't afford the level and a pact slot pays it instead, the box shows the pact slots.
+            if (poolPays &&
+                !SpellPointsContext.CanSpellPointsPay(spellRepertoire, spellLevel) &&
+                SharedSpellsContext.HasPactSlotLeft(hero) &&
+                spellLevel <= SharedSpellsContext.GetWarlockSpellLevel(hero) &&
+                !SharedSpellsContext.PactSlotsLeftOutAt(hero, spellLevel))
+            {
+                poolPays = false;
+            }
+
             MulticlassGameUi.PaintPactSlots(
                 hero,
                 totalSlotsCount,
