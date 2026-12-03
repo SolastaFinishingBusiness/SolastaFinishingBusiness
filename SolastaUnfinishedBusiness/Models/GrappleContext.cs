@@ -293,9 +293,10 @@ internal static class GrappleContext
     //    the cells they occupy. This also covers the range shrinking, e.g. Chaos Channeling ending at the end of
     //    the grappler's turn, or Astral Reach's hand condition no longer holding;
     //  - the other side no longer exists or isn't on the map;
-    //  - the held creature is dead or dying.
-    // The grappler falling unconscious or incapacitated is handled by the grappler conditions' cancelling
-    // conditions and HandleReducedToZeroHpByEnemy, as before.
+    //  - the held creature is dead (a dying or unconscious creature can still be held);
+    //  - the grappler is dead, dying or unconscious. The grappler conditions' cancelling conditions and
+    //    HandleReducedToZeroHpByEnemy also end the hold then; checking here as well covers a grappler dropped by
+    //    something those don't see, such as an area's damage during a move.
     // Called after motion, when any condition is removed from a character (RulesetCharacter.OnConditionRemoved;
     // the condition list is already updated when it runs), and when a hero's equipment changes.
     internal static void ValidateGrapple([CanBeNull] RulesetCharacter character)
@@ -342,7 +343,8 @@ internal static class GrappleContext
         var grappled = GameLocationCharacter.GetFromActor(rulesetGrappled);
 
         if (grappled == null ||
-            rulesetGrappled.IsDeadOrDying ||
+            rulesetGrappled.IsDead ||
+            rulesetGrappler.IsDeadOrDyingOrUnconscious ||
             !grappler.IsWithinRange(grappled, GetGrappleRange(rulesetGrappler)))
         {
             // removing the held creature's condition also removes the grappler's tracker condition
@@ -373,7 +375,8 @@ internal static class GrappleContext
         // GetCharacterByGuid returns null for a grappler that no longer exists, and GetFromActor returns null for
         // one that isn't on the map: in both cases nobody holds this creature any more.
         if (grappler?.RulesetCharacter == null ||
-            rulesetGrappled.IsDeadOrDying ||
+            rulesetGrappled.IsDead ||
+            grappler.RulesetCharacter.IsDeadOrDyingOrUnconscious ||
             !grappler.IsWithinRange(grappled, GetGrappleRange(rulesetGrappler)))
         {
             rulesetGrappled.RemoveCondition(activeCondition);
@@ -938,8 +941,15 @@ internal static class GrappleContext
     //     the creature out of range, the grappler's walk stops there, before it leaves its cell, and the hold is
     //     kept: GameLocationCharacter.MoveInterrupted is set, which the walk reads in WaitForCanMove right after
     //     this hook; it then clears its path and aborts (CharacterActionMoveStepWalk.ExecuteImpl, IL_02F0 to
-    //     IL_034D), the same way the game stops a walk interrupted by a reaction. FinalizeMovement and the next
-    //     CharacterActionMove reset the flag, so it only stops this walk;
+    //     IL_034D), the same way the game stops a walk interrupted by a reaction. WaitForCanMove reads the flag at
+    //     its IL_005C and the walk exits before StartMoveTo (IL_08DB) and before the step's movement cost is
+    //     charged (IL_09F9), so the refused step isn't spent; earlier steps stay spent. FinalizeMovement and the
+    //     next CharacterActionMove reset the flag, so it only stops this walk. Nothing is moved at this point: the
+    //     held creature only moves once the grappler's own step has gone through its checks and been committed;
+    //     a step stopped by the grappler's own checks or a reaction after this hook leaves its plan unused.
+    //     The check counts both creatures together: the grappler on its next cell (so that cell is taken and the
+    //     one it leaves is free), and the held creature's pull through the solver's wall, height and occupant
+    //     checks; a one-cell landing applies its area effects once, through the push's own FinishMoveTo;
     //  2. at the end of the step (DragAfterStep, from the walk's ChangeEndProneStatusIfNecessary, which runs after
     //     the step's FinishMoveTo) the grappler has left its old cell. The pull is worked out again from the real
     //     positions and carried out, and the walk waits for it to land before its next step. If the creature still
@@ -976,7 +986,7 @@ internal static class GrappleContext
 
         var target = GameLocationCharacter.GetFromActor(rulesetTarget);
 
-        if (target == null || rulesetTarget.IsDeadOrDying)
+        if (target == null || rulesetTarget.IsDead)
         {
             rulesetTarget.RemoveCondition(activeCondition);
 
@@ -991,7 +1001,12 @@ internal static class GrappleContext
             return;
         }
 
-        if (CanDragWithMoverAt(mover, source, destination, target, range))
+        // A dying or unconscious creature is still held but can't be dragged: the game's push action ends before
+        // moving a creature that is dead, dying or unconscious (CharacterActionPushed.ExecuteImpl, IL_0085 to
+        // IL_008D), and the drag only moves creatures the game's forced movement would. So a step that needs to
+        // drag one is refused like any other, below: the grappler stops and keeps the hold, and can let go to move.
+        if (!rulesetTarget.IsDeadOrDyingOrUnconscious &&
+            CanDragWithMoverAt(mover, source, destination, target, range))
         {
             PlannedDrags[mover] = new DragPlan(target, destination);
 
@@ -1091,13 +1106,18 @@ internal static class GrappleContext
 
         var queued = false;
 
+        // A creature that went down during the step can't be pushed (see PlanDrag), so no push is queued for it;
+        // the range check at the end then decides whether the hold goes on.
+        var canBeDragged = !target.RulesetCharacter.IsDeadOrDyingOrUnconscious;
+
         // Inside this scope the solve below is recorded and tied to the push action it queues, like a push from an
         // effect, so ForcedMovementContext steps the creature through any cells in between.
         ForcedMovementContext.EnterMotionForm();
 
         try
         {
-            if (environmentService.ComputePushDestination(
+            if (canBeDragged &&
+                environmentService.ComputePushDestination(
                     mover, target, 1, true, positioningService, out var dragTo, out _) &&
                 dragTo != target.LocationPosition)
             {
