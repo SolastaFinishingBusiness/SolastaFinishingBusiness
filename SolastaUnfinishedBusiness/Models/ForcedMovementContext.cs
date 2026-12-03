@@ -34,8 +34,9 @@ namespace SolastaUnfinishedBusiness.Models;
 //   skipped for those cells, see SkipFinalizeNewPosition, and still happens once for the landing cell.
 // - The animation, the push action and what follows it (grapple checks, Cauterizing Flames) are unchanged: this is not a
 //   second action and adds no waiting.
-// - Teleports, swaps and the wall push have no cells in between. A grapple drag (GrappleContext.DragAfterStep) is a
-//   one-cell pull queued as a Pushed action inside EnterMotionForm, so it is recorded and committed like any other.
+// - Teleports, swaps and the wall push have no cells in between. Neither has a grapple drag (GrappleContext): it
+//   is a one-cell pull, decided before the grappler's step and queued as a Pushed action to that cell, whose own
+//   FinishMoveTo applies the landing cell's areas once; nothing is recorded for it here.
 //
 // Multiplayer. Everything here follows from the game state alone: the cells come from the push solver at the moment the
 // push is made, on every computer alike, and never from aiming previews, which only the aiming player's computer runs
