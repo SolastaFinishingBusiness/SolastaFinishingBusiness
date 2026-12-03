@@ -3220,6 +3220,29 @@ public static class RulesetCharacterPatcher
                             return false;
                         // the spell list pays: with its own slots, a pact slot, shared slots or spell points
                         case SpellPointsContext.ExplicitPayment.None:
+                            //PATCH: a cast of the explicit pact slot choice spends a pact slot, whatever Shift, the
+                            // "pact slots first" setting or the payer rule say; with none left it spends nothing (the
+                            // payment check refuses such a cast before it starts)
+                            if (PactChoiceContext.IsPactCast(activeSpell))
+                            {
+                                if (__instance.GetOriginalHero() is { } pactHero &&
+                                    SharedSpellsContext.HasPactSlotLeft(pactHero))
+                                {
+                                    SpellPointsContext.BeginPactOnlySpend();
+
+                                    try
+                                    {
+                                        SpellPointsContext.SpendSlotForCast(activeSpell, shift);
+                                    }
+                                    finally
+                                    {
+                                        SpellPointsContext.EndPactOnlySpend();
+                                    }
+                                }
+
+                                break;
+                            }
+
                             SpellPointsContext.SpendSlotForCast(activeSpell, shift);
 
                             break;

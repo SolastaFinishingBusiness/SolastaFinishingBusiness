@@ -402,6 +402,9 @@ public static class CharacterActionMagicEffectPatcher
             var rulesetEffect = actionParams.RulesetEffect;
             var effectDescription = rulesetEffect.EffectDescription;
             var targets = actionParams.TargetCharacters;
+
+            //PATCH: a cast paid by an explicit pact slot choice (PactChoiceContext) marks its effect on every computer
+            PactChoiceContext.MarkCast(actionParams);
             var targetPositions = actionParams.Positions;
             var actionModifiers = actionParams.ActionModifiers;
 

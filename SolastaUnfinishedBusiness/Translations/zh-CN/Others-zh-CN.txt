@@ -607,6 +607,7 @@ Tag/&ThaumaturgeCantripSpecialTagTitle=奇术使戏法
 ToolTip/&CheckBoxDefaultPartyTitle=在开始新的冒险或测试自定义位置时，选中此框以设置你的默认队伍。你最多可以选择 {0} 个英雄，以先进先出的方式进行
 Tooltip/&AdvancementByCasterLevelFormat=角色等级为 5、11 和 17 时
 Tooltip/&ChannelDivinityPortraitPoolClassFormat={2}：你有 {0} 次使用引导神力，共 {1} 次。\n短休时恢复 1 次，长休时全部恢复。
+Tooltip/&PactSlotChoiceDescription=契约法术位：以契约法术位的环级施放，并消耗一个邪术师契约法术位（剩余 {0} 个）。
 Tooltip/&ChannelDivinityPortraitPoolFormat=你有 {0} 次使用引导神力，共 {1} 次。\n所有使用次数都在短休或长休后恢复。
 Tooltip/&CoordinatedAssaultPortraitPoolFormat=你已经使用了 {0} 次协同攻击，共 {1} 次。\n所有使用次数都会在长休后恢复。
 Tooltip/&CustomMapMarkerCamp=营地

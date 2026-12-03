@@ -155,6 +155,12 @@ public static class SpellActivationBoxPatcher
                 }
             }
 
+            // the explicit pact slot choice, after the level choices (PactChoiceContext)
+            if (PactChoiceContext.OffersPactChoice(hero, spellRepertoire, spellDefinition))
+            {
+                levels.Add(PactChoiceContext.PactEntryKey(SharedSpellsContext.GetWarlockSpellLevel(hero)));
+            }
+
             var hadUpcast = __instance.hasUpcast;
             var hasUpcast = levels.Count > 0;
 
@@ -265,6 +271,13 @@ public static class SpellActivationBoxPatcher
     [UsedImplicitly]
     public static class OnActivateStandardBox_Patch
     {
+        // a plain click is never the pact entry picked before it
+        [UsedImplicitly]
+        public static void Prefix()
+        {
+            PactChoiceContext.ClearPending();
+        }
+
         [UsedImplicitly]
         public static IEnumerable<CodeInstruction> Transpiler([NotNull] IEnumerable<CodeInstruction> instructions)
         {
@@ -283,14 +296,80 @@ public static class SpellActivationBoxPatcher
     public static class OnActivateAdvancedBox_Patch
     {
         [UsedImplicitly]
-        public static void Prefix(SpellsByLevelBox __instance)
+        public static void Prefix(SpellsByLevelBox __instance, int index, ref int slotLevel)
         {
+            PactChoiceContext.ClearPending();
+
             if (__instance.spellCastEngaged == null || __instance.caster == null)
             {
                 return;
             }
 
+            //PATCH: the pact slot entry (PactChoiceContext) is cast at the pact slot level, which the cast, a spell
+            // variant's level filter and the panel read from here on; the pick is kept until the cast starts
+            if (PactChoiceContext.IsPactEntry(slotLevel))
+            {
+                slotLevel = PactChoiceContext.LevelOf(slotLevel);
+
+                if (__instance.spellsByIndex.TryGetValue(index, out var spell))
+                {
+                    PactChoiceContext.SetPending(__instance.caster, spell, slotLevel);
+                }
+            }
+
             GameLocationCharacter.GetFromActor(__instance.caster)?.RegisterShiftState();
+        }
+    }
+
+    //PATCH: the pact slot entry of the higher-level choices (PactChoiceContext)
+    // The entry's key is the pact slot level plus PactChoiceContext.PactEntryOffset. The box is bound as the pact slot
+    // level (its numeral and its upcast gain read the level, IL_001b-0077), then keeps the key so a click sends it
+    // back. Its numeral is drawn in the pact slots' colour and its tooltip starts with the pact slot line; a box the
+    // pool binds again for an ordinary level gets its own colour back.
+    [HarmonyPatch(typeof(SlotAdvancementBox), nameof(SlotAdvancementBox.BindSlot))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class BindSlot_Patch
+    {
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<SlotAdvancementBox, object>
+            OriginalColors = new();
+
+        [UsedImplicitly]
+        public static void Prefix(ref int slotLevel, out int __state)
+        {
+            __state = slotLevel;
+            slotLevel = PactChoiceContext.LevelOf(slotLevel);
+        }
+
+        [UsedImplicitly]
+        public static void Postfix(SlotAdvancementBox __instance, int __state)
+        {
+            var label = __instance.levelLabel;
+
+            if (!OriginalColors.TryGetValue(__instance, out var original))
+            {
+                original = label.TMP_Text.color;
+                OriginalColors.Add(__instance, original);
+            }
+
+            if (!PactChoiceContext.IsPactEntry(__state))
+            {
+                label.TMP_Text.color = (Color)original;
+
+                return;
+            }
+
+            __instance.slotLevel = __state;
+            label.TMP_Text.color = PactChoiceContext.PactSlotColor;
+
+            var hero = Global.CurrentCharacter?.GetOriginalHero();
+            var pactLeft = hero == null
+                ? 0
+                : SharedSpellsContext.GetWarlockMaxSlots(hero) - SharedSpellsContext.GetWarlockUsedSlots(hero);
+
+            __instance.tooltip.Content =
+                Gui.Format(Gui.Localize("Tooltip/&PactSlotChoiceDescription"), pactLeft.ToString()) + "\n" +
+                __instance.tooltip.Content;
         }
     }
 }

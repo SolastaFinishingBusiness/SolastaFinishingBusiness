@@ -607,6 +607,7 @@ Tag/&ThaumaturgeCantripSpecialTagTitle=원더워커 캔트립
 ToolTip/&CheckBoxDefaultPartyTitle=새로운 모험을 시작하거나 사용자 지정 위치를 테스트할 때 기본 파티를 설정하려면 이 상자를 선택하세요. 선입선출 방식으로 최대 {0}명의 영웅을 선택할 수 있습니다.
 Tooltip/&AdvancementByCasterLevelFormat=캐릭터 레벨 5, 11, 17에서
 Tooltip/&ChannelDivinityPortraitPoolClassFormat={2}: Channel Divinity를 {1}회 중 {0}회 사용할 수 있습니다.\n짧은 휴식 시 1회, 긴 휴식 시 모두 회복됩니다.
+Tooltip/&PactSlotChoiceDescription=계약 슬롯: 계약 슬롯 레벨로 시전하며 워락의 계약 슬롯을 1개 소모합니다 ({0}개 남음).
 Tooltip/&ChannelDivinityPortraitPoolFormat=Channel Divinity를 {1}회 사용 중 {0}회 사용했습니다.\n짧거나 긴 휴식을 취하면 모든 사용이 복원됩니다.
 Tooltip/&CoordinatedAssaultPortraitPoolFormat=협력 공격을 {1}회 사용 중 {0}회 사용했습니다.\n긴 휴식을 취하면 모든 사용이 회복됩니다.
 Tooltip/&CustomMapMarkerCamp=캠프
