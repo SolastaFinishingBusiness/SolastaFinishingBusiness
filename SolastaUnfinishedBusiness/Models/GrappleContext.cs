@@ -284,9 +284,11 @@ internal static class GrappleContext
         if (GetGrappledActor(rulesetTarget, out var rulesetGrappled, out var activeCondition))
         {
             var grappled = GameLocationCharacter.GetFromActor(rulesetGrappled);
-            var allowedRange = GetUnarmedReachRange(target);
 
-            if (!target.IsWithinRange(grappled, allowedRange))
+            // A held creature that is no longer on the map can't be in range: end the hold instead of measuring
+            // a distance to nothing.
+            if (grappled == null ||
+                !target.IsWithinRange(grappled, GetUnarmedReachRange(target)))
             {
                 rulesetGrappled.RemoveCondition(activeCondition);
             }
@@ -298,9 +300,11 @@ internal static class GrappleContext
         {
             var rulesetGrappler = EffectHelpers.GetCharacterByGuid(activeConditionTarget.SourceGuid);
             var grappler = GameLocationCharacter.GetFromActor(rulesetGrappler);
-            var allowedRange = GetUnarmedReachRange(grappler);
 
-            if (!target.IsWithinRange(grappler, allowedRange))
+            // GetCharacterByGuid returns null for a grappler that no longer exists, and GetFromActor returns null
+            // for one that isn't on the map: in both cases nobody holds the target any more, so the hold ends.
+            if (grappler?.RulesetCharacter == null ||
+                !target.IsWithinRange(grappler, GetUnarmedReachRange(grappler)))
             {
                 rulesetTarget.RemoveCondition(activeConditionTarget);
             }
@@ -400,6 +404,7 @@ internal static class GrappleContext
         RulesetCondition foundCondition = null;
 
         rulesetTarget = contenders.FirstOrDefault(x =>
+            x.RulesetCharacter != null &&
             x.RulesetCharacter.TryGetConditionOfCategoryAndType(
                 AttributeDefinitions.TagEffect, ConditionGrappleTargetName, out foundCondition) &&
             foundCondition.SourceGuid == rulesetSource.Guid)?.RulesetCharacter;
@@ -423,6 +428,15 @@ internal static class GrappleContext
         }
 
         return 1;
+    }
+
+    // Whether the target currently carries the grappled condition placed by this grappler. The condition's source
+    // GUID is the grappler's (ExecuteGrapple inflicts it with the attacker's GUID).
+    internal static bool IsGrappledBy(RulesetCharacter target, RulesetCharacter grappler)
+    {
+        return target.TryGetConditionOfCategoryAndType(
+                   AttributeDefinitions.TagEffect, ConditionGrappleTargetName, out var activeCondition) &&
+               activeCondition.SourceGuid == grappler.Guid;
     }
 
     public static bool IsGrappled(this GameLocationCharacter character)
@@ -628,6 +642,13 @@ internal static class GrappleContext
             // should remove source tracker condition as well
             var rulesetSource = EffectHelpers.GetCharacterByGuid(rulesetCondition.SourceGuid);
 
+            // The grappler may no longer exist (GetCharacterByGuid returns null for an unknown GUID); there is then
+            // no tracker condition left to remove.
+            if (rulesetSource == null)
+            {
+                return;
+            }
+
             foreach (var conditionName in AllSourceGrappleConditionNames)
             {
                 if (rulesetSource.TryGetConditionOfCategoryAndType(
@@ -666,20 +687,31 @@ internal static class GrappleContext
                 return;
             }
 
-            var pathfindingService = ServiceRepository.GetService<IGameLocationPathfindingService>();
             var target = GameLocationCharacter.GetFromActor(rulesetTarget);
+
+            // The held creature isn't on the map any more (GetFromActor returns null): there is nothing to drag, so
+            // the hold ends. Its removal callback also removes the mover's tracker condition.
+            if (target == null)
+            {
+                rulesetTarget.RemoveCondition(activeCondition);
+
+                return;
+            }
+
+            var pathfindingService = ServiceRepository.GetService<IGameLocationPathfindingService>();
             var targetPosition = target.LocationPosition;
-            var targetDestinationPosition = source;
 
             pathfindingService
                 .ComputeValidDestinationsAsync(target, target.LocationPosition, 1, 0, true, true)
                 .ExecuteUntilDone();
 
+            // The cells the held creature can legally reach in one step of walking or flying.
             var validPositions = pathfindingService.ValidDestinations
                 .Where(x => x.moveMode is MoveMode.Walk or MoveMode.Fly)
                 .Select(x => x.position)
-                .ToArray();
+                .ToList();
 
+            int3 targetDestinationPosition;
             bool canTeleport;
 
             // handle better movement on larger enemies by applying same movement directions as source
@@ -691,20 +723,28 @@ internal static class GrappleContext
 
                 canTeleport = validPositions.Contains(targetDestinationPosition);
             }
-            // for an unknown reason ComputeValidDestinationsAsync isn't adding the mover one even when flagging ignoreOccupants
-            // fix it here to avoid breaking one cell targets
             else
             {
-                canTeleport = true;
+                canTeleport = TryGetOneCellDragDestination(
+                    targetPosition, source, destination, validPositions, out targetDestinationPosition);
             }
 
             if (canTeleport)
             {
                 var positioningService = ServiceRepository.GetService<IGameLocationPositioningService>();
 
+                // Pushed marks the move as forced for the game's own move handling; it is cleared even if the
+                // teleport throws, so the creature isn't left flagged as pushed.
                 target.Pushed = true;
-                positioningService.TeleportCharacter(target, targetDestinationPosition, mover.Orientation);
-                target.Pushed = false;
+
+                try
+                {
+                    positioningService.TeleportCharacter(target, targetDestinationPosition, mover.Orientation);
+                }
+                finally
+                {
+                    target.Pushed = false;
+                }
 
                 var isLastStep = GetDistanceFromCharacter(mover, mover.DestinationPosition) <= 1;
 
@@ -718,6 +758,72 @@ internal static class GrappleContext
                 rulesetTarget.RemoveCondition(activeCondition);
                 EjectCharactersInArea(mover, target);
             }
+        }
+
+        // Picks where a one-cell held creature goes when its grappler takes one step from moverSource to
+        // moverDestination. The creature moves at most one cell per step, so a hold kept at a distance (2 cells with
+        // Astral Reach) never jumps several cells or passes cells nobody checked.
+        //  - If the creature is next to the grappler's old cell, it moves into that cell, as it always has. That
+        //    cell isn't in validPositions: ComputeValidDestinationsAsync leaves out the cell the grappler still
+        //    stands on at this point, even with occupants ignored.
+        //  - Otherwise it moves to the legal one-step cell (from the pathfinder) closest to where the grappler is
+        //    going, never onto that cell itself.
+        //  - If neither exists, it can't follow, and the caller ends the hold.
+        private static bool TryGetOneCellDragDestination(
+            int3 targetPosition,
+            int3 moverSource,
+            int3 moverDestination,
+            List<int3> validPositions,
+            out int3 targetDestination)
+        {
+            if (IsOneStep(targetPosition, moverSource))
+            {
+                targetDestination = moverSource;
+
+                return true;
+            }
+
+            var found = false;
+            var bestSteps = int.MaxValue;
+            var bestSquared = int.MaxValue;
+
+            targetDestination = targetPosition;
+
+            foreach (var candidate in validPositions)
+            {
+                if (candidate == moverDestination || !IsOneStep(targetPosition, candidate))
+                {
+                    continue;
+                }
+
+                var dx = candidate.x - moverDestination.x;
+                var dy = candidate.y - moverDestination.y;
+                var dz = candidate.z - moverDestination.z;
+                // grid distance in steps (diagonals count as one), then straight-line distance to break ties
+                var steps = System.Math.Max(System.Math.Abs(dx), System.Math.Max(System.Math.Abs(dy), System.Math.Abs(dz)));
+                var squared = (dx * dx) + (dy * dy) + (dz * dz);
+
+                if (found && (steps > bestSteps || (steps == bestSteps && squared >= bestSquared)))
+                {
+                    continue;
+                }
+
+                found = true;
+                bestSteps = steps;
+                bestSquared = squared;
+                targetDestination = candidate;
+            }
+
+            return found;
+        }
+
+        // Whether two different cells are one step apart, diagonals and one level up or down included.
+        private static bool IsOneStep(int3 from, int3 to)
+        {
+            return from != to &&
+                   System.Math.Abs(from.x - to.x) <= 1 &&
+                   System.Math.Abs(from.y - to.y) <= 1 &&
+                   System.Math.Abs(from.z - to.z) <= 1;
         }
 
         public void OnConditionAdded(RulesetCharacter source, RulesetCondition rulesetCondition)

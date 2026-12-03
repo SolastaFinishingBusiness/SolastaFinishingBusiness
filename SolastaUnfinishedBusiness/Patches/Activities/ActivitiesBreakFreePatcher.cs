@@ -55,6 +55,15 @@ public static class BreakFreePatcher
                 case AiHelpers.BreakFreeType.DoStrengthOrDexterityContestCheckAgainstStrengthAthletics:
                     var rulesetSource = EffectHelpers.GetCharacterByGuid(restrainingCondition.SourceGuid);
                     var source = GameLocationCharacter.GetFromActor(rulesetSource);
+
+                    // The creature holding this one no longer exists or isn't on the map, so there is no one to
+                    // contest: it breaks free without a roll (success is already true), instead of the contest
+                    // being run against a missing opponent.
+                    if (source?.RulesetCharacter == null)
+                    {
+                        break;
+                    }
+
                     var abilityCheckData = new AbilityCheckData
                     {
                         AbilityCheckActionModifier = new ActionModifier(), Action = null

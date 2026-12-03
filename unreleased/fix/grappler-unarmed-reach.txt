@@ -1,0 +1,4 @@
+- Fixed the game freezing when the Grappler feat's grapple was accepted after an unarmed hit and the grapple contest offered another reaction, such as Bardic Inspiration. The grapple now runs after the prompt closes, and is skipped (without using up the feat) if either creature can no longer be grappled by then.
+- Fixed a creature held from 10 feet away (for example with Astral Reach) jumping several cells when its grappler walked. It now moves at most one cell per step to a cell it can legally reach, and the grapple ends if there is none.
+- A grapple now ends cleanly instead of risking an error when the creature on the other side of it is no longer there, including when breaking free.
+- Not tested in game: none of these changes has been run in game yet, in single player or multiplayer.

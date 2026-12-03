@@ -68,6 +68,17 @@ public static class CharacterActionBreakFreePatcher
                 {
                     var rulesetSource = EffectHelpers.GetCharacterByGuid(sourceGuid);
                     var source = GameLocationCharacter.GetFromActor(rulesetSource);
+
+                    // The creature holding the character no longer exists or isn't on the map, so there is no one
+                    // to contest: the character breaks free without a roll, instead of the contest being run
+                    // against a missing opponent.
+                    if (source?.RulesetCharacter == null)
+                    {
+                        success = true;
+
+                        break;
+                    }
+
                     var abilityCheckData = new AbilityCheckData
                     {
                         AbilityCheckActionModifier = new ActionModifier(), Action = __instance
