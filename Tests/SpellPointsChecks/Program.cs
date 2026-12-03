@@ -79,7 +79,11 @@ Check(Pact(3, true, false, true, false), "a Warlock spell uses a pact slot by de
 Check(!Pact(3, true, false, true, true), "Shift moves a Warlock spell off the pact slot");
 Check(!Pact(3, true, false, false, false), "another class's spell doesn't use a pact slot by default");
 Check(Pact(3, true, false, false, true), "Shift moves another class's spell onto a pact slot");
-Check(Pact(1, true, false, true, false), "a pact slot pays below its level");
+Check(!Pact(1, true, false, true, false), "below its level a pact slot doesn't pay while the other can");
+Check(!Pact(1, true, false, true, true) && !Pact(2, true, false, false, true),
+    "below the pact level Shift doesn't move a spell onto a pact slot");
+Check(Pact(1, false, false, true, false) && Pact(1, false, false, false, true),
+    "below its level a pact slot pays when the other spellcasting can't");
 Check(!Pact(4, true, false, true, false), "a pact slot never pays above its level");
 Check(Pact(2, false, false, false, false), "a pact slot pays when the other spellcasting can't");
 Check(!Pact(2, false, false, false, false, false), "no pact slot left means the other spellcasting pays");

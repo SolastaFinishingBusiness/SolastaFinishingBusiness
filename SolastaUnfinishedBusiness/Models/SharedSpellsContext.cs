@@ -119,6 +119,99 @@ internal static class SharedSpellsContext
             : MaxSpellLevelOfSpellCastingLevel(repertoire);
     }
 
+    // Slots a Sorcerer makes (Flexible Casting, a Wild Magic surge) come from these conditions, one per slot level
+    // I to V. Each carries a MagicAffinityAdditionalSpellSlot<N>, which ComputeSpellSlots adds to the capacity of
+    // the level (IL_014e-0155, IL_017a-01c0). The same affinities also come from other features (Wild Resurgence,
+    // Bolstering Magic), so a made slot is told apart by its condition, not by the affinity.
+    internal const int MaxMadeSlotLevel = 5;
+
+    private static ConditionDefinition MadeSlotCondition(int slotLevel)
+    {
+        return slotLevel switch
+        {
+            1 => DatabaseHelper.ConditionDefinitions.ConditionAdditionalSpellSlot1,
+            2 => DatabaseHelper.ConditionDefinitions.ConditionAdditionalSpellSlot2,
+            3 => DatabaseHelper.ConditionDefinitions.ConditionAdditionalSpellSlot3,
+            4 => DatabaseHelper.ConditionDefinitions.ConditionAdditionalSpellSlot4,
+            5 => DatabaseHelper.ConditionDefinitions.ConditionAdditionalSpellSlot5,
+            _ => null
+        };
+    }
+
+    // How many made-slot conditions of "slotLevel" the character carries (each adds one slot of that level).
+    internal static int MadeSlotConditionsAt([CanBeNull] RulesetCharacter character, int slotLevel)
+    {
+        var condition = MadeSlotCondition(slotLevel);
+
+        if (character == null || !condition)
+        {
+            return 0;
+        }
+
+        return character.ConditionsByCategory
+            .SelectMany(x => x.Value)
+            .Count(x => x.ConditionDefinition == condition);
+    }
+
+    // Whether a made slot counts on this spell list: slots (not spell points), a hero with Sorcerer levels, and the
+    // Sorcerer's own list or a list sharing slots with it. Racial, feat and own-slot lists never count it, and a
+    // made slot is never a pact slot.
+    internal static bool CountsMadeSlots([CanBeNull] RulesetCharacterHero hero, [CanBeNull] RulesetSpellRepertoire repertoire)
+    {
+        if (hero == null || repertoire == null || hero.IsSpellPointsEnabled() ||
+            !hero.ClassesAndLevels.TryGetValue(Sorcerer, out var sorcererLevels) || sorcererLevels <= 0)
+        {
+            return false;
+        }
+
+        if (repertoire.SpellCastingClass == Sorcerer && repertoire.SpellCastingFeature &&
+            repertoire.SpellCastingFeature.SpellCastingOrigin is CastingOrigin.Class or CastingOrigin.Subclass)
+        {
+            return true;
+        }
+
+        var sorcererRepertoire = hero.SpellRepertoires.FirstOrDefault(x => x.SpellCastingClass == Sorcerer);
+
+        return SharesSlots(hero, repertoire) && SharesSlots(hero, sorcererRepertoire);
+    }
+
+    // The slots of "slotLevel" this list can still spend that aren't pact slots: what GetSlotsNumber says is left,
+    // less the pact slots its count holds at that level (GetPactSlotsCountedAt), for a list sharing slots.
+    internal static int NonPactSlotsLeftAt(RulesetCharacterHero hero, RulesetSpellRepertoire repertoire, int slotLevel)
+    {
+        repertoire.GetSlotsNumber(slotLevel, out var remaining, out _);
+
+        if (!SharesSlots(hero, repertoire))
+        {
+            return remaining;
+        }
+
+        return remaining - (GetPactSlotsCountedAt(hero, slotLevel) - GetPactUsedSlotsCountedAt(hero, slotLevel));
+    }
+
+    // Whether the list can spend a made slot at "slotLevel": the made slot counts there (CountsMadeSlots), a
+    // made-slot condition of that level is active, and a non-pact slot is left at it. The game keeps one count per
+    // level, so once a level also has ordinary slots, which kind is left can't be told; a spent made slot has no
+    // identity of its own. Used where a made level must be recognised inside the list's normal range too.
+    internal static bool HoldsMadeSlotAt(
+        [CanBeNull] RulesetCharacterHero hero, [CanBeNull] RulesetSpellRepertoire repertoire, int slotLevel)
+    {
+        return slotLevel is > 0 and <= MaxMadeSlotLevel &&
+               CountsMadeSlots(hero, repertoire) &&
+               MadeSlotConditionsAt(hero, slotLevel) > 0 &&
+               NonPactSlotsLeftAt(hero, repertoire, slotLevel) > 0;
+    }
+
+    // Whether "slotLevel" is above the list's normal highest level and holds a made slot (HoldsMadeSlotAt). A
+    // Sorcerer can make a slot up to level V whatever its own level, with sorcery points from anywhere, so a list
+    // whose normal highest is I can have a slot at V and nothing between. Callers extend their scans to such a
+    // level only, keeping their own ceiling otherwise.
+    internal static bool HasMadeSlotAt(
+        [CanBeNull] RulesetCharacterHero hero, [CanBeNull] RulesetSpellRepertoire repertoire, int slotLevel)
+    {
+        return HoldsMadeSlotAt(hero, repertoire, slotLevel) && slotLevel > GetHighestSlotLevel(hero, repertoire);
+    }
+
     // The spell lists of a hero that share slots, in the hero's own order.
     internal static IEnumerable<RulesetSpellRepertoire> GetSharedSpellLists(RulesetCharacterHero hero)
     {

@@ -197,15 +197,19 @@ internal static class SpellPointsRules
     // Whether a pact slot pays, for a caster who has both pact slots and another kind of spellcasting.
     // - A pact slot can pay when one is left and the spell is cast at the pact slot level, or below it unless
     //   pact slots are spent first (then only the exact level qualifies).
-    // - It does pay when the other spellcasting can't, when pact slots are spent first, or when the player chose
-    //   it: by default a Warlock spell uses a pact slot and any other spell doesn't, and Shift swaps that.
+    // - Below the pact slot level the other spellcasting (shared slots, a slot made with Flexible Casting, or the
+    //   points pool) always pays first: a pact slot pays there only when the other can't, whatever Shift says.
+    // - At the pact slot level it pays when the other spellcasting can't, when pact slots are spent first, or when
+    //   the player chose it: by default a Warlock spell uses a pact slot and any other spell doesn't, and Shift
+    //   swaps that.
     internal static bool PactSlotPays(
         bool pactSlotLeft, int slotLevel, int pactLevel, bool otherCanPay, bool pactSlotsFirst,
         bool warlockSpellList, bool shift)
     {
         var canPay = pactSlotLeft &&
                      ((!pactSlotsFirst && slotLevel <= pactLevel) || slotLevel == pactLevel);
-        var chosen = !otherCanPay || pactSlotsFirst || (warlockSpellList ? !shift : shift);
+        var chosen = !otherCanPay || pactSlotsFirst ||
+                     (slotLevel == pactLevel && (warlockSpellList ? !shift : shift));
 
         return canPay && chosen;
     }
