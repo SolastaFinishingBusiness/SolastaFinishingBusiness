@@ -2,6 +2,8 @@
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
+using System.Reflection;
+using System.Reflection.Emit;
 using HarmonyLib;
 using JetBrains.Annotations;
 using SolastaUnfinishedBusiness.Api.GameExtensions;
@@ -18,6 +20,113 @@ namespace SolastaUnfinishedBusiness.Patches;
 [UsedImplicitly]
 public static class GameLocationActionManagerPatcher
 {
+    //PATCH: a queued action whose explicitly chosen pact slot is gone is refused before it starts
+    // ExecuteActionAsync skips an action that is already aborted (IL_0042-004d) before it changes the save
+    // permissions, marks it executing, announces it, runs it or counts it as an action (IL_0063-012e); the coroutine
+    // then ends normally, so the queue drops the action and the targeting cursor gets its usual callback
+    // (UpdateImpl, FinishActionExecution). The action is marked aborted here, at the coroutine's first step, without
+    // AbortImpl, which is for actions already running.
+    [HarmonyPatch]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class ExecuteActionAsync_MoveNext_Patch
+    {
+        private static FieldInfo _state;
+        private static FieldInfo _action;
+
+        [UsedImplicitly]
+        public static MethodBase TargetMethod()
+        {
+            var type = typeof(GameLocationActionManager).GetNestedTypes(BindingFlags.NonPublic)
+                .First(x => x.Name.StartsWith($"<{nameof(GameLocationActionManager.ExecuteActionAsync)}>"));
+
+            _state = AccessTools.Field(type, "<>1__state");
+            _action = AccessTools.Field(type, "action");
+
+            return AccessTools.Method(type, "MoveNext");
+        }
+
+        [UsedImplicitly]
+        public static void Prefix(object __instance)
+        {
+            if ((int)_state.GetValue(__instance) != 0 ||
+                _action.GetValue(__instance) is not CharacterAction { Aborted: false } action ||
+                !PactChoiceContext.IsStalePactChoice(action.ActionParams))
+            {
+                return;
+            }
+
+            action.Aborted = true;
+            action.AbortReason = CharacterAction.InterruptionType.Failed;
+            PactChoiceContext.RefuseStaleAction(action.ActionParams);
+        }
+    }
+
+    //PATCH: a reaction whose explicitly chosen pact slot is gone is refused before its action is made
+    // The group asks each request's IsStillValid first (ExecuteReactionRequestGroupAsync IL_0075-007b) and skips one
+    // that isn't to the request's clean-up (IL_02b2-02c0), so no action is made, announced or counted and the other
+    // requests of the group still run. The first IsStillValid call is replaced by one that also refuses a stale pact
+    // choice (and ends its effect and clears its confirmation itself, as the later IsStillValid call stays true).
+    [HarmonyPatch]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class ExecuteReactionRequestGroupAsync_MoveNext_Patch
+    {
+        [UsedImplicitly]
+        public static MethodBase TargetMethod()
+        {
+            return AccessTools.Method(
+                typeof(GameLocationActionManager).GetNestedTypes(BindingFlags.NonPublic)
+                    .First(x => x.Name.StartsWith(
+                        $"<{nameof(GameLocationActionManager.ExecuteReactionRequestGroupAsync)}>")),
+                "MoveNext");
+        }
+
+        private static bool IsStillValidAndPayable(ReactionRequest request)
+        {
+            if (!request.IsStillValid)
+            {
+                return false;
+            }
+
+            if (!PactChoiceContext.IsStalePactChoice(request.ReactionParams))
+            {
+                return true;
+            }
+
+            PactChoiceContext.RefuseStaleAction(request.ReactionParams);
+
+            return false;
+        }
+
+        [UsedImplicitly]
+        public static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+        {
+            var isStillValid = typeof(ReactionRequest).GetProperty(nameof(ReactionRequest.IsStillValid))!.GetGetMethod();
+            var myCheck = new System.Func<ReactionRequest, bool>(IsStillValidAndPayable).Method;
+            var replaced = false;
+
+            foreach (var code in instructions)
+            {
+                if (!replaced && code.Calls(isStillValid))
+                {
+                    replaced = true;
+
+                    yield return new CodeInstruction(OpCodes.Call, myCheck).MoveLabelsFrom(code);
+
+                    continue;
+                }
+
+                yield return code;
+            }
+
+            if (!replaced)
+            {
+                Main.Error("Harmony patch ExecuteReactionRequestGroupAsync: IsStillValid call not found");
+            }
+        }
+    }
+
     //PATCH: forced movement through areas (issue #32, ForcedMovementContext). A push worked out inside ApplyMotionForm
     // is queued here right after. Its cells are tied to these parameters, so they stay with this push however long
     // it waits and whatever other pushes are worked out for the same creature meanwhile.

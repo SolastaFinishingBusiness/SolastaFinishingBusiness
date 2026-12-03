@@ -115,6 +115,32 @@ internal static class PactChoiceContext
         return spellEffect != null && PactCasts.TryGetValue(spellEffect, out _);
     }
 
+    // Whether an action or reaction whose pact slot was chosen explicitly (IntParameter2 is PactCastMark) can no longer
+    // be paid: the acting hero has no pact slot left. Reads synced hero state only, so every computer agrees.
+    internal static bool IsStalePactChoice([CanBeNull] CharacterActionParams actionParams)
+    {
+        if (actionParams?.IntParameter2 != PactCastMark)
+        {
+            return false;
+        }
+
+        var hero = actionParams.ActingCharacter?.RulesetCharacter?.GetOriginalHero();
+
+        return hero == null || !SharedSpellsContext.HasPactSlotLeft(hero);
+    }
+
+    // Ends an action refused before it started because its chosen pact slot is gone (IsStalePactChoice): the effect
+    // built for it ends without having done anything, the Shift state registered for it is taken so it can't choose
+    // the payer of a later spend, and a reaction counts as not taken, so its caller grants nothing. Nothing was
+    // spent, announced or counted as an action, as the game never starts it.
+    internal static void RefuseStaleAction(CharacterActionParams actionParams)
+    {
+        actionParams.RulesetEffect?.Terminate(false);
+        actionParams.ReactionValidated = false;
+        SpellPointsContext.TakeShift(actionParams.ActingCharacter?.RulesetCharacter);
+        Main.Info($"[PactChoice] refused {actionParams.ActionDefinition?.Name}: the chosen pact slot is no longer left");
+    }
+
     // Flexible Casting's pact slot row: the conversion command carries the pact slot level with this flag (below the
     // Shift flag, MultiplayerContext.ShiftKeyStateFlag), set where the window sends it and taken off where every
     // computer runs it (LocalCommandManager.CreateSorceryPoints), before the game reads the level.
