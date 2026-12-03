@@ -448,7 +448,8 @@ ModUi/&Metamagic=<color=#F0DAA0>Metamagic</color>
 ModUi/&ModQoL=<b><color=#D89555>Enable QoL settings</color></b>
 ModUi/&ModifyGravitySlam=Modify <color=#D89555>Gravity Slam</color> spell to pull affected targets down and be a cylinder instead of a sphere\n<i><color=#F0DAA0>[requires <color=#D89555>push and pull motion effects to work on up/down axis</color> enabled]</color></i>
 ModUi/&MovementGridWidthModifier=<color=white>Multiply the movement grid width by</color> <color=#C04040E0>[%]</color>
-ModUi/&MulticlassKeyHelp=<color=#1E81B0>SHIFT</color> click on a spell inverts the default repertoire slot type consumed\n<i><color=#F0DAA0>[<color=#D89555>Warlock</color> spends white spell slots and others spend pact green ones]</color></i>
+ModUi/&MulticlassKeyHelp=<color=#1E81B0>SHIFT</color> click on a spell cast at the pact slot level inverts the default repertoire slot type consumed
+<i><color=#F0DAA0>[<color=#D89555>Warlock</color> spends white spell slots and others spend pact green ones. Below the pact slot level other spell slots or spell points are always spent first. The green pact slot choice among a spell's levels always spends a pact slot]</color></i>
 ModUi/&Multiplayer=<color=#F0DAA0>Multiplayer:</color>
 ModUi/&MultiplyTheExperienceGainedBy=<color=white>Multiply the experience gained by</color> <color=#C04040E0>[%]</color>
 ModUi/&NeverMoveCameraOnEnemyTurn=<i>+ Camera never moves during enemy turns</i>

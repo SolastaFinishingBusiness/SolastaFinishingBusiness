@@ -23,8 +23,8 @@ internal static class PactChoiceContext
     // IntParameter2 of a cast paid by an explicit pact slot choice
     internal const int PactCastMark = 0x50414354;
 
-    // The colour of a pact slot entry's level numeral, the hue of the pact slot pips (SlotStatusWarlock).
-    internal static readonly Color PactSlotColor = new(0.74f, 0.56f, 1f);
+    // The colour of a pact slot entry's level numeral: the green of the pact slot pips (SlotStatusWarlock).
+    internal static readonly Color PactSlotColor = new(0.49f, 0.84f, 0.49f);
 
     // casts whose slot is an explicit pact slot choice, marked on every computer when the cast runs
     private static readonly ConditionalWeakTable<RulesetEffectSpell, object> PactCasts = new();
