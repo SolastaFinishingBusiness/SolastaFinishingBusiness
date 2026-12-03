@@ -851,11 +851,13 @@ internal static class GrappleContext
             attackMode.UseVersatileDamage = false;
         }
 
-        // A new walking step starts: a drag decided for an earlier step is never carried into it. This step's own
-        // drag is decided later in the step, at its final placement check (CanStayAndDragAt).
+        // A new walking step starts: a drag queued for an earlier step is never carried into it. This step's own
+        // drag is checked later in the step (CanStayAndDragAt, CanPlaceAndDragAt), or here if those checks
+        // couldn't be installed (FallBackToRefusingDrags).
         public void MoveStepStarted(GameLocationCharacter mover, int3 source, int3 destination)
         {
             ForgetDrag(mover);
+            FallBackToRefusingDrags(mover, destination);
         }
 
         public void OnConditionAdded(RulesetCharacter source, RulesetCondition rulesetCondition)
@@ -932,47 +934,57 @@ internal static class GrappleContext
     // (CanPlaceCharacter); a Pushed action then moves it, as the game's own pulls and the mod's shove do. That action
     // commits the move through FinishMoveTo, so the cell it lands on applies its areas once, as for any push (Spike
     // Growth, a bonfire, ...), and it falls if it lands over a drop. CharacterActionPatcher checks its holds when the
-    // push ends.
+    // push ends. The creature is only moved when the grappler's step would leave it out of the grapple range
+    // (GetGrappleRange), one cell per step.
     //
-    // The creature is only moved when the grappler's step would leave it out of the grapple range (GetGrappleRange),
-    // one cell per step: a hold at 2 cells stays where it is while the grappler moves around within reach.
+    // The pull is always worked out with the grappler counted on the cell it is stepping to: the solver counts the
+    // grappler's current cell as occupied, so a creature right behind it could otherwise never be pulled into the
+    // cell it is leaving. Both creatures are thereby checked together: the grappler's next cell is taken, the one it
+    // leaves is free, and the held creature's own move goes through the solver's wall, height and occupant checks.
     //
-    // One decision per step, made at the last point where the walk can still refuse the step:
-    //  1. Decide (CanTakeStep). The walk's final placement check for the grappler's next cell
-    //     (CanCharacterStayAtPosition in CharacterActionMoveStepWalk.ExecuteImpl, IL_040B) goes through
-    //     CanStayAndDragAt. It runs after every wait of the step that can let other characters act
-    //     (WaitForCanMove, and HandleCharacterMoveStart with its opportunity attacks and other reactions) and before
-    //     StartMoveTo (IL_08DB) and the step's movement cost (IL_09F9); only a charge still waits for its own
-    //     preparation animation in between. The pull is worked out there with the grappler counted on its next
-    //     cell: the solver counts the grappler's current cell as occupied, so a creature right behind it could
-    //     otherwise never be pulled into the cell it is leaving. Both creatures are thereby checked together: the
-    //     grappler's next cell is taken, the one it leaves is free, and the held creature's own move goes through
-    //     the solver's wall, height and occupant checks. If the pull is refused, or would still leave the creature
-    //     out of range, the check fails and the walk takes its own exit for a failed placement (Abort, then the
-    //     common end at IL_0DCB): the grappler stays on its cell, the step isn't spent (earlier steps stay spent),
-    //     and the hold is kept. Nothing has moved at that point.
-    //  2. Carry it out (DragAfterStep, from the walk's ChangeEndProneStatusIfNecessary, which runs after the step's
-    //     FinishMoveTo). The cell decided in step 1 is used as it is, never worked out again, so the move can't be
-    //     refused after the grappler's step went through: the game's Pushed action moves a creature to the cell it
-    //     is given and only stops for a creature that is dead, dying or unconscious or already there
-    //     (CharacterActionPushed.ExecuteImpl, IL_0085 to IL_00A2). The walk waits until the push and anything it
-    //     set off (a reaction, an effect of the cell) are over, then checks the hold's range: whatever happened,
-    //     every step of a grappler's walk ends with that check.
-    // The one case left where the creature can't follow after the step went through: it went down during the step
-    // itself (dying or unconscious creatures can't be pushed), and the range check then decides.
-    // Player-controlled and AI-controlled walks both run CharacterActionMoveStepWalk, so both stop the same way.
-    // Every computer runs the same walk step on the same positions and waits on the same game state, so every
-    // computer decides the same.
+    // Where, in a walking step (CharacterActionMoveStepWalk.ExecuteImpl; both calls go through the mod's wrappers,
+    // installed by CharacterActionMoveStepWalkPatcher.ExecuteImpl_Patch):
+    //  1. Early check, at the step's placement check for the next cell (CanCharacterStayAtPosition, IL_040B), after
+    //     the step's opportunity attacks and other reactions and before the grappler starts moving. If the drag is
+    //     refused there, the walk takes its own exit for a failed placement: the grappler doesn't move or pay for
+    //     the step, and keeps the hold. This is the usual place a refusal happens.
+    //  2. Final check and commit, at the walk's re-check of the grappler's cell after its movement animation
+    //     (CanPlaceCharacter, IL_09B2). The pull is worked out again from the current state; if it is refused now
+    //     (something moved during the animation), the check fails and the walk takes its own exit for that case: the
+    //     game puts the grappler back on its cell (TeleportCharacter, IL_09D6) and aborts, before the step's cost
+    //     (IL_09F9), so again nothing is spent and the hold is kept. If it is accepted, the Pushed action is queued
+    //     right there, to the cell just worked out. From IL_09B2 to the grappler's FinishMoveTo (IL_0A3C) the walk
+    //     doesn't yield, so nothing else runs between this decision and the grappler leaving its cell, and the push
+    //     can only start after that.
+    //  3. At the end of the step (DragAfterStep, after FinishMoveTo), the walk waits for the push and what it set
+    //     off, then checks the hold's range. Every step of a grappler's walk ends with that range check.
     //
-    // A decided drag lives from step 1 to step 2 of the same step. It is forgotten when the step starts, when the
-    // walk ends or is aborted (a Sentinel stop, say), when the hold ends, and when the location is unloaded.
+    // What these checks don't cover:
+    //  - The push's own animation. The game reserves no destination cell for a move: StartMoveTo only signals the
+    //    move, and the cells change hands in FinishMoveTo (CharacterMoved). Neither does the Pushed action re-check
+    //    the cell: it only stops for a creature that is dead, dying or unconscious or already there
+    //    (CharacterActionPushed.ExecuteImpl, IL_0085 to IL_00A2). So a creature that finishes another move into the
+    //    same cell while the push is animating would end up sharing it. This is true of every push in the game; it
+    //    needs another move running at the same time as the grappler's step.
+    //  - A charge: its preparation animation still waits after the early check, but the final check comes after it.
+    //  - A held creature that goes down between the final check and the push starting can't be pushed; the range
+    //    check then decides.
+    // Player-controlled and AI-controlled walks both run CharacterActionMoveStepWalk, so both stop the same way. Every
+    // computer runs the same walk step on the same positions and waits on the same game state.
+    //
+    // If the wrappers couldn't be installed (the game's walk changed, see ExecuteImpl_Patch), the drag can't be
+    // decided at those points. Then a step that needs a drag is refused at the start of the step instead
+    // (MoveStepStarted sets GameLocationCharacter.MoveInterrupted, which WaitForCanMove turns into the walk's own
+    // abort before it moves; see FallBackToRefusingDrags): the grappler can't walk away from a held creature, the
+    // hold is kept, and it can still let go.
 
-    // The drags decided for a grappler's step, to carry out at its end.
+    // True once CharacterActionMoveStepWalkPatcher.ExecuteImpl_Patch has installed both wrappers.
+    internal static bool DragChecksInstalled { get; set; }
+
+    // The drags queued for a grappler's step, waited for at its end.
     private static readonly Dictionary<GameLocationCharacter, DragPlan> PlannedDrags = [];
 
-    // The walk's final placement check for the grappler's next cell, with the drag decision added (see above).
-    // Replaces the CanCharacterStayAtPosition call in CharacterActionMoveStepWalk.ExecuteImpl; the game's own result
-    // comes first, so a cell the grappler can't stay on is refused as before.
+    // Early check (IL_040B). Replaces the walk's CanCharacterStayAtPosition call; the game's own result comes first.
     internal static bool CanStayAndDragAt(
         IGameLocationPositioningService positioningService,
         GameLocationCharacter character,
@@ -983,14 +995,40 @@ internal static class GrappleContext
     {
         return positioningService.CanCharacterStayAtPosition(
                    character, position, groundOnly, easyClimbOnly, onlyCheckCellsWithRealGround) &&
-               CanTakeStep(character, position);
+               CheckDrag(character, position, false);
     }
 
-    // Decides whether the grappler can step to destination with its held creature, and records the drag to carry
-    // out at the end of the step. False refuses the step (the grappler stops, still holding).
-    private static bool CanTakeStep(GameLocationCharacter mover, int3 destination)
+    // Final check and commit (IL_09B2). Replaces the walk's re-check of the grappler's cell after its movement
+    // animation; the game's own result comes first, and only when it passes is the drag worked out and queued.
+    internal static bool CanPlaceAndDragAt(
+        IGameLocationPositioningService positioningService,
+        GameLocationCharacter character,
+        int3 position,
+        CellHelpers.PlacementMode placementMode,
+        List<int3> markedPositions,
+        List<GameLocationCharacter> groupCharacters)
     {
-        ForgetDrag(mover);
+        return positioningService.CanPlaceCharacter(character, position, placementMode, markedPositions, groupCharacters) &&
+               CheckDrag(character, position, true);
+    }
+
+    // The step-start fallback when the wrappers aren't installed: refuses a step that would need a drag.
+    internal static void FallBackToRefusingDrags(GameLocationCharacter mover, int3 destination)
+    {
+        if (!DragChecksInstalled && !CheckDrag(mover, destination, false))
+        {
+            mover.MoveInterrupted = true;
+        }
+    }
+
+    // Whether the grappler can step to destination with its held creature. With commit, an accepted drag is queued
+    // at once. False refuses the step; the hold is kept.
+    private static bool CheckDrag(GameLocationCharacter mover, int3 destination, bool commit)
+    {
+        if (commit)
+        {
+            ForgetDrag(mover);
+        }
 
         var rulesetMover = mover?.RulesetCharacter;
 
@@ -1035,7 +1073,10 @@ internal static class GrappleContext
             return false;
         }
 
-        PlannedDrags[mover] = new DragPlan(target, destination, dragTo);
+        if (commit)
+        {
+            QueueDrag(mover, target, destination, dragTo);
+        }
 
         return true;
     }
@@ -1084,48 +1125,20 @@ internal static class GrappleContext
         }
     }
 
-    // Carries out the drag decided for the step that just ended, waits for it to be over, then checks the hold.
-    internal static IEnumerator DragAfterStep(GameLocationCharacter mover)
-    {
-        var rulesetMover = mover?.RulesetCharacter;
-
-        if (rulesetMover == null)
-        {
-            yield break;
-        }
-
-        if (PlannedDrags.TryGetValue(mover, out var plan))
-        {
-            PlannedDrags.Remove(mover);
-
-            var target = plan.Target;
-
-            // Only for the step that decided it, while the hold still exists and the creature can be pushed.
-            if (mover.LocationPosition == plan.MoverDestination &&
-                GameLocationCharacter.IsValidCharacter(target) &&
-                IsHeldBy(target.RulesetCharacter, rulesetMover) &&
-                !target.RulesetCharacter.IsDeadOrDyingOrUnconscious &&
-                target.LocationPosition != plan.DragTo)
-            {
-                yield return Drag(mover, target, plan.DragTo);
-            }
-        }
-
-        // Every step of a grappler's walk ends with the hold's range check, drag or not.
-        ValidateGrapple(rulesetMover);
-    }
-
-    // Queues the held creature's push to the decided cell and waits until it is over.
-    private static IEnumerator Drag(GameLocationCharacter mover, GameLocationCharacter target, int3 dragTo)
+    // Queues the held creature's push to the decided cell and records what the end of the step waits for.
+    private static void QueueDrag(
+        GameLocationCharacter mover, GameLocationCharacter target, int3 moverDestination, int3 dragTo)
     {
         var actionService = ServiceRepository.GetService<IGameLocationActionService>();
 
         if (actionService == null)
         {
-            yield break;
+            return;
         }
 
+        // Taken before anything is queued, so whatever the push sets off is newer than these.
         var reactionsBefore = actionService.PendingReactionRequestGroups?.Count ?? 0;
+        var coroutinesBefore = ActiveUnstoppableRoots(actionService as GameLocationActionManager);
 
         // the same Pushed action the mod's shove queues
         actionService.StopCharacterActions(target, CharacterAction.InterruptionType.ForcedMovement);
@@ -1146,27 +1159,121 @@ internal static class GrappleContext
 
         actionService.ExecuteAction(actionParams, null, false);
 
-        // The push runs in the held creature's own action chain, beside the grappler's walk, and the walk waits for
-        // it so the next step starts from where the creature really is. The wait is on game state only, as the
-        // game's own waits are (GameLocationBattleManager.WaitForReactions, the IsCharacterActing loops), never on
-        // a clock, so every computer resumes at the same point of the game:
-        //  - the creature's push, queued or running, and anything that runs in its action chain after it (the
-        //    mod's handlers at the push's end, such as Cauterizing Flames, run inside the push action);
-        //  - the creature still moving or flagged as pushed;
-        //  - any reaction request the push raised and that is still open (the count of pending reaction groups,
-        //    compared with the count before the push, as WaitForReactions does).
-        var manager = actionService as GameLocationActionManager;
+        PlannedDrags[mover] = new DragPlan(target, moverDestination, reactionsBefore, coroutinesBefore);
+    }
 
-        while (target.Pushed ||
-               target.MoveInProgress ||
-               ForcedMovementFallContext.IsActing(manager, target) ||
-               (actionService.PendingReactionRequestGroups?.Count ?? 0) > reactionsBefore)
+    // End of a grappler's step: waits for its drag, if one was queued, then checks the hold.
+    internal static IEnumerator DragAfterStep(GameLocationCharacter mover)
+    {
+        var rulesetMover = mover?.RulesetCharacter;
+
+        if (rulesetMover == null)
+        {
+            yield break;
+        }
+
+        if (PlannedDrags.TryGetValue(mover, out var plan))
+        {
+            PlannedDrags.Remove(mover);
+
+            if (mover.LocationPosition == plan.MoverDestination)
+            {
+                yield return WaitForDrag(plan);
+            }
+        }
+
+        // Every step of a grappler's walk ends with the hold's range check, drag or not.
+        ValidateGrapple(rulesetMover);
+    }
+
+    // Waits until the push and what it set off are over, so the next step starts from where the creature really is
+    // and the range check sees the damage the drag caused. The wait is on game state only, as the game's own waits
+    // are (GameLocationBattleManager.WaitForReactions, the IsCharacterActing loops), never on a clock, so every
+    // computer resumes after the same events. It waits while the held creature is still in play and:
+    //  - its action chain has anything queued or running (the push, and what runs inside it at its end, such as the
+    //    mod's Cauterizing Flames prompt);
+    //  - a reaction request opened since the push was queued is still pending (compared by count, as
+    //    WaitForReactions does);
+    //  - a coroutine the action manager started since the push was queued is still running in its unstoppable list
+    //    (GameLocationActionManager.unstoppableCoroutines): the game runs instant actions there
+    //    (ExecuteInstantSingleAction, which the mod's MyExecuteActionSpendPower uses, e.g. for Cauterizing Flames'
+    //    damage), reaction requests (AddInterruptRequest, ProcessReactionRequest) and damage (CharacterDamageSustained,
+    //    InstantKillCharacter). Only coroutines that weren't running when the push was queued count: the list reuses
+    //    finished slots, so each running coroutine is told apart by the root enumerator it was started with. Waiting
+    //    on older ones could wait on something that itself waits for this walk.
+    // The held creature leaving play ends the wait: when a creature is removed the game discards its action chain
+    // (CharacterBodyDestroyed), and its Pushed and moving flags may be left set, so those flags aren't waited on.
+    // The wait has no time limit: it ends when those effects end. One of them waiting for the grappler's own walk
+    // would hold both; none of the effects listed above does, but that isn't checked for every possible effect.
+    private static IEnumerator WaitForDrag(DragPlan plan)
+    {
+        var actionService = ServiceRepository.GetService<IGameLocationActionService>();
+        var manager = actionService as GameLocationActionManager;
+        var target = plan.Target;
+
+        while (GameLocationCharacter.IsValidCharacter(target) &&
+               (ForcedMovementFallContext.IsActing(manager, target) ||
+                (actionService?.PendingReactionRequestGroups?.Count ?? 0) > plan.ReactionsBefore ||
+                HasNewUnstoppable(manager, plan.CoroutinesBefore)))
         {
             yield return null;
         }
     }
 
-    // Forgets the drag decided for this character as a grappler, or for it as the held creature.
+    // The root enumerators of the coroutines running in the action manager's unstoppable list.
+    private static HashSet<IEnumerator> ActiveUnstoppableRoots([CanBeNull] GameLocationActionManager manager)
+    {
+        var roots = new HashSet<IEnumerator>();
+        var coroutines = manager?.unstoppableCoroutines?.coroutines;
+
+        if (coroutines == null)
+        {
+            return roots;
+        }
+
+        foreach (var coroutine in coroutines)
+        {
+            var root = Root(coroutine);
+
+            if (root != null)
+            {
+                roots.Add(root);
+            }
+        }
+
+        return roots;
+    }
+
+    private static bool HasNewUnstoppable(
+        [CanBeNull] GameLocationActionManager manager, HashSet<IEnumerator> before)
+    {
+        var coroutines = manager?.unstoppableCoroutines?.coroutines;
+
+        return coroutines != null &&
+               coroutines.Any(coroutine => Root(coroutine) is { } root && !before.Contains(root));
+    }
+
+    // The enumerator a running coroutine was started with (the bottom of its stack); null when it isn't running.
+    [CanBeNull]
+    private static IEnumerator Root([CanBeNull] Coroutine coroutine)
+    {
+        if (coroutine == null || coroutine.IsFinished || coroutine.Empty)
+        {
+            return null;
+        }
+
+        IEnumerator root = null;
+
+        foreach (var enumerator in coroutine.Enumerators)
+        {
+            root = enumerator;
+        }
+
+        return root;
+    }
+
+    // Forgets the drag queued for this character as a grappler, or for it as the held creature. The push itself, if
+    // already queued, still runs; only the end-of-step wait for it is dropped.
     internal static void ForgetDrag([CanBeNull] GameLocationCharacter character)
     {
         if (character == null || PlannedDrags.Count == 0)
@@ -1185,26 +1292,21 @@ internal static class GrappleContext
         }
     }
 
-    // Forgets every decided drag (the location is being unloaded).
+    // Forgets every queued drag (the location is being unloaded).
     internal static void ForgetAllDrags()
     {
         PlannedDrags.Clear();
     }
 
-    // Whether the target carries the grappled condition placed by this grappler (ExecuteGrapple inflicts it with
-    // the grappler's GUID as its source).
-    private static bool IsHeldBy(RulesetCharacter target, RulesetCharacter grappler)
-    {
-        return target != null &&
-               target.TryGetConditionOfCategoryAndType(
-                   AttributeDefinitions.TagEffect, ConditionGrappleTargetName, out var activeCondition) &&
-               activeCondition.SourceGuid == grappler.Guid;
-    }
-
-    private sealed class DragPlan(GameLocationCharacter target, int3 moverDestination, int3 dragTo)
+    private sealed class DragPlan(
+        GameLocationCharacter target,
+        int3 moverDestination,
+        int reactionsBefore,
+        HashSet<IEnumerator> coroutinesBefore)
     {
         internal GameLocationCharacter Target { get; } = target;
         internal int3 MoverDestination { get; } = moverDestination;
-        internal int3 DragTo { get; } = dragTo;
+        internal int ReactionsBefore { get; } = reactionsBefore;
+        internal HashSet<IEnumerator> CoroutinesBefore { get; } = coroutinesBefore;
     }
 }

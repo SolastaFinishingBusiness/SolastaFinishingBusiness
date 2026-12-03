@@ -77,11 +77,18 @@ public static class CharacterActionMoveStepWalkPatcher
         }
     }
 
-    //PATCH: a grappler's drag is decided at the walk's final placement check for the step (GrappleContext,
-    // "Dragging a held creature while its grappler walks"). The walk's call to CanCharacterStayAtPosition for the
-    // step's cell (CharacterActionMoveStepWalk.ExecuteImpl, IL_040B, its only call there) goes through
-    // GrappleContext.CanStayAndDragAt, which keeps the game's result and adds the drag check. A false result takes
-    // the walk's own exit for a failed placement, before the grappler starts moving or pays for the step.
+    //PATCH: a grappler's drag is checked at two of the walk's own placement checks (GrappleContext, "Dragging a held
+    // creature while its grappler walks"); each wrapper keeps the game's result and adds the drag check, and a false
+    // result takes the walk's own exit for that check:
+    //  - CanCharacterStayAtPosition for the step's cell (IL_040B), before the grappler starts moving:
+    //    GrappleContext.CanStayAndDragAt;
+    //  - CanPlaceCharacter for the step's cell after the movement animation (IL_09B2), the call whose failure puts
+    //    the grappler back with TeleportCharacter (IL_09D6): GrappleContext.CanPlaceAndDragAt.
+    // Each site must be found exactly once (the first is the method's only CanCharacterStayAtPosition call; the
+    // second is the only CanPlaceCharacter call followed closely by that TeleportCharacter). Otherwise the game's
+    // walk isn't the one this was written for: nothing is replaced, the mismatch is logged, and
+    // GrappleContext.DragChecksInstalled stays false, so a step that needs a drag is refused at its start instead
+    // (GrappleContext.FallBackToRefusingDrags).
     [HarmonyPatch]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
     [UsedImplicitly]
@@ -97,18 +104,55 @@ public static class CharacterActionMoveStepWalkPatcher
                 "MoveNext");
         }
 
+        // how many instructions after the CanPlaceCharacter call the put-back TeleportCharacter call may come
+        // (in 1.5.97 it is 11: the branch, the loads of its arguments, then the call)
+        private const int MaxInstructionsToPutBack = 16;
+
         [UsedImplicitly]
         public static IEnumerable<CodeInstruction> Transpiler([NotNull] IEnumerable<CodeInstruction> instructions)
         {
+            var codes = instructions.ToList();
             var stayMethod = typeof(IGameLocationPositioningService).GetMethod(
                 nameof(IGameLocationPositioningService.CanCharacterStayAtPosition));
+            var placeMethod = typeof(IGameLocationPositioningService).GetMethod(
+                nameof(IGameLocationPositioningService.CanPlaceCharacter));
+            var putBackMethod = AccessTools.Method(
+                typeof(CharacterActionMoveStepBase), nameof(CharacterActionMoveStepBase.TeleportCharacter));
             var myStayMethod =
                 new Func<IGameLocationPositioningService, GameLocationCharacter, int3, bool, bool, bool, bool>(
                     GrappleContext.CanStayAndDragAt).Method;
+            var myPlaceMethod =
+                new Func<IGameLocationPositioningService, GameLocationCharacter, int3, CellHelpers.PlacementMode,
+                    List<int3>, List<GameLocationCharacter>, bool>(GrappleContext.CanPlaceAndDragAt).Method;
 
-            return instructions.ReplaceCalls(stayMethod,
-                "CharacterActionMoveStepWalk.ExecuteImpl",
-                new CodeInstruction(OpCodes.Call, myStayMethod));
+            var staySites = Enumerable.Range(0, codes.Count)
+                .Where(i => codes[i].Calls(stayMethod))
+                .ToList();
+            var placeSites = Enumerable.Range(0, codes.Count)
+                .Where(i => codes[i].Calls(placeMethod) &&
+                            codes.Skip(i + 1).Take(MaxInstructionsToPutBack).Any(x => x.Calls(putBackMethod)))
+                .ToList();
+
+            if (staySites.Count != 1 || placeSites.Count != 1)
+            {
+                GrappleContext.DragChecksInstalled = false;
+                Main.Error(
+                    "CharacterActionMoveStepWalk.ExecuteImpl: expected one CanCharacterStayAtPosition call and one " +
+                    $"put-back CanPlaceCharacter call, found {staySites.Count} and {placeSites.Count}; grapple " +
+                    "drags are not checked in the walk, so steps that need one are refused at their start");
+
+                return codes;
+            }
+
+            // replaced in place, so the labels and exception blocks on these instructions stay where they are
+            codes[staySites[0]].opcode = OpCodes.Call;
+            codes[staySites[0]].operand = myStayMethod;
+            codes[placeSites[0]].opcode = OpCodes.Call;
+            codes[placeSites[0]].operand = myPlaceMethod;
+
+            GrappleContext.DragChecksInstalled = true;
+
+            return codes;
         }
     }
 
