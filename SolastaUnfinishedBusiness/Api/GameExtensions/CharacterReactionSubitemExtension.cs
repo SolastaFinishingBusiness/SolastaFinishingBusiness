@@ -224,6 +224,15 @@ internal static class CharacterReactionSubitemExtension
             instance.Bind(spellRepertoire, slotLevel, text, interactable, subitemSelected);
         }
 
+        if (pactRow)
+        {
+            instance.label.TMP_Text.color = Models.PactChoiceContext.PactSlotColor;
+        }
+    }
+
+    // Puts back the colour a row's numeral had when first seen (before any pact slot row coloured it).
+    internal static void ResetLabelColor([NotNull] this CharacterReactionSubitem instance)
+    {
         var tmpText = instance.label.TMP_Text;
 
         if (!LabelColors.TryGetValue(instance, out var original))
@@ -232,7 +241,7 @@ internal static class CharacterReactionSubitemExtension
             LabelColors.Add(instance, original);
         }
 
-        tmpText.color = pactRow ? Models.PactChoiceContext.PactSlotColor : (Color)original;
+        tmpText.color = (Color)original;
     }
 
     private static GuiTooltip GetOrMakeBackgroundTooltip(Transform root)

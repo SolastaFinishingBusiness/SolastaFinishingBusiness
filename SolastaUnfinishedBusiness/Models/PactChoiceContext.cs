@@ -65,7 +65,10 @@ internal static class PactChoiceContext
                SharedSpellsContext.HasPactSlotLeft(hero) &&
                spell.SpellLevel <= SharedSpellsContext.GetWarlockSpellLevel(hero) &&
                !ReactionChoiceContext.IsFixedLevel(repertoire) &&
-               !repertoire.IsMysticArcanumSpell(spell);
+               !repertoire.IsMysticArcanumSpell(spell) &&
+               // a cast free at the pact slot level (Spell Mastery, a Signature Spell) spends no pact slot
+               !SpellPointsContext.IsFreeCastAtLevel(
+                   hero, repertoire, spell, SharedSpellsContext.GetWarlockSpellLevel(hero));
     }
 
     internal static void SetPending(RulesetCharacter caster, SpellDefinition spell, int slotLevel)

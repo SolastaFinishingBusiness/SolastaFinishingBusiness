@@ -159,7 +159,9 @@ internal static class FeatureSlotChoiceContext
         {
             var character = action.ActingCharacter.RulesetCharacter;
 
-            if (Spend(character, getRepertoire(character), pact, power.Name))
+            // the feature's own condition is checked again too: a second use queued before the first gave its benefit
+            // back finds nothing left to restore and spends nothing
+            if (canUse(character) && Spend(character, getRepertoire(character), pact, power.Name))
             {
                 onPaid(character);
             }

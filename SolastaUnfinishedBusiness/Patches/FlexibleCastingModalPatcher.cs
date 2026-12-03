@@ -1,4 +1,7 @@
-﻿using System.Diagnostics.CodeAnalysis;
+﻿using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
+using System.Linq;
+using System.Reflection.Emit;
 using HarmonyLib;
 using JetBrains.Annotations;
 using SolastaUnfinishedBusiness.Api.GameExtensions;
@@ -124,23 +127,31 @@ public static class FlexibleCastingModalPatcher
     }
 
     //PATCH: the pact row's conversion is sent as the pact slot level with PactChoiceContext.PactConversionFlag
-    // (CreateSorceryPoints IL_0060-0077 sends the selected level); the window keeps the row's key for its refresh.
+    // CreateSorceryPoints sends the selected level to the command service (IL_0066-0077); only that argument is
+    // encoded, as a local conversion runs at once and its refresh (SorceryPointCreated) reads the window's own key.
     [HarmonyPatch(typeof(FlexibleCastingModal), nameof(FlexibleCastingModal.CreateSorceryPoints))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
     [UsedImplicitly]
     public static class CreateSorceryPoints_Patch
     {
         [UsedImplicitly]
-        public static void Prefix(FlexibleCastingModal __instance, out int __state)
+        public static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
         {
-            __state = __instance.selectedSlotLevel;
-            __instance.selectedSlotLevel = PactChoiceContext.EncodeConversion(__state);
-        }
+            var selected = AccessTools.Field(typeof(FlexibleCastingModal), nameof(FlexibleCastingModal.selectedSlotLevel));
+            var encode = new System.Func<int, int>(PactChoiceContext.EncodeConversion).Method;
+            var codes = instructions.ToList();
+            var index = codes.FindLastIndex(x => x.LoadsField(selected));
 
-        [UsedImplicitly]
-        public static void Finalizer(FlexibleCastingModal __instance, int __state)
-        {
-            __instance.selectedSlotLevel = __state;
+            if (index < 0)
+            {
+                Main.Error("Harmony patch FlexibleCastingModal.CreateSorceryPoints: selected level read not found");
+
+                return codes;
+            }
+
+            codes.Insert(index + 1, new CodeInstruction(OpCodes.Call, encode));
+
+            return codes;
         }
     }
 

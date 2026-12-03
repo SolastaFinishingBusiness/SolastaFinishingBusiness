@@ -679,6 +679,16 @@ public static class CharacterActionMagicEffectPatcher
                 yield break;
             }
 
+            //PATCH: so is the pact slot of a cast made with the explicit pact slot choice (PactChoiceContext): with
+            // none left it ends unpaid, as an unpaid invocation does, and a reaction counts as not taken
+            if (PactChoiceContext.IsPactCast(rulesetEffect as RulesetEffectSpell) &&
+                !SharedSpellsContext.HasPactSlotLeft(actingCharacter.RulesetCharacter.GetOriginalHero()))
+            {
+                actionParams.ReactionValidated = false;
+                FailUnpaidInvocation(__instance, rulesetEffect);
+                yield break;
+            }
+
             __instance.SpendMagicEffectUses();
 
             // This is used to remove invisibility (for example) when casting a spell

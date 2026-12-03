@@ -26,9 +26,39 @@ public static class CharacterActionSpendSpellSlotPatcher
         [UsedImplicitly]
         public static void Postfix(CharacterActionSpendSpellSlot __instance, ref IEnumerator __result)
         {
+            var pactChoice = __instance.ActionParams?.IntParameter2 == PactChoiceContext.PactCastMark;
+
             __result = SpellPointsContext.WithShiftSpend(__result, __instance.ActingCharacter,
-                __instance.ActionParams?.StringParameter == InvocationsBuilders.EldritchSmiteTag ||
-                __instance.ActionParams?.IntParameter2 == PactChoiceContext.PactCastMark);
+                __instance.ActionParams?.StringParameter == InvocationsBuilders.EldritchSmiteTag || pactChoice);
+
+            if (pactChoice)
+            {
+                __result = RefuseStalePactChoice(__result, __instance);
+            }
+        }
+
+        // The action yields before it spends (IL_0035-0041), so a pact slot chosen explicitly is checked before each
+        // step: with none left the action stops there, spending nothing, and the reaction counts as not taken, so its
+        // caller (a smite, Arcane Ward) grants nothing.
+        private static IEnumerator RefuseStalePactChoice(IEnumerator action, CharacterActionSpendSpellSlot instance)
+        {
+            while (true)
+            {
+                if (PactChoiceContext.IsStalePactChoice(instance.ActionParams))
+                {
+                    instance.ActionParams.ReactionValidated = false;
+                    SpellPointsContext.TakeShift(instance.ActingCharacter?.RulesetCharacter);
+
+                    yield break;
+                }
+
+                if (!action.MoveNext())
+                {
+                    yield break;
+                }
+
+                yield return action.Current;
+            }
         }
     }
 }

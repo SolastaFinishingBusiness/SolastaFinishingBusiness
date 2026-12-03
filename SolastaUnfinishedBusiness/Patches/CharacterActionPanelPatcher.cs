@@ -26,16 +26,17 @@ public static class CharacterActionPanelPatcher
 {
     //PATCH: a cast started from the casting panel's pact slot entry carries PactChoiceContext.PactCastMark
     // The entry was picked in SpellsByLevelBox.OnActivateAdvancedBox (or a variant of it in the subspell window right
-    // after); the game has just built the cast's effect at the pact slot level (IL_0017-0038). The mark goes in the
-    // action parameters, which the cast command clones and sends, so every computer pays the cast with a pact slot.
-    // Any other cast clears a mark left in the reused parameters.
+    // after). The mark goes in the action parameters before the game builds the cast, as SpellcastEngaged can confirm
+    // and send a cast with no target to pick at once (IL_00df, SpellCastConfirmed), cloning the parameters; the cast
+    // command carries them to every computer, which then pays the cast with a pact slot. Any other cast clears a mark
+    // left in the reused parameters.
     [HarmonyPatch(typeof(CharacterActionPanel), nameof(CharacterActionPanel.SpellcastEngaged))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
     [UsedImplicitly]
     public static class SpellcastEngaged_Patch
     {
         [UsedImplicitly]
-        public static void Postfix(CharacterActionPanel __instance, SpellDefinition spellDefinition, int slotLevel)
+        public static void Prefix(CharacterActionPanel __instance, SpellDefinition spellDefinition, int slotLevel)
         {
             var actionParams = __instance.actionParams;
             var pact = PactChoiceContext.TakePending(

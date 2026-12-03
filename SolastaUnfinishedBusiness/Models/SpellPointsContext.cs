@@ -1661,6 +1661,9 @@ internal static class SpellPointsContext
             ? SharedSpellsContext.GetWarlockMaxSlots(hero) - SharedSpellsContext.GetWarlockUsedSlots(hero)
             : 0;
 
+        // A cast takes the lowest level something pays, as the game's revive cast does (the lowest level with a slot
+        // left, pact slots counted at every level up to theirs), and at that level the payer rule: the other
+        // spellcasting first, a pact slot when it can't.
         bool TrySpend(SpellDefinition castSpell)
         {
             var spellLevel = castSpell.SpellLevel;
@@ -1668,13 +1671,8 @@ internal static class SpellPointsContext
 
             for (var level = spellLevel; level <= lastLevel; level++)
             {
-                if (points)
+                if (points && SpellPointsRules.CanPoolPay(pool, level, highestPoolLevel, uses))
                 {
-                    if (!SpellPointsRules.CanPoolPay(pool, level, highestPoolLevel, uses))
-                    {
-                        continue;
-                    }
-
                     pool -= SpellPointsRules.CostByLevel[level];
 
                     if (level >= SpellPointsRules.FirstOncePerRestLevel)
@@ -1685,24 +1683,24 @@ internal static class SpellPointsContext
                     return true;
                 }
 
-                if (nonPact[level] <= 0)
+                if (!points && nonPact[level] > 0)
+                {
+                    nonPact[level]--;
+
+                    return true;
+                }
+
+                if (pactLeft <= 0 || level > pactLevel || SharedSpellsContext.PactSlotsLeftOutAt(hero, level))
                 {
                     continue;
                 }
 
-                nonPact[level]--;
+                pactLeft--;
 
                 return true;
             }
 
-            if (pactLeft <= 0 || spellLevel > pactLevel)
-            {
-                return false;
-            }
-
-            pactLeft--;
-
-            return true;
+            return false;
         }
 
         foreach (var earlier in earlierCasts)

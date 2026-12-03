@@ -208,6 +208,9 @@ public static class CharacterReactionItemPatcher
             CharacterReactionSubitem.SubitemSelectedHandler subitemSelected,
             ReactionRequest reactionRequest)
         {
+            // a row the pool reused from a pact slot row gets its numeral's usual colour back, whatever binds it now
+            instance.ResetLabelColor();
+
             switch (reactionRequest)
             {
                 case ReactionRequestWarcaster warcasterRequest:

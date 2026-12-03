@@ -62,6 +62,27 @@ public static class GameLocationActionManagerPatcher
         }
     }
 
+    //PATCH: an instant action whose explicitly chosen pact slot is gone is refused before it starts
+    // ExecuteInstantSingleAction makes, announces and runs the action at once (IL_0000-0026), with nothing to skip it.
+    [HarmonyPatch(typeof(GameLocationActionManager), nameof(GameLocationActionManager.ExecuteInstantSingleAction))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class ExecuteInstantSingleAction_Patch
+    {
+        [UsedImplicitly]
+        public static bool Prefix(CharacterActionParams actionParams)
+        {
+            if (!PactChoiceContext.IsStalePactChoice(actionParams))
+            {
+                return true;
+            }
+
+            PactChoiceContext.RefuseStaleAction(actionParams);
+
+            return false;
+        }
+    }
+
     //PATCH: a reaction whose explicitly chosen pact slot is gone is refused before its action is made
     // The group asks each request's IsStillValid first (ExecuteReactionRequestGroupAsync IL_0075-007b) and skips one
     // that isn't to the request's clean-up (IL_02b2-02c0), so no action is made, announced or counted and the other
