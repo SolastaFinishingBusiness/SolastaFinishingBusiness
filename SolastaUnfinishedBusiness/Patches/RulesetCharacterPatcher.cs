@@ -769,6 +769,95 @@ public static class RulesetCharacterPatcher
         }
     }
 
+    //PATCH: a revive spell's remaining uses are the casts the hero can pay for, one after another
+    // The game adds up the slots left at every level from the spell's up to the list's highest (IL_0031-0066), so a
+    // multiclass caster's single pact slot counts once at each level it is mirrored at, a made slot above the
+    // highest level isn't counted, and the points pool counts as one use per level. The sum (before the material
+    // component cap at IL_0164-0167) is replaced by SpellPointsContext.CountPayableCasts. While the game decides
+    // whether a dead hero is past saving (HasDeadCriticalCharacter, which counts each revive option's uses as it
+    // assigns them, IL_0247-028e), the casts already assigned to the caster's other revive spells are taken off
+    // first, so two revive spells can't both count on the same last slot.
+    [HarmonyPatch(typeof(RulesetCharacter), nameof(RulesetCharacter.ComputeReviveOptionRemainingUses))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class ComputeReviveOptionRemainingUses_Patch
+    {
+        [UsedImplicitly]
+        public static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+        {
+            var codes = instructions.ToList();
+            var min = typeof(Mathf).GetMethod(nameof(Mathf.Min), [typeof(int), typeof(int)]);
+            var payable = new Func<int, RulesetCharacter, SpellDefinition, int>(PayableReviveCasts).Method;
+
+            // the spell branch ends with ldloc.3 (the slot sum), ldloc.s V_4 (the component cap), Mathf.Min
+            for (var i = 2; i < codes.Count; i++)
+            {
+                if (!codes[i].Calls(min) || codes[i - 2].opcode != OpCodes.Ldloc_3)
+                {
+                    continue;
+                }
+
+                codes.InsertRange(i - 1, [
+                    new CodeInstruction(OpCodes.Ldarg_0),
+                    new CodeInstruction(OpCodes.Ldloc_0), // the revive option's spell
+                    new CodeInstruction(OpCodes.Call, payable)
+                ]);
+
+                return codes;
+            }
+
+            Main.Error("Harmony patch RulesetCharacter.ComputeReviveOptionRemainingUses: slot sum not found");
+
+            return codes;
+        }
+
+        private static int PayableReviveCasts(int slotSum, RulesetCharacter caster, SpellDefinition spell)
+        {
+            if (caster is not RulesetCharacterHero hero || !spell)
+            {
+                return slotSum;
+            }
+
+            var earlierCasts = new List<SpellDefinition>();
+
+            if (HasDeadCriticalCharacter_Patch.Running &&
+                ServiceRepository.GetService<IGameLocationCharacterService>() is GameLocationCharacterManager manager)
+            {
+                foreach (var option in caster.ReviveOptionsCache)
+                {
+                    if (option.device == null && option.magicEffect is SpellDefinition other && other != spell &&
+                        manager.usedReviveOptionsCache.TryGetValue(option, out var used))
+                    {
+                        earlierCasts.AddRange(Enumerable.Repeat(other, used));
+                    }
+                }
+            }
+
+            return SpellPointsContext.CountPayableCasts(hero, spell, earlierCasts);
+        }
+    }
+
+    [HarmonyPatch(typeof(GameLocationCharacterManager), nameof(GameLocationCharacterManager.HasDeadCriticalCharacter))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class HasDeadCriticalCharacter_Patch
+    {
+        // set while the game counts revive uses for its "past saving" check (see ComputeReviveOptionRemainingUses_Patch)
+        internal static bool Running { get; private set; }
+
+        [UsedImplicitly]
+        public static void Prefix()
+        {
+            Running = true;
+        }
+
+        [UsedImplicitly]
+        public static void Finalizer()
+        {
+            Running = false;
+        }
+    }
+
     [HarmonyPatch(typeof(RulesetCharacter), nameof(RulesetCharacter.GetLowestSlotLevelAndRepertoireToCastSpell))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
     [UsedImplicitly]

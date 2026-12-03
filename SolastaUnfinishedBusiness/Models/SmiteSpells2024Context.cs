@@ -331,7 +331,10 @@ public static class SmiteSpells2024Context
 
         var spellLevel = spell.SpellLevel;
 
-        for (var slotLevel = spellLevel; slotLevel <= SmiteMaxSlotLevel(repertoire, spellLevel); slotLevel++)
+        // up to the list's highest, then a level above it holding a Sorcerer's made slot (SmiteSlotPays)
+        var lastLevel = Math.Max(SmiteMaxSlotLevel(repertoire, spellLevel), SharedSpellsContext.MaxMadeSlotLevel);
+
+        for (var slotLevel = spellLevel; slotLevel <= lastLevel; slotLevel++)
         {
             if (SmiteSlotPays(repertoire, spellLevel, slotLevel))
             {
@@ -353,13 +356,21 @@ public static class SmiteSpells2024Context
     }
 
     // Whether a slot of "slotLevel" pays for a smite of "spellLevel" from "repertoire": not below the spell's level,
-    // not above the list's highest it may use (SmiteMaxSlotLevel), and a slot of that level left. The offer
-    // (CanCastSmite), the prompt's rows and its confirmation (ReactionRequestSelectSmiteSlot) all use this rule.
+    // not above the list's highest it may use (SmiteMaxSlotLevel) unless a Sorcerer's made slot is there
+    // (SharedSpellsContext.HasMadeSlotAt; never for a list that can't upcast), and a slot of that level left. The
+    // offer (CanCastSmite), the prompt's rows and its confirmation (ReactionRequestSelectSmiteSlot) all use this
+    // rule.
     internal static bool SmiteSlotPays(RulesetSpellRepertoire repertoire, int spellLevel, int slotLevel)
     {
-        if (repertoire == null || slotLevel < spellLevel || slotLevel > SmiteMaxSlotLevel(repertoire, spellLevel))
+        if (repertoire == null || slotLevel < spellLevel)
         {
             return false;
+        }
+
+        if (slotLevel > SmiteMaxSlotLevel(repertoire, spellLevel))
+        {
+            return !ReactionChoiceContext.IsFixedLevel(repertoire) &&
+                   SharedSpellsContext.HasMadeSlotAt(repertoire.GetCaster()?.GetOriginalHero(), repertoire, slotLevel);
         }
 
         repertoire.GetSlotsNumber(slotLevel, out var remaining, out _);
@@ -569,6 +580,22 @@ internal class ReactionRequestSelectSmiteSlot : ReactionRequestCastSpell
             if (preSelected < 0 && hasSlots) { preSelected = index; }
         }
 
+        // a level above the list's highest only where a Sorcerer's made slot is (the rows can then skip levels, so
+        // SelectSubOption reads the level from the row keys)
+        for (var slotLevel = Math.Max(_spellLevel, maxSpellLevel + 1);
+             slotLevel <= SharedSpellsContext.MaxMadeSlotLevel;
+             ++slotLevel)
+        {
+            if (!SmiteSpells2024Context.SmiteSlotPays(spellRepertoire, _spellLevel, slotLevel))
+            {
+                continue;
+            }
+
+            SubOptionsAvailability.Add(slotLevel, true);
+            if (preSelected < 0) { preSelected = index; }
+            ++index;
+        }
+
         if (preSelected >= 0) { SelectSubOption(preSelected); }
     }
 
@@ -577,20 +604,17 @@ internal class ReactionRequestSelectSmiteSlot : ReactionRequestCastSpell
         if (reactionParams.RulesetEffect is not RulesetEffectSpell spellEffect) { return; }
 
         _selectedOption = option;
-        var slotLevel = _spellLevel + option;
-        if (_hasFreeUse)
+
+        // the row keys are the slot levels in order (0 for the free row), with gaps where a made slot stands alone
+        // above the list's highest level; the same keys on every computer, so a replayed index gives the same level
+        var levels = SubOptionsAvailability.Keys.ToArray();
+
+        if (option < 0 || option >= levels.Length)
         {
-            if (option == 0)
-            {
-                slotLevel = 0;
-            }
-            else
-            {
-                slotLevel -= 1;
-            }
+            return;
         }
 
-        spellEffect.SlotLevel = slotLevel;
+        spellEffect.SlotLevel = levels[option];
     }
 
     public override int SelectedSubOption => _selectedOption;

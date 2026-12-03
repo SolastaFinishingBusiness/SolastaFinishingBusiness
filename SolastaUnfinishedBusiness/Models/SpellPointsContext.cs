@@ -1589,6 +1589,111 @@ internal static class SpellPointsContext
         return table[level - 1].Slots.FindLastIndex(x => x > 0) + 1;
     }
 
+    // How many times "spell" can still be paid for, one cast after another, after the casts in "earlierCasts" (other
+    // spells already counted against the same resources). Each cast takes the lowest level something pays, the
+    // way a cast with no level picker does (ReactionChoiceContext.TryLowestLegalLevel and rule B):
+    // - the points pool through a list it pays for, at the lowest level it can afford, with the once-per-rest
+    //   levels VI to IX used up as they are taken;
+    // - otherwise a non-pact slot of the lowest level left, up to the list's highest level, or a level above it
+    //   holding a Sorcerer's made slot;
+    // - otherwise a pact slot, counted once (the slot table shows it at every level up to its own), when the
+    //   spell's level is at or below the pact slot level.
+    // The list is the first of the hero's that has the spell ready and can pay for it. Reads only: the counts are
+    // copies. Used to count revives (CharacterReviveModal, HasDeadCriticalCharacter).
+    internal static int CountPayableCasts(
+        RulesetCharacterHero hero, SpellDefinition spell, IEnumerable<SpellDefinition> earlierCasts)
+    {
+        var repertoire =
+            hero.SpellRepertoires.FirstOrDefault(x => ReactionChoiceContext.CanPay(hero, x, spell)) ??
+            hero.SpellRepertoires.FirstOrDefault(x => x.HasSpellReady(spell));
+
+        if (repertoire == null || spell.SpellLevel <= 0)
+        {
+            return 0;
+        }
+
+        var points = hero.IsSpellPointsEnabled() && IsPaidByPool(hero, repertoire);
+        var pool = points ? GetPool(hero) : 0;
+        var uses = points ? GetOncePerRestUses(hero) : null;
+        var highestPoolLevel = points ? GetHighestPoolLevel(hero, repertoire) : 0;
+        var fixedLevel = ReactionChoiceContext.IsFixedLevel(repertoire);
+        var highestSlotLevel = SharedSpellsContext.GetHighestSlotLevel(hero, repertoire);
+        var nonPact = new int[SpellPointsRules.MaxSpellLevel + 1];
+
+        for (var level = 1; level <= SpellPointsRules.MaxSpellLevel && !points; level++)
+        {
+            if (level <= highestSlotLevel || SharedSpellsContext.HasMadeSlotAt(hero, repertoire, level))
+            {
+                nonPact[level] = Math.Max(0, SharedSpellsContext.NonPactSlotsLeftAt(hero, repertoire, level));
+            }
+        }
+
+        var sharesPact = SharedSpellsContext.SharesSlots(hero, repertoire) &&
+                         SharedSpellsContext.GetWarlockSpellRepertoire(hero) != null;
+        var pactLevel = sharesPact ? SharedSpellsContext.GetWarlockSpellLevel(hero) : 0;
+        var pactLeft = sharesPact
+            ? SharedSpellsContext.GetWarlockMaxSlots(hero) - SharedSpellsContext.GetWarlockUsedSlots(hero)
+            : 0;
+
+        bool TrySpend(SpellDefinition castSpell)
+        {
+            var spellLevel = castSpell.SpellLevel;
+            var lastLevel = fixedLevel ? spellLevel : SpellPointsRules.MaxSpellLevel;
+
+            for (var level = spellLevel; level <= lastLevel; level++)
+            {
+                if (points)
+                {
+                    if (!SpellPointsRules.CanPoolPay(pool, level, highestPoolLevel, uses))
+                    {
+                        continue;
+                    }
+
+                    pool -= SpellPointsRules.CostByLevel[level];
+
+                    if (level >= SpellPointsRules.FirstOncePerRestLevel)
+                    {
+                        uses[level] = true;
+                    }
+
+                    return true;
+                }
+
+                if (nonPact[level] <= 0)
+                {
+                    continue;
+                }
+
+                nonPact[level]--;
+
+                return true;
+            }
+
+            if (pactLeft <= 0 || spellLevel > pactLevel)
+            {
+                return false;
+            }
+
+            pactLeft--;
+
+            return true;
+        }
+
+        foreach (var earlier in earlierCasts)
+        {
+            TrySpend(earlier);
+        }
+
+        var count = 0;
+
+        while (count < 100 && TrySpend(spell))
+        {
+            count++;
+        }
+
+        return count;
+    }
+
     // Whether the pool can pay for a spell of "slotLevel" cast through "repertoire" right now.
     private static bool CanPoolPay(RulesetCharacterHero hero, RulesetSpellRepertoire repertoire, int slotLevel)
     {
