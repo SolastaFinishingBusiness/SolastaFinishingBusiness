@@ -266,6 +266,114 @@ internal static class SharedSpellsContext
         return HoldsMadeSlotAt(hero, repertoire, slotLevel) && slotLevel > GetHighestSlotLevel(hero, repertoire);
     }
 
+    // Whether a spell cast through this list can be paid both by a pact slot and by another kind of spellcasting: a
+    // multiclass caster with Warlock levels, on a list that shares slots.
+    internal static bool HasPactAndOther([CanBeNull] RulesetCharacterHero hero, [CanBeNull] RulesetSpellRepertoire repertoire)
+    {
+        return hero != null &&
+               SharesSlots(hero, repertoire) &&
+               GetWarlockSpellRepertoire(hero) != null &&
+               GetWarlockSpellLevel(hero) > 0;
+    }
+
+    // The level a plain cast of "spell" (no level picked) is made at, for a hero with pact slots and other
+    // spellcasting (HasPactAndOther), following the payer rule (SpellPointsRules.PactSlotPays):
+    // - a cantrip at level 0;
+    // - the spell's own level when it is cast free there, or when the other spellcasting (shared or made slots, or
+    //   the points pool) can pay there: below the pact slot level that always comes first;
+    // - otherwise, while a pact slot is left and the spell's level is at or below the pact slot level: a Warlock
+    //   spell at the pact slot level (a pact slot always casts at its level), any other spell at its own level,
+    //   paid by the pact slot;
+    // - otherwise false: nothing pays.
+    // Reads synced hero state only, so every computer picks the same level.
+    internal static bool TryBasicCastLevel(
+        RulesetCharacterHero hero, RulesetSpellRepertoire repertoire, SpellDefinition spell, out int slotLevel)
+    {
+        slotLevel = spell.SpellLevel;
+
+        if (slotLevel <= 0)
+        {
+            slotLevel = 0;
+
+            return true;
+        }
+
+        if (SpellPointsContext.IsFreeCastAtLevel(hero, repertoire, spell, slotLevel) ||
+            SpellPointsContext.OtherThanPactCanPay(hero, repertoire, slotLevel))
+        {
+            return true;
+        }
+
+        var pactLevel = GetWarlockSpellLevel(hero);
+
+        if (!HasPactSlotLeft(hero) || slotLevel > pactLevel ||
+            (Main.Settings.AlwaysSpendPactSlotsFirst && repertoire != GetWarlockSpellRepertoire(hero) &&
+             slotLevel != pactLevel))
+        {
+            return false;
+        }
+
+        if (repertoire == GetWarlockSpellRepertoire(hero))
+        {
+            slotLevel = pactLevel;
+        }
+
+        return true;
+    }
+
+    // The level a list with unique level slots (the Warlock's) casts a spell at when no level is picked: the
+    // panel's plain click (SpellsByLevelBox.OnActivateStandardBox IL_0043-004e) and the AI's cast (CastMagic
+    // IL_059d-05a4), both of which ask the list's GetLowestAvailableSlotLevel, which can't tell spells apart. For
+    // a hero with pact slots and other spellcasting the answer is TryBasicCastLevel's (the spell's own level when
+    // other slots pay there, the pact slot level otherwise; a cantrip stays at 0); when nothing pays, the spell's
+    // own level, which the payment check then refuses. Anyone else gets the game's answer.
+    internal static int CastLevelForUniqueSlots(RulesetSpellRepertoire repertoire, SpellDefinition spell)
+    {
+        var hero = repertoire?.GetCaster()?.GetOriginalHero();
+
+        if (!spell || !HasPactAndOther(hero, repertoire))
+        {
+            return repertoire?.GetLowestAvailableSlotLevel() ?? 0;
+        }
+
+        return TryBasicCastLevel(hero, repertoire, spell, out var slotLevel) ? slotLevel : spell.SpellLevel;
+    }
+
+    // The level an automatic cast with no level choice of its own makes "spell" at, for a hero with pact slots and
+    // other spellcasting: the AI's teleport (SpecialMove, which takes the spell's own level, IL_0206-0244). A
+    // Mystic Arcanum spell and anyone else keep "gameLevel".
+    internal static int CastLevelForAutomaticCast(RulesetSpellRepertoire repertoire, SpellDefinition spell, int gameLevel)
+    {
+        var hero = repertoire?.GetCaster()?.GetOriginalHero();
+
+        if (!spell || !HasPactAndOther(hero, repertoire) || repertoire.IsMysticArcanumSpell(spell))
+        {
+            return gameLevel;
+        }
+
+        return TryBasicCastLevel(hero, repertoire, spell, out var slotLevel) ? slotLevel : gameLevel;
+    }
+
+    // The level a cast with no level picker makes "spell" at through "repertoire": the lowest level something can
+    // pay for (ReactionChoiceContext.TryLowestLegalLevel: a free cast, a slot of that level or higher, a Sorcerer's
+    // made slot above the list's highest level; the payer rule then decides between a pact slot and other
+    // spellcasting). "gameLevel" when no level can pay or the spell is a cantrip. Used for a non-ritual Identify
+    // cast on an item from the inventory and a spell cast while travelling on the world map (Goodberry, Create
+    // Food), which would otherwise cast at the list's lowest level with a slot, or at the spell's own level.
+    internal static int LowestLegalCastLevel(int gameLevel, RulesetSpellRepertoire repertoire, SpellDefinition spell)
+    {
+        var caster = repertoire?.GetCaster();
+
+        if (caster == null || !spell || spell.SpellLevel <= 0)
+        {
+            return gameLevel;
+        }
+
+        return ReactionChoiceContext.TryLowestLegalLevel(caster, repertoire, spell, out var slotLevel)
+            ? slotLevel
+            : gameLevel;
+    }
+
     // The spell lists of a hero that share slots, in the hero's own order.
     internal static IEnumerable<RulesetSpellRepertoire> GetSharedSpellLists(RulesetCharacterHero hero)
     {

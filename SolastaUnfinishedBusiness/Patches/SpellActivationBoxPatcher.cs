@@ -130,6 +130,23 @@ public static class SpellActivationBoxPatcher
         }
     }
 
+    //PATCH: a plain click casts a spell of a list with unique level slots at that spell's basic level
+    // The game asks the list's GetLowestAvailableSlotLevel (IL_0043-004e), which can't tell spells apart, so a hero
+    // with pact slots and other spellcasting would cast every Warlock spell at the pact slot level, also one other
+    // slots pay at its own level (SharedSpellsContext.CastLevelForUniqueSlots).
+    [HarmonyPatch(typeof(SpellsByLevelBox), nameof(SpellsByLevelBox.OnActivateStandardBox))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class OnActivateStandardBox_Patch
+    {
+        [UsedImplicitly]
+        public static IEnumerable<CodeInstruction> Transpiler([NotNull] IEnumerable<CodeInstruction> instructions)
+        {
+            return Activities.CastMagicPatcher.UseBasicCastLevel(instructions,
+                "SpellsByLevelBox.OnActivateStandardBox.GetLowestAvailableSlotLevel");
+        }
+    }
+
     //PATCH: register on acting character if SHIFT is pressed when a level is picked from the upcast choices
     // A level picked there goes through SlotAdvancementBox.OnActivateCb straight to this method (IL_001a), not
     // through SpellActivationBox.OnActivateCb above, so without this the cast would carry no Shift state and a

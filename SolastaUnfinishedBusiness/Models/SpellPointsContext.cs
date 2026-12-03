@@ -1016,7 +1016,7 @@ internal static class SpellPointsContext
     // Whether a multiclass Warlock's other spellcasting can pay for this level. With spell points that is asked
     // of the pool directly. With slots it is what the level holds beyond the pact slots, less what is used of it
     // beyond the pact slots spent.
-    private static bool OtherThanPactCanPay(RulesetCharacterHero hero, RulesetSpellRepertoire repertoire, int slotLevel)
+    internal static bool OtherThanPactCanPay(RulesetCharacterHero hero, RulesetSpellRepertoire repertoire, int slotLevel)
     {
         if (hero.IsSpellPointsEnabled())
         {
