@@ -374,6 +374,24 @@ public static class CharacterActionMagicEffectPatcher
         // marked used, as that happens in SpendMagicEffectUses. The Shift state registered for the cast is taken,
         // as SpendMagicEffectUses would have, so it can't choose the payer of a later spend. Every computer runs
         // this from the same state.
+        // Whether a cast made with the explicit pact slot choice (PactChoiceContext) has lost its pact slot, which a
+        // yielding initiation hook can let happen: the cast then ends unpaid (FailUnpaidInvocation) before the next
+        // hook charges anything, and a reaction counts as not taken. What the hooks before it did stays.
+        private static bool RefusesStalePactCast(
+            CharacterActionMagicEffect action, CharacterActionParams actionParams, RulesetEffect rulesetEffect)
+        {
+            if (!PactChoiceContext.IsPactCast(rulesetEffect as RulesetEffectSpell) ||
+                SharedSpellsContext.HasPactSlotLeft(action.ActingCharacter.RulesetCharacter.GetOriginalHero()))
+            {
+                return false;
+            }
+
+            actionParams.ReactionValidated = false;
+            FailUnpaidInvocation(action, rulesetEffect);
+
+            return true;
+        }
+
         private static void FailUnpaidInvocation(CharacterActionMagicEffect action, RulesetEffect rulesetEffect)
         {
             action.ExecutionFailed = true;
@@ -650,6 +668,11 @@ public static class CharacterActionMagicEffectPatcher
             if (powerOrSpellInitiatedByMe != null)
             {
                 yield return powerOrSpellInitiatedByMe.OnPowerOrSpellInitiatedByMe(__instance, baseDefinition);
+
+                if (RefusesStalePactCast(__instance, actionParams, rulesetEffect))
+                {
+                    yield break;
+                }
             }
 
             //PATCH: supports `IMagicEffectInitiatedByMe`
@@ -661,6 +684,11 @@ public static class CharacterActionMagicEffectPatcher
                     rulesetEffect,
                     actingCharacter,
                     targets);
+
+                if (RefusesStalePactCast(__instance, actionParams, rulesetEffect))
+                {
+                    yield break;
+                }
             }
 
             //PATCH: supports `IMagicEffectInitiatedByMe` on metamagic
@@ -677,6 +705,11 @@ public static class CharacterActionMagicEffectPatcher
                         rulesetEffect,
                         actingCharacter,
                         targets);
+
+                    if (RefusesStalePactCast(__instance, actionParams, rulesetEffect))
+                    {
+                        yield break;
+                    }
                 }
             }
 

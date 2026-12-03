@@ -189,6 +189,14 @@ internal static class MulticlassGameUi
         var compact = !rectTransform.gameObject.activeSelf && slotStatusTable.slotsText.gameObject.activeSelf;
         var showCost = poolPays && compact && !pactPays;
 
+        // the compact count the game wrote counts the pool's stand-in as a slot: a pact-paid box counts the pact
+        // slots alone
+        if (pactPays && compact)
+        {
+            slotStatusTable.slotsText.Text =
+                Gui.FormatCurrentOverMax(pactSlotsRemainingCount, pactSlotsCount, 0, null);
+        }
+
         for (var index = 0; index < rectTransform.childCount; ++index)
         {
             var component = rectTransform.GetChild(index).GetComponent<SlotStatus>();
