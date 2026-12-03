@@ -218,11 +218,13 @@ public static class SmiteSpells2024Context
             smite = smites[option].Spell;
             repertoire = smites[option].Repertoire;
 
-            // The hero's slots or the free use can change while the choice is open: the chosen smite is asked
-            // again, and no slot prompt is opened when it can no longer be paid for.
+            // The hero's slots or the free use can change while the choice is open: the free use is read again for
+            // the slot prompt that follows, the chosen smite is asked again, and no slot prompt is opened when it
+            // can no longer be paid for.
+            freeUseDivineSmiteAvailable = !attackerCharacter.HasAnyConditionOfType(ConditionMarkUsedFreeSmite.Name);
+
             if (!CanCastSmite(attackerCharacter, repertoire, smite,
-                    hasFreeUseDivineSmite &&
-                    !attackerCharacter.HasAnyConditionOfType(ConditionMarkUsedFreeSmite.Name)))
+                    hasFreeUseDivineSmite && freeUseDivineSmiteAvailable))
             {
                 yield break;
             }

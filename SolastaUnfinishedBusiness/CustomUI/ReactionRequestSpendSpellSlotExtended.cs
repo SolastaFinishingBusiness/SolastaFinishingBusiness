@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Linq;
 using SolastaUnfinishedBusiness.Api;
 using SolastaUnfinishedBusiness.Api.GameExtensions;
@@ -55,6 +56,24 @@ internal sealed class ReactionRequestSpendSpellSlotExtended : ReactionRequest
                 {
                     SubOptionsAvailability[slotLevel] = ReactionChoiceContext.IsLegal(
                         caster, spellRepertoire, spellEffect.SpellDefinition, slotLevel);
+                }
+
+                // The level the cast was resolved to can be one the rows leave out: AddAvailableSubLevels skips a
+                // level above the shared progression's highest that isn't the pact slot level, yet a slot made
+                // there (Flexible Casting on a Sorcerer / Warlock) pays. A legal resolved level gets its own row,
+                // in level order, so the prompt can still be confirmed with it.
+                if (!SubOptionsAvailability.ContainsKey(minLevel) &&
+                    ReactionChoiceContext.IsLegal(caster, spellRepertoire, spellEffect.SpellDefinition, minLevel))
+                {
+                    var rows = SubOptionsAvailability.ToList();
+
+                    rows.Add(new KeyValuePair<int, bool>(minLevel, true));
+                    SubOptionsAvailability.Clear();
+
+                    foreach (var row in rows.OrderBy(row => row.Key))
+                    {
+                        SubOptionsAvailability.Add(row.Key, row.Value);
+                    }
                 }
 
                 var levels = SubOptionsAvailability.Keys.ToArray();
