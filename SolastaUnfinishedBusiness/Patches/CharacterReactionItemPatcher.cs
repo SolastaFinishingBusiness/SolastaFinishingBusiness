@@ -220,10 +220,10 @@ public static class CharacterReactionItemPatcher
                     instance.BindPowerBundle(bundlePowerRequest, slotLevel, interactable, subitemSelected);
                     break;
                 case ReactionRequestSelectSmiteSlot:
-                    instance.BindSmiteSlot(spellRepertoire, slotLevel, text, interactable, subitemSelected);
+                    instance.BindSlotRow(spellRepertoire, slotLevel, text, interactable, subitemSelected, true);
                     break;
                 default:
-                    instance.Bind(spellRepertoire, slotLevel, text, interactable, subitemSelected);
+                    instance.BindSlotRow(spellRepertoire, slotLevel, text, interactable, subitemSelected, false);
                     break;
             }
         }
@@ -419,6 +419,12 @@ public static class CharacterReactionItemPatcher
         CharacterReactionItem item, RulesetCharacter caster, RulesetEffectSpell activeSpell,
         RulesetSpellRepertoire repertoire, int slotLevel)
     {
+        // the explicit pact slot row (PactChoiceContext) is paid by a pact slot
+        if (PactChoiceContext.IsPactEntry(slotLevel))
+        {
+            return SpellPointsContext.SpellPayer.PactSlots;
+        }
+
         if (!IsPactOnly(item))
         {
             return SpellPointsContext.WhatPaysAtLevel(caster, activeSpell, repertoire, slotLevel,
@@ -460,6 +466,22 @@ public static class CharacterReactionItemPatcher
             }
 
             var option = item.subItemsTable.GetChild(index++).GetComponent<CharacterReactionSubitem>();
+
+            // the explicit pact slot row shows the pact slots alone, and says it is the pact slot when hovered
+            if (PactChoiceContext.IsPactEntry(slotLevel))
+            {
+                var pactLevel = PactChoiceContext.LevelOf(slotLevel);
+                var hero = caster.GetOriginalHero();
+
+                CharacterReactionSubitemPatcher.PaintSlots(option, repertoire, pactLevel,
+                    SpellPointsContext.SpellPayer.PactSlots, true, true);
+                option.slotStatusTable.GetComponent<GuiTooltip>().Content = Gui.Format(
+                    Gui.Localize("Tooltip/&PactSlotChoiceDescription"),
+                    (SharedSpellsContext.GetWarlockMaxSlots(hero) - SharedSpellsContext.GetWarlockUsedSlots(hero))
+                    .ToString());
+
+                continue;
+            }
 
             CharacterReactionSubitemPatcher.PaintSlots(option, repertoire, slotLevel,
                 PayerOf(item, caster, activeSpell, repertoire, slotLevel), true, IsPactOnly(item));

@@ -596,6 +596,18 @@ internal class ReactionRequestSelectSmiteSlot : ReactionRequestCastSpell
             ++index;
         }
 
+        // the explicit pact slot row, after the level rows (PactChoiceContext)
+        reactionParams.IntParameter2 = 0;
+
+        var hero = Character.RulesetCharacter.GetOriginalHero();
+
+        if (PactChoiceContext.OffersPactChoice(hero, spellRepertoire, spell))
+        {
+            SubOptionsAvailability.Add(
+                PactChoiceContext.PactEntryKey(SharedSpellsContext.GetWarlockSpellLevel(hero)), true);
+            if (preSelected < 0) { preSelected = index; }
+        }
+
         if (preSelected >= 0) { SelectSubOption(preSelected); }
     }
 
@@ -614,7 +626,10 @@ internal class ReactionRequestSelectSmiteSlot : ReactionRequestCastSpell
             return;
         }
 
-        spellEffect.SlotLevel = levels[option];
+        // the explicit pact slot row casts at the pact slot level and marks the cast to spend a pact slot
+        spellEffect.SlotLevel = PactChoiceContext.LevelOf(levels[option]);
+        reactionParams.IntParameter2 =
+            PactChoiceContext.IsPactEntry(levels[option]) ? PactChoiceContext.PactCastMark : 0;
     }
 
     public override int SelectedSubOption => _selectedOption;
@@ -650,6 +665,11 @@ internal class ReactionRequestSelectSmiteSlot : ReactionRequestCastSpell
             return FreeUseAvailableNow;
         }
 
+        if (reactionParams.IntParameter2 == PactChoiceContext.PactCastMark)
+        {
+            return SharedSpellsContext.HasPactSlotLeft(Character.RulesetCharacter.GetOriginalHero());
+        }
+
         return HasSlotAt(spellEffect.SpellRepertoire, slotLevel);
     }
 
@@ -663,7 +683,10 @@ internal class ReactionRequestSelectSmiteSlot : ReactionRequestCastSpell
 
         var spellRepertoire = (reactionParams.RulesetEffect as RulesetEffectSpell)?.SpellRepertoire;
 
-        return SubOptionsAvailability.Keys.Any(slotLevel => slotLevel > 0 && HasSlotAt(spellRepertoire, slotLevel));
+        return SubOptionsAvailability.Keys.Any(slotLevel =>
+            PactChoiceContext.IsPactEntry(slotLevel)
+                ? SharedSpellsContext.HasPactSlotLeft(Character.RulesetCharacter.GetOriginalHero())
+                : slotLevel > 0 && HasSlotAt(spellRepertoire, slotLevel));
     }
 
     public override string FormatTitle()

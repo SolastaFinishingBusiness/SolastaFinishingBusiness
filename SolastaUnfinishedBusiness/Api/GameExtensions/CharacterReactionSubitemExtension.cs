@@ -190,6 +190,51 @@ internal static class CharacterReactionSubitemExtension
         instance.Bind(spellRepertoire, slotLevel, text, interactable, subitemSelected);
     }
 
+    // The original colour of each row's level numeral, put back when a row the pool reuses is bound for a level.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<CharacterReactionSubitem, object>
+        LabelColors = new();
+
+    // Binds a slot level row, or the explicit pact slot row (PactChoiceContext): the pact row is bound as the pact
+    // slot level, so the game makes its pips from that level's slots (CharacterReactionSubitem.Bind IL_002e-0095),
+    // with the pact level's numeral (the game's text is the Roman numeral of the row's key) in the pact slots'
+    // colour. Any other row gets its numeral's own colour back.
+    internal static void BindSlotRow(
+        [NotNull] this CharacterReactionSubitem instance,
+        RulesetSpellRepertoire spellRepertoire,
+        int slotLevel,
+        string text,
+        bool interactable,
+        CharacterReactionSubitem.SubitemSelectedHandler subitemSelected,
+        bool smiteSlot)
+    {
+        var pactRow = Models.PactChoiceContext.IsPactEntry(slotLevel);
+
+        if (pactRow)
+        {
+            slotLevel = Models.PactChoiceContext.LevelOf(slotLevel);
+            text = Gui.ToRoman(slotLevel);
+        }
+
+        if (smiteSlot)
+        {
+            instance.BindSmiteSlot(spellRepertoire, slotLevel, text, interactable, subitemSelected);
+        }
+        else
+        {
+            instance.Bind(spellRepertoire, slotLevel, text, interactable, subitemSelected);
+        }
+
+        var tmpText = instance.label.TMP_Text;
+
+        if (!LabelColors.TryGetValue(instance, out var original))
+        {
+            original = tmpText.color;
+            LabelColors.Add(instance, original);
+        }
+
+        tmpText.color = pactRow ? Models.PactChoiceContext.PactSlotColor : (Color)original;
+    }
+
     private static GuiTooltip GetOrMakeBackgroundTooltip(Transform root)
     {
         var background = root.FindChildRecursive("Background");

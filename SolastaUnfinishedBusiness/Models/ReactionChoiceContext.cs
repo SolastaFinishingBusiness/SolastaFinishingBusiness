@@ -284,8 +284,11 @@ internal static class ReactionChoiceContext
             case ReactionRequestSelectSmiteSlot smiteSlot:
                 return smiteSlot.IsCurrentChoiceLegal();
             case ReactionRequestCastSpell when reactionParams.RulesetEffect is RulesetEffectSpell spellEffect:
-                return IsLegal(caster, spellEffect.SpellRepertoire, spellEffect.SpellDefinition,
-                    spellEffect.SlotLevel);
+                return reactionParams.IntParameter2 == PactChoiceContext.PactCastMark
+                    ? IsPactChoiceLegal(caster, spellEffect.SpellRepertoire, spellEffect.SpellDefinition,
+                        spellEffect.SlotLevel)
+                    : IsLegal(caster, spellEffect.SpellRepertoire, spellEffect.SpellDefinition,
+                        spellEffect.SlotLevel);
             case ReactionRequestSpendSpellSlotExtended
                 when reactionParams.StringParameter == InvocationsBuilders.EldritchSmiteTag:
             {
@@ -296,11 +299,36 @@ internal static class ReactionChoiceContext
             }
             case ReactionRequestSpendSpellSlotExtended
                 when reactionParams.RulesetEffect is RulesetEffectSpell spellEffect:
-                return IsLegal(caster, reactionParams.SpellRepertoire ?? spellEffect.SpellRepertoire,
-                    spellEffect.SpellDefinition, reactionParams.IntParameter);
+                return reactionParams.IntParameter2 == PactChoiceContext.PactCastMark
+                    ? IsPactChoiceLegal(caster, reactionParams.SpellRepertoire ?? spellEffect.SpellRepertoire,
+                        spellEffect.SpellDefinition, reactionParams.IntParameter)
+                    : IsLegal(caster, reactionParams.SpellRepertoire ?? spellEffect.SpellRepertoire,
+                        spellEffect.SpellDefinition, reactionParams.IntParameter);
             default:
                 return true;
         }
+    }
+
+    // Whether the explicit pact slot choice (PactChoiceContext) can be paid: the list has the spell ready, the level
+    // is the pact slot level and a pact slot is left.
+    private static bool IsPactChoiceLegal(
+        RulesetCharacter caster, RulesetSpellRepertoire repertoire, SpellDefinition spell, int slotLevel)
+    {
+        var hero = caster?.GetOriginalHero();
+
+        return hero != null && repertoire != null && spell &&
+               repertoire.HasSpellReady(spell) &&
+               slotLevel == SharedSpellsContext.GetWarlockSpellLevel(hero) &&
+               SharedSpellsContext.HasPactSlotLeft(hero);
+    }
+
+    // Whether one row of a prompt can be paid: the explicit pact slot row by a pact slot, any other by IsLegal.
+    private static bool IsRowLegal(
+        RulesetCharacter caster, RulesetSpellRepertoire repertoire, SpellDefinition spell, int key)
+    {
+        return PactChoiceContext.IsPactEntry(key)
+            ? IsPactChoiceLegal(caster, repertoire, spell, PactChoiceContext.LevelOf(key))
+            : IsLegal(caster, repertoire, spell, key);
     }
 
     // Whether any choice of the request can be paid for: the one it holds or one of its options. A prompt where
@@ -323,14 +351,14 @@ internal static class ReactionChoiceContext
                 return smiteSlot.HasLegalChoice();
             case ReactionRequestCastSpell when reactionParams.RulesetEffect is RulesetEffectSpell spellEffect:
                 return levels.Any(level =>
-                    IsLegal(caster, spellEffect.SpellRepertoire, spellEffect.SpellDefinition, level));
+                    IsRowLegal(caster, spellEffect.SpellRepertoire, spellEffect.SpellDefinition, level));
             case ReactionRequestSpendSpellSlotExtended
                 when reactionParams.StringParameter == InvocationsBuilders.EldritchSmiteTag:
                 return SharedSpellsContext.HasPactSlotLeft(caster.GetOriginalHero());
             case ReactionRequestSpendSpellSlotExtended
                 when reactionParams.RulesetEffect is RulesetEffectSpell spellEffect:
                 return levels.Any(level =>
-                    IsLegal(caster, reactionParams.SpellRepertoire ?? spellEffect.SpellRepertoire,
+                    IsRowLegal(caster, reactionParams.SpellRepertoire ?? spellEffect.SpellRepertoire,
                         spellEffect.SpellDefinition, level));
             default:
                 return true;

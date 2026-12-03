@@ -83,6 +83,27 @@ internal sealed class ReactionRequestSpendSpellSlotExtended : ReactionRequest
                     ? resolved
                     : Array.FindIndex(levels, slotLevel => SubOptionsAvailability[slotLevel]);
             }
+
+            // the explicit pact slot row, after the level rows (PactChoiceContext): for a spell this prompt casts,
+            // when the spell offers it; for a slot spent for a feature (the 2014 smites), when a pact slot can pay
+            ReactionParams.IntParameter2 = 0;
+
+            var offersPact = actionParams.RulesetEffect is RulesetEffectSpell castSpell
+                ? PactChoiceContext.OffersPactChoice(hero, spellRepertoire, castSpell.SpellDefinition) &&
+                  maxLevel == 0
+                : SharedSpellsContext.HasPactAndOther(hero, spellRepertoire) &&
+                  SharedSpellsContext.HasPactSlotLeft(hero);
+
+            if (offersPact)
+            {
+                SubOptionsAvailability.Add(
+                    PactChoiceContext.PactEntryKey(SharedSpellsContext.GetWarlockSpellLevel(hero)), true);
+
+                if (selected < 0)
+                {
+                    selected = SubOptionsAvailability.Count - 1;
+                }
+            }
         }
 
         if (selected >= 0)
@@ -94,7 +115,10 @@ internal sealed class ReactionRequestSpendSpellSlotExtended : ReactionRequest
     }
 
     public override int SelectedSubOption =>
-        Array.IndexOf([.. SubOptionsAvailability.Keys], ReactionParams.IntParameter);
+        Array.IndexOf([.. SubOptionsAvailability.Keys],
+            ReactionParams.IntParameter2 == PactChoiceContext.PactCastMark
+                ? PactChoiceContext.PactEntryKey(ReactionParams.IntParameter)
+                : ReactionParams.IntParameter);
 
     public override string SuboptionTag => ReactionParams.StringParameter;
 
@@ -131,11 +155,15 @@ internal sealed class ReactionRequestSpendSpellSlotExtended : ReactionRequest
 
     // The level chosen is the action's (IntParameter, which the spend and Elemental Infusion's callback read) and,
     // when the prompt casts a spell, the spell's too, so the cast, its payment and its effects agree.
+    // The explicit pact slot row's key gives the pact slot level, and marks the spend or cast as paid by a pact slot
+    // (IntParameter2, which the Spend Spell Slot action and the cast read on every computer).
     public override void SelectSubOption(int option)
     {
-        var slotLevel = SubOptionsAvailability.Keys.ToArray()[option];
+        var key = SubOptionsAvailability.Keys.ToArray()[option];
+        var slotLevel = PactChoiceContext.LevelOf(key);
 
         ReactionParams.IntParameter = slotLevel;
+        ReactionParams.IntParameter2 = PactChoiceContext.IsPactEntry(key) ? PactChoiceContext.PactCastMark : 0;
 
         if (ReactionParams.RulesetEffect is RulesetEffectSpell spellEffect)
         {

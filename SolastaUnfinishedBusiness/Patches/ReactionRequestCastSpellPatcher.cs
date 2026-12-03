@@ -135,6 +135,15 @@ public static class ReactionRequestCastSpellPatcher
                 selected = Array.IndexOf([.. optionsAvailability.Keys], __state);
             }
 
+            // the explicit pact slot row, after the level rows (PactChoiceContext)
+            reactionParams.IntParameter2 = 0;
+
+            if (PactChoiceContext.OffersPactChoice(hero, repertoire, rulesetEffectSpell.SpellDefinition))
+            {
+                optionsAvailability.Add(
+                    PactChoiceContext.PactEntryKey(SharedSpellsContext.GetWarlockSpellLevel(hero)), true);
+            }
+
             if (selected >= 0)
             {
                 __instance.SelectSubOption(selected);
@@ -163,7 +172,14 @@ public static class ReactionRequestCastSpellPatcher
                 return true;
             }
 
-            spellEffect.SlotLevel = __instance.SubOptionsAvailability.Keys.ToArray()[option];
+            // the row's key is the slot level, or the explicit pact slot row's key: the cast is then made at the pact
+            // slot level and marked to spend a pact slot (IntParameter2, read when the cast runs on every computer)
+            var key = __instance.SubOptionsAvailability.Keys.ToArray()[option];
+            var pact = PactChoiceContext.IsPactEntry(key);
+
+            spellEffect.SlotLevel = PactChoiceContext.LevelOf(key);
+            __instance.ReactionParams.IntParameter2 = pact ? PactChoiceContext.PactCastMark : 0;
+
             return false;
         }
     }
@@ -190,7 +206,11 @@ public static class ReactionRequestCastSpellPatcher
                 return true;
             }
 
-            __result = Array.IndexOf([.. __instance.SubOptionsAvailability.Keys], spellEffect.SlotLevel);
+            var selectedKey = __instance.ReactionParams.IntParameter2 == PactChoiceContext.PactCastMark
+                ? PactChoiceContext.PactEntryKey(spellEffect.SlotLevel)
+                : spellEffect.SlotLevel;
+
+            __result = Array.IndexOf([.. __instance.SubOptionsAvailability.Keys], selectedKey);
 
             return false;
         }
