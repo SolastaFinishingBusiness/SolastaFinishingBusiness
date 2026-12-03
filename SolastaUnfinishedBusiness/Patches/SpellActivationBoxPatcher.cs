@@ -1,12 +1,14 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.Linq;
 using System.Reflection.Emit;
 using HarmonyLib;
 using JetBrains.Annotations;
 using SolastaUnfinishedBusiness.Api.GameExtensions;
 using SolastaUnfinishedBusiness.Api.Helpers;
 using SolastaUnfinishedBusiness.Models;
+using UnityEngine;
 
 namespace SolastaUnfinishedBusiness.Patches;
 
@@ -81,6 +83,130 @@ public static class SpellActivationBoxPatcher
                     repertoire.GetSlotsNumber(spellLevel, out remaining, out max);
 
                     break;
+            }
+        }
+
+        //PATCH: the box's plain cast and higher-level choices follow what can pay, for a hero with pact slots and
+        // other spellcasting or with a slot a Sorcerer made (MULTICLASS)
+        // The game decides them from the slot table (IL_00f1-01a8): a Warlock list in pact-only mode asks the list's
+        // lowest available level for the plain cast and offers no higher level; any other list asks for a slot of
+        // the spell's own level, which counts the mirrored pact slots; and the higher-level button is dropped for a
+        // spell that gains nothing from upcasting when the plain cast is possible. Here:
+        // - the plain cast is possible when SharedSpellsContext.TryBasicCastLevel finds a level (a hero with pact
+        //   slots and other spellcasting), else as the game decided;
+        // - the higher levels are the list's upcast choices (CanUpcastSpell, which adds made levels), less the level
+        //   the plain cast already uses;
+        // - for a spell that gains nothing from upcasting, a higher level is kept only when it spends something
+        //   other than the plain cast: another payer, or a made slot at either level (the made slot can then be
+        //   kept or spent by choice).
+        // The UI the game sets from these (the higher-level button, its icon and tooltip, the panel subscription that
+        // Unbind removes, the greyed-out state) is set again the same way (IL_02cc-0463).
+        [UsedImplicitly]
+        public static void Postfix(
+            SpellActivationBox __instance,
+            RulesetCharacter caster,
+            RulesetSpellRepertoire spellRepertoire,
+            SpellDefinition spellDefinition,
+            SlotAdvancementPanel slotAdvancementPanel)
+        {
+            var hero = caster?.GetOriginalHero();
+            var spellLevel = spellDefinition.SpellLevel;
+
+            if (hero == null || spellLevel <= 0 || __instance.mythicArcanum ||
+                ReactionChoiceContext.IsFixedLevel(spellRepertoire))
+            {
+                return;
+            }
+
+            var pactAndOther = SharedSpellsContext.HasPactAndOther(hero, spellRepertoire);
+            var madeSlots = SharedSpellsContext.CountsMadeSlots(hero, spellRepertoire) &&
+                            Enumerable.Range(1, SharedSpellsContext.MaxMadeSlotLevel)
+                                .Any(level => SharedSpellsContext.MadeSlotConditionsAt(hero, level) > 0);
+
+            if (!pactAndOther && !madeSlots)
+            {
+                return;
+            }
+
+            var shift = Global.IsShiftPressed;
+            var basicLevel = spellLevel;
+            var canCastWithBasicSlot = pactAndOther
+                ? SharedSpellsContext.TryBasicCastLevel(hero, spellRepertoire, spellDefinition, out basicLevel)
+                : __instance.canCastWithBasicSlot;
+            var levels = new List<int>();
+
+            spellRepertoire.CanUpcastSpell(spellDefinition, levels);
+
+            if (canCastWithBasicSlot)
+            {
+                levels.Remove(basicLevel);
+
+                if (!spellDefinition.EffectDescription.HasAdditionalSlotAdvancement)
+                {
+                    var basicPayer = SpellPointsContext.WhatPaysForSpell(
+                        caster, spellRepertoire, spellDefinition, basicLevel, shift);
+                    var basicMade = SharedSpellsContext.HoldsMadeSlotAt(hero, spellRepertoire, basicLevel);
+
+                    levels.RemoveAll(level =>
+                        !basicMade &&
+                        !SharedSpellsContext.HoldsMadeSlotAt(hero, spellRepertoire, level) &&
+                        SpellPointsContext.WhatPaysForSpell(caster, spellRepertoire, spellDefinition, level, shift) ==
+                        basicPayer);
+                }
+            }
+
+            var hadUpcast = __instance.hasUpcast;
+            var hasUpcast = levels.Count > 0;
+
+            __instance.canCastWithBasicSlot = canCastWithBasicSlot;
+            __instance.higherLevelSlots.Clear();
+            __instance.higherLevelSlots.AddRange(levels);
+            ApplyUpcastState(__instance, slotAdvancementPanel, hadUpcast, hasUpcast);
+
+            var valid = __instance.canvasGroup.interactable;
+
+            __instance.globalValid = valid && (canCastWithBasicSlot || __instance.mythicArcanum);
+            __instance.image.color = __instance.globalValid ? Color.white : Color.grey;
+            __instance.image.material =
+                __instance.globalValid ? __instance.availableMaterial : __instance.unavailableMaterial;
+        }
+
+        // Shows or hides the higher-level button as BindSpell does (IL_02cc-03e8), and keeps the panel subscription
+        // in step with hasUpcast, which Unbind reads to remove it.
+        private static void ApplyUpcastState(
+            SpellActivationBox box, SlotAdvancementPanel slotAdvancementPanel, bool hadUpcast, bool hasUpcast)
+        {
+            box.hasUpcast = hasUpcast;
+
+            if (hasUpcast && !hadUpcast && slotAdvancementPanel)
+            {
+                box.slotAdvancementPanel = slotAdvancementPanel;
+                slotAdvancementPanel.PanelStateChanged += box.PanelStateChanged;
+            }
+            else if (!hasUpcast && hadUpcast && box.slotAdvancementPanel)
+            {
+                box.slotAdvancementPanel.PanelStateChanged -= box.PanelStateChanged;
+                box.slotAdvancementPanel = null;
+            }
+
+            box.closeAdvancementButton.gameObject.SetActive(false);
+            box.upcastButton.gameObject.SetActive(hasUpcast);
+
+            if (!hasUpcast)
+            {
+                return;
+            }
+
+            var advancement = box.guiSpellDefinition.SpellDefinition.EffectDescription.HasAdditionalSlotAdvancement;
+
+            box.upcastUpImage.gameObject.SetActive(!advancement);
+            box.upcastPlusImage.gameObject.SetActive(advancement);
+            box.upTooltip.Content = Gui.Localize("Screen/&SpellAdvancementOpenDescription");
+
+            if (advancement)
+            {
+                box.upTooltip.Content += Gui.Format("{0}: {1}",
+                    box.guiSpellDefinition.AdvancementMethod, box.guiSpellDefinition.AdvancementGain);
             }
         }
 
