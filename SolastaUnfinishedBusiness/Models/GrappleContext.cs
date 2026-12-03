@@ -1,6 +1,8 @@
-﻿using System.Collections;
+﻿using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using JetBrains.Annotations;
 using SolastaUnfinishedBusiness.Api.GameExtensions;
 using SolastaUnfinishedBusiness.Api.Helpers;
@@ -1012,18 +1014,22 @@ internal static class GrappleContext
                CheckDrag(character, position, true);
     }
 
-    // The step-start fallback when the wrappers aren't installed: refuses a step that would need a drag.
+    // The step-start fallback when the wrappers aren't installed: refuses every step that would need a drag, even a
+    // pull that would be legal, since nothing could carry it out (no drag is queued without the final check), and
+    // the grappler walking on would only leave the creature behind and out of range.
     internal static void FallBackToRefusingDrags(GameLocationCharacter mover, int3 destination)
     {
-        if (!DragChecksInstalled && !CheckDrag(mover, destination, false))
+        if (!DragChecksInstalled && !CheckDrag(mover, destination, false, true))
         {
             mover.MoveInterrupted = true;
         }
     }
 
     // Whether the grappler can step to destination with its held creature. With commit, an accepted drag is queued
-    // at once. False refuses the step; the hold is kept.
-    private static bool CheckDrag(GameLocationCharacter mover, int3 destination, bool commit)
+    // at once. With refuseAnyDrag, every step that would need a drag is refused. False refuses the step; the hold is
+    // kept.
+    private static bool CheckDrag(
+        GameLocationCharacter mover, int3 destination, bool commit, bool refuseAnyDrag = false)
     {
         if (commit)
         {
@@ -1061,6 +1067,11 @@ internal static class GrappleContext
         if (destination == source || GetDistanceFromCharacters(target, mover, destination) <= range)
         {
             return true;
+        }
+
+        if (refuseAnyDrag)
+        {
+            return false;
         }
 
         // A dying or unconscious creature is still held but can't be dragged: the game's push action ends before
@@ -1186,25 +1197,36 @@ internal static class GrappleContext
         ValidateGrapple(rulesetMover);
     }
 
-    // Waits until the push and what it set off are over, so the next step starts from where the creature really is
-    // and the range check sees the damage the drag caused. The wait is on game state only, as the game's own waits
-    // are (GameLocationBattleManager.WaitForReactions, the IsCharacterActing loops), never on a clock, so every
-    // computer resumes after the same events. It waits while the held creature is still in play and:
+    // Waits until the push and what it set off for the held creature are over, so the next step starts from where
+    // the creature really is and the range check sees the damage the drag caused. The wait is on game state only,
+    // as the game's own waits are (GameLocationBattleManager.WaitForReactions, the IsCharacterActing loops), never
+    // on a clock. It waits while the held creature is still in play and:
     //  - its action chain has anything queued or running (the push, and what runs inside it at its end, such as the
     //    mod's Cauterizing Flames prompt);
     //  - a reaction request opened since the push was queued is still pending (compared by count, as
     //    WaitForReactions does);
-    //  - a coroutine the action manager started since the push was queued is still running in its unstoppable list
-    //    (GameLocationActionManager.unstoppableCoroutines): the game runs instant actions there
-    //    (ExecuteInstantSingleAction, which the mod's MyExecuteActionSpendPower uses, e.g. for Cauterizing Flames'
-    //    damage), reaction requests (AddInterruptRequest, ProcessReactionRequest) and damage (CharacterDamageSustained,
-    //    InstantKillCharacter). Only coroutines that weren't running when the push was queued count: the list reuses
-    //    finished slots, so each running coroutine is told apart by the root enumerator it was started with. Waiting
-    //    on older ones could wait on something that itself waits for this walk.
-    // The held creature leaving play ends the wait: when a creature is removed the game discards its action chain
-    // (CharacterBodyDestroyed), and its Pushed and moving flags may be left set, so those flags aren't waited on.
+    //  - a coroutine the action manager started since the push was queued, and that concerns the held creature
+    //    (TiedToHeldCreature), is still running in its unstoppable list (GameLocationActionManager
+    //    .unstoppableCoroutines). The game runs instant actions there (ExecuteInstantSingleAction, which the mod's
+    //    MyExecuteActionSpendPower uses, e.g. for Cauterizing Flames' damage), reaction requests
+    //    (AddInterruptRequest, ProcessReactionRequest) and damage (CharacterDamageSustained,
+    //    CharacterDamageAbsorbedByTemporaryHitPoints, InstantKillCharacter). Only coroutines that weren't running
+    //    when the push was queued count: the list reuses finished slots, so each running coroutine is told apart by
+    //    the root enumerator it was started with. Waiting on older ones could wait on something that itself waits
+    //    for this walk.
+    // What ends the wait besides those:
+    //  - the held creature leaving play: when a creature is removed the game discards its action chain
+    //    (CharacterBodyDestroyed), and its Pushed and moving flags may be left set, so those flags aren't waited on;
+    //  - a coroutine that threw: TA.Coroutine.Run catches the exception, logs it and sets IsSuspended (IL_0025 to
+    //    IL_0032), keeping its enumerator stack, and CoroutineList.Run only resets finished entries, so such an
+    //    entry would otherwise look like it's still running forever. A suspended one counts as over.
     // The wait has no time limit: it ends when those effects end. One of them waiting for the grappler's own walk
-    // would hold both; none of the effects listed above does, but that isn't checked for every possible effect.
+    // would hold both; none of the kinds listed above does, but that isn't checked for every possible effect.
+    //
+    // Multiplayer: every computer runs the same actions, reactions and damage for the same events, so the same
+    // coroutines are started and tied to the same creatures, and the walk resumes after the same events. The frame
+    // on which a coroutine ends (an animation finishing) differs between computers, as it does for the game's own
+    // waits on animations; what the walk waited for doesn't.
     private static IEnumerator WaitForDrag(DragPlan plan)
     {
         var actionService = ServiceRepository.GetService<IGameLocationActionService>();
@@ -1214,7 +1236,7 @@ internal static class GrappleContext
         while (GameLocationCharacter.IsValidCharacter(target) &&
                (ForcedMovementFallContext.IsActing(manager, target) ||
                 (actionService?.PendingReactionRequestGroups?.Count ?? 0) > plan.ReactionsBefore ||
-                HasNewUnstoppable(manager, plan.CoroutinesBefore)))
+                HasNewUnstoppable(manager, plan.CoroutinesBefore, target)))
         {
             yield return null;
         }
@@ -1245,19 +1267,21 @@ internal static class GrappleContext
     }
 
     private static bool HasNewUnstoppable(
-        [CanBeNull] GameLocationActionManager manager, HashSet<IEnumerator> before)
+        [CanBeNull] GameLocationActionManager manager, HashSet<IEnumerator> before, GameLocationCharacter target)
     {
         var coroutines = manager?.unstoppableCoroutines?.coroutines;
 
         return coroutines != null &&
-               coroutines.Any(coroutine => Root(coroutine) is { } root && !before.Contains(root));
+               coroutines.Any(coroutine =>
+                   Root(coroutine) is { } root && !before.Contains(root) && TiedToHeldCreature(root, target));
     }
 
-    // The enumerator a running coroutine was started with (the bottom of its stack); null when it isn't running.
+    // The enumerator a running coroutine was started with (the bottom of its stack); null when it isn't running:
+    // finished, empty, or suspended after an exception (see WaitForDrag).
     [CanBeNull]
     private static IEnumerator Root([CanBeNull] Coroutine coroutine)
     {
-        if (coroutine == null || coroutine.IsFinished || coroutine.Empty)
+        if (coroutine == null || coroutine.IsFinished || coroutine.IsSuspended || coroutine.Empty)
         {
             return null;
         }
@@ -1270,6 +1294,82 @@ internal static class GrappleContext
         }
 
         return root;
+    }
+
+    // Whether an unstoppable coroutine concerns the held creature, read from the state machine the game's method
+    // started it with (field names as compiled in Solasta 1.5.97):
+    //  - CharacterAction.Execute (instant actions): the action, in "<>4__this"; counted when the creature acts in it
+    //    or is one of its targets (Cauterizing Flames' damage targets the creature, its actor is the druid);
+    //  - GameLocationActionManager.CharacterDamageReceivedAsync (damage and damage taken by temporary hit points)
+    //    and InstantKillCharacterAsync: the creature hit, in "rulesetTarget";
+    //  - ExecuteReactionRequestGroupAsync and DelayedProcessAutomatedReactionRequest: the reaction requests, in
+    //    "reactionRequestGroup" and "reactionRequest"; counted when the creature reacts or is acted on.
+    // Anything else, or a field that can't be read (a game update renamed it), counts, so the wait falls back to
+    // waiting on every new coroutine rather than missing one about the creature. Damage to a third creature and
+    // its animation no longer hold the walk.
+    private static bool TiedToHeldCreature(IEnumerator root, GameLocationCharacter target)
+    {
+        var type = root.GetType();
+        var name = type.Name;
+
+        if (type.DeclaringType == typeof(CharacterAction) && name.StartsWith("<Execute>"))
+        {
+            return ReadField(root, "<>4__this") is not CharacterAction action ||
+                   action.ActingCharacter == target ||
+                   Concerns(action.ActionParams, target);
+        }
+
+        if (type.DeclaringType == typeof(GameLocationActionManager))
+        {
+            if (name.StartsWith("<CharacterDamageReceivedAsync>") || name.StartsWith("<InstantKillCharacterAsync>"))
+            {
+                return ReadField(root, "rulesetTarget") is not RulesetCharacter rulesetTarget ||
+                       rulesetTarget == target.RulesetCharacter;
+            }
+
+            if (name.StartsWith("<ExecuteReactionRequestGroupAsync>"))
+            {
+                return ReadField(root, "reactionRequestGroup") is not ReactionRequestGroup group ||
+                       group.Requests == null ||
+                       group.Requests.Any(request => Concerns(request, target));
+            }
+
+            if (name.StartsWith("<DelayedProcessAutomatedReactionRequest>"))
+            {
+                return ReadField(root, "reactionRequest") is not ReactionRequest request ||
+                       Concerns(request, target);
+            }
+        }
+
+        return true;
+    }
+
+    private static bool Concerns([CanBeNull] ReactionRequest request, GameLocationCharacter target)
+    {
+        return request != null && (request.Character == target || Concerns(request.ReactionParams, target));
+    }
+
+    private static bool Concerns([CanBeNull] CharacterActionParams actionParams, GameLocationCharacter target)
+    {
+        return actionParams != null &&
+               (actionParams.ActingCharacter == target || actionParams.TargetCharacters?.Contains(target) == true);
+    }
+
+    // The state machines' fields, looked up once per type and name; null when the field doesn't exist.
+    private static readonly Dictionary<(Type, string), FieldInfo> StateMachineFields = [];
+
+    [CanBeNull]
+    private static object ReadField(object instance, string fieldName)
+    {
+        var key = (instance.GetType(), fieldName);
+
+        if (!StateMachineFields.TryGetValue(key, out var field))
+        {
+            field = key.Item1.GetField(fieldName, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+            StateMachineFields[key] = field;
+        }
+
+        return field?.GetValue(instance);
     }
 
     // Forgets the drag queued for this character as a grappler, or for it as the held creature. The push itself, if
