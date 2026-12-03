@@ -1,8 +1,12 @@
 ﻿using System.Collections.Generic;
+using System.Linq;
+using System.Reflection.Emit;
 using System.Diagnostics.CodeAnalysis;
 using HarmonyLib;
 using JetBrains.Annotations;
 using SolastaUnfinishedBusiness.Api.GameExtensions;
+using SolastaUnfinishedBusiness.Models;
+using UnityEngine;
 using SolastaUnfinishedBusiness.Subclasses;
 using UnityEngine.UI;
 using static RuleDefinitions;
@@ -17,6 +21,58 @@ public static class SpellRepertoireLinePatcher
     [UsedImplicitly]
     public static class Bind_Patch
     {
+        //PATCH: a level holding only a slot a Sorcerer made gets its own box, showing the slot's pip (MULTICLASS)
+        // Bind groups the line's spells by level up to the list's highest (IL_02bb-04b7) and makes a box per group
+        // (IL_04bc-0595), so a slot made above the highest level, with no spell of its own level, had no box: the hero
+        // couldn't see it, although the higher-level choices of lower spells can spend it. An empty group is added for
+        // each such level (SharedSpellsContext.HasMadeSlotAt) between the grouping and the boxes, after the groups the
+        // game made, so the levels stay in order. Not on a line limited to cantrips.
+        [UsedImplicitly]
+        public static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+        {
+            var codes = instructions.ToList();
+            var max = typeof(Mathf).GetMethod(nameof(Mathf.Max), [typeof(int), typeof(int)]);
+            var index = codes.FindIndex(x => x.Calls(max));
+
+            if (index < 0 || index + 2 >= codes.Count)
+            {
+                Main.Error("Harmony patch SpellRepertoireLine.Bind: level grouping loop not found");
+
+                return codes;
+            }
+
+            // after the loop's "ble" back to its start, before the boxes are made
+            var after = index + 2;
+
+            codes.InsertRange(after, [
+                new CodeInstruction(OpCodes.Ldarg_0).MoveLabelsFrom(codes[after]),
+                new CodeInstruction(OpCodes.Call,
+                    new System.Action<SpellRepertoireLine>(AddMadeSlotLevels).Method)
+            ]);
+
+            return codes;
+        }
+
+        private static void AddMadeSlotLevels(SpellRepertoireLine line)
+        {
+            var repertoire = line.spellRepertoire;
+            var hero = line.caster?.RulesetCharacter?.GetOriginalHero();
+
+            if (line.cantripOnly || !SharedSpellsContext.CountsMadeSlots(hero, repertoire))
+            {
+                return;
+            }
+
+            for (var level = 1; level <= SharedSpellsContext.MaxMadeSlotLevel; level++)
+            {
+                if (!line.relevantSpellsByLevel.ContainsKey(level) &&
+                    SharedSpellsContext.HasMadeSlotAt(hero, repertoire, level))
+                {
+                    line.relevantSpellsByLevel.Add(level, []);
+                }
+            }
+        }
+
         [UsedImplicitly]
         public static void Postfix(SpellRepertoireLine __instance)
         {
