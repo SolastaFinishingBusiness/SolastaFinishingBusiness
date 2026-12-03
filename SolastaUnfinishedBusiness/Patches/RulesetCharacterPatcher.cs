@@ -1238,22 +1238,56 @@ public static class RulesetCharacterPatcher
         //PATCH: Flexible Casting's conversion carries the Shift state the player confirmed it with (registered
         //by the modal, sent with the slot level in multiplayer); the slot the game spends inside is decided with it.
         //The finalizer closes the scope even when the conversion throws.
+        //PATCH: the window's pact slot row (PactChoiceContext.TakePactConversion) spends a pact slot whatever Shift
+        //or the setting say; with no pact slot left the whole conversion is refused: nothing is spent or gained,
+        //here or for the original hero below.
         [UsedImplicitly]
-        public static void Prefix(RulesetCharacter __instance)
+        public static bool Prefix(RulesetCharacter __instance, out (bool Scoped, bool Pact, bool Refused) __state)
         {
+            var pact = PactChoiceContext.TakePactConversion();
+
+            if (pact && !SharedSpellsContext.HasPactSlotLeft(__instance.GetOriginalHero()))
+            {
+                __state = (false, true, true);
+
+                return false;
+            }
+
             SpellPointsContext.BeginShiftSpend(__instance);
+
+            if (pact)
+            {
+                SpellPointsContext.BeginPactOnlySpend();
+            }
+
+            __state = (true, pact, false);
+
+            return true;
         }
 
         [UsedImplicitly]
-        public static void Finalizer()
+        public static void Finalizer((bool Scoped, bool Pact, bool Refused) __state)
         {
+            if (!__state.Scoped)
+            {
+                return;
+            }
+
+            if (__state.Pact)
+            {
+                SpellPointsContext.EndPactOnlySpend();
+            }
+
             SpellPointsContext.EndShiftSpend();
         }
 
         [UsedImplicitly]
-        public static void Postfix(RulesetCharacter __instance, int slotLevel, RulesetSpellRepertoire repertoire)
+        public static void Postfix(
+            RulesetCharacter __instance, int slotLevel, RulesetSpellRepertoire repertoire,
+            (bool Scoped, bool Pact, bool Refused) __state)
         {
-            if (__instance.OriginalFormCharacter is not RulesetCharacterHero hero || hero == __instance)
+            if (__state.Refused ||
+                __instance.OriginalFormCharacter is not RulesetCharacterHero hero || hero == __instance)
             {
                 return;
             }

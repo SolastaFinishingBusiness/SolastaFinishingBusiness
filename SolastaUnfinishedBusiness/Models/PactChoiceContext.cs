@@ -114,4 +114,34 @@ internal static class PactChoiceContext
     {
         return spellEffect != null && PactCasts.TryGetValue(spellEffect, out _);
     }
+
+    // Flexible Casting's pact slot row: the conversion command carries the pact slot level with this flag (below the
+    // Shift flag, MultiplayerContext.ShiftKeyStateFlag), set where the window sends it and taken off where every
+    // computer runs it (LocalCommandManager.CreateSorceryPoints), before the game reads the level.
+    internal const int PactConversionFlag = 1 << 8;
+
+    // set between taking the flag off and the conversion it belongs to (RulesetCharacter.CreateSorceryPoints)
+    private static bool _pactConversion;
+
+    internal static int EncodeConversion(int key)
+    {
+        return IsPactEntry(key) ? LevelOf(key) | PactConversionFlag : key;
+    }
+
+    internal static int DecodeConversion(int slotLevel)
+    {
+        _pactConversion = (slotLevel & PactConversionFlag) != 0;
+
+        return slotLevel & ~PactConversionFlag;
+    }
+
+    // Whether the conversion running now is the pact slot row's, read once.
+    internal static bool TakePactConversion()
+    {
+        var pact = _pactConversion;
+
+        _pactConversion = false;
+
+        return pact;
+    }
 }

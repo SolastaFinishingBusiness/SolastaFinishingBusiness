@@ -163,6 +163,8 @@ public static class MultiplayerPatcher
         public static void Prefix(RulesetCharacter character, ref int slotLevel)
         {
             slotLevel = MultiplayerContext.DecodeShiftKeyState(slotLevel, GameLocationCharacter.GetFromActor(character));
+            // Flexible Casting's pact slot row (PactChoiceContext), in single player too
+            slotLevel = PactChoiceContext.DecodeConversion(slotLevel);
         }
     }
 

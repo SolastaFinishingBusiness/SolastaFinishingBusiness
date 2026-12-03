@@ -32,6 +32,29 @@ public static class FlexibleCastingItemPatcher
             return;
         }
 
+        //PATCH: the pact slot row (PactChoiceContext) shows the pact slots alone, its numeral in the pact slots'
+        // colour, and says it is the pact slot when hovered; every other row gets the numeral's usual colour
+        if (PactChoiceContext.IsPactEntry(slotLevel))
+        {
+            var pactLevel = PactChoiceContext.LevelOf(slotLevel);
+            var pactMax = SharedSpellsContext.GetWarlockMaxSlots(hero);
+            var pactLeft = pactMax - SharedSpellsContext.GetWarlockUsedSlots(hero);
+
+            item.spellLevelLabel.Text = Gui.ToRoman(pactLevel);
+            item.spellLevelLabel.TMP_Text.color = PactChoiceContext.PactSlotColor;
+            MulticlassGameUi.PaintPactSlotsAlternate(hero, pactMax, pactLeft, pactLevel, table, false, true);
+
+            if (item.Toggle.interactable)
+            {
+                item.convertTooltip.Content =
+                    Gui.Format(Gui.Localize("Tooltip/&PactSlotChoiceDescription"), pactLeft.ToString());
+            }
+
+            return;
+        }
+
+        item.spellLevelLabel.TMP_Text.color = UnityEngine.Color.white;
+
         repertoire.GetSlotsNumber(slotLevel, out var remainingSlots, out var maxSlots);
 
         if (repaint)
@@ -106,6 +129,7 @@ public static class FlexibleCastingItemPatcher
             //PATCH: a hero with pact slots and other spellcasting picks what a conversion spends with Shift when
             // confirming, so the row is painted again whenever the key goes down or comes up (SPELL_POINTS)
             if (!flexibleCastingModal.createSlotMode &&
+                !PactChoiceContext.IsPactEntry(__instance.SlotLevel) &&
                 SpellPointsContext.ShiftChoosesPayer(flexibleCastingModal.repertoire))
             {
                 ShiftKeyWatcher.Watch(__instance.gameObject, () => Paint(__instance, flexibleCastingModal, true));
