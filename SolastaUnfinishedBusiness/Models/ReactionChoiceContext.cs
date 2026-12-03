@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Linq;
 using JetBrains.Annotations;
 using SolastaUnfinishedBusiness.Api.GameExtensions;
@@ -104,6 +105,41 @@ internal static class ReactionChoiceContext
         }
 
         return false;
+    }
+
+    // Whether "repertoire" has "spell" ready and can pay for it at some level (the PaysAt rules above). Reads only.
+    internal static bool CanPay(
+        [CanBeNull] RulesetCharacter caster, [CanBeNull] RulesetSpellRepertoire repertoire,
+        [CanBeNull] SpellDefinition spell)
+    {
+        return caster != null && spell && TryLowestLegalLevel(caster, repertoire, spell, out _);
+    }
+
+    // Takes out of a hero's usable spells (RulesetCharacter.UsableSpells, after the game and the free casts filled
+    // it) every levelled spell that no spell list of the hero can pay for. The game's rule (EnumerateUsableSpells
+    // IL_021b-0267) counts a spell usable when its list has a use left at the spell's level or any higher one, and
+    // doesn't look at FeatureDefinitionCastSpell.CannotUpcast: a Tiefling's racial list with its level I Hellish
+    // Rebuke spent but its level II Darkness left keeps Hellish Rebuke usable, so the game's reaction finders
+    // (CanCastCounterAttackSpell, CanCastAttackOutcomeAlterationSpellUsingReaction, CanCastCounterSpell,
+    // CanCastFallPreventionSpell, CanCastImmunityToSpell all read UsableSpells) would open a prompt nothing can
+    // confirm, and stop there instead of reaching a spell the hero can pay for.
+    // For a list that can upcast the game's rule and PaysAt agree (both read GetSlotsNumber over the same levels;
+    // free casts are added by SpellPointsContext.AddFreeCastSpells and accepted by PaysAt), so a spell no
+    // fixed-level list has ready is left alone, and a hero without a fixed-level list is not walked at all. The
+    // order of the list is kept. Reads only synced hero state, so every computer gets the same list.
+    internal static void RemoveUnpayable(RulesetCharacterHero hero, List<SpellDefinition> usableSpells)
+    {
+        var repertoires = hero.SpellRepertoires;
+
+        if (!repertoires.Any(IsFixedLevel))
+        {
+            return;
+        }
+
+        usableSpells.RemoveAll(spell =>
+            spell.SpellLevel > 0 &&
+            repertoires.Any(repertoire => IsFixedLevel(repertoire) && repertoire.HasSpellReady(spell)) &&
+            !repertoires.Any(repertoire => CanPay(hero, repertoire, spell)));
     }
 
     // The spell list and level a reaction cast of "spell" uses: the one it was built with when that is legal; else

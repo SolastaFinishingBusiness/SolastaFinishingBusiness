@@ -217,6 +217,15 @@ public static class SmiteSpells2024Context
             var option = selectRequest.SelectedSubOption;
             smite = smites[option].Spell;
             repertoire = smites[option].Repertoire;
+
+            // The hero's slots or the free use can change while the choice is open: the chosen smite is asked
+            // again, and no slot prompt is opened when it can no longer be paid for.
+            if (!CanCastSmite(attackerCharacter, repertoire, smite,
+                    hasFreeUseDivineSmite &&
+                    !attackerCharacter.HasAnyConditionOfType(ConditionMarkUsedFreeSmite.Name)))
+            {
+                yield break;
+            }
         }
         else
         {
@@ -286,7 +295,8 @@ public static class SmiteSpells2024Context
                 if (spell.ActivationTime == ActivationTime.OnAttackHit
                     && (!divineSmiteOnly || spell == Tabletop2024Context.DivineSmiteSpell))
                 {
-                    options.Add(new SmiteOption(spell, repertoire, CanCast(repertoire, spell)));
+                    options.Add(new SmiteOption(spell, repertoire,
+                        CanCastSmite(character, repertoire, spell, canFreeUseDivineSmite)));
                 }
             }
         }
@@ -296,19 +306,65 @@ public static class SmiteSpells2024Context
             : a.Spell.spellLevel.CompareTo(b.Spell.spellLevel));
 
         return options;
-
-        bool CanCast(RulesetSpellRepertoire repertoire, SpellDefinition spell)
-        {
-            return character.AreSpellComponentsValid(spell)
-                   && ((canFreeUseDivineSmite && spell == Tabletop2024Context.DivineSmiteSpell)
-                       // Asked of the spell list the smite is in, whatever pays for that list: its own slots (a
-                       // racial or feat list, a list that gives no spell points, pact slots), or the spell points
-                       // pool, whose lists mark a level as used while the pool can't pay for it
-                       // (SpellPointsContext.RebuildMarkers). The slot prompt that follows reads the same table.
-                       || repertoire.CanCastSpellOfLevel(spell.SpellLevel));
-        }
     }
-    
+
+    // Whether "spell" in "repertoire" can be cast as a smite now: its components are valid, and either the free
+    // Divine Smite use pays for it or the list has a slot it may use (SmiteSlotPays at some level). Asked of the
+    // spell list the smite is in, whatever pays for that list: its own slots (a racial or feat list, a list that
+    // gives no spell points, pact slots), or the spell points pool, whose lists mark a level as used while the pool
+    // can't pay for it (SpellPointsContext.RebuildMarkers). The slot prompt that follows reads the same rule.
+    private static bool CanCastSmite(
+        RulesetCharacter character, RulesetSpellRepertoire repertoire, SpellDefinition spell,
+        bool canFreeUseDivineSmite)
+    {
+        if (!character.AreSpellComponentsValid(spell))
+        {
+            return false;
+        }
+
+        if (canFreeUseDivineSmite && spell == Tabletop2024Context.DivineSmiteSpell)
+        {
+            return true;
+        }
+
+        var spellLevel = spell.SpellLevel;
+
+        for (var slotLevel = spellLevel; slotLevel <= SmiteMaxSlotLevel(repertoire, spellLevel); slotLevel++)
+        {
+            if (SmiteSlotPays(repertoire, spellLevel, slotLevel))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // The highest slot level a smite of "spellLevel" in "repertoire" can be cast with: the list's highest, or the
+    // spell's own level for a list that can't upcast (ReactionChoiceContext.IsFixedLevel; the game's own reaction
+    // prompts offer no higher level for it, ReactionRequestCastSpell.BuildSlotSubOptions IL_0044-0049).
+    internal static int SmiteMaxSlotLevel(RulesetSpellRepertoire repertoire, int spellLevel)
+    {
+        return ReactionChoiceContext.IsFixedLevel(repertoire)
+            ? spellLevel
+            : repertoire.MaxSpellLevelOfSpellCastingLevel;
+    }
+
+    // Whether a slot of "slotLevel" pays for a smite of "spellLevel" from "repertoire": not below the spell's level,
+    // not above the list's highest it may use (SmiteMaxSlotLevel), and a slot of that level left. The offer
+    // (CanCastSmite), the prompt's rows and its confirmation (ReactionRequestSelectSmiteSlot) all use this rule.
+    internal static bool SmiteSlotPays(RulesetSpellRepertoire repertoire, int spellLevel, int slotLevel)
+    {
+        if (repertoire == null || slotLevel < spellLevel || slotLevel > SmiteMaxSlotLevel(repertoire, spellLevel))
+        {
+            return false;
+        }
+
+        repertoire.GetSlotsNumber(slotLevel, out var remaining, out _);
+
+        return remaining > 0;
+    }
+
     private static ActionStatus GetSmiteStatus(GameLocationCharacter caster)
   {
     var actionId = Id.CastBonus;
@@ -490,9 +546,10 @@ internal class ReactionRequestSelectSmiteSlot : ReactionRequestCastSpell
         if (reactionParams.RulesetEffect is not RulesetEffectSpell spellEffect) { return; }
 
         var spellRepertoire = spellEffect.SpellRepertoire;
-        var maxSpellLevel = spellRepertoire.MaxSpellLevelOfSpellCastingLevel;
         var spell = spellEffect.SpellDefinition;
         _spellLevel = spell.SpellLevel;
+        // a list that can't upcast lists the spell's own level only
+        var maxSpellLevel = SmiteSpells2024Context.SmiteMaxSlotLevel(spellRepertoire, _spellLevel);
 
         var preSelected = -1;
         var index = 0;
@@ -505,8 +562,7 @@ internal class ReactionRequestSelectSmiteSlot : ReactionRequestCastSpell
 
         for (var slotLevel = _spellLevel; slotLevel <= maxSpellLevel; ++slotLevel, ++index)
         {
-            spellRepertoire.GetSlotsNumber(slotLevel, out var remaining, out _);
-            var hasSlots = remaining > 0;
+            var hasSlots = SmiteSpells2024Context.SmiteSlotPays(spellRepertoire, _spellLevel, slotLevel);
             SubOptionsAvailability.Add(slotLevel, hasSlots);
             if (preSelected < 0 && hasSlots) { preSelected = index; }
         }
@@ -544,18 +600,11 @@ internal class ReactionRequestSelectSmiteSlot : ReactionRequestCastSpell
         _hasFreeUse &&
         !Character.RulesetCharacter.HasAnyConditionOfType(SmiteSpells2024Context.ConditionMarkUsedFreeSmite.Name);
 
-    // Whether the request's spell list has a slot of "slotLevel" left for the smite (as BuildSlotSubOptions offers
-    // the rows), the smite's own level or above.
+    // Whether the request's spell list pays for the smite with a slot of "slotLevel", by the rule BuildSlotSubOptions
+    // lists the rows with (SmiteSpells2024Context.SmiteSlotPays).
     private bool HasSlotAt(RulesetSpellRepertoire spellRepertoire, int slotLevel)
     {
-        if (spellRepertoire == null || slotLevel < _spellLevel)
-        {
-            return false;
-        }
-
-        spellRepertoire.GetSlotsNumber(slotLevel, out var remaining, out _);
-
-        return remaining > 0;
+        return SmiteSpells2024Context.SmiteSlotPays(spellRepertoire, _spellLevel, slotLevel);
     }
 
     // Whether the choice the request holds can be paid for: the free row (slot level 0, only when the prompt has

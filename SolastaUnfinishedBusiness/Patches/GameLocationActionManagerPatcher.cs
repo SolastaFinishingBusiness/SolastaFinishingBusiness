@@ -104,7 +104,17 @@ public static class GameLocationActionManagerPatcher
         public static bool Prefix(GameLocationActionManager __instance, CharacterActionParams reactionParams)
         {
             //PATCH: replace `SpendSpellSlot` reaction with custom one
-            __instance.AddInterruptRequest(new ReactionRequestSpendSpellSlotExtended(reactionParams));
+            var request = new ReactionRequestSpendSpellSlotExtended(reactionParams);
+
+            // A request with no level that can be chosen is never shown: its rows can come out all unavailable
+            // where the caller's own check found a slot (a slot above the shared progression's highest level and
+            // below the pact level is left out of the rows, MulticlassGameUi.AddAvailableSubLevels; a spell no list
+            // can pay for). Nothing is queued, so the caller's wait ends at once and the reaction counts as not
+            // taken (ReactionValidated stays false).
+            if (request.SubOptionsAvailability.Values.Any(available => available))
+            {
+                __instance.AddInterruptRequest(request);
+            }
 
             return false;
         }

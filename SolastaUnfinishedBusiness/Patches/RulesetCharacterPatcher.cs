@@ -754,6 +754,13 @@ public static class RulesetCharacterPatcher
         public static void Postfix(RulesetCharacter __instance)
         {
             SpellPointsContext.AddFreeCastSpells(__instance, __instance.UsableSpells);
+
+            //PATCH: a hero's spell that no spell list can pay for is not usable (a list that can't upcast, with a
+            // use left only above the spell's level), so no reaction prompt opens for it
+            if (__instance is RulesetCharacterHero hero)
+            {
+                ReactionChoiceContext.RemoveUnpayable(hero, __instance.UsableSpells);
+            }
         }
     }
 
