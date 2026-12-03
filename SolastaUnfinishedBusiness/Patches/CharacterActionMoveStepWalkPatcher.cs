@@ -4,6 +4,7 @@ using JetBrains.Annotations;
 using SolastaUnfinishedBusiness.Api.GameExtensions;
 using SolastaUnfinishedBusiness.Behaviors.Specific;
 using SolastaUnfinishedBusiness.Interfaces;
+using SolastaUnfinishedBusiness.Models;
 using SolastaUnfinishedBusiness.Subclasses;
 
 namespace SolastaUnfinishedBusiness.Patches;
@@ -50,6 +51,10 @@ public static class CharacterActionMoveStepWalkPatcher
             }
 
             var mover = __instance.ActingCharacter;
+
+            //PATCH: a grappler's held creature follows the step that just ended (GrappleContext.DragAfterStep);
+            // this runs after the step's FinishMoveTo, so the grappler has left its old cell
+            yield return GrappleContext.DragAfterStep(mover);
 
             //PATCH: support for Circle of the Wildfire cauterizing flames
             yield return CircleOfTheWildfire.HandleCauterizingFlamesBehavior(mover);

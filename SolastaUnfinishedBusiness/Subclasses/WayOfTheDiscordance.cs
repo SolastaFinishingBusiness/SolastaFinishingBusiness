@@ -26,6 +26,10 @@ namespace SolastaUnfinishedBusiness.Subclasses;
 public sealed class WayOfTheDiscordance : AbstractSubclass
 {
     private const string Name = "WayOfTheDiscordance";
+
+    // Chaos Channeling's condition (+6 cells of unarmed reach until the end of the monk's turn). Also read by
+    // GrappleContext.GetGrappleRange, as it lengthens the reach a grapple is kept at while it lasts.
+    internal const string ConditionChaosChannelingName = $"Condition{Name}ChaosChanneling";
     private const int TurmoilLevel = 6;
     private const int EntropicStrikesLevel = 11;
 
@@ -78,7 +82,7 @@ public sealed class WayOfTheDiscordance : AbstractSubclass
         // Chaos Channeling
 
         var conditionChaosChanneling = ConditionDefinitionBuilder
-            .Create($"Condition{Name}ChaosChanneling")
+            .Create(ConditionChaosChannelingName)
             .SetGuiPresentation(Category.Condition, ConditionSpiritGuardiansSelf)
             .SetSilent(Silent.WhenAddedOrRemoved)
             .AddCustomSubFeatures(new ModifyWeaponAttackModeChaosChanneling())

@@ -1074,14 +1074,13 @@ internal static class OtherFeats
 
             var accepted = false;
 
-            // The reaction callback only records the answer. The grapple itself runs below as a yielded step of
-            // this handler, never inside the callback: the contest can open a nested reaction (an ability-check
-            // reaction such as Bardic Inspiration through ITryAlterOutcomeAttributeCheck), whose wait
-            // (GameLocationBattleManager.WaitForReactions) yields null until the pending reaction count drops.
-            // That only happens on later frames, so the contest must be stepped by the attack action's coroutine
-            // (a TA.Coroutine started by GameLocationActionManager.StartNextActionFromCurrentQueue), which resumes
-            // it once per frame. Running it with ExecuteUntilDone from the callback looped on MoveNext without
-            // ever giving a frame back to Unity, so a nested prompt froze the game.
+            // The reaction callback only records the answer; the grapple runs below as a yielded step of this
+            // handler. The contest can open a nested reaction (an ability-check reaction such as Bardic Inspiration,
+            // through ITryAlterOutcomeAttributeCheck), whose wait (GameLocationBattleManager.WaitForReactions) yields
+            // null until the pending reaction count drops, which only happens on later frames. So the contest has to
+            // be resumed across frames, as this handler is by the attack action that yields it. It must never be run
+            // to completion in one go (IEnumeratorExtensions.ExecuteUntilDone calls MoveNext in a loop without
+            // returning to Unity, so such a wait would never end).
             yield return attacker.MyReactToDoNothing(
                 ExtraActionId.DoNothingFree,
                 attacker,
@@ -1103,9 +1102,14 @@ internal static class OtherFeats
             yield return GrappleContext.CustomBehaviorGrapple.ExecuteGrapple(false, attacker, defender);
         }
 
-        // Whether the attacker can still start a grapple on the defender: both are still on the map with a ruleset
-        // character, neither is dead, dying or unconscious, the defender is not too big or immune, and the defender
-        // isn't already held by this attacker (a second contest would only remove and re-add the same hold).
+        // Whether the attacker can start a grapple on the defender now:
+        //  - both are still on the map with a ruleset character, neither dead, dying or unconscious;
+        //  - the defender isn't too big or immune;
+        //  - the attacker holds no creature yet. A grappler holds one creature at a time, as for the Grapple
+        //    action (GrappleContext.ValidateActionAvailability), and the hold lookups only follow one;
+        //  - the defender is within the attacker's grapple range (GrappleContext.GetGrappleRange). Reach added to
+        //    this attack alone (Force Drive, for example) doesn't count, so a hit made with it from farther away
+        //    doesn't offer the grapple.
         private static bool CanStillGrapple(GameLocationCharacter attacker, GameLocationCharacter defender)
         {
             if (!GameLocationCharacter.IsValidCharacter(attacker) ||
@@ -1120,7 +1124,8 @@ internal static class OtherFeats
             return rulesetAttacker is { IsDeadOrDyingOrUnconscious: false } &&
                    rulesetDefender is { IsDeadOrDyingOrUnconscious: false } &&
                    !GrappleContext.CantGrapple(rulesetAttacker, rulesetDefender) &&
-                   !GrappleContext.IsGrappledBy(rulesetDefender, rulesetAttacker);
+                   !GrappleContext.HasGrappleSource(rulesetAttacker) &&
+                   attacker.IsWithinRange(defender, GrappleContext.GetGrappleRange(rulesetAttacker));
         }
     }
 

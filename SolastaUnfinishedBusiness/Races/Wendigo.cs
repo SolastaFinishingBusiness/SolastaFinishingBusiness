@@ -22,6 +22,10 @@ internal static class RaceWendigoBuilder
 {
     private const string Name = "Wendigo";
 
+    // Natural Lunger: one more cell of reach on every attack, unarmed ones included. Also read by
+    // GrappleContext.GetGrappleRange, as it lengthens the reach a grapple is kept at.
+    internal const string NaturalLungerFeatureName = $"Feature{Name}NaturalLunger";
+
     internal static CharacterRaceDefinition RaceWendigo { get; } = BuildWendigo();
 
     [NotNull]
@@ -71,7 +75,7 @@ internal static class RaceWendigoBuilder
             .AddToDB();
 
         var featureWendigoNaturalLunger = FeatureDefinitionBuilder
-            .Create("FeatureWendigoNaturalLunger")
+            .Create(NaturalLungerFeatureName)
             .SetGuiPresentation(Category.Feature)
             .AddCustomSubFeatures(new IncreaseWeaponReach(1, ValidatorsWeapon.AlwaysValid, Lunger.Name))
             .AddToDB();
