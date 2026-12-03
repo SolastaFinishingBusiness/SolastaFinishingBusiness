@@ -385,7 +385,9 @@ internal static class MulticlassGameUi
 
         if (maxSpellLevel == 0)
         {
-            maxSpellLevel = Math.Max(maxRepertoireLevel, warlockSpellLevel);
+            // a slot a Sorcerer made above the list's highest level (up to V) gets a row of its own
+            maxSpellLevel = Math.Max(Math.Max(maxRepertoireLevel, warlockSpellLevel),
+                SharedSpellsContext.CountsMadeSlots(hero, spellRepertoire) ? SharedSpellsContext.MaxMadeSlotLevel : 0);
         }
 
         var options = -1;
@@ -393,8 +395,11 @@ internal static class MulticlassGameUi
         {
             spellRepertoire.GetSlotsNumber(level, out var remaining, out var max);
 
+            // above the list's highest level only the pact slot level and a level holding a made slot are offered;
+            // other bonus slots there (Bolstering Magic) are not, as no ordinary cast reaches them
             if (max <= 0 || ((level > maxRepertoireLevel || (!isMulticaster && hasPactMagic)) &&
-                             level != warlockSpellLevel))
+                             level != warlockSpellLevel &&
+                             !SharedSpellsContext.HasMadeSlotAt(hero, spellRepertoire, level)))
             {
                 continue;
             }

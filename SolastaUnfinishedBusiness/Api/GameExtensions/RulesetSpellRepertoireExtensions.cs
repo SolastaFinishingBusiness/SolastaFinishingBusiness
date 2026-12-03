@@ -2,6 +2,7 @@
 using JetBrains.Annotations;
 using SolastaUnfinishedBusiness.Api.Helpers;
 using SolastaUnfinishedBusiness.Behaviors;
+using SolastaUnfinishedBusiness.Models;
 
 namespace SolastaUnfinishedBusiness.Api.GameExtensions;
 
@@ -59,6 +60,24 @@ public static class RulesetSpellRepertoireExtensions
             }
 
             return true;
+        }
+
+        // a slot a Sorcerer made above the list's highest level (Blade Dancer, Arcane Ward and others spend it too)
+        return repertoire.HasMadeSlotAboveHighestLevel();
+    }
+
+    // Whether the list holds a slot a Sorcerer made above its highest level (SharedSpellsContext.HasMadeSlotAt),
+    // which the scans up to MaxSpellLevelOfSpellCastingLevel never reach.
+    public static bool HasMadeSlotAboveHighestLevel(this RulesetSpellRepertoire repertoire)
+    {
+        var hero = repertoire.GetCaster()?.GetOriginalHero();
+
+        for (var level = 1; level <= SharedSpellsContext.MaxMadeSlotLevel; level++)
+        {
+            if (SharedSpellsContext.HasMadeSlotAt(hero, repertoire, level))
+            {
+                return true;
+            }
         }
 
         return false;

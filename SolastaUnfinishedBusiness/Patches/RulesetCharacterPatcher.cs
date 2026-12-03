@@ -760,6 +760,11 @@ public static class RulesetCharacterPatcher
             if (__instance is RulesetCharacterHero hero)
             {
                 ReactionChoiceContext.RemoveUnpayable(hero, __instance.UsableSpells);
+
+                //PATCH: a spell only a Sorcerer's made slot above the list's highest level can pay for is usable too
+                // (the game's scan stops at the list's highest level, IL_021b-0267), so reactions such as Shield or
+                // Counterspell are offered with only that slot left
+                ReactionChoiceContext.AddMadeSlotSpells(hero, __instance.UsableSpells);
             }
         }
     }
@@ -788,6 +793,30 @@ public static class RulesetCharacterPatcher
                 {
                     matchingRepertoire = freeCastList;
                     __result = spellDefinitionToCast.SpellLevel;
+
+                    return;
+                }
+
+                //PATCH: a spell the game found no slot for (it scans up to each list's highest level) is paid by a
+                // Sorcerer's made slot above that level when there is one: the first list in the hero's order with
+                // the spell ready and a legal level. Without it Counterspell's check reads level 0
+                // (HandleSpellCast IL_0830-0839) and a reaction spell's effect is built at level 0.
+                if ((__result <= 0 || matchingRepertoire == null) && __instance.GetOriginalHero() is { } hero)
+                {
+                    foreach (var repertoire in hero.SpellRepertoires)
+                    {
+                        if (!SharedSpellsContext.CountsMadeSlots(hero, repertoire) ||
+                            !ReactionChoiceContext.TryLowestLegalLevel(
+                                hero, repertoire, spellDefinitionToCast, out var slotLevel))
+                        {
+                            continue;
+                        }
+
+                        matchingRepertoire = repertoire;
+                        __result = slotLevel;
+
+                        break;
+                    }
                 }
 
                 return;

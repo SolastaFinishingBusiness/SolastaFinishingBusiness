@@ -367,7 +367,7 @@ public static class RulesetSpellRepertoirePatcher
                 return false;
             }
 
-            if (availableSlotLevels != null || !RemovesGapLevels(__instance, out _, out _))
+            if (availableSlotLevels != null || !ChangesLevels(__instance))
             {
                 return true;
             }
@@ -377,24 +377,119 @@ public static class RulesetSpellRepertoirePatcher
             return false;
         }
 
+        // Whether the postfix below may change the game's list for this spell list: the gap levels of a multiclass
+        // caster, a Sorcerer's made slots, or a multiclass Warlock list's levels only the pact count fills.
+        private static bool ChangesLevels(RulesetSpellRepertoire repertoire)
+        {
+            if (RemovesGapLevels(repertoire, out _, out _))
+            {
+                return true;
+            }
+
+            var hero = repertoire.GetCaster()?.GetOriginalHero();
+
+            return DropsPactOnlyLevels(hero, repertoire) ||
+                   (SharedSpellsContext.CountsMadeSlots(hero, repertoire) &&
+                    Enumerable.Range(1, SharedSpellsContext.MaxMadeSlotLevel)
+                        .Any(level => SharedSpellsContext.MadeSlotConditionsAt(hero, level) > 0));
+        }
+
+        // A multiclass caster's Warlock list with "pact slots first" off: the pact slots are counted at every level
+        // up to their own, so the game's list (IL_005c-0076) offers each of those levels by the pact count alone.
+        // Upcasting a Warlock spell with a pact slot to a level below the pact level gains nothing over the pact
+        // level itself, so such a level is kept only when something else can pay there (shared or made slots).
+        private static bool DropsPactOnlyLevels([CanBeNull] RulesetCharacterHero hero, RulesetSpellRepertoire repertoire)
+        {
+            return hero != null &&
+                   !Main.Settings.AlwaysSpendPactSlotsFirst &&
+                   SharedSpellsContext.IsMulticaster(hero) &&
+                   repertoire == SharedSpellsContext.GetWarlockSpellRepertoire(hero);
+        }
+
+        // Shapes the game's upcast levels (filled only when a list is passed):
+        // - a multiclass caster's non-Warlock list loses the levels between its shared level and the pact slot level
+        //   (only the pact count fills them), except a level holding a Sorcerer's made slot;
+        // - a level above the list's highest that holds a made slot (SharedSpellsContext.HasMadeSlotAt) is added:
+        //   the game's ceiling comes from the slot counts (IL_0009-0037), so it can stop below it;
+        // - a multiclass Warlock list keeps a level below the pact slot level only when shared or made slots are
+        //   left there (DropsPactOnlyLevels).
+        // The result holds each level once, in order, every one above the spell's level.
         [UsedImplicitly]
         public static void Postfix(
             RulesetSpellRepertoire __instance,
+            SpellDefinition spellDefinition,
             List<int> availableSlotLevels,
             ref bool __result)
         {
-            if (availableSlotLevels == null || !RemovesGapLevels(__instance, out var from, out var to))
+            if (availableSlotLevels == null || !ChangesLevels(__instance))
             {
                 return;
             }
 
-            for (var i = from; i <= to; i++)
+            var hero = __instance.GetCaster()?.GetOriginalHero();
+
+            if (RemovesGapLevels(__instance, out var from, out var to))
             {
-                availableSlotLevels.Remove(i);
+                for (var i = from; i <= to; i++)
+                {
+                    if (!SharedSpellsContext.HoldsMadeSlotAt(hero, __instance, i))
+                    {
+                        availableSlotLevels.Remove(i);
+                    }
+                }
             }
 
-            // the game's answer was "the list has entries", worked out before the levels above were removed
+            for (var level = spellDefinition.SpellLevel + 1; level <= SharedSpellsContext.MaxMadeSlotLevel; level++)
+            {
+                if (SharedSpellsContext.HasMadeSlotAt(hero, __instance, level))
+                {
+                    availableSlotLevels.Add(level);
+                }
+            }
+
+            if (DropsPactOnlyLevels(hero, __instance))
+            {
+                var pactLevel = SharedSpellsContext.GetWarlockSpellLevel(hero);
+
+                availableSlotLevels.RemoveAll(level =>
+                    level < pactLevel && SharedSpellsContext.NonPactSlotsLeftAt(hero, __instance, level) <= 0);
+            }
+
+            var levels = availableSlotLevels
+                .Where(level => level > spellDefinition.SpellLevel)
+                .Distinct()
+                .OrderBy(level => level)
+                .ToList();
+
+            availableSlotLevels.Clear();
+            availableSlotLevels.AddRange(levels);
+
+            // the game's answer was "the list has entries", worked out before the changes above
             __result = availableSlotLevels.Count > 0;
+        }
+    }
+
+    //PATCH: a slot a Sorcerer made above the list's highest level counts for "a slot of this level or higher"
+    // The game scans from the level up to MaxSpellLevelOfSpellCastingLevel (IL_0000-0022), so a made slot above
+    // that is never seen. Read by CanCastSpellOfActionType (IL_0061, the Cast Spell actions) and the 2024 smites'
+    // offer.
+    [HarmonyPatch(typeof(RulesetSpellRepertoire), nameof(RulesetSpellRepertoire.CanCastSpellOfLevel))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class CanCastSpellOfLevel_Patch
+    {
+        [UsedImplicitly]
+        public static void Postfix(RulesetSpellRepertoire __instance, int spellLevel, ref bool __result)
+        {
+            if (__result || spellLevel <= 0 || __instance.GetCaster()?.GetOriginalHero() is not { } hero)
+            {
+                return;
+            }
+
+            for (var level = spellLevel; level <= SharedSpellsContext.MaxMadeSlotLevel && !__result; level++)
+            {
+                __result = SharedSpellsContext.HasMadeSlotAt(hero, __instance, level);
+            }
         }
     }
 

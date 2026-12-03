@@ -69,8 +69,11 @@ internal static class ReactionChoiceContext
     }
 
     // The lowest level "repertoire" can legally cast "spell" at: its own level first (a free cast, or a fixed-level
-    // list's only level), then the higher levels up to the list's highest.
-    private static bool TryLowestLegalLevel(
+    // list's only level), then the higher levels up to the list's highest, then a level above that only where a
+    // Sorcerer's made slot is (SharedSpellsContext.HasMadeSlotAt). The ceiling isn't simply raised to the made
+    // level, as a bonus slot of another source between the two (Bolstering Magic at III under a made V on a list
+    // whose highest is I) would then be taken at a level the prompt's rows don't offer.
+    internal static bool TryLowestLegalLevel(
         RulesetCharacter caster, [CanBeNull] RulesetSpellRepertoire repertoire, SpellDefinition spell,
         out int slotLevel)
     {
@@ -95,6 +98,24 @@ internal static class ReactionChoiceContext
         for (var level = spellLevel; level <= maxLevel; level++)
         {
             if (!PaysAt(caster, repertoire, spell, level))
+            {
+                continue;
+            }
+
+            slotLevel = level;
+
+            return true;
+        }
+
+        if (IsFixedLevel(repertoire) || caster.GetOriginalHero() is not { } hero)
+        {
+            return false;
+        }
+
+        for (var level = maxLevel + 1; level <= SharedSpellsContext.MaxMadeSlotLevel; level++)
+        {
+            if (!SharedSpellsContext.HasMadeSlotAt(hero, repertoire, level) ||
+                !PaysAt(caster, repertoire, spell, level))
             {
                 continue;
             }
@@ -140,6 +161,48 @@ internal static class ReactionChoiceContext
             spell.SpellLevel > 0 &&
             repertoires.Any(repertoire => IsFixedLevel(repertoire) && repertoire.HasSpellReady(spell)) &&
             !repertoires.Any(repertoire => CanPay(hero, repertoire, spell)));
+    }
+
+    // Adds to a hero's usable spells each levelled spell a spell list has ready that only a slot made by a Sorcerer
+    // can pay for: one above the list's highest level, which the game's scan never reaches (EnumerateUsableSpells
+    // IL_021b-0267). Every spell it adds passes CanPay, the same rule the prompts confirm with; the spells the game
+    // already found keep their place, the new ones go at the end. Nothing is walked when the hero carries no
+    // made-slot condition.
+    internal static void AddMadeSlotSpells(RulesetCharacterHero hero, List<SpellDefinition> usableSpells)
+    {
+        var hasMadeSlot = false;
+
+        for (var level = 1; level <= SharedSpellsContext.MaxMadeSlotLevel && !hasMadeSlot; level++)
+        {
+            hasMadeSlot = SharedSpellsContext.MadeSlotConditionsAt(hero, level) > 0;
+        }
+
+        if (!hasMadeSlot)
+        {
+            return;
+        }
+
+        foreach (var repertoire in hero.SpellRepertoires)
+        {
+            if (!SharedSpellsContext.CountsMadeSlots(hero, repertoire) || IsFixedLevel(repertoire))
+            {
+                continue;
+            }
+
+            var candidates = repertoire.PreparedSpells
+                .Concat(repertoire.KnownSpells)
+                .Concat(repertoire.AutoPreparedSpells)
+                .Concat(repertoire.ExtraSpellsByTag.Values.SelectMany(x => x));
+
+            foreach (var spell in candidates)
+            {
+                if (spell && spell.SpellLevel > 0 && !usableSpells.Contains(spell) &&
+                    CanPay(hero, repertoire, spell))
+                {
+                    usableSpells.Add(spell);
+                }
+            }
+        }
     }
 
     // The spell list and level a reaction cast of "spell" uses: the one it was built with when that is legal; else

@@ -1066,6 +1066,19 @@ internal static class GLBM
                                 break;
                             }
 
+                            // a slot a Sorcerer made above the list's highest level pays too (not Eldritch Smite,
+                            // which spends pact slots only)
+                            if (!atLeastOneSpellSlotAvailable &&
+                                featureDefinition is not FeatureDefinitionAdditionalDamage
+                                {
+                                    NotificationTag: InvocationsBuilders.EldritchSmiteTag
+                                } &&
+                                spellRepertoire.HasMadeSlotAboveHighestLevel())
+                            {
+                                selectedSpellRepertoire = spellRepertoire;
+                                atLeastOneSpellSlotAvailable = true;
+                            }
+
                             if (!atLeastOneSpellSlotAvailable)
                             {
                                 continue;
