@@ -1005,12 +1005,38 @@ internal static class SpellPointsContext
         var pactSlotLeft =
             SharedSpellsContext.GetWarlockMaxSlots(hero) - SharedSpellsContext.GetWarlockUsedSlots(hero) > 0;
 
+        // a spend chosen as "not a pact slot" (FeatureSlotChoiceContext) is paid by the other spellcasting
+        if (NonPactSpend)
+        {
+            return other;
+        }
+
         return SpellPointsRules.PactSlotPays(
             pactSlotLeft, slotLevel, SharedSpellsContext.GetWarlockSpellLevel(hero),
             OtherThanPactCanPay(hero, repertoire, slotLevel), Main.Settings.AlwaysSpendPactSlotsFirst,
             repertoire.SpellCastingClass == DatabaseHelper.CharacterClassDefinitions.Warlock, shift)
             ? SpellPayer.PactSlots
             : other;
+    }
+
+    // Spends that must not take a pact slot, how many are open: a feature cost the player chose to pay with a slot
+    // that isn't a pact slot (FeatureSlotChoiceContext), which at the pact slot level would otherwise follow the
+    // "pact slots first" setting. Open only while the spend runs, as the pact-only scopes are.
+    private static int _nonPactScopes;
+
+    internal static bool NonPactSpend => _nonPactScopes > 0;
+
+    internal static void BeginNonPactSpend()
+    {
+        _nonPactScopes++;
+    }
+
+    internal static void EndNonPactSpend()
+    {
+        if (_nonPactScopes > 0)
+        {
+            _nonPactScopes--;
+        }
     }
 
     // Whether a multiclass Warlock's other spellcasting can pay for this level. With spell points that is asked

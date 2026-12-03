@@ -119,6 +119,22 @@ public static partial class Tabletop2024Context
         .AddCustomSubFeatures(new CustomBehaviorSpendWildShape(1))
         .AddToDB();
 
+    // Wild Resurgence's Wild Shape use is bought with the lowest spell slot that isn't a pact slot or with a pact
+    // slot, chosen from its sub-powers (FeatureSlotChoiceContext); the use is given once the slot is spent.
+    // ReSharper disable once UnusedMember.Local
+    private static readonly bool WildResurgenceSlotChoices = RegisterWildResurgenceSlotChoices();
+
+    private static bool RegisterWildResurgenceSlotChoices()
+    {
+        FeatureSlotChoiceContext.RegisterSlotChoices(
+            PowerDruidWildResurgenceShape,
+            character => character.GetClassSpellRepertoire(Druid),
+            character => character.GetRemainingPowerUses(PowerDruidWildShape) == 0,
+            character => character.UpdateUsageForPowerPool(-1, PowerProvider.Get(PowerDruidWildShape, character)));
+
+        return true;
+    }
+
     private static readonly FeatureDefinitionFeatureSet FeatureSetDruidWildResurgence =
         FeatureDefinitionFeatureSetBuilder
             .Create("FeatureSetDruidWildResurgence")
@@ -616,28 +632,17 @@ public static partial class Tabletop2024Context
         }
     }
 
-    internal sealed class CustomBehaviorPowerDruidWildResurgenceShape : IPowerOrSpellFinishedByMe, IValidatePowerUse
+    // The bundle's master power: usable while no Wild Shape use is left and one of its slot choices can be paid. The
+    // spend and the Wild Shape use come from the sub-power chosen (FeatureSlotChoiceContext).
+    internal sealed class CustomBehaviorPowerDruidWildResurgenceShape : IValidatePowerUse
     {
-        public IEnumerator OnPowerOrSpellFinishedByMe(CharacterActionMagicEffect action, BaseDefinition power)
-        {
-            var character = action.ActingCharacter;
-            var rulesetCharacter = character.RulesetCharacter;
-            var repertoire = rulesetCharacter.GetClassSpellRepertoire(Druid);
-            var usablePower = PowerProvider.Get(PowerDruidWildShape, rulesetCharacter);
-
-            SpellPointsContext.SpendSlotForFeature(
-                repertoire, repertoire!.GetLowestAvailableSlotLevel(), power.Name);
-            rulesetCharacter.UpdateUsageForPowerPool(-1, usablePower);
-
-            yield break;
-        }
-
         public bool CanUsePower(RulesetCharacter rulesetCharacter, FeatureDefinitionPower power)
         {
             var repertoire = rulesetCharacter.GetClassSpellRepertoire(Druid);
-            var slotLevel = repertoire!.GetLowestAvailableSlotLevel();
 
-            return slotLevel > 0 && rulesetCharacter.GetRemainingPowerUses(PowerDruidWildShape) == 0;
+            return rulesetCharacter.GetRemainingPowerUses(PowerDruidWildShape) == 0 &&
+                   (FeatureSlotChoiceContext.CanPay(rulesetCharacter, repertoire, false) ||
+                    FeatureSlotChoiceContext.CanPay(rulesetCharacter, repertoire, true));
         }
     }
 
