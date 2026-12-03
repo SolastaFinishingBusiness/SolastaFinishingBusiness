@@ -972,7 +972,10 @@ internal static class GrappleContext
     //  - A held creature that goes down between the final check and the push starting can't be pushed; the range
     //    check then decides.
     // Player-controlled and AI-controlled walks both run CharacterActionMoveStepWalk, so both stop the same way. Every
-    // computer runs the same walk step on the same positions and waits on the same game state.
+    // computer runs the same walk step from the same lockstep events and makes the drag checks on its own copy of
+    // the positions. The end-of-step wait reads local state (what was pending when the push was queued, and whether
+    // a coroutine was suspended by an exception), so computers may differ there; see WaitForDrag. Not tested on two
+    // computers.
     //
     // If the wrappers couldn't be installed (the game's walk changed, see ExecuteImpl_Patch), the drag can't be
     // decided at those points. Then a step that needs a drag is refused at the start of the step instead
@@ -1148,7 +1151,7 @@ internal static class GrappleContext
         }
 
         // Taken before anything is queued, so whatever the push sets off is newer than these.
-        var reactionsBefore = actionService.PendingReactionRequestGroups?.Count ?? 0;
+        var reactionsBefore = PendingReactions(actionService);
         var coroutinesBefore = ActiveUnstoppableRoots(actionService as GameLocationActionManager);
 
         // the same Pushed action the mod's shove queues
@@ -1203,8 +1206,8 @@ internal static class GrappleContext
     // on a clock. It waits while the held creature is still in play and:
     //  - its action chain is still busy (ActiveInChain): the push, and what runs inside it at its end, such as the
     //    mod's Cauterizing Flames prompt;
-    //  - a reaction request group opened since the push was queued, in which the held creature reacts, acts or is
-    //    targeted, is still pending (NewPendingReactionsConcern);
+    //  - a reaction request that wasn't pending when the push was queued, in which the held creature reacts, acts or
+    //    is targeted, is still pending (NewPendingReactionsConcern);
     //  - a coroutine the action manager started since the push was queued, and that concerns the held creature
     //    (TiedToHeldCreature), is still running in its unstoppable list (GameLocationActionManager
     //    .unstoppableCoroutines). The game runs instant actions there (ExecuteInstantSingleAction, which the mod's
@@ -1272,22 +1275,46 @@ internal static class GrappleContext
         return !slot.actionQueue.Any(queueSlot => queueSlot?.actionCoroutine is { IsSuspended: true });
     }
 
-    // Whether a reaction request group pushed since the push was queued, and concerning the held creature, is still
-    // pending. PendingReactionRequestGroups is a stack: the groups above the count taken when the push was queued
-    // are the new ones, and they are the first ones it enumerates. A group whose requests can't be read counts.
+    // The reaction request groups and requests pending when the push is queued, by identity. Not by count: a group
+    // that finishes while a new one is raised leaves the count unchanged, and AddInterruptRequest adds a reactor's
+    // request to the top group when it has the same reaction definition, without adding a group.
+    private static HashSet<object> PendingReactions([CanBeNull] IGameLocationActionService actionService)
+    {
+        var pending = new HashSet<object>();
+        var groups = actionService?.PendingReactionRequestGroups;
+
+        if (groups == null)
+        {
+            return pending;
+        }
+
+        foreach (var group in groups.Where(x => x != null))
+        {
+            pending.Add(group);
+
+            if (group.Requests != null)
+            {
+                pending.UnionWith(group.Requests.Where(x => x != null));
+            }
+        }
+
+        return pending;
+    }
+
+    // Whether a reaction request that wasn't pending when the push was queued, and that concerns the held creature,
+    // is still pending: a new request in any group, new or old. A new group whose requests can't be read counts.
     private static bool NewPendingReactionsConcern(
-        [CanBeNull] IGameLocationActionService actionService, int before, GameLocationCharacter target)
+        [CanBeNull] IGameLocationActionService actionService, HashSet<object> before, GameLocationCharacter target)
     {
         var groups = actionService?.PendingReactionRequestGroups;
 
-        if (groups == null || groups.Count <= before)
-        {
-            return false;
-        }
-
-        return groups
-            .Take(groups.Count - before)
-            .Any(group => group?.Requests == null || group.Requests.Any(request => Concerns(request, target)));
+        return groups != null &&
+               groups.Any(group =>
+                   group != null &&
+                   (group.Requests == null
+                       ? !before.Contains(group)
+                       : group.Requests.Any(request =>
+                           request != null && !before.Contains(request) && Concerns(request, target))));
     }
 
     // The root enumerators of the coroutines running in the action manager's unstoppable list.
@@ -1449,12 +1476,12 @@ internal static class GrappleContext
     private sealed class DragPlan(
         GameLocationCharacter target,
         int3 moverDestination,
-        int reactionsBefore,
+        HashSet<object> reactionsBefore,
         HashSet<IEnumerator> coroutinesBefore)
     {
         internal GameLocationCharacter Target { get; } = target;
         internal int3 MoverDestination { get; } = moverDestination;
-        internal int ReactionsBefore { get; } = reactionsBefore;
+        internal HashSet<object> ReactionsBefore { get; } = reactionsBefore;
         internal HashSet<IEnumerator> CoroutinesBefore { get; } = coroutinesBefore;
     }
 }
