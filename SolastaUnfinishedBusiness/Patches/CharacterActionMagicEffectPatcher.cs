@@ -630,6 +630,16 @@ public static class CharacterActionMagicEffectPatcher
                 yield break;
             }
 
+            //PATCH: so is a cast made with the explicit pact slot choice (PactChoiceContext) whose pact slot is gone, before
+            // the initiation hooks charge anything of their own (Embodiment of the Law); checked again at the spend below
+            if (PactChoiceContext.IsPactCast(rulesetEffect as RulesetEffectSpell) &&
+                !SharedSpellsContext.HasPactSlotLeft(actingCharacter.RulesetCharacter.GetOriginalHero()))
+            {
+                actionParams.ReactionValidated = false;
+                FailUnpaidInvocation(__instance, rulesetEffect);
+                yield break;
+            }
+
             //PATCH: support for `IFilterRulesetEffectTargets` (Evocation wizard)
             var filters = actingCharacter.RulesetActor.GetSubFeaturesByType<IFilterRulesetEffectTargets>();
             targets.RemoveAll(c => !filters.All(f => f.CanAffectTarget(rulesetEffect, actingCharacter, c)));

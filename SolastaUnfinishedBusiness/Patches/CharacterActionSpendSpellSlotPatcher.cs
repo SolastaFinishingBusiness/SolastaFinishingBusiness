@@ -42,15 +42,25 @@ public static class CharacterActionSpendSpellSlotPatcher
         // caller (a smite, Arcane Ward) grants nothing.
         private static IEnumerator RefuseStalePactChoice(IEnumerator action, CharacterActionSpendSpellSlot instance)
         {
+            var started = false;
+
             while (true)
             {
                 if (PactChoiceContext.IsStalePactChoice(instance.ActionParams))
                 {
                     instance.ActionParams.ReactionValidated = false;
-                    SpellPointsContext.TakeShift(instance.ActingCharacter?.RulesetCharacter);
+
+                    // the Shift state is taken by the action's first step (SpellPointsContext.WithShiftSpend); refused
+                    // before it, it is taken here, never twice, so another command's state is left alone
+                    if (!started)
+                    {
+                        SpellPointsContext.TakeShift(instance.ActingCharacter?.RulesetCharacter);
+                    }
 
                     yield break;
                 }
+
+                started = true;
 
                 if (!action.MoveNext())
                 {

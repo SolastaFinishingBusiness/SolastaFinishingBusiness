@@ -1660,6 +1660,7 @@ internal static class SpellPointsContext
         var pactLeft = sharesPact
             ? SharedSpellsContext.GetWarlockMaxSlots(hero) - SharedSpellsContext.GetWarlockUsedSlots(hero)
             : 0;
+        var warlockList = repertoire.SpellCastingClass == DatabaseHelper.CharacterClassDefinitions.Warlock;
 
         // A cast takes the lowest level something pays, as the game's revive cast does (the lowest level with a slot
         // left, pact slots counted at every level up to theirs), and at that level the payer rule: the other
@@ -1671,7 +1672,25 @@ internal static class SpellPointsContext
 
             for (var level = spellLevel; level <= lastLevel; level++)
             {
-                if (points && SpellPointsRules.CanPoolPay(pool, level, highestPoolLevel, uses))
+                var otherCanPay = points
+                    ? SpellPointsRules.CanPoolPay(pool, level, highestPoolLevel, uses)
+                    : nonPact[level] > 0;
+
+                // the payer rule the spend follows (Shift up): "pact slots first" at the pact slot level included
+                if (SpellPointsRules.PactSlotPays(pactLeft > 0, level, pactLevel, otherCanPay,
+                        Main.Settings.AlwaysSpendPactSlotsFirst, warlockList, false))
+                {
+                    pactLeft--;
+
+                    return true;
+                }
+
+                if (!otherCanPay)
+                {
+                    continue;
+                }
+
+                if (points)
                 {
                     pool -= SpellPointsRules.CostByLevel[level];
 
@@ -1679,23 +1698,11 @@ internal static class SpellPointsContext
                     {
                         uses[level] = true;
                     }
-
-                    return true;
                 }
-
-                if (!points && nonPact[level] > 0)
+                else
                 {
                     nonPact[level]--;
-
-                    return true;
                 }
-
-                if (pactLeft <= 0 || level > pactLevel || SharedSpellsContext.PactSlotsLeftOutAt(hero, level))
-                {
-                    continue;
-                }
-
-                pactLeft--;
 
                 return true;
             }

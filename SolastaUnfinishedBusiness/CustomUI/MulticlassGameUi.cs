@@ -142,6 +142,9 @@ internal static class MulticlassGameUi
     // "poolPays" is whether the spell points pool pays the shared part of this level (SpellPointsContext
     // .PoolPaysLevel): the shared part then has a single slot standing for "the pool can pay", which is replaced by
     // the cost in points, while the pact slots keep their pips.
+    // "pactPays" is set when a pact slot is what a plain cast at this level spends although the pool reaches it (the
+    // pool can't afford it, or pact slots are spent first): the pool's stand-in is still hidden, but no cost is shown
+    // and the pact slots' pips are, also where they'd otherwise be left to the Warlock's own slot box.
     internal static void PaintPactSlots(
         [NotNull] RulesetCharacterHero hero,
         int totalSlotsCount,
@@ -150,8 +153,14 @@ internal static class MulticlassGameUi
         int spellsAtLevel,
         SlotStatusTable slotStatusTable,
         bool poolPays,
-        bool ignorePactSlots = false)
+        bool ignorePactSlots = false,
+        bool pactPays = false)
     {
+        if (pactPays)
+        {
+            ignorePactSlots = false;
+        }
+
         var rectTransform = slotStatusTable.table;
         var warlockSpellRepertoire = SharedSpellsContext.GetWarlockSpellRepertoire(hero);
         var warlockSpellLevel = SharedSpellsContext.GetWarlockSpellLevel(hero);
@@ -178,7 +187,7 @@ internal static class MulticlassGameUi
         // The game's compact form of a level with one spell: no pips, a "remaining / maximum" text that counts
         // every slot of the level, the pool's stand-in included.
         var compact = !rectTransform.gameObject.activeSelf && slotStatusTable.slotsText.gameObject.activeSelf;
-        var showCost = poolPays && compact;
+        var showCost = poolPays && compact && !pactPays;
 
         for (var index = 0; index < rectTransform.childCount; ++index)
         {
@@ -219,7 +228,7 @@ internal static class MulticlassGameUi
                     // the pool's stand-in slot isn't a slot: its pip goes and the box shows the cost instead
                     component.Used.gameObject.SetActive(false);
                     component.Available.gameObject.SetActive(false);
-                    showCost = true;
+                    showCost = !pactPays;
                 }
                 else
                 {

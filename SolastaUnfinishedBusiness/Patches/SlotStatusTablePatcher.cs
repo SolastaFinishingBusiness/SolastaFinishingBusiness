@@ -105,13 +105,10 @@ public static class SlotStatusTablePatcher
 
             // The box shows the points cost only while the pool is what a plain cast at this level would spend: when a
             // pact slot pays it instead (the pool can't afford it, or pact slots are spent first at the pact slot
-            // level), the box shows the pact slots.
-            if (poolPays &&
-                SpellPointsContext.WhatPays(spellRepertoire, spellLevel, Global.IsShiftPressed) ==
-                SpellPointsContext.SpellPayer.PactSlots)
-            {
-                poolPays = false;
-            }
+            // level), the box shows the pact slots (MulticlassGameUi.PaintPactSlots, "pactPays").
+            var pactPays = poolPays &&
+                           SpellPointsContext.WhatPays(spellRepertoire, spellLevel, Global.IsShiftPressed) ==
+                           SpellPointsContext.SpellPayer.PactSlots;
 
             MulticlassGameUi.PaintPactSlots(
                 hero,
@@ -125,7 +122,8 @@ public static class SlotStatusTablePatcher
                 (Global.InspectedHero == null &&
                  // the hero's own casting mode, which follows the setting only from its next long rest
                  !(Main.Settings.DisplayPactSlotsOnSpellSelectionPanel &&
-                   !hero.IsSpellPointsEnabled())));
+                   !hero.IsSpellPointsEnabled())),
+                pactPays);
         }
     }
 
