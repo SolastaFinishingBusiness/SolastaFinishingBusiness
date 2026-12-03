@@ -158,7 +158,14 @@ internal static class SharedSpellsContext
     // made slot is never a pact slot.
     internal static bool CountsMadeSlots([CanBeNull] RulesetCharacterHero hero, [CanBeNull] RulesetSpellRepertoire repertoire)
     {
-        if (hero == null || repertoire == null || hero.IsSpellPointsEnabled() ||
+        return hero != null && !hero.IsSpellPointsEnabled() && MadeSlotsBelongTo(hero, repertoire);
+    }
+
+    // Whether this spell list is one a made slot belongs to, whatever the casting mode: the Sorcerer's own list or a
+    // list sharing slots with it, on a hero with Sorcerer levels.
+    private static bool MadeSlotsBelongTo([CanBeNull] RulesetCharacterHero hero, [CanBeNull] RulesetSpellRepertoire repertoire)
+    {
+        if (hero == null || repertoire == null ||
             !hero.ClassesAndLevels.TryGetValue(Sorcerer, out var sorcererLevels) || sorcererLevels <= 0)
         {
             return false;
@@ -173,6 +180,53 @@ internal static class SharedSpellsContext
         var sorcererRepertoire = hero.SpellRepertoires.FirstOrDefault(x => x.SpellCastingClass == Sorcerer);
 
         return SharesSlots(hero, repertoire) && SharesSlots(hero, sorcererRepertoire);
+    }
+
+    // The features RulesetCharacter.RefreshSpellRepertoires hands to one spell list's ComputeSpellSlots (IL_0059-0060).
+    // The game passes the character's whole feature list to every list, so a slot made with a made-slot condition
+    // would also add a use to a racial or feat list (a Tiefling Sorcerer's racial Hellish Rebuke). For a list a made
+    // slot doesn't belong to, this returns a copy without one MagicAffinityAdditionalSpellSlot<N> per active
+    // made-slot condition of level N; the same affinity from another source (Wild Resurgence, Bolstering Magic)
+    // stays, as only as many occurrences are taken out as there are conditions. The character's own list is left
+    // untouched for the next spell lists and the multiclass rebuild. Derived from the loaded conditions, so every
+    // computer gets the same capacities without anything new being saved or sent.
+    [UsedImplicitly]
+    internal static List<FeatureDefinition> FeaturesForSlotsOf(RulesetActor actor, RulesetSpellRepertoire repertoire)
+    {
+        var features = actor.FeaturesToBrowse;
+
+        if (actor is not RulesetCharacterHero hero || MadeSlotsBelongTo(hero, repertoire))
+        {
+            return features;
+        }
+
+        List<FeatureDefinition> copy = null;
+
+        for (var slotLevel = 1; slotLevel <= MaxMadeSlotLevel; slotLevel++)
+        {
+            var conditions = MadeSlotConditionsAt(hero, slotLevel);
+
+            if (conditions == 0)
+            {
+                continue;
+            }
+
+            var affinity = MadeSlotCondition(slotLevel).Features.FirstOrDefault(x => x is ISpellCastingAffinityProvider);
+
+            if (!affinity)
+            {
+                continue;
+            }
+
+            copy ??= [..features];
+
+            for (var i = 0; i < conditions && copy.Remove(affinity); i++)
+            {
+                // one occurrence per condition
+            }
+        }
+
+        return copy ?? features;
     }
 
     // The slots of "slotLevel" this list can still spend that aren't pact slots: what GetSlotsNumber says is left,

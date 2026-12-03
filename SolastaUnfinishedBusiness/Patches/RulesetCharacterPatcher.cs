@@ -1745,9 +1745,42 @@ public static class RulesetCharacterPatcher
         public static IEnumerable<CodeInstruction> Transpiler([NotNull] IEnumerable<CodeInstruction> instructions)
         {
             //PATCH: make ISpellCastingAffinityProvider from dynamic item properties apply to repertoires
-            return instructions.ReplaceEnumerateFeaturesToBrowse<ISpellCastingAffinityProvider>(
+            var codes = instructions.ReplaceEnumerateFeaturesToBrowse<ISpellCastingAffinityProvider>(
                 "RulesetCharacter.RefreshSpellRepertoires",
-                EnumerateFeaturesFromItems<ISpellCastingAffinityProvider>);
+                EnumerateFeaturesFromItems<ISpellCastingAffinityProvider>).ToList();
+
+            //PATCH: each spell list's ComputeSpellSlots (IL_0059-0060: ldloc.1 repertoire, ldarg.0, get_FeaturesToBrowse)
+            // gets SharedSpellsContext.FeaturesForSlotsOf(this, repertoire) instead of the whole feature list, so a
+            // slot made by a Sorcerer adds no use to a racial or feat list
+            var getFeatures = typeof(RulesetActor).GetProperty(nameof(RulesetActor.FeaturesToBrowse))!.GetGetMethod();
+            var computeSlots = typeof(RulesetSpellRepertoire).GetMethod(nameof(RulesetSpellRepertoire.ComputeSpellSlots));
+            var featuresForSlots = new Func<RulesetActor, RulesetSpellRepertoire, List<FeatureDefinition>>(
+                SharedSpellsContext.FeaturesForSlotsOf).Method;
+            var replaced = false;
+
+            for (var i = 2; i + 1 < codes.Count; i++)
+            {
+                if (!codes[i].Calls(getFeatures) || !codes[i + 1].Calls(computeSlots) || !codes[i - 2].IsLdloc())
+                {
+                    continue;
+                }
+
+                var repertoireLoad =
+                    new CodeInstruction(codes[i - 2].opcode, codes[i - 2].operand).MoveLabelsFrom(codes[i]);
+
+                codes[i] = new CodeInstruction(OpCodes.Call, featuresForSlots);
+                codes.Insert(i, repertoireLoad);
+                replaced = true;
+
+                break;
+            }
+
+            if (!replaced)
+            {
+                Main.Error("Harmony patch RulesetCharacter.RefreshSpellRepertoires: ComputeSpellSlots call not found");
+            }
+
+            return codes;
         }
 
         [UsedImplicitly]
