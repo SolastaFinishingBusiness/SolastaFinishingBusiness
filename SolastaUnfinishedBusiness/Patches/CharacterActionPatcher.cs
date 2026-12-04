@@ -42,14 +42,8 @@ public static class CharacterActionPatcher
 
             var name = CharacterAction.GetTypeName(actionParams);
 
-            // Actions defined in the mod are found in the mod's assembly, the game's own actions in the game's assembly.
-            // The game's lookup (Type.GetType with a bare name, InstantiateAction IL_000b-0010) only searches the
-            // assembly of the method that called it. When that caller is itself replaced by a Harmony patch (the
-            // reaction group's MoveNext, ExecuteInstantSingleAction, Action Surge's ExecuteImpl), its code lives in a
-            // generated assembly, so the game's lookup finds no type and the action can't be created
-            // (ArgumentNullException in Activator.CreateInstance). Both assemblies are searched by name here instead,
-            // whatever the caller.
-            var type = Type.GetType(name) ?? typeof(CharacterAction).Assembly.GetType(name);
+            //Actions defined in mod will be non-null, actions from base game will be null
+            var type = Type.GetType(name);
 
             if (type == null)
             {
@@ -59,6 +53,27 @@ public static class CharacterActionPatcher
             __result = Activator.CreateInstance(type, actionParams) as CharacterAction;
 
             return false;
+        }
+
+        // Finds a game action class by name in the game's own assembly. The game's factory looks it up with
+        // Type.GetType and a bare name (IL_000b-0010), which only searches the assembly of the method that called the
+        // factory. When that caller is itself replaced by a Harmony patch (the reaction group's MoveNext,
+        // ExecuteInstantSingleAction, Action Surge's ExecuteImpl), its code lives in a generated assembly, so the
+        // lookup finds nothing and Activator.CreateInstance throws ArgumentNullException: the action is never
+        // created. Only that lookup is replaced, so the factory and any other mod's patches of it still run.
+        private static Type GetGameActionType(string name)
+        {
+            return typeof(CharacterAction).Assembly.GetType(name);
+        }
+
+        [UsedImplicitly]
+        public static IEnumerable<CodeInstruction> Transpiler([NotNull] IEnumerable<CodeInstruction> instructions)
+        {
+            var getType = typeof(Type).GetMethod(nameof(Type.GetType), [typeof(string)]);
+            var myGetType = new Func<string, Type>(GetGameActionType).Method;
+
+            return instructions.ReplaceCalls(getType, "CharacterAction.InstantiateAction",
+                new CodeInstruction(OpCodes.Call, myGetType));
         }
     }
 
