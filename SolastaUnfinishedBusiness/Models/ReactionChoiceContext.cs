@@ -309,8 +309,8 @@ internal static class ReactionChoiceContext
         }
     }
 
-    // Whether the explicit pact slot choice (PactChoiceContext) can be paid: the list has the spell ready, the level
-    // is the pact slot level and a pact slot is left.
+    // Whether a choice that spends a pact slot (PactChoiceContext.MarkAnswer) can be paid: the list has the spell
+    // ready, the level is the pact slot level and a pact slot is left.
     private static bool IsPactChoiceLegal(
         RulesetCharacter caster, RulesetSpellRepertoire repertoire, SpellDefinition spell, int slotLevel)
     {
@@ -322,13 +322,14 @@ internal static class ReactionChoiceContext
                SharedSpellsContext.HasPactSlotLeft(hero);
     }
 
-    // Whether one row of a prompt can be paid: the explicit pact slot row by a pact slot, any other by IsLegal.
+    // Whether one row of a prompt can be paid: by the payer rule (IsLegal), or at the pact slot level by a pact slot,
+    // which pays there first in a prompt (PactChoiceContext.PactFirstAt).
     private static bool IsRowLegal(
         RulesetCharacter caster, RulesetSpellRepertoire repertoire, SpellDefinition spell, int key)
     {
-        return PactChoiceContext.IsPactEntry(key)
-            ? IsPactChoiceLegal(caster, repertoire, spell, PactChoiceContext.LevelOf(key))
-            : IsLegal(caster, repertoire, spell, key);
+        return IsLegal(caster, repertoire, spell, key) ||
+               (PactChoiceContext.PactFirstAt(caster?.GetOriginalHero(), repertoire, spell, key) &&
+                IsPactChoiceLegal(caster, repertoire, spell, key));
     }
 
     // Whether any choice of the request can be paid for: the one it holds or one of its options. A prompt where

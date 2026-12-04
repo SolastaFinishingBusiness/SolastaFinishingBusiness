@@ -135,13 +135,15 @@ public static class ReactionRequestCastSpellPatcher
                 selected = Array.IndexOf([.. optionsAvailability.Keys], __state);
             }
 
-            // the explicit pact slot row, after the level rows (PactChoiceContext)
+            // the pact slot level's row spends a pact slot first (PactChoiceContext.PactFirstAt): it is there and
+            // available while a pact slot pays, also when the shared slots don't reach that level
             reactionParams.IntParameter2 = 0;
 
-            if (PactChoiceContext.OffersPactChoice(hero, repertoire, rulesetEffectSpell.SpellDefinition))
+            var pactLevel = SharedSpellsContext.GetWarlockSpellLevel(hero);
+
+            if (PactChoiceContext.PactFirstAt(hero, repertoire, rulesetEffectSpell.SpellDefinition, pactLevel))
             {
-                optionsAvailability.Add(
-                    PactChoiceContext.PactEntryKey(SharedSpellsContext.GetWarlockSpellLevel(hero)), true);
+                PactChoiceContext.EnsurePactLevelRow(optionsAvailability, pactLevel, ref selected);
             }
 
             if (selected >= 0)
@@ -172,13 +174,10 @@ public static class ReactionRequestCastSpellPatcher
                 return true;
             }
 
-            // the row's key is the slot level, or the explicit pact slot row's key: the cast is then made at the pact
-            // slot level and marked to spend a pact slot (IntParameter2, read when the cast runs on every computer)
-            var key = __instance.SubOptionsAvailability.Keys.ToArray()[option];
-            var pact = PactChoiceContext.IsPactEntry(key);
-
-            spellEffect.SlotLevel = PactChoiceContext.LevelOf(key);
-            __instance.ReactionParams.IntParameter2 = pact ? PactChoiceContext.PactCastMark : 0;
+            // the row's key is the slot level; whether a pact slot pays is decided when the answer is handled
+            // (PactChoiceContext.MarkAnswer), so a selection made before then carries no mark
+            spellEffect.SlotLevel = __instance.SubOptionsAvailability.Keys.ToArray()[option];
+            __instance.ReactionParams.IntParameter2 = 0;
 
             return false;
         }
@@ -206,11 +205,8 @@ public static class ReactionRequestCastSpellPatcher
                 return true;
             }
 
-            var selectedKey = __instance.ReactionParams.IntParameter2 == PactChoiceContext.PactCastMark
-                ? PactChoiceContext.PactEntryKey(spellEffect.SlotLevel)
-                : spellEffect.SlotLevel;
-
-            __result = Array.IndexOf([.. __instance.SubOptionsAvailability.Keys], selectedKey);
+            // the selected row is found by its level, whatever pays for it
+            __result = Array.IndexOf([.. __instance.SubOptionsAvailability.Keys], spellEffect.SlotLevel);
 
             return false;
         }

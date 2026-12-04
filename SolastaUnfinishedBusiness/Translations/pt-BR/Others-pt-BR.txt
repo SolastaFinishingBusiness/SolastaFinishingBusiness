@@ -608,6 +608,7 @@ ToolTip/&CheckBoxDefaultPartyTitle=Marque esta caixa para definir seu grupo padr
 Tooltip/&AdvancementByCasterLevelFormat=Nos níveis de personagem 5, 11 e 17
 Tooltip/&ChannelDivinityPortraitPoolClassFormat={2}: você tem {0} de {1} usos de Canalizar Divindade.\nUm uso é recuperado em um descanso curto e todos em um descanso longo.
 Tooltip/&PactSlotChoiceDescription=Espaço de pacto: conjura no nível do espaço de pacto e gasta um espaço de pacto de Bruxo ({0} restantes).
+Tooltip/&PactSlotFirstDescription=Neste nível, os espaços de pacto de Bruxo são gastos primeiro ({0} restantes).
 Feature/&PowerSpendLowestSlotDescription=Gasta seu espaço de magia de nível mais baixo que não seja um espaço de pacto de Bruxo. Um espaço criado com Conjuração Flexível conta.
 Feature/&PowerSpendLowestSlotTitle=Espaço de magia mais baixo
 Feature/&PowerSpendPactSlotDescription=Gasta um dos seus espaços de pacto de Bruxo.

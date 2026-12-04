@@ -608,6 +608,7 @@ ToolTip/&CheckBoxDefaultPartyTitle=Aktivieren Sie dieses Kontrollkästchen, um I
 Tooltip/&AdvancementByCasterLevelFormat=Auf den Charakterstufen 5, 11 und 17
 Tooltip/&ChannelDivinityPortraitPoolClassFormat={2}: Sie haben {0} von {1} Anwendungen von Channel Divinity.\nEine Anwendung wird bei einer kurzen Rast wiederhergestellt, alle bei einer langen Rast.
 Tooltip/&PactSlotChoiceDescription=Paktplatz: Wirkt auf dem Grad des Paktplatzes und verbraucht einen Paktplatz des Hexenmeisters ({0} übrig).
+Tooltip/&PactSlotFirstDescription=Auf diesem Grad werden zuerst die Paktplätze des Hexenmeisters verbraucht ({0} übrig).
 Feature/&PowerSpendLowestSlotDescription=Verbraucht deinen Zauberplatz des niedrigsten Grades, der kein Paktplatz des Hexenmeisters ist. Ein mit Flexiblem Zaubern erschaffener Platz zählt mit.
 Feature/&PowerSpendLowestSlotTitle=Niedrigster Zauberplatz
 Feature/&PowerSpendPactSlotDescription=Verbraucht einen deiner Paktplätze des Hexenmeisters.

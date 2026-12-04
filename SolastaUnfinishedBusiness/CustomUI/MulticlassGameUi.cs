@@ -305,42 +305,77 @@ internal static class MulticlassGameUi
         rectTransform.GetComponent<GuiTooltip>().Content = str;
     }
 
-    // Paints the slot table of a row that offers the pact slot alone (a reaction prompt's explicit pact slot row,
-    // PactChoiceContext): one pip per pact slot from the left, the pact slots left available and the spent ones used,
-    // drawn with the ordinary slot pip tinted in the pact slots' colour. The table's other pips are switched off, so
-    // they take no room; the game's Bind switches them on again when the row is reused.
-    internal static void PaintPactRowSlots([NotNull] RectTransform rectTransform, int pactSlotsCount,
-        int pactSlotsRemainingCount)
+    // Paints the slot table of the pact slot level's row in a reaction prompt or in Flexible Casting
+    // (PactChoiceContext.ShowsPactInRow), where pact slots are spent first: the pact slots from the left, then the
+    // level's other slots. Each pip is the ordinary slot pip, tinted in the pact slots' colour for a pact slot; the
+    // pact slots left are available and the spent ones show the ordinary spent mark, so spent pact slots still show
+    // once none is left. "showShared" is false where the points pool pays the level's other slots: the pool's single
+    // stand-in slot isn't drawn. Pips beyond those are switched off so they take no room; the game's Bind switches
+    // them on again when the row is reused, and the row's unbind puts the tint back (PaintSlotsWhite).
+    internal static void PaintPactLevelRow([NotNull] RectTransform rectTransform, int pactSlotsCount,
+        int pactSlotsRemainingCount, int sharedSlotsCount, int sharedSlotsRemainingCount, bool showShared)
     {
         for (var index = 0; index < rectTransform.childCount; ++index)
         {
             var child = rectTransform.GetChild(index);
             var isPactSlot = index < pactSlotsCount;
+            var sharedIndex = index - pactSlotsCount;
+            var isSharedSlot = !isPactSlot && showShared && sharedIndex < sharedSlotsCount;
 
-            child.gameObject.SetActive(isPactSlot);
+            child.gameObject.SetActive(isPactSlot || isSharedSlot);
 
-            if (!isPactSlot)
+            if (!isPactSlot && !isSharedSlot)
             {
                 continue;
             }
 
             var component = child.GetComponent<SlotStatus>();
             var image = component.Available.GetComponent<Image>();
+            var available = isPactSlot ? index < pactSlotsRemainingCount : sharedIndex < sharedSlotsRemainingCount;
 
-            component.Available.gameObject.SetActive(index < pactSlotsRemainingCount);
-            component.Used.gameObject.SetActive(index >= pactSlotsRemainingCount);
+            component.Available.gameObject.SetActive(available);
+            component.Used.gameObject.SetActive(!available);
             image.sprite = RegularSlotSprite;
-            image.color = PactChoiceContext.PactSlotColor;
+            image.color = isPactSlot ? PactChoiceContext.PactSlotColor : RegularSlotColor;
         }
+    }
+
+    // Paints the pact slot level's row of a reaction prompt or of Flexible Casting from the hero's pact slots and the
+    // level's other slots (the level's count less the pact slots it holds, SharedSpellsContext
+    // .GetPactSlotsCountedAt); where the points pool pays the other slots, only the pact slots are drawn.
+    internal static void PaintPactLevelRow(
+        [NotNull] RectTransform table, [NotNull] RulesetCharacterHero hero, [NotNull] RulesetSpellRepertoire repertoire,
+        int slotLevel)
+    {
+        var pactMax = SharedSpellsContext.GetWarlockMaxSlots(hero);
+        var pactLeft = pactMax - SharedSpellsContext.GetWarlockUsedSlots(hero);
+        var pactCounted = SharedSpellsContext.GetPactSlotsCountedAt(hero, slotLevel);
+        var pactCountedLeft = pactCounted - SharedSpellsContext.GetPactUsedSlotsCountedAt(hero, slotLevel);
+
+        repertoire.GetSlotsNumber(slotLevel, out var remaining, out var total);
+
+        PaintPactLevelRow(table, pactMax, pactLeft, total - pactCounted, remaining - pactCountedLeft,
+            !SpellPointsContext.PoolPaysLevel(repertoire, slotLevel));
+    }
+
+    // The hover hint of that row: pact slots are used first at this level and how many are left, plus the cost in
+    // points when the pool is what pays (no pact slot left).
+    internal static string PactLevelRowHint(
+        [NotNull] RulesetCharacterHero hero, int slotLevel, SpellPointsContext.SpellPayer payer)
+    {
+        var pactLeft = SharedSpellsContext.GetWarlockMaxSlots(hero) - SharedSpellsContext.GetWarlockUsedSlots(hero);
+        var hint = Gui.Format(Gui.Localize("Tooltip/&PactSlotFirstDescription"), pactLeft.ToString());
+
+        return payer == SpellPointsContext.SpellPayer.SpellPoints
+            ? hint + "\n" + SpellPointsContext.FormatSpellPointsCost(slotLevel)
+            : hint;
     }
 
     // reaction and flexible panels should paint white slots first
     // "poolPays" is whether the spell points pool pays the shared part of this level (SpellPointsContext
     // .PoolPaysLevel): its stand-in slot is then hidden and only the pact slots keep their pips.
     // The pact slots' pips are drawn at the pact slot level only, unless "pactSlotsBelowTheirLevel" asks for
-    // them at a lower level too, for a row that shows a pact slot being spent there. "hidePactSlots" leaves the pact
-    // slots out of the row altogether (their pips switched off, taking no room), for a prompt whose explicit pact slot
-    // row shows them instead.
+    // them at a lower level too, for a row that shows a pact slot being spent there.
     internal static void PaintPactSlotsAlternate(
         [NotNull] RulesetCharacterHero hero,
         int totalSlotsCount,
@@ -348,8 +383,7 @@ internal static class MulticlassGameUi
         int slotLevel,
         [NotNull] RectTransform rectTransform,
         bool poolPays,
-        bool pactSlotsBelowTheirLevel = false,
-        bool hidePactSlots = false)
+        bool pactSlotsBelowTheirLevel = false)
     {
         var warlockSpellRepertoire = SharedSpellsContext.GetWarlockSpellRepertoire(hero);
         var warlockSpellLevel = SharedSpellsContext.GetWarlockSpellLevel(hero);
@@ -380,11 +414,6 @@ internal static class MulticlassGameUi
 
                     component.Used.gameObject.SetActive(used);
                     component.Available.gameObject.SetActive(!used);
-                }
-                else if (hidePactSlots)
-                {
-                    // the pact slots come after the shared ones, so the shared pips keep their places
-                    rectTransform.GetChild(index).gameObject.SetActive(false);
                 }
                 else if (slotLevel == warlockSpellLevel || pactSlotsBelowTheirLevel)
                 {

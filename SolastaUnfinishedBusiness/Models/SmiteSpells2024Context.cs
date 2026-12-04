@@ -596,16 +596,17 @@ internal class ReactionRequestSelectSmiteSlot : ReactionRequestCastSpell
             ++index;
         }
 
-        // the explicit pact slot row, after the level rows (PactChoiceContext)
+        // the pact slot level's row spends a pact slot first (PactChoiceContext.PactFirstAt): it is there and
+        // available while a pact slot pays, also where the list's slots don't reach
         reactionParams.IntParameter2 = 0;
 
         var hero = Character.RulesetCharacter.GetOriginalHero();
+        var pactLevel = SharedSpellsContext.GetWarlockSpellLevel(hero);
 
-        if (PactChoiceContext.OffersPactChoice(hero, spellRepertoire, spell))
+        if (PactChoiceContext.PactFirstAt(hero, spellRepertoire, spell, pactLevel))
         {
-            SubOptionsAvailability.Add(
-                PactChoiceContext.PactEntryKey(SharedSpellsContext.GetWarlockSpellLevel(hero)), true);
-            if (preSelected < 0) { preSelected = index; }
+            PactChoiceContext.EnsurePactLevelRow(SubOptionsAvailability, pactLevel, ref preSelected);
+            if (preSelected < 0) { preSelected = SubOptionsAvailability.Keys.ToList().IndexOf(pactLevel); }
         }
 
         if (preSelected >= 0) { SelectSubOption(preSelected); }
@@ -626,10 +627,9 @@ internal class ReactionRequestSelectSmiteSlot : ReactionRequestCastSpell
             return;
         }
 
-        // the explicit pact slot row casts at the pact slot level and marks the cast to spend a pact slot
-        spellEffect.SlotLevel = PactChoiceContext.LevelOf(levels[option]);
-        reactionParams.IntParameter2 =
-            PactChoiceContext.IsPactEntry(levels[option]) ? PactChoiceContext.PactCastMark : 0;
+        // whether a pact slot pays is decided when the answer is handled (PactChoiceContext.MarkAnswer)
+        spellEffect.SlotLevel = levels[option];
+        reactionParams.IntParameter2 = 0;
     }
 
     public override int SelectedSubOption => _selectedOption;
@@ -683,10 +683,13 @@ internal class ReactionRequestSelectSmiteSlot : ReactionRequestCastSpell
 
         var spellRepertoire = (reactionParams.RulesetEffect as RulesetEffectSpell)?.SpellRepertoire;
 
+        var hero = Character.RulesetCharacter.GetOriginalHero();
+        var spell = (reactionParams.RulesetEffect as RulesetEffectSpell)?.SpellDefinition;
+
         return SubOptionsAvailability.Keys.Any(slotLevel =>
-            PactChoiceContext.IsPactEntry(slotLevel)
-                ? SharedSpellsContext.HasPactSlotLeft(Character.RulesetCharacter.GetOriginalHero())
-                : slotLevel > 0 && HasSlotAt(spellRepertoire, slotLevel));
+            slotLevel > 0 &&
+            (HasSlotAt(spellRepertoire, slotLevel) ||
+             PactChoiceContext.PactFirstAt(hero, spellRepertoire, spell, slotLevel)));
     }
 
     public override string FormatTitle()

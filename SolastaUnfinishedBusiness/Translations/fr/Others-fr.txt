@@ -608,6 +608,7 @@ ToolTip/&CheckBoxDefaultPartyTitle=Cochez cette case pour définir votre groupe 
 Tooltip/&AdvancementByCasterLevelFormat=Aux niveaux de personnage 5, 11 et 17
 Tooltip/&ChannelDivinityPortraitPoolClassFormat={2} : vous avez {0} utilisations sur {1} de Canalisation divine.\nUne utilisation est récupérée lors d'un repos court, toutes lors d'un repos long.
 Tooltip/&PactSlotChoiceDescription=Emplacement de pacte : lance au niveau de l'emplacement de pacte et dépense un emplacement de pacte d'occultiste ({0} restant(s)).
+Tooltip/&PactSlotFirstDescription=À ce niveau, les emplacements de pacte d'occultiste sont dépensés en premier ({0} restant(s)).
 Feature/&PowerSpendLowestSlotDescription=Dépense votre emplacement de sort du niveau le plus bas qui n'est pas un emplacement de pacte d'occultiste. Un emplacement créé par Incantation flexible compte.
 Feature/&PowerSpendLowestSlotTitle=Emplacement de sort le plus bas
 Feature/&PowerSpendPactSlotDescription=Dépense un de vos emplacements de pacte d'occultiste.

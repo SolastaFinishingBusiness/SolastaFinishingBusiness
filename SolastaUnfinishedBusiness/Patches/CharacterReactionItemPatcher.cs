@@ -208,9 +208,6 @@ public static class CharacterReactionItemPatcher
             CharacterReactionSubitem.SubitemSelectedHandler subitemSelected,
             ReactionRequest reactionRequest)
         {
-            // a row the pool reused from a pact slot row gets its numeral's usual colour back, whatever binds it now
-            instance.ResetLabelColor();
-
             switch (reactionRequest)
             {
                 case ReactionRequestWarcaster warcasterRequest:
@@ -223,10 +220,10 @@ public static class CharacterReactionItemPatcher
                     instance.BindPowerBundle(bundlePowerRequest, slotLevel, interactable, subitemSelected);
                     break;
                 case ReactionRequestSelectSmiteSlot:
-                    instance.BindSlotRow(spellRepertoire, slotLevel, text, interactable, subitemSelected, true);
+                    instance.BindSmiteSlot(spellRepertoire, slotLevel, text, interactable, subitemSelected);
                     break;
                 default:
-                    instance.BindSlotRow(spellRepertoire, slotLevel, text, interactable, subitemSelected, false);
+                    instance.Bind(spellRepertoire, slotLevel, text, interactable, subitemSelected);
                     break;
             }
         }
@@ -416,14 +413,24 @@ public static class CharacterReactionItemPatcher
                item.ReactionRequest.ReactionParams?.StringParameter == InvocationsBuilders.EldritchSmiteTag;
     }
 
-    // What would pay for one option of the prompt: a pact slot for a pact-only prompt (the Warlock's own slot for
-    // a lone Warlock), otherwise what the spend would decide with the Shift key as it is held now.
+    // Whether the prompt's rows are slot levels whose pact slot level row spends a pact slot first
+    // (PactChoiceContext.TryGetRowChoice: a spell cast as a reaction, the 2024 smite slot prompt, the mod's Spend Spell
+    // Slot prompt other than Eldritch Smite's).
+    private static bool HasPactFirstRows(CharacterReactionItem item)
+    {
+        return PactChoiceContext.TryGetRowChoice(item.ReactionRequest, -1, out _, out _, out _, out _);
+    }
+
+    // What would pay for one option of the prompt: a pact slot at the pact slot level while one is left, in a prompt
+    // whose rows spend it first; a pact slot for a pact-only prompt (the Warlock's own slot for a lone Warlock);
+    // otherwise what the spend would decide with the Shift key as it is held now.
     private static SpellPointsContext.SpellPayer PayerOf(
         CharacterReactionItem item, RulesetCharacter caster, RulesetEffectSpell activeSpell,
         RulesetSpellRepertoire repertoire, int slotLevel)
     {
-        // the explicit pact slot row (PactChoiceContext) is paid by a pact slot
-        if (PactChoiceContext.IsPactEntry(slotLevel))
+        if (HasPactFirstRows(item) &&
+            PactChoiceContext.PactFirstAt(caster.GetOriginalHero(), repertoire, activeSpell?.SpellDefinition,
+                slotLevel))
         {
             return SpellPointsContext.SpellPayer.PactSlots;
         }
@@ -460,8 +467,8 @@ public static class CharacterReactionItemPatcher
         }
 
         var index = 0;
-        // with an explicit pact slot row in the prompt, the pact slots' pips are on that row only
-        var hasPactRow = item.ReactionRequest.SubOptionsAvailability.Keys.Any(PactChoiceContext.IsPactEntry);
+        var hero = caster.GetOriginalHero();
+        var pactFirstRows = HasPactFirstRows(item);
 
         foreach (var slotLevel in item.ReactionRequest.SubOptionsAvailability.Keys)
         {
@@ -472,23 +479,22 @@ public static class CharacterReactionItemPatcher
 
             var option = item.subItemsTable.GetChild(index++).GetComponent<CharacterReactionSubitem>();
 
-            // The explicit pact slot row shows the pact slots alone, one pip per pact slot from the left, and says
-            // it is the pact slot when hovered.
-            if (PactChoiceContext.IsPactEntry(slotLevel))
-            {
-                var hero = caster.GetOriginalHero();
-                var pactMax = SharedSpellsContext.GetWarlockMaxSlots(hero);
-                var pactLeft = pactMax - SharedSpellsContext.GetWarlockUsedSlots(hero);
+            var payer = PayerOf(item, caster, activeSpell, repertoire, slotLevel);
 
-                MulticlassGameUi.PaintPactRowSlots(option.slotStatusTable, pactMax, pactLeft);
-                option.slotStatusTable.GetComponent<GuiTooltip>().Content = Gui.Format(
-                    Gui.Localize("Tooltip/&PactSlotChoiceDescription"), pactLeft.ToString());
+            // The pact slot level's row, where a pact slot is spent first, shows the pact slots first and then the
+            // level's other slots, and says so when hovered; once no pact slot is left its spent pact slots still
+            // show, and the cost in points is told when the pool pays.
+            if (pactFirstRows &&
+                PactChoiceContext.ShowsPactInRow(hero, repertoire, activeSpell?.SpellDefinition, slotLevel))
+            {
+                MulticlassGameUi.PaintPactLevelRow(option.slotStatusTable, hero, repertoire, slotLevel);
+                option.slotStatusTable.GetComponent<GuiTooltip>().Content =
+                    MulticlassGameUi.PactLevelRowHint(hero, slotLevel, payer);
 
                 continue;
             }
 
-            CharacterReactionSubitemPatcher.PaintSlots(option, repertoire, slotLevel,
-                PayerOf(item, caster, activeSpell, repertoire, slotLevel), true, IsPactOnly(item), hasPactRow);
+            CharacterReactionSubitemPatcher.PaintSlots(option, repertoire, slotLevel, payer, true, IsPactOnly(item));
         }
     }
 

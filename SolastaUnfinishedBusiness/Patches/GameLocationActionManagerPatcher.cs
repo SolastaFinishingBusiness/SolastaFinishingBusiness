@@ -479,6 +479,10 @@ public static class GameLocationActionManagerPatcher
         [UsedImplicitly]
         public static void Prefix(ReactionRequest reactionRequest, ref bool validated)
         {
+            // what the answer spends at the pact slot level, before its legality is checked: a pact slot the answer
+            // committed to and that is gone by now turns it down (ReactionChoiceContext.IsCurrentChoiceLegal)
+            PactChoiceContext.MarkAnswer(reactionRequest);
+
             if (!validated || ReactionChoiceContext.IsCurrentChoiceLegal(reactionRequest))
             {
                 return;

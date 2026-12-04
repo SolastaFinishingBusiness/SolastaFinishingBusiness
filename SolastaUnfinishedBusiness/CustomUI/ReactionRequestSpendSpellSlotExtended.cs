@@ -84,24 +84,24 @@ internal sealed class ReactionRequestSpendSpellSlotExtended : ReactionRequest
                     : Array.FindIndex(levels, slotLevel => SubOptionsAvailability[slotLevel]);
             }
 
-            // the explicit pact slot row, after the level rows (PactChoiceContext): for a spell this prompt casts,
-            // when the spell offers it; for a slot spent for a feature (the 2014 smites), when a pact slot can pay
+            // the pact slot level's row spends a pact slot first (PactChoiceContext.PactFirstAt): for a spell this
+            // prompt casts, when a pact slot can pay for it; for a slot spent for a feature (the 2014 smites), when
+            // a pact slot is left. The row is there and available then, also where the shared slots don't reach.
             ReactionParams.IntParameter2 = 0;
 
-            var offersPact = actionParams.RulesetEffect is RulesetEffectSpell castSpell
-                ? PactChoiceContext.OffersPactChoice(hero, spellRepertoire, castSpell.SpellDefinition) &&
-                  maxLevel == 0
-                : SharedSpellsContext.HasPactAndOther(hero, spellRepertoire) &&
-                  SharedSpellsContext.HasPactSlotLeft(hero);
+            var pactLevel = SharedSpellsContext.GetWarlockSpellLevel(hero);
+            var pactFirst = actionParams.RulesetEffect is RulesetEffectSpell castSpell
+                ? maxLevel == 0 &&
+                  PactChoiceContext.PactFirstAt(hero, spellRepertoire, castSpell.SpellDefinition, pactLevel)
+                : PactChoiceContext.PactFirstAt(hero, spellRepertoire, null, pactLevel);
 
-            if (offersPact)
+            if (pactFirst)
             {
-                SubOptionsAvailability.Add(
-                    PactChoiceContext.PactEntryKey(SharedSpellsContext.GetWarlockSpellLevel(hero)), true);
+                PactChoiceContext.EnsurePactLevelRow(SubOptionsAvailability, pactLevel, ref selected);
 
                 if (selected < 0)
                 {
-                    selected = SubOptionsAvailability.Count - 1;
+                    selected = SubOptionsAvailability.Keys.ToList().IndexOf(pactLevel);
                 }
             }
         }
@@ -114,11 +114,9 @@ internal sealed class ReactionRequestSpendSpellSlotExtended : ReactionRequest
         _guiCharacter = new GuiCharacter(Character);
     }
 
+    // the selected row is found by its level, whatever pays for it
     public override int SelectedSubOption =>
-        Array.IndexOf([.. SubOptionsAvailability.Keys],
-            ReactionParams.IntParameter2 == PactChoiceContext.PactCastMark
-                ? PactChoiceContext.PactEntryKey(ReactionParams.IntParameter)
-                : ReactionParams.IntParameter);
+        Array.IndexOf([.. SubOptionsAvailability.Keys], ReactionParams.IntParameter);
 
     public override string SuboptionTag => ReactionParams.StringParameter;
 
@@ -155,15 +153,14 @@ internal sealed class ReactionRequestSpendSpellSlotExtended : ReactionRequest
 
     // The level chosen is the action's (IntParameter, which the spend and Elemental Infusion's callback read) and,
     // when the prompt casts a spell, the spell's too, so the cast, its payment and its effects agree.
-    // The explicit pact slot row's key gives the pact slot level, and marks the spend or cast as paid by a pact slot
-    // (IntParameter2, which the Spend Spell Slot action and the cast read on every computer).
+    // Whether a pact slot pays is decided when the answer is handled (PactChoiceContext.MarkAnswer sets IntParameter2,
+    // which the Spend Spell Slot action and the cast read on every computer), so a selection carries no mark.
     public override void SelectSubOption(int option)
     {
-        var key = SubOptionsAvailability.Keys.ToArray()[option];
-        var slotLevel = PactChoiceContext.LevelOf(key);
+        var slotLevel = SubOptionsAvailability.Keys.ToArray()[option];
 
         ReactionParams.IntParameter = slotLevel;
-        ReactionParams.IntParameter2 = PactChoiceContext.IsPactEntry(key) ? PactChoiceContext.PactCastMark : 0;
+        ReactionParams.IntParameter2 = 0;
 
         if (ReactionParams.RulesetEffect is RulesetEffectSpell spellEffect)
         {

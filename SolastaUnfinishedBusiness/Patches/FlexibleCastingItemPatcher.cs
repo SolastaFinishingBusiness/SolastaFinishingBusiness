@@ -18,6 +18,8 @@ public static class FlexibleCastingItemPatcher
     //   the same decision as the spend and with the Shift key as it is held now: the pact slots' pips when a pact
     //   slot pays, no pips and the cost in points on hover when the pool pays. Making a slot from sorcery points
     //   spends no slot, and its row keeps the sorcery point price the game wrote.
+    // - The pact slot level's row, where a conversion spends a pact slot first (PactChoiceContext.PactFirstAt), shows
+    //   the pact slots first and then the level's other slots, with a hint on hover.
     // "repaint" is set when the row is painted again without the game having rebound it (the Shift key changed):
     // the pips are first put back the way the game draws them.
     private static void Paint(FlexibleCastingItem item, FlexibleCastingModal modal, bool repaint)
@@ -32,30 +34,33 @@ public static class FlexibleCastingItemPatcher
             return;
         }
 
-        //PATCH: the pact slot row (PactChoiceContext) shows the pact slots alone, its numeral in the pact slots'
-        // colour, and says it is the pact slot when hovered; every other row gets the numeral's usual colour
-        if (PactChoiceContext.IsPactEntry(slotLevel))
+        //PATCH: the pact slot level's row shows the pact slots first, then the level's other slots (MULTICLASS)
+        if (!modal.createSlotMode && PactChoiceContext.ShowsPactInRow(hero, repertoire, null, slotLevel))
         {
-            var pactLevel = PactChoiceContext.LevelOf(slotLevel);
-            var pactMax = SharedSpellsContext.GetWarlockMaxSlots(hero);
-            var pactLeft = pactMax - SharedSpellsContext.GetWarlockUsedSlots(hero);
+            var pactPayer = PactChoiceContext.PactFirstAt(hero, repertoire, null, slotLevel)
+                ? SpellPointsContext.SpellPayer.PactSlots
+                : SpellPointsContext.WhatPaysAtLevel(modal.caster, null, repertoire, slotLevel, Global.IsShiftPressed);
 
-            item.spellLevelLabel.Text = Gui.ToRoman(pactLevel);
-            item.spellLevelLabel.TMP_Text.color = PactChoiceContext.PactSlotColor;
-            MulticlassGameUi.PaintPactSlotsAlternate(hero, pactMax, pactLeft, pactLevel, table, false, true);
+            MulticlassGameUi.PaintPactLevelRow(table, hero, repertoire, slotLevel);
 
+            // the game writes the reason here when the conversion isn't available
             if (item.Toggle.interactable)
             {
-                item.convertTooltip.Content =
-                    Gui.Format(Gui.Localize("Tooltip/&PactSlotChoiceDescription"), pactLeft.ToString());
+                item.convertTooltip.Content = MulticlassGameUi.PactLevelRowHint(hero, slotLevel, pactPayer);
             }
 
             return;
         }
 
-        item.spellLevelLabel.TMP_Text.color = UnityEngine.Color.white;
-
         repertoire.GetSlotsNumber(slotLevel, out var remainingSlots, out var maxSlots);
+
+        // FlexibleCastingItem.Bind (IL_0097-0107) sets the first "maxSlots" pips but never switches a pip on or off;
+        // a pip the pact slot level's painting switched off when this row last showed that level is switched on
+        // again, and pips beyond the level's slots are off
+        for (var index = 0; index < table.childCount; ++index)
+        {
+            table.GetChild(index).gameObject.SetActive(index < maxSlots);
+        }
 
         if (repaint)
         {
@@ -129,7 +134,6 @@ public static class FlexibleCastingItemPatcher
             //PATCH: a hero with pact slots and other spellcasting picks what a conversion spends with Shift when
             // confirming, so the row is painted again whenever the key goes down or comes up (SPELL_POINTS)
             if (!flexibleCastingModal.createSlotMode &&
-                !PactChoiceContext.IsPactEntry(__instance.SlotLevel) &&
                 SpellPointsContext.ShiftChoosesPayer(flexibleCastingModal.repertoire))
             {
                 ShiftKeyWatcher.Watch(__instance.gameObject, () => Paint(__instance, flexibleCastingModal, true));
