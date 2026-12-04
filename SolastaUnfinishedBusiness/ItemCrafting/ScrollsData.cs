@@ -56,6 +56,9 @@ internal static class ScrollsData
 
     private static readonly Dictionary<int, List<ItemDefinition>> ScrollsByLevel = [];
 
+    // Every scroll the mod builds for its own spells, whichever level.
+    private static readonly HashSet<ItemDefinition> ModScrolls = [];
+
     private static readonly ItemFlagDefinition ScrollSpellFlag = BuildSpellFlag();
 
     internal static void LateLoad()
@@ -156,35 +159,72 @@ internal static class ScrollsData
                && item.UsableDeviceDescription.UsableDeviceTags.Contains(TagsDefinitions.UsableDeviceTagScroll);
     }
 
+    /// <summary>
+    ///     Adds a stock line for every mod scroll of each spell level the merchant already sells a scroll of. Each new
+    ///     line copies the price, amount and restock settings of the merchant's first scroll line of that level.
+    /// </summary>
     internal static void AddScrollsToMerchant(MerchantDefinition merchant)
     {
+        if (merchant == null) { return; }
+
+        // Every item the merchant already lists, so a scroll the author placed (or one added earlier) is never listed
+        // a second time and keeps its own quantity. BaseDefinition compares by GUID.
+        var stocked = new HashSet<ItemDefinition>(merchant.StockUnitDescriptions
+            .Select(stock => stock.ItemDefinition)
+            .Where(item => item != null));
+
+        // The first scroll line of each spell level is the template for that level's new scrolls.
         Dictionary<int, StockUnitDescription> stockByLevel = [];
-        foreach (var stock in merchant.stockUnitDescriptions)
+        foreach (var stock in merchant.StockUnitDescriptions)
         {
-            var item = stock.ItemDefinition;
-            if (item == null || !IsScrollItem(item))
-            {
-                continue;
-            }
+            var spell = GetScrollSpell(stock.ItemDefinition);
+            if (spell == null || stockByLevel.ContainsKey(spell.SpellLevel)) { continue; }
 
-            var spellLevel = GetScrollSpell(item).SpellLevel;
-            if (stockByLevel.ContainsKey(spellLevel)) { continue; }
+            stockByLevel[spell.SpellLevel] = stock;
+        }
 
-            stockByLevel[spellLevel] = stock;
-
-            //Since no vanilla shop has 9th level scrolls, add them alongside 8th level ones
-            if (spellLevel == 8) { stockByLevel[9] = stock; }
+        // No official merchant sells 9th level scrolls, so they come with the 8th level ones and copy that line,
+        // unless the merchant lists a 9th level scroll of its own, whose line is then the template.
+        if (!stockByLevel.ContainsKey(9) && stockByLevel.TryGetValue(8, out var eighthLevelStock))
+        {
+            stockByLevel[9] = eighthLevelStock;
         }
 
         foreach (var pair in stockByLevel)
         {
-            foreach (var scroll in ScrollsByLevel[pair.Key])
+            // A level the mod adds no spells to has no scrolls to add.
+            if (!ScrollsByLevel.TryGetValue(pair.Key, out var scrolls)) { continue; }
+
+            foreach (var scroll in scrolls.Where(stocked.Add))
             {
                 merchant.StockUnitDescriptions.Add(StockUnitDescriptionBuilder.From(pair.Value)
                     .SetItem(scroll)
                     .Build());
             }
         }
+    }
+
+    /// <summary>
+    ///     Removes the rows of a restored merchant stock that were built from a mod scroll's stock line the merchant no
+    ///     longer lists (for example after "Add scrolls for new spells to appropriate shops" was turned off and the
+    ///     campaign reloaded).
+    /// </summary>
+    /// <remarks>
+    ///     A merchant's live stock is kept per location and restored row by row when its map is entered again
+    ///     (<c>GameMerchant.RestorePersistentData</c>). Each row looks its stock line up in the merchant definition
+    ///     (<c>GameStockUnit.ComputeStockUnitDescription</c>), and a row whose line is gone keeps none, but the game
+    ///     keeps it on sale. The game drops such rows only when a save is loaded with the merchant's map current
+    ///     (<c>GameMerchant.SerializeElements</c> removes rows that are not <c>Valid</c>); this does the same on the
+    ///     map-entry path, limited to the mod's scrolls. Items players sold to the merchant are rows with a
+    ///     <c>UserItem</c> and no stock line, and stay.
+    /// </remarks>
+    internal static void RemoveUnlistedScrollRows(GameMerchant merchant)
+    {
+        merchant?.StockUnits?.RemoveAll(unit =>
+            unit.UserItem == null
+            && unit.StockUnitDescription == null
+            && unit.itemDefinition != null
+            && ModScrolls.Contains(unit.itemDefinition));
     }
 
     internal static SpellDefinition GetScrollSpell(ItemDefinition item)
@@ -226,7 +266,7 @@ internal static class ScrollsData
             ScrollsByLevel[spellLevel] = scrolls;
         }
 
-        scrolls.Add(ItemDefinitionBuilder.Create(ItemDefinitions.ScrollFly, $"Scroll_{spell.Name}")
+        var scroll = ItemDefinitionBuilder.Create(ItemDefinitions.ScrollFly, $"Scroll_{spell.Name}")
             .SetGuiPresentation("Item/&Scroll_Of_Title", "Item/&Scroll_Of_Description",
                 sprite: ScrollIconsBySpellLevel[spellLevel])
             .SetGold(ScrollCostBySpellLevel[spellLevel])
@@ -239,7 +279,10 @@ internal static class ScrollsData
                     .SetSpell(spell)
                     .Build())
                 .Build())
-            .AddToDB());
+            .AddToDB();
+
+        scrolls.Add(scroll);
+        ModScrolls.Add(scroll);
     }
 
     private static ItemFlagDefinition BuildSpellFlag()

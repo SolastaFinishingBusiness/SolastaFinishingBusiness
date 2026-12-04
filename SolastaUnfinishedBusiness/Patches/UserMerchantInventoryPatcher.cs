@@ -19,7 +19,13 @@ public static class UserMerchantInventoryPatcher
         {
             //PATCH: supports adding custom items to dungeon maker traders
             MerchantContext.TryAddItemsToUserMerchant(__result);
-            ScrollsData.AddScrollsToMerchant(__result);
+
+            // The game builds a Dungeon Maker merchant once per loaded campaign and keeps it in the database, so the
+            // setting is read when the campaign or a save is loaded, as official merchants read it at startup.
+            if (Main.Settings.AddNewScrollsToShops)
+            {
+                ScrollsData.AddScrollsToMerchant(__result);
+            }
         }
     }
 }
