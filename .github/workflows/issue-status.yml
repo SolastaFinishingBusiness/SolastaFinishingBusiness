@@ -7,7 +7,8 @@
 # a fork gets a read-only token, so the job is skipped for forks and their issues are labelled by hand. The job checks
 # out only the default branch's copy of the script, whatever the pull request changes. GitHub doesn't run pull_request
 # workflows while a pull request has a merge conflict, so pushes to the pull request (synchronize) run it again and
-# bring labels up to date once the conflict is resolved.
+# update the issues it refers to once the conflict is resolved. An issue reference removed while the conflict lasted
+# isn't seen by that run, so that issue's label is left as it was.
 
 name: Issue status labels
 
