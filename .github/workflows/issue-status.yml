@@ -1,17 +1,22 @@
 # Keeps the issue status labels (not-started, in progress, pending approval, pending release) in step with issues and
-# pull requests (user direction, 2026-11-15: "Add forms and status bot"). The logic and the rules it follows are in
-# .github/scripts/issue-status.js; the "released" step runs at the end of dotnet.yml's version tag run.
+# pull requests. The logic and the rules it follows are in .github/scripts/issue-status.js; the "released" step runs at
+# the end of dotnet.yml's version tag run.
 #
-# pull_request_target, not pull_request, so that PRs from forks get a token that can label issues. It is safe here
-# because the job checks out only the default branch's own script and never the PR's code.
+# Pull requests trigger it through pull_request, not pull_request_target, which GitHub Actions blocks by default in
+# public repositories. A pull_request run from a branch of this repository gets a token that can label issues; one from
+# a fork gets a read-only token, so the job is skipped for forks and their issues are labelled by hand. The job checks
+# out only the default branch's copy of the script, whatever the pull request changes. GitHub doesn't run pull_request
+# workflows while a pull request has a merge conflict, so pushes to the pull request (synchronize) run it again and
+# update the issues it refers to once the conflict is resolved. An issue reference removed while the conflict lasted
+# isn't seen by that run, so that issue's label is left as it was.
 
 name: Issue status labels
 
 on:
   issues:
     types: [opened]
-  pull_request_target:
-    types: [opened, reopened, edited, ready_for_review, converted_to_draft, closed]
+  pull_request:
+    types: [opened, reopened, edited, synchronize, ready_for_review, converted_to_draft, closed]
     branches: [develop]
 
 permissions:
@@ -21,6 +26,8 @@ permissions:
 
 jobs:
   status:
+    # a fork's pull request gets a read-only token, which can't label issues
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
