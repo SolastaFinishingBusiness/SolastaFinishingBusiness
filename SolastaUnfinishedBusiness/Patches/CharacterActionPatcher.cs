@@ -42,8 +42,14 @@ public static class CharacterActionPatcher
 
             var name = CharacterAction.GetTypeName(actionParams);
 
-            //Actions defined in mod will be non-null, actions from base game will be null
-            var type = Type.GetType(name);
+            // Actions defined in the mod are found in the mod's assembly, the game's own actions in the game's assembly.
+            // The game's lookup (Type.GetType with a bare name, InstantiateAction IL_000b-0010) only searches the
+            // assembly of the method that called it. When that caller is itself replaced by a Harmony patch (the
+            // reaction group's MoveNext, ExecuteInstantSingleAction, Action Surge's ExecuteImpl), its code lives in a
+            // generated assembly, so the game's lookup finds no type and the action can't be created
+            // (ArgumentNullException in Activator.CreateInstance). Both assemblies are searched by name here instead,
+            // whatever the caller.
+            var type = Type.GetType(name) ?? typeof(CharacterAction).Assembly.GetType(name);
 
             if (type == null)
             {
