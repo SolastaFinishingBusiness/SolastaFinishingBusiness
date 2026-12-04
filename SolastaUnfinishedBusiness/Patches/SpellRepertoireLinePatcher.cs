@@ -4,6 +4,7 @@ using System.Reflection.Emit;
 using System.Diagnostics.CodeAnalysis;
 using HarmonyLib;
 using JetBrains.Annotations;
+using SolastaUnfinishedBusiness.Api;
 using SolastaUnfinishedBusiness.Api.GameExtensions;
 using SolastaUnfinishedBusiness.Models;
 using UnityEngine;
@@ -27,6 +28,9 @@ public static class SpellRepertoireLinePatcher
         // couldn't see it, although the higher-level choices of lower spells can spend it. An empty group is added for
         // each such level (SharedSpellsContext.HasMadeSlotAt) between the grouping and the boxes, after the groups the
         // game made, so the levels stay in order. Not on a line limited to cantrips.
+        // The slot is one of the shared slots, so every list that shares them can spend it through its spells'
+        // higher-level choices; its empty box is drawn on the Sorcerer's line only (ShowsMadeSlotBoxes), so the panel
+        // shows the one slot once.
         [UsedImplicitly]
         public static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
         {
@@ -58,7 +62,7 @@ public static class SpellRepertoireLinePatcher
             var repertoire = line.spellRepertoire;
             var hero = line.caster?.RulesetCharacter?.GetOriginalHero();
 
-            if (line.cantripOnly || !SharedSpellsContext.CountsMadeSlots(hero, repertoire))
+            if (line.cantripOnly || !ShowsMadeSlotBoxes(hero, repertoire))
             {
                 return;
             }
@@ -71,6 +75,16 @@ public static class SpellRepertoireLinePatcher
                     line.relevantSpellsByLevel.Add(level, []);
                 }
             }
+        }
+
+        // Only the Sorcerer's own line shows the empty boxes of made slots: Flexible Casting makes them, and a made slot
+        // needs Sorcerer levels (SharedSpellsContext.CountsMadeSlots), so whatever other lists share slots with it,
+        // the slot appears once, in the Sorcerer row. The other lists still spend it through their spells' higher-level
+        // choices.
+        private static bool ShowsMadeSlotBoxes(RulesetCharacterHero hero, RulesetSpellRepertoire repertoire)
+        {
+            return SharedSpellsContext.CountsMadeSlots(hero, repertoire) &&
+                   repertoire.SpellCastingClass == DatabaseHelper.CharacterClassDefinitions.Sorcerer;
         }
 
         [UsedImplicitly]
