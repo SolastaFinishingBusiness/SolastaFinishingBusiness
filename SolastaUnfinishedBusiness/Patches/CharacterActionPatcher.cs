@@ -56,11 +56,12 @@ public static class CharacterActionPatcher
         }
 
         // Finds a game action class by name in the game's own assembly. The game's factory looks it up with
-        // Type.GetType and a bare name (IL_000b-0010), which only searches the assembly of the method that called the
-        // factory. When that caller is itself replaced by a Harmony patch (the reaction group's MoveNext,
-        // ExecuteInstantSingleAction, Action Surge's ExecuteImpl), its code lives in a generated assembly, so the
-        // lookup finds nothing and Activator.CreateInstance throws ArgumentNullException: the action is never
-        // created. Only that lookup is replaced, so the factory and any other mod's patches of it still run.
+        // Type.GetType and a bare name (IL_000b-0010), which searches the calling assembly as the runtime sees it.
+        // With the factory and its callers running as Harmony-generated code, that lookup has returned null for a
+        // stock action (a confirmed reaction from the patched reaction group), and Activator.CreateInstance then
+        // throws ArgumentNullException, so the action is never created. Looking in typeof(CharacterAction).Assembly
+        // makes the lookup independent of which generated code runs it. Only that call is replaced, so the factory
+        // and any other mod's patches of it still run.
         private static Type GetGameActionType(string name)
         {
             return typeof(CharacterAction).Assembly.GetType(name);
