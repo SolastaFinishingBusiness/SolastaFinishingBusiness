@@ -19,7 +19,8 @@ public static class FlexibleCastingItemPatcher
     //   slot pays, no pips and the cost in points on hover when the pool pays. Making a slot from sorcery points
     //   spends no slot, and its row keeps the sorcery point price the game wrote.
     // - The pact slot level's row, where a conversion spends a pact slot first (PactChoiceContext.PactFirstAt), shows
-    //   the pact slots first and then the level's other slots, with a hint on hover.
+    //   the pact slots first and then the level's other slots, with a hint on hover. Making a slot shows that level's
+    //   row in the same order, without the hint, as nothing is spent from it.
     // "repaint" is set when the row is painted again without the game having rebound it (the Shift key changed):
     // the pips are first put back the way the game draws them.
     // the game's reason an unavailable row gives, as its bind wrote it (FlexibleCastingItem.Bind)
@@ -39,8 +40,17 @@ public static class FlexibleCastingItemPatcher
         }
 
         //PATCH: the pact slot level's row shows the pact slots first, then the level's other slots (MULTICLASS)
-        if (!modal.createSlotMode && PactChoiceContext.ShowsPactInRow(hero, repertoire, null, slotLevel))
+        if (PactChoiceContext.ShowsPactInRow(hero, repertoire, null, slotLevel))
         {
+            // Making a slot from sorcery points spends no slot: the row is drawn the same way, with the pact slots
+            // as recoloured ordinary pips, and keeps the sorcery point price or the reason the game wrote.
+            if (modal.createSlotMode)
+            {
+                MulticlassGameUi.PaintPactLevelRow(table, hero, repertoire, slotLevel);
+
+                return;
+            }
+
             var pactPayer = PactChoiceContext.PactFirstAt(hero, repertoire, null, slotLevel)
                 ? SpellPointsContext.SpellPayer.PactSlots
                 : SpellPointsContext.WhatPaysAtLevel(modal.caster, null, repertoire, slotLevel, Global.IsShiftPressed);
