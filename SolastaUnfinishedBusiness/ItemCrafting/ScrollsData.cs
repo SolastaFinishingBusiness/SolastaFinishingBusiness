@@ -264,7 +264,9 @@ internal static class ScrollsData
             rowsByScroll.TryGetValue(item, out var rows);
             rowsByScroll[item] = rows + 1;
 
-            return rows + 1 > linesByScroll[item];
+            linesByScroll.TryGetValue(item, out var lines);
+
+            return rows + 1 > lines;
         });
 
         foreach (var stock in definition.StockUnitDescriptions)
