@@ -22,6 +22,10 @@ public static class FlexibleCastingItemPatcher
     //   the pact slots first and then the level's other slots, with a hint on hover.
     // "repaint" is set when the row is painted again without the game having rebound it (the Shift key changed):
     // the pips are first put back the way the game draws them.
+    // the game's reason an unavailable row gives, as its bind wrote it (FlexibleCastingItem.Bind)
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<FlexibleCastingItem, string>
+        FailureReasons = new();
+
     private static void Paint(FlexibleCastingItem item, FlexibleCastingModal modal, bool repaint)
     {
         var repertoire = modal.repertoire;
@@ -43,12 +47,20 @@ public static class FlexibleCastingItemPatcher
 
             MulticlassGameUi.PaintPactLevelRow(table, hero, repertoire, slotLevel);
 
-            // the game writes the reason here when the conversion isn't available; the hint follows it then
-            var hint = MulticlassGameUi.PactLevelRowHint(hero, slotLevel, pactPayer);
+            // The game writes the reason here when the conversion isn't available; the hint follows it then. The
+            // reason is kept from the game's bind, as a repaint (Shift) finds the composed text in the tooltip.
+            if (!repaint)
+            {
+                FailureReasons.Remove(item);
+                FailureReasons.Add(item, item.Toggle.interactable ? string.Empty : item.convertTooltip.Content ?? string.Empty);
+            }
 
-            item.convertTooltip.Content = item.Toggle.interactable || string.IsNullOrEmpty(item.convertTooltip.Content)
+            var hint = MulticlassGameUi.PactLevelRowHint(hero, slotLevel, pactPayer);
+            var reason = FailureReasons.TryGetValue(item, out var kept) ? kept : string.Empty;
+
+            item.convertTooltip.Content = string.IsNullOrEmpty(reason)
                 ? hint
-                : Gui.Localize(item.convertTooltip.Content) + "\n" + hint;
+                : Gui.Localize(reason) + "\n" + hint;
 
             return;
         }
