@@ -49,9 +49,11 @@ public static class CharacterReactionSubitemPatcher
     // "pactOnly" is set for a prompt that only ever spends a pact slot (Eldritch Smite): a multiclass caster's
     // option shows the pact slots alone, and the hover text counts the pact slots spent, also in slot mode. The
     // game's Bind sets the hover text again whenever the option is reused for another prompt.
+    // "hidePactSlots" is set for the slot level options of a prompt that also has an explicit pact slot row
+    // (PactChoiceContext): the pact slots' pips are shown on that row only, so the level options leave them out.
     internal static void PaintSlots(
         CharacterReactionSubitem instance, RulesetSpellRepertoire spellRepertoire, int slotLevel,
-        SpellPointsContext.SpellPayer payer, bool repaint, bool pactOnly = false)
+        SpellPointsContext.SpellPayer payer, bool repaint, bool pactOnly = false, bool hidePactSlots = false)
     {
         var character = spellRepertoire?.GetCaster();
 
@@ -77,10 +79,14 @@ public static class CharacterReactionSubitemPatcher
 
         if (repaint)
         {
-            // CharacterReactionSubitem.Bind: the first "remaining" pips are available, the rest used
+            // CharacterReactionSubitem.Bind: one pip per slot of the level, the first "remaining" available, the
+            // rest used
             for (var index = 0; index < table.childCount && index < totalSlotsCount; ++index)
             {
-                var slotStatus = table.GetChild(index).GetComponent<SlotStatus>();
+                var child = table.GetChild(index);
+                var slotStatus = child.GetComponent<SlotStatus>();
+
+                child.gameObject.SetActive(true);
 
                 slotStatus.Available.gameObject.SetActive(index < totalSlotsRemainingCount);
                 slotStatus.Used.gameObject.SetActive(index >= totalSlotsRemainingCount);
@@ -105,7 +111,7 @@ public static class CharacterReactionSubitemPatcher
             // a pact-only option hides the shared slots' pips, as a pool-paid level hides its stand-in slot
             MulticlassGameUi.PaintPactSlotsAlternate(
                 hero, totalSlotsCount, totalSlotsRemainingCount, slotLevel, table, poolReaches || pactOnly,
-                payer == SpellPointsContext.SpellPayer.PactSlots);
+                payer == SpellPointsContext.SpellPayer.PactSlots, hidePactSlots && !pactOnly);
         }
 
         // a pact-only option counts the pact slots spent, not the level's other slots

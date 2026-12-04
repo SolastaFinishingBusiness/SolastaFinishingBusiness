@@ -460,6 +460,8 @@ public static class CharacterReactionItemPatcher
         }
 
         var index = 0;
+        // with an explicit pact slot row in the prompt, the pact slots' pips are on that row only
+        var hasPactRow = item.ReactionRequest.SubOptionsAvailability.Keys.Any(PactChoiceContext.IsPactEntry);
 
         foreach (var slotLevel in item.ReactionRequest.SubOptionsAvailability.Keys)
         {
@@ -470,24 +472,23 @@ public static class CharacterReactionItemPatcher
 
             var option = item.subItemsTable.GetChild(index++).GetComponent<CharacterReactionSubitem>();
 
-            // the explicit pact slot row shows the pact slots alone, and says it is the pact slot when hovered
+            // The explicit pact slot row shows the pact slots alone, one pip per pact slot from the left, and says
+            // it is the pact slot when hovered.
             if (PactChoiceContext.IsPactEntry(slotLevel))
             {
-                var pactLevel = PactChoiceContext.LevelOf(slotLevel);
                 var hero = caster.GetOriginalHero();
+                var pactMax = SharedSpellsContext.GetWarlockMaxSlots(hero);
+                var pactLeft = pactMax - SharedSpellsContext.GetWarlockUsedSlots(hero);
 
-                CharacterReactionSubitemPatcher.PaintSlots(option, repertoire, pactLevel,
-                    SpellPointsContext.SpellPayer.PactSlots, true, true);
+                MulticlassGameUi.PaintPactRowSlots(option.slotStatusTable, pactMax, pactLeft);
                 option.slotStatusTable.GetComponent<GuiTooltip>().Content = Gui.Format(
-                    Gui.Localize("Tooltip/&PactSlotChoiceDescription"),
-                    (SharedSpellsContext.GetWarlockMaxSlots(hero) - SharedSpellsContext.GetWarlockUsedSlots(hero))
-                    .ToString());
+                    Gui.Localize("Tooltip/&PactSlotChoiceDescription"), pactLeft.ToString());
 
                 continue;
             }
 
             CharacterReactionSubitemPatcher.PaintSlots(option, repertoire, slotLevel,
-                PayerOf(item, caster, activeSpell, repertoire, slotLevel), true, IsPactOnly(item));
+                PayerOf(item, caster, activeSpell, repertoire, slotLevel), true, IsPactOnly(item), hasPactRow);
         }
     }
 
