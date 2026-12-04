@@ -208,7 +208,8 @@ internal static class ScrollsData
     /// <summary>
     ///     Brings the mod scroll rows of a merchant's live stock in line with the merchant definition's stock lines:
     ///     removes rows whose line is gone, keeps at most one row per line listing a mod scroll, and adds a row for
-    ///     each such line without one. Other rows are left as they are.
+    ///     each such line without one. With the setting off it also removes mod scrolls players sold to the merchant.
+    ///     Other rows are left as they are.
     /// </summary>
     /// <remarks>
     ///     <para>
@@ -226,9 +227,10 @@ internal static class ScrollsData
     ///         same item was added to it as well.
     ///     </para>
     ///     <para>
-    ///         Items players sold to the merchant are rows with a <c>UserItem</c> and no stock line, and stay. Rows
-    ///         kept for a scroll are the first ones, with their quantities. The result depends only on the saved rows
-    ///         and the merchant definition, so computers with the same merchant definitions get the same stock.
+    ///         Items players sold to the merchant are rows with a <c>UserItem</c> and no stock line. They stay, except
+    ///         mod scrolls while the setting is off. Rows kept for a scroll are the first ones, with their quantities.
+    ///         The result depends only on the saved rows, the merchant definition and the setting, so computers with
+    ///         the same merchant definitions and settings get the same stock.
     ///     </para>
     /// </remarks>
     internal static void ReconcileScrollRows(GameMerchant merchant)
@@ -252,11 +254,20 @@ internal static class ScrollsData
 
         var rowsByScroll = new Dictionary<ItemDefinition, int>();
 
+        // With "Add scrolls for new spells to appropriate shops" off, the merchant sells no mod scroll a player sold
+        // to it, so only scrolls its author placed are on sale.
+        var removeSoldScrolls = !Main.Settings.AddNewScrollsToShops;
+
         stockUnits.RemoveAll(unit =>
         {
+            if (unit.UserItem != null)
+            {
+                return removeSoldScrolls && ModScrolls.Contains(unit.UserItem.ItemDefinition);
+            }
+
             var item = unit.itemDefinition;
 
-            if (unit.UserItem != null || item == null || !ModScrolls.Contains(item)) { return false; }
+            if (item == null || !ModScrolls.Contains(item)) { return false; }
 
             // A row with no stock line, or more rows than the scroll has lines.
             if (unit.StockUnitDescription == null) { return true; }
