@@ -16,9 +16,23 @@ public static class GameMerchantPatcher
         [UsedImplicitly]
         public static void Postfix(GameMerchant __instance)
         {
-            //PATCH: drops restored rows of mod scrolls the merchant no longer lists, so a merchant whose map is entered
-            //again matches the one seen after loading a save next to it
-            ScrollsData.RemoveUnlistedScrollRows(__instance);
+            //PATCH: a merchant whose map is entered again sells the mod scrolls its stock lines list, once each
+            ScrollsData.ReconcileScrollRows(__instance);
+        }
+    }
+
+    [HarmonyPatch(typeof(GameMerchant), nameof(GameMerchant.SerializeElements))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class SerializeElements_Patch
+    {
+        [UsedImplicitly]
+        public static void Postfix(GameMerchant __instance, IElementsSerializer serializer)
+        {
+            //PATCH: a merchant loaded from a save sells the mod scrolls its stock lines list, once each
+            if (serializer.Mode != Serializer.SerializationMode.Read) { return; }
+
+            ScrollsData.ReconcileScrollRows(__instance);
         }
     }
 }

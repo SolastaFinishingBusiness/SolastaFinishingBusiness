@@ -161,7 +161,8 @@ internal static class ScrollsData
 
     /// <summary>
     ///     Adds a stock line for every mod scroll of each spell level the merchant already sells a scroll of. Each new
-    ///     line copies the price, amount and restock settings of the merchant's first scroll line of that level.
+    ///     line copies the stock, restock, stack and faction settings of the merchant's first scroll line of that level;
+    ///     its price comes from the scroll itself and the merchant's price multiplier.
     /// </summary>
     internal static void AddScrollsToMerchant(MerchantDefinition merchant)
     {
@@ -205,26 +206,59 @@ internal static class ScrollsData
     }
 
     /// <summary>
-    ///     Removes the rows of a restored merchant stock that were built from a mod scroll's stock line the merchant no
-    ///     longer lists (for example after "Add scrolls for new spells to appropriate shops" was turned off and the
-    ///     campaign reloaded).
+    ///     Brings the mod scroll rows of a merchant's live stock in line with the merchant definition's stock lines:
+    ///     removes rows whose line is gone, keeps one row per listed mod scroll, and adds a row for each listed mod
+    ///     scroll that has none. Other rows are left as they are.
     /// </summary>
     /// <remarks>
-    ///     A merchant's live stock is kept per location and restored row by row when its map is entered again
-    ///     (<c>GameMerchant.RestorePersistentData</c>). Each row looks its stock line up in the merchant definition
-    ///     (<c>GameStockUnit.ComputeStockUnitDescription</c>), and a row whose line is gone keeps none, but the game
-    ///     keeps it on sale. The game drops such rows only when a save is loaded with the merchant's map current
-    ///     (<c>GameMerchant.SerializeElements</c> removes rows that are not <c>Valid</c>); this does the same on the
-    ///     map-entry path, limited to the mod's scrolls. Items players sold to the merchant are rows with a
-    ///     <c>UserItem</c> and no stock line, and stay.
+    ///     <para>
+    ///         The stock lines of a merchant change when "Add scrolls for new spells to appropriate shops" changes and
+    ///         the campaign (or, for official merchants, the game) is loaded again, but a merchant's live stock is
+    ///         saved row by row. Each restored row looks its line up by item
+    ///         (<c>GameStockUnit.ComputeStockUnitDescription</c>); a row whose line is gone keeps none but stays on
+    ///         sale.
+    ///     </para>
+    ///     <para>
+    ///         Loading a save with the merchant's map current (<c>GameMerchant.SerializeElements</c>) removes rows
+    ///         that are not <c>Valid</c> and adds a row for each line without one. Entering the merchant's map again
+    ///         (<c>GameMerchant.RestorePersistentData</c>) does neither. Neither path merges two rows that resolve to
+    ///         the same line, which a merchant can have when the author listed a mod scroll and a scroll line for the
+    ///         same item was added to it as well.
+    ///     </para>
+    ///     <para>
+    ///         Items players sold to the merchant are rows with a <c>UserItem</c> and no stock line, and stay. The
+    ///         first row of a listed scroll is kept, with its quantity. Every computer in a multiplayer game runs this
+    ///         on the same rows and lines, as stock selection resolves rows by item.
+    ///     </para>
     /// </remarks>
-    internal static void RemoveUnlistedScrollRows(GameMerchant merchant)
+    internal static void ReconcileScrollRows(GameMerchant merchant)
     {
-        merchant?.StockUnits?.RemoveAll(unit =>
-            unit.UserItem == null
-            && unit.StockUnitDescription == null
-            && unit.itemDefinition != null
-            && ModScrolls.Contains(unit.itemDefinition));
+        var definition = merchant?.MerchantDefinition;
+        var stockUnits = merchant?.StockUnits;
+
+        if (definition == null || stockUnits == null) { return; }
+
+        var rowsByScroll = new HashSet<ItemDefinition>();
+
+        stockUnits.RemoveAll(unit =>
+        {
+            if (unit.UserItem != null || unit.itemDefinition == null || !ModScrolls.Contains(unit.itemDefinition))
+            {
+                return false;
+            }
+
+            // A row with no stock line, or a second row for the same listed scroll.
+            return unit.StockUnitDescription == null || !rowsByScroll.Add(unit.itemDefinition);
+        });
+
+        foreach (var stock in definition.StockUnitDescriptions)
+        {
+            var item = stock.ItemDefinition;
+
+            if (item == null || !ModScrolls.Contains(item) || !rowsByScroll.Add(item)) { continue; }
+
+            stockUnits.Add(new GameStockUnit(definition, stock));
+        }
     }
 
     internal static SpellDefinition GetScrollSpell(ItemDefinition item)
