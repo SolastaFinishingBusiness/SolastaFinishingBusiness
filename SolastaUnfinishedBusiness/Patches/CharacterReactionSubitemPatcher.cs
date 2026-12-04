@@ -112,6 +112,41 @@ public static class CharacterReactionSubitemPatcher
             MulticlassGameUi.PaintPactSlotsAlternate(
                 hero, totalSlotsCount, totalSlotsRemainingCount, slotLevel, table, poolReaches || pactOnly,
                 payer == SpellPointsContext.SpellPayer.PactSlots, hidePactSlots && !pactOnly);
+
+            // A level option of a prompt with an explicit pact slot row shows no pact pips, so its hover text leaves
+            // the pact slots out too: when a pact slot is what would pay for it (Shift, "Always spend Warlock pact
+            // slots first", or nothing else left), it says pact slots are spent; otherwise it counts the level's
+            // other slots, the ones its pips show. With the points pool paying, the cost in points is told below.
+            if (hidePactSlots && !pactOnly)
+            {
+                var rowTooltip = table.GetComponent<GuiTooltip>();
+
+                if (payer == SpellPointsContext.SpellPayer.PactSlots)
+                {
+                    rowTooltip.Content = Gui.Format("Screen/&SpellSlotsUsedShortDescription",
+                        SharedSpellsContext.GetWarlockUsedSlots(hero).ToString());
+
+                    return;
+                }
+
+                if (!poolReaches)
+                {
+                    var pactSlotsCount = SharedSpellsContext.GetPactSlotsCountedAt(hero, slotLevel);
+                    var pactSlotsRemaining =
+                        pactSlotsCount - SharedSpellsContext.GetPactUsedSlotsCountedAt(hero, slotLevel);
+                    var sharedRemaining = totalSlotsRemainingCount - pactSlotsRemaining;
+                    var sharedUsed = totalSlotsCount - pactSlotsCount - sharedRemaining;
+
+                    // the game's own texts (CharacterReactionSubitem.Bind IL_0039-0074)
+                    rowTooltip.Content = sharedRemaining <= 0
+                        ? "Screen/&SpellSlotsUsedAllDescription"
+                        : sharedUsed <= 0
+                            ? "Screen/&SpellSlotsUsedNoneDescription"
+                            : Gui.Format("Screen/&SpellSlotsUsedSomeDescription", sharedUsed.ToString());
+
+                    return;
+                }
+            }
         }
 
         // a pact-only option counts the pact slots spent, not the level's other slots
