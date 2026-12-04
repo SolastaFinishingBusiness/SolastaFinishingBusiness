@@ -59,6 +59,10 @@ internal static class ScrollsData
     // Every scroll the mod builds for its own spells, whichever level.
     private static readonly HashSet<ItemDefinition> ModScrolls = [];
 
+    // Merchant definitions the mod's scrolls were added to, that is, built while the setting was on.
+    // BaseDefinition compares by GUID, so a Dungeon Maker merchant rebuilt under the same GUID replaces its entry.
+    private static readonly HashSet<MerchantDefinition> MerchantsWithModScrolls = [];
+
     private static readonly ItemFlagDefinition ScrollSpellFlag = BuildSpellFlag();
 
     internal static void LateLoad()
@@ -164,9 +168,34 @@ internal static class ScrollsData
     ///     line copies the stock, restock, stack and faction settings of the merchant's first scroll line of that level;
     ///     its price comes from the scroll itself and the merchant's price multiplier.
     /// </summary>
+    /// <summary>
+    ///     Adds the mod's scrolls to a merchant built from a Dungeon Maker campaign when "Add scrolls for new spells to
+    ///     appropriate shops" is on, and records whether it did.
+    /// </summary>
+    /// <remarks>
+    ///     The game builds a Dungeon Maker merchant once per loaded campaign and keeps it in the database, so the
+    ///     setting is read when the campaign or a save is loaded, as official merchants read it at startup.
+    /// </remarks>
+    internal static void ApplyShopSettingToUserMerchant(MerchantDefinition merchant)
+    {
+        if (merchant == null) { return; }
+
+        if (Main.Settings.AddNewScrollsToShops)
+        {
+            AddScrollsToMerchant(merchant);
+        }
+        else
+        {
+            MerchantsWithModScrolls.Remove(merchant);
+        }
+    }
+
     internal static void AddScrollsToMerchant(MerchantDefinition merchant)
     {
         if (merchant == null) { return; }
+
+        MerchantsWithModScrolls.Remove(merchant);
+        MerchantsWithModScrolls.Add(merchant);
 
         // Every item the merchant already lists, so a scroll the author placed (or one added earlier) is never listed
         // a second time and keeps its own quantity. BaseDefinition compares by GUID.
@@ -208,7 +237,7 @@ internal static class ScrollsData
     /// <summary>
     ///     Brings the mod scroll rows of a merchant's live stock in line with the merchant definition's stock lines:
     ///     removes rows whose line is gone, keeps at most one row per line listing a mod scroll, and adds a row for
-    ///     each such line without one. With the setting off it also removes mod scrolls players sold to the merchant.
+    ///     each such line without one. At a merchant built with the setting off it also removes mod scrolls players sold to it.
     ///     Other rows are left as they are.
     /// </summary>
     /// <remarks>
@@ -228,9 +257,9 @@ internal static class ScrollsData
     ///     </para>
     ///     <para>
     ///         Items players sold to the merchant are rows with a <c>UserItem</c> and no stock line. They stay, except
-    ///         mod scrolls while the setting is off. Rows kept for a scroll are the first ones, with their quantities.
-    ///         The result depends only on the saved rows, the merchant definition and the setting, so computers with
-    ///         the same merchant definitions and settings get the same stock.
+    ///         mod scrolls at a merchant built with the setting off. Rows kept for a scroll are the first ones, with
+    ///         their quantities. The result depends only on the saved rows and the merchant definition, so computers
+    ///         with the same merchant definitions get the same stock.
     ///     </para>
     /// </remarks>
     internal static void ReconcileScrollRows(GameMerchant merchant)
@@ -254,15 +283,30 @@ internal static class ScrollsData
 
         var rowsByScroll = new Dictionary<ItemDefinition, int>();
 
-        // With "Add scrolls for new spells to appropriate shops" off, the merchant sells no mod scroll a player sold
-        // to it, so only scrolls its author placed are on sale.
-        var removeSoldScrolls = !Main.Settings.AddNewScrollsToShops;
+        // A merchant built while "Add scrolls for new spells to appropriate shops" was off sells no mod scroll a player
+        // sold to it, so only mod scrolls its author placed are on sale. This follows the merchant definition rather
+        // than the live setting, so it changes together with the stock lines and is the same on every computer that
+        // has the same definitions.
+        var removeSoldScrolls = !MerchantsWithModScrolls.Contains(definition);
+        var entities = ServiceRepository.GetService<IRulesetEntityService>()?.RulesetEntities;
 
         stockUnits.RemoveAll(unit =>
         {
-            if (unit.UserItem != null)
+            var soldItem = unit.UserItem;
+
+            if (soldItem != null)
             {
-                return removeSoldScrolls && ModScrolls.Contains(unit.UserItem.ItemDefinition);
+                if (!removeSoldScrolls || !ModScrolls.Contains(soldItem.ItemDefinition)) { return false; }
+
+                // The dropped item leaves the game, so it leaves the entity registry too, as the game's own item
+                // destruction does (LocalCommandManager.DestroyItem). RulesetItem.Unregister logs an error for an
+                // item that isn't registered.
+                if (entities != null && entities.ContainsKey(soldItem.Guid))
+                {
+                    soldItem.Unregister();
+                }
+
+                return true;
             }
 
             var item = unit.itemDefinition;
