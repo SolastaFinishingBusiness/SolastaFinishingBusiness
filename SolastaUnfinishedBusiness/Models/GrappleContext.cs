@@ -342,6 +342,8 @@ internal static class GrappleContext
             // A grapple tracker with no held creature on the map: the held creature left the map or lost its
             // condition without the tracker being removed. Remove the tracker, so the grappler isn't left slowed,
             // with a hand taken and unable to grapple again.
+            LogHoldEnded("no held creature on the map", grappler, null, rulesetGrappler, rulesetGrappler,
+                removedCondition);
             rulesetGrappler.RemoveAllConditionsOfType(AllSourceGrappleConditionNames);
 
             return;

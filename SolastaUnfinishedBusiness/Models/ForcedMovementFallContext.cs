@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.CompilerServices;
 using SolastaUnfinishedBusiness.Api.GameExtensions;
 
 namespace SolastaUnfinishedBusiness.Models;
@@ -80,9 +79,10 @@ namespace SolastaUnfinishedBusiness.Models;
 ///         Grapple drags. A grappler that walks drags the creature it holds one cell at a time, each cell a push
 ///         (GrappleContext). With the setting on, such a push is marked when it is queued (<see cref="MarkDragPush" />)
 ///         and, while it runs, travels without the falling pose and without the wait for getting up, like a push of
-///         a held action. The mark is kept apart from the holds: a drag is not part of any action's group, its
-///         footing check is never put off, and it doesn't count as a move still to come for a creature another
-///         action holds. A hit the creature takes on the way plays the game's own reaction.
+///         a held action. The mark is kept apart from the holds: a drag is not part of any action's group and puts
+///         off no footing check of its own. A creature that an action already holds when it is dragged stays held
+///         by that action, which still decides when its footing is checked; the drag's push is then a push from
+///         something else to that hold. A hit the creature takes on the way plays the game's own reaction.
 ///     </para>
 ///     <para>
 ///         Multiplayer. Everything is decided from the game's own state and events (actions starting, ending and
@@ -104,9 +104,12 @@ internal static class ForcedMovementFallContext
     // the hold of the creature a tagged spend-power action is applying its effect to right now (EnterLeg to ExitLeg)
     private static Hold _applying;
 
-    // Grapple drag pushes, by their parameters, marked when they are queued (MarkDragPush). Held weakly: parameters
-    // of a push that is dropped without running take their mark with them.
-    private static readonly ConditionalWeakTable<CharacterActionParams, object> DragPushes = new();
+    // Grapple drag pushes not started yet, by their parameters, marked when they are queued (MarkDragPush) and taken
+    // out when they start (DragPushStarting). Keys held weakly (WeakKeyTable), so the parameters of a push that is
+    // dropped without running take their mark with them.
+    private static readonly WeakKeyTable<CharacterActionParams, object> DragPushes = new();
+
+    private static readonly object DragPushMark = new();
 
     // Per creature, the marked drag push that started last for it and what is drawn for the creature. A push that
     // starts for the creature replaces or clears the entry (DragPushStarting), and the push's end removes it. An
@@ -542,8 +545,7 @@ internal static class ForcedMovementFallContext
             return;
         }
 
-        DragPushes.Remove(actionParams);
-        DragPushes.Add(actionParams, null);
+        DragPushes.Add(actionParams, DragPushMark);
     }
 
     // Notes which push now runs for the creature: a marked drag push, with what is drawn for the creature, or
@@ -555,7 +557,7 @@ internal static class ForcedMovementFallContext
             return;
         }
 
-        if (action.ActionParams == null || !DragPushes.TryGetValue(action.ActionParams, out _))
+        if (action.ActionParams == null || !DragPushes.Remove(action.ActionParams))
         {
             RunningDrags.Remove(character);
 
@@ -756,7 +758,8 @@ internal static class ForcedMovementFallContext
         }
 
         // A grapple drag push never entered the falling pose (SetFallingPose), so there is no getting up to wait
-        // for. Over a drop the game's footing check, which a drag doesn't put off, has started the fall by now.
+        // for. Over a drop the game's footing check has started the fall by now, unless an action holding the creature
+        // put it off, in which case that hold makes the check later.
         if (RunningDrags.Count > 0 && IsDragPushRunning(character, out _))
         {
             return true;
