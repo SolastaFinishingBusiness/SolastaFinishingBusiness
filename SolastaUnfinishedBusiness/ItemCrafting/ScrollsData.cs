@@ -59,9 +59,12 @@ internal static class ScrollsData
     // Every scroll the mod builds for its own spells, whichever level.
     private static readonly HashSet<ItemDefinition> ModScrolls = [];
 
-    // Merchant definitions the mod's scrolls were added to, that is, built while the setting was on.
-    // BaseDefinition compares by GUID, so a Dungeon Maker merchant rebuilt under the same GUID replaces its entry.
-    private static readonly HashSet<MerchantDefinition> MerchantsWithModScrolls = [];
+    // Merchant definitions the mod's scrolls were added to, that is, built while the setting was on. Keyed by object
+    // identity: the game gives a Dungeon Maker merchant its GUID only after CreateMerchantDefinition returns
+    // (UserCampaign.LoadUserMerchantInventory), and BaseDefinition hashes by GUID. Held weakly, so a campaign's
+    // merchants leave the table once the campaign's definitions are gone.
+    private static readonly WeakKeyTable<MerchantDefinition, object> MerchantsWithModScrolls = new();
+    private static readonly object ScrollsAdded = new();
 
     private static readonly ItemFlagDefinition ScrollSpellFlag = BuildSpellFlag();
 
@@ -164,11 +167,6 @@ internal static class ScrollsData
     }
 
     /// <summary>
-    ///     Adds a stock line for every mod scroll of each spell level the merchant already sells a scroll of. Each new
-    ///     line copies the stock, restock, stack and faction settings of the merchant's first scroll line of that level;
-    ///     its price comes from the scroll itself and the merchant's price multiplier.
-    /// </summary>
-    /// <summary>
     ///     Adds the mod's scrolls to a merchant built from a Dungeon Maker campaign when "Add scrolls for new spells to
     ///     appropriate shops" is on, and records whether it did.
     /// </summary>
@@ -190,12 +188,16 @@ internal static class ScrollsData
         }
     }
 
+    /// <summary>
+    ///     Adds a stock line for every mod scroll of each spell level the merchant already sells a scroll of. Each new
+    ///     line copies the stock, restock, stack and faction settings of the merchant's first scroll line of that level;
+    ///     its price comes from the scroll itself and the merchant's price multiplier.
+    /// </summary>
     internal static void AddScrollsToMerchant(MerchantDefinition merchant)
     {
         if (merchant == null) { return; }
 
-        MerchantsWithModScrolls.Remove(merchant);
-        MerchantsWithModScrolls.Add(merchant);
+        MerchantsWithModScrolls.Add(merchant, ScrollsAdded);
 
         // Every item the merchant already lists, so a scroll the author placed (or one added earlier) is never listed
         // a second time and keeps its own quantity. BaseDefinition compares by GUID.
@@ -287,7 +289,7 @@ internal static class ScrollsData
         // sold to it, so only mod scrolls its author placed are on sale. This follows the merchant definition rather
         // than the live setting, so it changes together with the stock lines and is the same on every computer that
         // has the same definitions.
-        var removeSoldScrolls = !MerchantsWithModScrolls.Contains(definition);
+        var removeSoldScrolls = !MerchantsWithModScrolls.TryGetValue(definition, out _);
         var entities = ServiceRepository.GetService<IRulesetEntityService>()?.RulesetEntities;
 
         stockUnits.RemoveAll(unit =>
