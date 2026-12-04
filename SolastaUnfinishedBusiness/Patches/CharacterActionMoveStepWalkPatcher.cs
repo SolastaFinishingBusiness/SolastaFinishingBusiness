@@ -87,7 +87,7 @@ public static class CharacterActionMoveStepWalkPatcher
     // Each site must be found exactly once (the first is the method's only CanCharacterStayAtPosition call; the
     // second is the only CanPlaceCharacter call followed closely by that TeleportCharacter). Otherwise the game's
     // walk isn't the one this was written for: nothing is replaced, the mismatch is logged, and
-    // GrappleContext.DragChecksInstalled stays false, so a step that needs a drag is refused at its start instead
+    // DragChecksInstalled stays false, so a step that needs a drag is refused at its start instead
     // (GrappleContext.FallBackToRefusingDrags).
     [HarmonyPatch]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
@@ -107,6 +107,12 @@ public static class CharacterActionMoveStepWalkPatcher
         // how many instructions after the CanPlaceCharacter call the put-back TeleportCharacter call may come
         // (in 1.5.97 it is 11: the branch, the loads of its arguments, then the call)
         private const int MaxInstructionsToPutBack = 16;
+
+        // True once the transpiler has installed both wrappers. Kept here rather than in GrappleContext because the
+        // transpiler runs while the mod is patched, before the game's database is loaded: any static member access
+        // on GrappleContext runs its static initializer, whose definitions read DatabaseHelper.SpellDefinitions and
+        // fail without the database, leaving GrappleContext and SpellDefinitions unusable for the whole session.
+        internal static bool DragChecksInstalled { get; private set; }
 
         [UsedImplicitly]
         public static IEnumerable<CodeInstruction> Transpiler([NotNull] IEnumerable<CodeInstruction> instructions)
@@ -135,7 +141,7 @@ public static class CharacterActionMoveStepWalkPatcher
 
             if (staySites.Count != 1 || placeSites.Count != 1)
             {
-                GrappleContext.DragChecksInstalled = false;
+                DragChecksInstalled = false;
                 Main.Error(
                     "CharacterActionMoveStepWalk.ExecuteImpl: expected one CanCharacterStayAtPosition call and one " +
                     $"put-back CanPlaceCharacter call, found {staySites.Count} and {placeSites.Count}; grapple " +
@@ -150,7 +156,7 @@ public static class CharacterActionMoveStepWalkPatcher
             codes[placeSites[0]].opcode = OpCodes.Call;
             codes[placeSites[0]].operand = myPlaceMethod;
 
-            GrappleContext.DragChecksInstalled = true;
+            DragChecksInstalled = true;
 
             return codes;
         }

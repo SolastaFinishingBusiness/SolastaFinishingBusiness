@@ -11,6 +11,7 @@ using SolastaUnfinishedBusiness.Builders.Features;
 using SolastaUnfinishedBusiness.Feats;
 using SolastaUnfinishedBusiness.FightingStyles;
 using SolastaUnfinishedBusiness.Interfaces;
+using SolastaUnfinishedBusiness.Patches;
 using SolastaUnfinishedBusiness.Races;
 using SolastaUnfinishedBusiness.Subclasses;
 using SolastaUnfinishedBusiness.Validators;
@@ -977,9 +978,6 @@ internal static class GrappleContext
     // abort before it moves; see FallBackToRefusingDrags): the grappler can't walk away from a held creature, the
     // hold is kept, and it can still let go.
 
-    // True once CharacterActionMoveStepWalkPatcher.ExecuteImpl_Patch has installed both wrappers.
-    internal static bool DragChecksInstalled { get; set; }
-
     // The drags queued for a grappler's step, waited for at its end.
     private static readonly Dictionary<GameLocationCharacter, DragPlan> PlannedDrags = [];
 
@@ -1016,7 +1014,8 @@ internal static class GrappleContext
     // the grappler walking on would only leave the creature behind and out of range.
     internal static void FallBackToRefusingDrags(GameLocationCharacter mover, int3 destination)
     {
-        if (!DragChecksInstalled && !CheckDrag(mover, destination, false, true))
+        if (!CharacterActionMoveStepWalkPatcher.ExecuteImpl_Patch.DragChecksInstalled &&
+            !CheckDrag(mover, destination, false, true))
         {
             mover.MoveInterrupted = true;
         }
