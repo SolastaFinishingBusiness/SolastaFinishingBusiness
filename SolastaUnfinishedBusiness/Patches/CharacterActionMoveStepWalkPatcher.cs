@@ -109,9 +109,10 @@ public static class CharacterActionMoveStepWalkPatcher
         private const int MaxInstructionsToPutBack = 16;
 
         // True once the transpiler has installed both wrappers. Kept here rather than in GrappleContext because the
-        // transpiler runs while the mod is patched, before the game's database is loaded: any static member access
-        // on GrappleContext runs its static initializer, whose definitions read DatabaseHelper.SpellDefinitions and
-        // fail without the database, leaving GrappleContext and SpellDefinitions unusable for the whole session.
+        // transpiler runs while the mod is patched, before the game's database is loaded: writing a flag stored on
+        // GrappleContext accesses one of its static fields, which runs its static initializer, whose definitions read
+        // DatabaseHelper.SpellDefinitions and fail without the database, leaving GrappleContext and SpellDefinitions
+        // unusable for the whole session. Taking the wrappers' method references above doesn't run it.
         internal static bool DragChecksInstalled { get; private set; }
 
         [UsedImplicitly]
