@@ -207,8 +207,9 @@ internal static class ScrollsData
 
     /// <summary>
     ///     Brings the mod scroll rows of a merchant's live stock in line with the merchant definition's stock lines:
-    ///     removes rows whose line is gone, keeps at most one row per line listing a mod scroll, and adds a row for
-    ///     each such line without one. Other rows are left as they are.
+    ///     removes rows whose line is gone, keeps at most one row per line listing a mod scroll and ties each kept row
+    ///     to its own line, adds a row for each such line without one, and puts a scroll's listed rows before any row
+    ///     of it that a player sold. Other rows are left as they are.
     /// </summary>
     /// <remarks>
     ///     <para>
@@ -216,7 +217,7 @@ internal static class ScrollsData
     ///         the campaign (or, for official merchants, the game) is loaded again, but a merchant's live stock is
     ///         saved row by row. Each restored row looks its line up by item
     ///         (<c>GameStockUnit.ComputeStockUnitDescription</c>); a row whose line is gone keeps none but stays on
-    ///         sale.
+    ///         sale. Several rows of one item all take the last line listing it.
     ///     </para>
     ///     <para>
     ///         Loading a save with the merchant's map current (<c>GameMerchant.SerializeElements</c>) removes rows
@@ -238,19 +239,27 @@ internal static class ScrollsData
 
         if (definition == null || stockUnits == null) { return; }
 
-        // How many stock lines list each mod scroll. An author can list one item on several lines, and a merchant
-        // built fresh has one row per line.
-        var linesByScroll = new Dictionary<ItemDefinition, int>();
+        // The stock lines listing each mod scroll, in the definition's order. An author can list one item on several
+        // lines, and a merchant built fresh has one row per line.
+        var linesByScroll = new Dictionary<ItemDefinition, List<StockUnitDescription>>();
 
-        foreach (var item in definition.StockUnitDescriptions
-                     .Select(stock => stock.ItemDefinition)
-                     .Where(item => item != null && ModScrolls.Contains(item)))
+        foreach (var stock in definition.StockUnitDescriptions)
         {
-            linesByScroll.TryGetValue(item, out var count);
-            linesByScroll[item] = count + 1;
+            var item = stock.ItemDefinition;
+
+            if (item == null || !ModScrolls.Contains(item)) { continue; }
+
+            if (!linesByScroll.TryGetValue(item, out var lines))
+            {
+                lines = [];
+                linesByScroll[item] = lines;
+            }
+
+            lines.Add(stock);
         }
 
-        var rowsByScroll = new Dictionary<ItemDefinition, int>();
+        // The listed rows kept for each mod scroll, in stock order.
+        var rowsByScroll = new Dictionary<ItemDefinition, List<GameStockUnit>>();
 
         stockUnits.RemoveAll(unit =>
         {
@@ -259,15 +268,29 @@ internal static class ScrollsData
             if (unit.UserItem != null || item == null || !ModScrolls.Contains(item)) { return false; }
 
             // A row with no stock line, or more rows than the scroll has lines.
-            if (unit.StockUnitDescription == null) { return true; }
+            if (unit.StockUnitDescription == null
+                || !linesByScroll.TryGetValue(item, out var lines))
+            {
+                return true;
+            }
 
-            rowsByScroll.TryGetValue(item, out var rows);
-            rowsByScroll[item] = rows + 1;
+            if (!rowsByScroll.TryGetValue(item, out var rows))
+            {
+                rows = [];
+                rowsByScroll[item] = rows;
+            }
 
-            linesByScroll.TryGetValue(item, out var lines);
+            if (rows.Count >= lines.Count) { return true; }
 
-            return rows + 1 > lines;
+            rows.Add(unit);
+
+            return false;
         });
+
+        // The n-th kept row of a scroll takes the n-th line listing it, so each row follows its own line's stock and
+        // restock rules (ComputeStockUnitDescription gives every row of an item the last matching line). A line
+        // without a row gets a new one.
+        var usedRows = new Dictionary<ItemDefinition, int>();
 
         foreach (var stock in definition.StockUnitDescriptions)
         {
@@ -275,26 +298,37 @@ internal static class ScrollsData
 
             if (item == null || !ModScrolls.Contains(item)) { continue; }
 
-            // A line already matched by a kept row.
-            if (rowsByScroll.TryGetValue(item, out var rows) && rows > 0)
-            {
-                rowsByScroll[item] = rows - 1;
-                continue;
-            }
+            usedRows.TryGetValue(item, out var used);
+            usedRows[item] = used + 1;
 
-            // Purchases take the first row of an item (GameMerchant.AddPurchaseOrderItem), so a new stock row goes
-            // before a row of the same scroll that a player sold, whose quantity is fixed.
-            var soldIndex = stockUnits.FindIndex(unit => unit.UserItem != null && unit.ItemDefinition == item);
-            var row = new GameStockUnit(definition, stock);
-
-            if (soldIndex < 0)
+            if (rowsByScroll.TryGetValue(item, out var rows) && used < rows.Count)
             {
-                stockUnits.Add(row);
+                rows[used].stockUnitDescription = stock;
             }
             else
             {
-                stockUnits.Insert(soldIndex, row);
+                stockUnits.Add(new GameStockUnit(definition, stock));
             }
+        }
+
+        // Purchases take the first row of an item (GameMerchant.AddPurchaseOrderItem), and a row a player sold has a
+        // fixed quantity, so a scroll's listed rows go before the first row of it that a player sold. The game itself
+        // adds missing rows at the end, after any sold ones.
+        foreach (var item in linesByScroll.Keys)
+        {
+            var soldIndex = stockUnits.FindIndex(unit => unit.UserItem != null && unit.ItemDefinition == item);
+
+            if (soldIndex < 0) { continue; }
+
+            var listedAfterSold = stockUnits
+                .Skip(soldIndex)
+                .Where(unit => unit.UserItem == null && unit.itemDefinition == item)
+                .ToList();
+
+            if (listedAfterSold.Count == 0) { continue; }
+
+            stockUnits.RemoveAll(listedAfterSold.Contains);
+            stockUnits.InsertRange(soldIndex, listedAfterSold);
         }
     }
 
