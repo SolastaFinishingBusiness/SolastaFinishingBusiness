@@ -43,11 +43,12 @@ public static class FlexibleCastingItemPatcher
 
             MulticlassGameUi.PaintPactLevelRow(table, hero, repertoire, slotLevel);
 
-            // the game writes the reason here when the conversion isn't available
-            if (item.Toggle.interactable)
-            {
-                item.convertTooltip.Content = MulticlassGameUi.PactLevelRowHint(hero, slotLevel, pactPayer);
-            }
+            // the game writes the reason here when the conversion isn't available; the hint follows it then
+            var hint = MulticlassGameUi.PactLevelRowHint(hero, slotLevel, pactPayer);
+
+            item.convertTooltip.Content = item.Toggle.interactable || string.IsNullOrEmpty(item.convertTooltip.Content)
+                ? hint
+                : Gui.Localize(item.convertTooltip.Content) + "\n" + hint;
 
             return;
         }
@@ -92,10 +93,9 @@ public static class FlexibleCastingItemPatcher
         else
         {
             //PATCH: creates different slots colors and pop up messages depending on slot types (MULTICLASS)
-            // A pact slot can pay for a level below its own, where its pips aren't normally drawn: they are when
-            // it is what this conversion would spend.
-            MulticlassGameUi.PaintPactSlotsAlternate(hero, maxSlots, remainingSlots, slotLevel, table, poolPays,
-                payer == SpellPointsContext.SpellPayer.PactSlots);
+            // The pact slots show on the pact slot level's row only (above), also where a pact slot pays for a
+            // lower level.
+            MulticlassGameUi.PaintPactSlotsAlternate(hero, maxSlots, remainingSlots, slotLevel, table, poolPays);
         }
 
         if (poolSpends)

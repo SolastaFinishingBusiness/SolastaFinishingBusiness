@@ -483,7 +483,11 @@ public static class GameLocationActionManagerPatcher
             // committed to and that is gone by now turns it down (ReactionChoiceContext.IsCurrentChoiceLegal)
             PactChoiceContext.MarkAnswer(reactionRequest);
 
-            if (!validated || ReactionChoiceContext.IsCurrentChoiceLegal(reactionRequest))
+            if (!validated ||
+                (ReactionChoiceContext.IsCurrentChoiceLegal(reactionRequest) &&
+                 // also for a slot spent for a feature (a 2014 smite, Arcane Ward), which IsCurrentChoiceLegal
+                 // doesn't check
+                 !PactChoiceContext.IsStalePactChoice(reactionRequest.ReactionParams)))
             {
                 return;
             }

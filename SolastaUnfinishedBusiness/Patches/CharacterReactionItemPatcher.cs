@@ -494,7 +494,8 @@ public static class CharacterReactionItemPatcher
                 continue;
             }
 
-            CharacterReactionSubitemPatcher.PaintSlots(option, repertoire, slotLevel, payer, true, IsPactOnly(item));
+            CharacterReactionSubitemPatcher.PaintSlots(option, repertoire, slotLevel, payer, true, IsPactOnly(item),
+                !pactFirstRows);
         }
     }
 

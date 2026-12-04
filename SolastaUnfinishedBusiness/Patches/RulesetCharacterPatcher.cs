@@ -1238,9 +1238,10 @@ public static class RulesetCharacterPatcher
         //PATCH: Flexible Casting's conversion carries the Shift state the player confirmed it with (registered
         //by the modal, sent with the slot level in multiplayer); the slot the game spends inside is decided with it.
         //The finalizer closes the scope even when the conversion throws.
-        //PATCH: the window's pact slot row (PactChoiceContext.TakePactConversion) spends a pact slot whatever Shift
-        //or the setting say; with no pact slot left the whole conversion is refused: nothing is spent or gained,
-        //here or for the original hero below.
+        //PATCH: a conversion sent to spend a pact slot (PactChoiceContext.TakePactConversion) spends a pact slot
+        //whatever Shift or the setting say; with no pact slot left the whole conversion is refused: nothing is spent
+        //or gained, here or for the original hero below, and the Shift state registered for it is taken, so it
+        //can't choose the payer of a later spend.
         [UsedImplicitly]
         public static bool Prefix(RulesetCharacter __instance, out (bool Scoped, bool Pact, bool Refused) __state)
         {
@@ -1248,6 +1249,7 @@ public static class RulesetCharacterPatcher
 
             if (pact && !SharedSpellsContext.HasPactSlotLeft(__instance.GetOriginalHero()))
             {
+                SpellPointsContext.TakeShift(__instance);
                 __state = (false, true, true);
 
                 return false;

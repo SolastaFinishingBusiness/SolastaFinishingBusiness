@@ -49,9 +49,11 @@ public static class CharacterReactionSubitemPatcher
     // "pactOnly" is set for a prompt that only ever spends a pact slot (Eldritch Smite): a multiclass caster's
     // option shows the pact slots alone, and the hover text counts the pact slots spent, also in slot mode. The
     // game's Bind sets the hover text again whenever the option is reused for another prompt.
+    // "pactBelowLevel" is false for a prompt whose pact slot level row shows the pact slots
+    // (PactChoiceContext.PactFirstAt): its other levels never draw them, whoever pays there.
     internal static void PaintSlots(
         CharacterReactionSubitem instance, RulesetSpellRepertoire spellRepertoire, int slotLevel,
-        SpellPointsContext.SpellPayer payer, bool repaint, bool pactOnly = false)
+        SpellPointsContext.SpellPayer payer, bool repaint, bool pactOnly = false, bool pactBelowLevel = true)
     {
         var character = spellRepertoire?.GetCaster();
 
@@ -109,7 +111,7 @@ public static class CharacterReactionSubitemPatcher
             // a pact-only option hides the shared slots' pips, as a pool-paid level hides its stand-in slot
             MulticlassGameUi.PaintPactSlotsAlternate(
                 hero, totalSlotsCount, totalSlotsRemainingCount, slotLevel, table, poolReaches || pactOnly,
-                payer == SpellPointsContext.SpellPayer.PactSlots);
+                pactBelowLevel && payer == SpellPointsContext.SpellPayer.PactSlots);
         }
 
         // a pact-only option counts the pact slots spent, not the level's other slots
