@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using SolastaUnfinishedBusiness.Api.GameExtensions;
 
 namespace SolastaUnfinishedBusiness.Models;
@@ -76,6 +77,14 @@ namespace SolastaUnfinishedBusiness.Models;
 ///         creature is held, so each push and pull plays the game's pose and recovery.
 ///     </para>
 ///     <para>
+///         Grapple drags. A grappler that walks drags the creature it holds one cell at a time, each cell a push
+///         (GrappleContext). With the setting on, such a push is marked when it is queued (<see cref="MarkDragPush" />)
+///         and, while it runs, travels without the falling pose and without the wait for getting up, like a push of
+///         a held action. The mark is kept apart from the holds: a drag is not part of any action's group, its
+///         footing check is never put off, and it doesn't count as a move still to come for a creature another
+///         action holds. A hit the creature takes on the way plays the game's own reaction.
+///     </para>
+///     <para>
 ///         Multiplayer. Everything is decided from the game's own state and events (actions starting, ending and
 ///         being queued; which push actions are queued or running; whether a creature is acting), and a creature is
 ///         let go inside the game's action update, which in multiplayer only runs on the shared fixed steps. The
@@ -94,6 +103,16 @@ internal static class ForcedMovementFallContext
 
     // the hold of the creature a tagged spend-power action is applying its effect to right now (EnterLeg to ExitLeg)
     private static Hold _applying;
+
+    // Grapple drag pushes, by their parameters, marked when they are queued (MarkDragPush). Held weakly: parameters
+    // of a push that is dropped without running take their mark with them.
+    private static readonly ConditionalWeakTable<CharacterActionParams, object> DragPushes = new();
+
+    // Per creature, the marked drag push that started last for it and what is drawn for the creature. A push that
+    // starts for the creature replaces or clears the entry (DragPushStarting), and the push's end removes it. An
+    // entry left by a push the game stopped is never used: every read also checks that the push is still in the
+    // creature's running chain (IsDragPushRunning).
+    private static readonly Dictionary<GameLocationCharacter, RunningDrag> RunningDrags = [];
 
     // Issue #39. The group of every action that is in one, by its parameters (an action's parameters are made once
     // and kept by it from being queued to its end, so they name it before the action object exists). Entries of
@@ -511,9 +530,79 @@ internal static class ForcedMovementFallContext
         }
     }
 
+    /// <summary>
+    ///     Marks a grapple drag's push as it is queued (GrappleContext), so that it travels without the falling pose
+    ///     and without the wait for getting up. With the setting off nothing is marked and the push plays the game's
+    ///     pose and recovery.
+    /// </summary>
+    internal static void MarkDragPush(CharacterActionParams actionParams)
+    {
+        if (!IsOn || actionParams == null)
+        {
+            return;
+        }
+
+        DragPushes.Remove(actionParams);
+        DragPushes.Add(actionParams, null);
+    }
+
+    // Notes which push now runs for the creature: a marked drag push, with what is drawn for the creature, or
+    // anything else, which clears what an earlier drag push left.
+    private static void DragPushStarting(CharacterAction action)
+    {
+        if (action?.ActingCharacter is not { } character)
+        {
+            return;
+        }
+
+        if (action.ActionParams == null || !DragPushes.TryGetValue(action.ActionParams, out _))
+        {
+            RunningDrags.Remove(character);
+
+            return;
+        }
+
+        GraphicsCharacter graphics = null;
+
+        if (ServiceRepository.GetService<IWorldLocationEntityFactoryService>() is { } factory &&
+            factory.TryFindWorldCharacter(character, out var worldCharacter) &&
+            worldCharacter)
+        {
+            graphics = worldCharacter.graphicsCharacter;
+        }
+
+        RunningDrags[character] = new RunningDrag(action.ActionParams, graphics);
+    }
+
+    // Whether a marked drag push is the push running for this creature right now: the one that started last for it,
+    // still in its running chain. A push the game stopped is no longer there.
+    private static bool IsDragPushRunning(GameLocationCharacter character, out RunningDrag drag)
+    {
+        if (!RunningDrags.TryGetValue(character, out drag))
+        {
+            return false;
+        }
+
+        var manager = ServiceRepository.GetService<IGameLocationActionService>() as GameLocationActionManager;
+
+        if (manager?.actionChainByCharacter != null &&
+            manager.actionChainByCharacter.TryGetValue(character, out var slot) &&
+            slot?.actionQueue != null &&
+            slot.actionQueue.Any(queueSlot => queueSlot?.action?.ActionParams == drag.Params))
+        {
+            return true;
+        }
+
+        RunningDrags.Remove(character);
+
+        return false;
+    }
+
     /// <summary>Called when a push action starts running.</summary>
     internal static void PushStarting(CharacterAction action)
     {
+        DragPushStarting(action);
+
         if (Holds.Count == 0 ||
             action?.ActingCharacter is not { } character ||
             !Holds.TryGetValue(character, out var hold))
@@ -556,6 +645,18 @@ internal static class ForcedMovementFallContext
     /// </summary>
     internal static void SetFallingPose(GraphicsCharacter graphics, bool value)
     {
+        // a running grapple drag push: the held creature travels as it stands
+        if (value && RunningDrags.Count > 0 && graphics)
+        {
+            foreach (var character in RunningDrags.Keys.ToArray())
+            {
+                if (IsDragPushRunning(character, out var drag) && drag.Graphics == graphics && !character.Falling)
+                {
+                    return;
+                }
+            }
+        }
+
         if (value && Holds.Count > 0 && graphics)
         {
             foreach (var hold in Holds.Values)
@@ -573,6 +674,13 @@ internal static class ForcedMovementFallContext
     /// <summary>Called when a push action has run to its end.</summary>
     internal static void PushEnded(CharacterAction action)
     {
+        if (action?.ActingCharacter is { } pushed &&
+            RunningDrags.TryGetValue(pushed, out var drag) &&
+            drag.Params == action.ActionParams)
+        {
+            RunningDrags.Remove(pushed);
+        }
+
         if (Holds.Count == 0 ||
             action?.ActingCharacter is not { } character ||
             !Holds.TryGetValue(character, out var hold))
@@ -646,6 +754,13 @@ internal static class ForcedMovementFallContext
             return true;
         }
 
+        // A grapple drag push never entered the falling pose (SetFallingPose), so there is no getting up to wait
+        // for. Over a drop the game's footing check, which a drag doesn't put off, has started the fall by now.
+        if (RunningDrags.Count > 0 && IsDragPushRunning(character, out _))
+        {
+            return true;
+        }
+
         if (Holds.Count == 0 || !Holds.TryGetValue(character, out var hold))
         {
             return false;
@@ -692,6 +807,7 @@ internal static class ForcedMovementFallContext
             Holds.Clear();
             GroupByParams.Clear();
             Running.Clear();
+            RunningDrags.Clear();
 
             return;
         }
@@ -1029,6 +1145,16 @@ internal static class ForcedMovementFallContext
         }
     }
 
+    /// <summary>
+    ///     Whether a push queued with these parameters is still waiting to run or running: it hasn't landed, been
+    ///     stopped or been dropped (GrappleContext, for a drag that hasn't landed yet).
+    /// </summary>
+    internal static bool IsPushPending(CharacterActionParams actionParams)
+    {
+        return IsWaiting(ServiceRepository.GetService<IGameLocationActionService>() as GameLocationActionManager,
+            actionParams);
+    }
+
     // Is this action, not started yet, still waiting to run? It is either in its character's running chain already
     // (a resulting action, or the chain's next action) or in one of its chains queued after that one.
     private static bool IsWaiting(GameLocationActionManager manager, CharacterActionParams actionParams)
@@ -1065,6 +1191,12 @@ internal static class ForcedMovementFallContext
                queue != null &&
                queue.Any(chain => chain?.actionChainParams?.actionsParams != null &&
                                   chain.actionChainParams.actionsParams.Contains(actionParams));
+    }
+
+    private sealed class RunningDrag(CharacterActionParams actionParams, GraphicsCharacter graphics)
+    {
+        internal CharacterActionParams Params { get; } = actionParams;
+        internal GraphicsCharacter Graphics { get; } = graphics;
     }
 
     private sealed class Hold(GameLocationCharacter target, GameLocationActionManager manager)

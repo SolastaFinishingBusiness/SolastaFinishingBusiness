@@ -294,7 +294,8 @@ internal static class GrappleContext
     // A hold ends when:
     //  - the held creature is farther from the grappler than the grapple range (GetGrappleRange), measured between
     //    the cells they occupy. This also covers the range shrinking, e.g. the Path of the Beast tail ending with
-    //    the rage, or Astral Reach's hand condition no longer holding;
+    //    the rage, or Astral Reach's hand condition no longer holding. While a drag is landing, the held creature's
+    //    landing cell is measured instead (IsBridgedByDrag);
     //  - the other side no longer exists or isn't on the map;
     //  - the held creature is dead (a dying or unconscious creature can still be held);
     //  - the grappler is dead, dying or unconscious. The grappler conditions' cancelling conditions and
@@ -302,7 +303,10 @@ internal static class GrappleContext
     //    something those don't see, such as an area's damage during a move.
     // Called after motion, when any condition is removed from a character (RulesetCharacter.OnConditionRemoved;
     // the condition list is already updated when it runs), and when a hero's equipment changes.
-    internal static void ValidateGrapple([CanBeNull] RulesetCharacter character)
+    // removedCondition is the condition whose removal led to this check, if any; it only goes into the diagnostic
+    // lines.
+    internal static void ValidateGrapple(
+        [CanBeNull] RulesetCharacter character, [CanBeNull] RulesetCondition removedCondition = null)
     {
         if (character == null || _validating)
         {
@@ -313,8 +317,8 @@ internal static class GrappleContext
 
         try
         {
-            ValidateAsGrappler(character);
-            ValidateAsGrappled(character);
+            ValidateAsGrappler(character, removedCondition);
+            ValidateAsGrappled(character, removedCondition);
         }
         finally
         {
@@ -322,7 +326,7 @@ internal static class GrappleContext
         }
     }
 
-    private static void ValidateAsGrappler(RulesetCharacter rulesetGrappler)
+    private static void ValidateAsGrappler(RulesetCharacter rulesetGrappler, RulesetCondition removedCondition)
     {
         var grappler = GameLocationCharacter.GetFromActor(rulesetGrappler);
 
@@ -344,19 +348,20 @@ internal static class GrappleContext
         }
 
         var grappled = GameLocationCharacter.GetFromActor(rulesetGrappled);
+        var reason = HoldEndReason(
+            grappler, grappled, rulesetGrappled, rulesetGrappler, rulesetGrappler, removedCondition);
 
-        if (grappled == null ||
-            rulesetGrappled.IsDead ||
-            rulesetGrappler.IsDeadOrDyingOrUnconscious ||
-            !grappler.IsWithinRange(grappled, GetGrappleRange(rulesetGrappler)))
+        if (reason != null)
         {
+            LogHoldEnded(reason, grappler, grappled, rulesetGrappler, rulesetGrappler, removedCondition);
+
             // removing the held creature's condition also removes the grappler's tracker condition
             // (OnConditionAddedOrRemovedConditionGrappleTarget)
             rulesetGrappled.RemoveCondition(activeCondition);
         }
     }
 
-    private static void ValidateAsGrappled(RulesetCharacter rulesetGrappled)
+    private static void ValidateAsGrappled(RulesetCharacter rulesetGrappled, RulesetCondition removedCondition)
     {
         if (!rulesetGrappled.TryGetConditionOfCategoryAndType(
                 AttributeDefinitions.TagEffect, ConditionGrappleTargetName, out var activeCondition))
@@ -377,13 +382,87 @@ internal static class GrappleContext
 
         // GetCharacterByGuid returns null for a grappler that no longer exists, and GetFromActor returns null for
         // one that isn't on the map: in both cases nobody holds this creature any more.
-        if (grappler?.RulesetCharacter == null ||
-            rulesetGrappled.IsDead ||
-            grappler.RulesetCharacter.IsDeadOrDyingOrUnconscious ||
-            !grappler.IsWithinRange(grappled, GetGrappleRange(rulesetGrappler)))
+        var reason = grappler?.RulesetCharacter == null
+            ? "grappler gone"
+            : HoldEndReason(grappler, grappled, rulesetGrappled, rulesetGrappler, rulesetGrappled, removedCondition);
+
+        if (reason != null)
         {
+            LogHoldEnded(reason, grappler, grappled, rulesetGrappler, rulesetGrappled, removedCondition);
             rulesetGrappled.RemoveCondition(activeCondition);
         }
+    }
+
+    // Why the hold between these two can't go on, or null when it can. See ValidateGrapple for the rules. checkedFor
+    // and removedCondition only go into the diagnostic line of a skipped range test.
+    [CanBeNull]
+    private static string HoldEndReason(
+        GameLocationCharacter grappler,
+        [CanBeNull] GameLocationCharacter grappled,
+        RulesetCharacter rulesetGrappled,
+        RulesetCharacter rulesetGrappler,
+        RulesetCharacter checkedFor,
+        [CanBeNull] RulesetCondition removedCondition)
+    {
+        if (grappled == null)
+        {
+            return "held creature off the map";
+        }
+
+        if (rulesetGrappled.IsDead)
+        {
+            return "held creature dead";
+        }
+
+        if (rulesetGrappler.IsDeadOrDyingOrUnconscious)
+        {
+            return "grappler down";
+        }
+
+        var range = GetGrappleRange(rulesetGrappler);
+
+        if (grappler.IsWithinRange(grappled, range))
+        {
+            return null;
+        }
+
+        if (IsBridgedByDrag(grappler, grappled, range, out var drag))
+        {
+            if (IsLogOn)
+            {
+                Log($"range test skipped while a drag lands: {Who(grappler)} at {Cell(grappler.LocationPosition)}, " +
+                    $"{Who(grappled)} at {Cell(grappled.LocationPosition)} landing {Cell(drag.TargetTo)}, " +
+                    $"range {range}{Trigger(checkedFor, removedCondition)}");
+            }
+
+            return null;
+        }
+
+        return "out of range";
+    }
+
+    // Whether the two are apart only because the grappler's walk has already put it on its new cell while the drag
+    // that follows it hasn't moved the held creature yet. The walk commits the grappler's cell
+    // (CharacterActionMoveStepWalk.ExecuteImpl, IL_0A3C) after it queues the drag's push (IL_09B2), and the push
+    // changes the held creature's cell only when it lands (CharacterActionPushed, StopMoving to FinishMoveTo). A
+    // check made in between, e.g. for a condition the grappler loses to an area's damage on its new cell, would see
+    // them one cell too far apart. The range is then measured to the cell the push lands on, and only while: that
+    // drag's push is still waiting or running for the held creature, the grappler stands on the cell the drag was
+    // worked out for, and the held creature still stands where the drag starts. Once the push lands, is stopped or is
+    // dropped, the test measures where they really are.
+    private static bool IsBridgedByDrag(
+        GameLocationCharacter grappler, GameLocationCharacter grappled, int range, out DragInFlight drag)
+    {
+        if (!DragsInFlight.TryGetValue(grappler, out drag) ||
+            drag.Target != grappled ||
+            grappler.LocationPosition != drag.MoverAt ||
+            grappled.LocationPosition != drag.TargetFrom ||
+            !ForcedMovementFallContext.IsPushPending(drag.PushParams))
+        {
+            return false;
+        }
+
+        return GetDistanceFromCharacters(grappler, grappled, drag.TargetTo) <= range;
     }
 
     internal static void ValidateActionAvailability(
@@ -981,6 +1060,10 @@ internal static class GrappleContext
     // The drags queued for a grappler's step, waited for at its end.
     private static readonly Dictionary<GameLocationCharacter, DragPlan> PlannedDrags = [];
 
+    // Per grappler, the drag queued for its current step, kept until the step's end has waited for it (DragAfterStep)
+    // or the drag is forgotten, for the range test while the push hasn't landed (IsBridgedByDrag).
+    private static readonly Dictionary<GameLocationCharacter, DragInFlight> DragsInFlight = [];
+
     // Early check (IL_040B). Replaces the walk's CanCharacterStayAtPosition call; the game's own result comes first.
     internal static bool CanStayAndDragAt(
         IGameLocationPositioningService positioningService,
@@ -1164,9 +1247,16 @@ internal static class GrappleContext
             actionParams.TargetCharacters[0] = mover;
         }
 
+        // the push travels without the falling pose and without waiting to get up, like an Eldritch Blast push
+        // (ForcedMovementFallContext, with its setting on)
+        ForcedMovementFallContext.MarkDragPush(actionParams);
+
+        var targetFrom = target.LocationPosition;
+
         actionService.ExecuteAction(actionParams, null, false);
 
         PlannedDrags[mover] = new DragPlan(target, moverDestination, reactionsBefore, coroutinesBefore);
+        DragsInFlight[mover] = new DragInFlight(target, actionParams, moverDestination, targetFrom, dragTo);
     }
 
     // End of a grappler's step: waits for its drag, if one was queued, then checks the hold.
@@ -1188,6 +1278,8 @@ internal static class GrappleContext
                 yield return WaitForDrag(plan);
             }
         }
+
+        DragsInFlight.Remove(mover);
 
         // Every step of a grappler's walk ends with the hold's range check, drag or not.
         ValidateGrapple(rulesetMover);
@@ -1442,19 +1534,35 @@ internal static class GrappleContext
     // already queued, still runs; only the end-of-step wait for it is dropped.
     internal static void ForgetDrag([CanBeNull] GameLocationCharacter character)
     {
-        if (character == null || PlannedDrags.Count == 0)
+        if (character == null)
         {
             return;
         }
 
-        PlannedDrags.Remove(character);
-
-        foreach (var mover in PlannedDrags
-                     .Where(x => x.Value.Target == character)
-                     .Select(x => x.Key)
-                     .ToArray())
+        if (PlannedDrags.Count > 0)
         {
-            PlannedDrags.Remove(mover);
+            PlannedDrags.Remove(character);
+
+            foreach (var mover in PlannedDrags
+                         .Where(x => x.Value.Target == character)
+                         .Select(x => x.Key)
+                         .ToArray())
+            {
+                PlannedDrags.Remove(mover);
+            }
+        }
+
+        if (DragsInFlight.Count > 0)
+        {
+            DragsInFlight.Remove(character);
+
+            foreach (var mover in DragsInFlight
+                         .Where(x => x.Value.Target == character)
+                         .Select(x => x.Key)
+                         .ToArray())
+            {
+                DragsInFlight.Remove(mover);
+            }
         }
     }
 
@@ -1462,6 +1570,81 @@ internal static class GrappleContext
     internal static void ForgetAllDrags()
     {
         PlannedDrags.Clear();
+        DragsInFlight.Clear();
+    }
+
+    // Diagnostic lines (Logging > "Forced movement through areas"): every hold ValidateGrapple ends, and every range
+    // test a drag in flight skips, with the cells, the range and the removed condition that led to the check.
+    private const int MaxLogLines = 100;
+
+    private static int _logLines;
+
+    private static bool IsLogOn =>
+        Main.Settings is { EnableAdditionalLogging: true, LogForcedMovement: true } && _logLines <= MaxLogLines;
+
+    private static void LogHoldEnded(
+        string reason,
+        [CanBeNull] GameLocationCharacter grappler,
+        [CanBeNull] GameLocationCharacter grappled,
+        [CanBeNull] RulesetCharacter rulesetGrappler,
+        RulesetCharacter checkedFor,
+        [CanBeNull] RulesetCondition removedCondition)
+    {
+        if (!IsLogOn)
+        {
+            return;
+        }
+
+        var range = rulesetGrappler == null ? -1 : GetGrappleRange(rulesetGrappler);
+        var distance = grappler != null && grappled != null
+            ? GetDistanceFromCharacters(grappler, grappled).ToString("0")
+            : "-";
+
+        Log($"hold ended ({reason}): {Who(grappler)} at {Cell(grappler?.LocationPosition)}, " +
+            $"{Who(grappled)} at {Cell(grappled?.LocationPosition)}, distance {distance}, range {range}" +
+            Trigger(checkedFor, removedCondition));
+    }
+
+    private static string Trigger(RulesetCharacter checkedFor, [CanBeNull] RulesetCondition removedCondition)
+    {
+        var who = checkedFor == null ? "?" : $"{checkedFor.Name} at {checkedFor.CurrentHitPoints} HP";
+
+        return removedCondition == null
+            ? $"; checked for {who}"
+            : $"; checked for {who} after it lost {removedCondition.ConditionDefinition?.Name}";
+    }
+
+    private static string Who([CanBeNull] GameLocationCharacter character)
+    {
+        return character == null ? "?" : $"{character.Name} ({character.Guid})";
+    }
+
+    private static string Cell(int3? cell)
+    {
+        return cell is { } c ? $"({c.x},{c.y},{c.z})" : "-";
+    }
+
+    private static void Log(string message)
+    {
+        _logLines++;
+
+        Main.Info(_logLines > MaxLogLines
+            ? $"[Grapple] {MaxLogLines} lines this launch; no more"
+            : $"[Grapple] {message}");
+    }
+
+    private sealed class DragInFlight(
+        GameLocationCharacter target,
+        CharacterActionParams pushParams,
+        int3 moverAt,
+        int3 targetFrom,
+        int3 targetTo)
+    {
+        internal GameLocationCharacter Target { get; } = target;
+        internal CharacterActionParams PushParams { get; } = pushParams;
+        internal int3 MoverAt { get; } = moverAt;
+        internal int3 TargetFrom { get; } = targetFrom;
+        internal int3 TargetTo { get; } = targetTo;
     }
 
     private sealed class DragPlan(
