@@ -584,11 +584,12 @@ internal static class ForcedMovementFallContext
         }
 
         var manager = ServiceRepository.GetService<IGameLocationActionService>() as GameLocationActionManager;
+        var pushParams = drag.Params;
 
         if (manager?.actionChainByCharacter != null &&
             manager.actionChainByCharacter.TryGetValue(character, out var slot) &&
             slot?.actionQueue != null &&
-            slot.actionQueue.Any(queueSlot => queueSlot?.action?.ActionParams == drag.Params))
+            slot.actionQueue.Any(queueSlot => queueSlot?.action?.ActionParams == pushParams))
         {
             return true;
         }
