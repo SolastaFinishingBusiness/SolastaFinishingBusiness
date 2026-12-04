@@ -436,8 +436,14 @@ public sealed class WayOfTheDiscordance : AbstractSubclass
     // Chaos Channeling
     //
 
-    private sealed class ModifyWeaponAttackModeChaosChanneling : IModifyWeaponAttackMode
+    // Unarmed strikes reach 6 cells (30 feet) and deal necrotic damage while the condition lasts. The reach is set to
+    // 6, not raised by 6: it runs after every other attack mode modifier (IModifyWeaponAttackModeLast), so reach
+    // from Astral Reach, Natural Lunger or a reach weapon is already counted, and a reach of 6 or more is left as it
+    // is (then only the damage changes).
+    private sealed class ModifyWeaponAttackModeChaosChanneling : IModifyWeaponAttackModeLast
     {
+        private const int ChaosChannelingReach = 6;
+
         public void ModifyWeaponAttackMode
         (RulesetCharacter character,
             RulesetAttackMode attackMode,
@@ -449,7 +455,7 @@ public sealed class WayOfTheDiscordance : AbstractSubclass
                 return;
             }
 
-            attackMode.reachRange += 6;
+            attackMode.reachRange = System.Math.Max(attackMode.reachRange, ChaosChannelingReach);
             attackMode.reach = true;
 
             var damageForm = attackMode.EffectDescription.FindFirstDamageForm();

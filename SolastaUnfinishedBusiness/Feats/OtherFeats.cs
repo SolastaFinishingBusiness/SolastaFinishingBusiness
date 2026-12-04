@@ -1065,29 +1065,67 @@ internal static class OtherFeats
 
             if (rollOutcome is not (RollOutcome.Success or RollOutcome.CriticalSuccess) ||
                 !ValidatorsWeapon.IsUnarmed(attackMode) ||
-                rulesetDefender is not { IsDeadOrDyingOrUnconscious: false } ||
                 !rulesetAttacker.IsToggleEnabled((Id)ExtraActionId.GrappleOnUnarmedToggle) ||
                 attacker.GetSpecialFeatureUses(FeatGrappler.Name) >= 0 ||
-                GrappleContext.CantGrapple(rulesetAttacker, rulesetDefender))
+                !CanStillGrapple(attacker, defender))
             {
                 yield break;
             }
 
+            var accepted = false;
+
+            // The reaction callback only records the answer; the grapple runs below as a yielded step of this
+            // handler. The contest can open a nested reaction (an ability-check reaction such as Bardic Inspiration,
+            // through ITryAlterOutcomeAttributeCheck), whose wait (GameLocationBattleManager.WaitForReactions) yields
+            // null until the pending reaction count drops, which only happens on later frames. So the contest has to
+            // be resumed across frames, as this handler is by the attack action that yields it. It must never be run
+            // to completion in one go (IEnumeratorExtensions.ExecuteUntilDone calls MoveNext in a loop without
+            // returning to Unity, so such a wait would never end).
             yield return attacker.MyReactToDoNothing(
                 ExtraActionId.DoNothingFree,
                 attacker,
                 "Grappler",
                 "CustomReactionGrapplerDescription".Formatted(Category.Reaction, defender.Name),
-                ReactionValidated);
+                () => accepted = true);
 
-            yield break;
-
-            void ReactionValidated()
+            // The prompt took at least a frame, during which other reactions or effects may have run: check both
+            // creatures again before spending the feat. If the grapple can no longer happen, the use and the toggle
+            // are left as they were, since nothing was attempted.
+            if (!accepted || !CanStillGrapple(attacker, defender))
             {
-                attacker.SetSpecialFeatureUses(FeatGrappler.Name, 0);
-                rulesetAttacker.DisableToggle((Id)ExtraActionId.GrappleOnUnarmedToggle);
-                GrappleContext.CustomBehaviorGrapple.ExecuteGrapple(false, attacker, defender).ExecuteUntilDone();
+                yield break;
             }
+
+            attacker.SetSpecialFeatureUses(FeatGrappler.Name, 0);
+            rulesetAttacker.DisableToggle((Id)ExtraActionId.GrappleOnUnarmedToggle);
+
+            yield return GrappleContext.CustomBehaviorGrapple.ExecuteGrapple(false, attacker, defender);
+        }
+
+        // Whether the attacker can start a grapple on the defender now:
+        //  - both are still on the map with a ruleset character, neither dead, dying or unconscious;
+        //  - the defender isn't too big or immune;
+        //  - the attacker holds no creature yet. A grappler holds one creature at a time, as for the Grapple
+        //    action (GrappleContext.ValidateActionAvailability), and the hold lookups only follow one;
+        //  - the defender is within the attacker's grapple range (GrappleContext.GetGrappleRange). Reach added to
+        //    this attack alone (Force Drive, for example) doesn't count, so a hit made with it from farther away
+        //    doesn't offer the grapple.
+        private static bool CanStillGrapple(GameLocationCharacter attacker, GameLocationCharacter defender)
+        {
+            if (!GameLocationCharacter.IsValidCharacter(attacker) ||
+                !GameLocationCharacter.IsValidCharacter(defender))
+            {
+                return false;
+            }
+
+            var rulesetAttacker = attacker.RulesetCharacter;
+            var rulesetDefender = defender.RulesetCharacter;
+
+            return rulesetAttacker is { IsDeadOrDyingOrUnconscious: false } &&
+                   rulesetDefender is { IsDeadOrDyingOrUnconscious: false } &&
+                   !GrappleContext.CantGrapple(rulesetAttacker, rulesetDefender) &&
+                   !GrappleContext.HasGrappleSource(rulesetAttacker) &&
+                   attacker.IsWithinRange(defender, GrappleContext.GetGrappleRange(rulesetAttacker));
         }
     }
 

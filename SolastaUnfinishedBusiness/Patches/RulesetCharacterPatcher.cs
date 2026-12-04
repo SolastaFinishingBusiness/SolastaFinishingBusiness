@@ -501,6 +501,12 @@ public static class RulesetCharacterPatcher
             definition.Features
                 .SelectMany(f => f.GetAllSubFeaturesOfType<IOnConditionAddedOrRemoved>())
                 .Do(c => c.OnConditionRemoved(__instance, activeCondition));
+
+            //PATCH: a condition that lengthened the grapple range (the Path of the Beast tail) can
+            // leave a held creature out of range when it ends; the hold then ends too. The game calls this after
+            // taking the condition off the list (RulesetActor.RemoveConditionOfCategory), so the range is already
+            // the new one.
+            GrappleContext.ValidateGrapple(__instance);
         }
 
         // ReSharper disable once SuggestBaseTypeForParameter

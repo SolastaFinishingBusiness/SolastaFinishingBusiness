@@ -34,7 +34,9 @@ namespace SolastaUnfinishedBusiness.Models;
 //   skipped for those cells, see SkipFinalizeNewPosition, and still happens once for the landing cell.
 // - The animation, the push action and what follows it (grapple checks, Cauterizing Flames) are unchanged: this is not a
 //   second action and adds no waiting.
-// - Teleports, swaps and the wall push have no cells in between. A grapple drag already moves cell by cell.
+// - Teleports, swaps and the wall push have no cells in between. Neither has a grapple drag (GrappleContext): it
+//   is a one-cell pull, decided during the grappler's step and queued as a Pushed action to that cell, whose own
+//   FinishMoveTo applies the landing cell's areas once; nothing is recorded for it here.
 //
 // Multiplayer. Everything here follows from the game state alone: the cells come from the push solver at the moment the
 // push is made, on every computer alike, and never from aiming previews, which only the aiming player's computer runs
@@ -575,7 +577,9 @@ internal static class ForcedMovementContext
 
     // Changes the creature's cell in the map's occupant lists (which areas use to find creatures) and on the creature
     // itself, through the game's own CharacterMoved, with the rest of a change of cell switched off.
-    private static void MoveOccupant(
+    // GrappleContext also uses it to count a walking grappler on its next cell while working out a drag, and puts
+    // the grappler back the same way.
+    internal static void MoveOccupant(
         IGameLocationPositioningService positioningService,
         GameLocationCharacter character,
         int3 from,

@@ -24,6 +24,10 @@ namespace SolastaUnfinishedBusiness.Subclasses;
 public sealed class PathOfTheBeast : AbstractSubclass
 {
     private const string Name = "PathOfTheBeast";
+
+    // The Form of the Beast condition that gives the tail attack (2 cells of reach, an unarmed weapon). Also read by
+    // GrappleContext.GetGrappleRange, as the tail lengthens the reach a grapple is kept at while it lasts.
+    internal const string ConditionFormOfTheBeastTailName = $"Condition{Name}FormOfTheBeastTail";
     private const string TagBeastWeapon = "BeastWeapon";
     private const string TagBeastClawAttack = "BeastClawAttack";
     private const string TagBeastTailArmorClass = "BeastTailArmorClass";
