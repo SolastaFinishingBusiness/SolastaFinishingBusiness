@@ -1,4 +1,4 @@
-ModUI/&EnableChanceToPerceiveCloseRange=<i>+ Lance un jet de Perception pour remarquer les cibles non perçues à 10 cases ou moins</i>
+ModUI/&EnableChanceToPerceiveCloseRange=<i>+ Lance un jet de Perception pour remarquer les cibles non perçues à 2 cases (3 m) ou moins</i>
 ModUi/&DungeonMakerCategories=Catégories
 ModUi/&DungeonMakerCategoryArmorClass=Classe d'armure
 ModUi/&DungeonMakerCategoryAuthor=Auteur

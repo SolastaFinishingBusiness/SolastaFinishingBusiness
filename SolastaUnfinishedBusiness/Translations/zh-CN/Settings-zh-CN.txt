@@ -1,4 +1,4 @@
-ModUI/&EnableChanceToPerceiveCloseRange=<i>+ 若目标在 10 格内且当前未被察觉，则进行一次感知检定</i>
+ModUI/&EnableChanceToPerceiveCloseRange=<i>+ 若目标在 2 格（10 尺）内且当前未被察觉，则进行一次感知检定</i>
 ModUi/&DungeonMakerCategories=类别
 ModUi/&DungeonMakerCategoryArmorClass=护甲等级
 ModUi/&DungeonMakerCategoryAuthor=作者

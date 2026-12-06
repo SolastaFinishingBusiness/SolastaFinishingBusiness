@@ -32,6 +32,9 @@ namespace SolastaUnfinishedBusiness.Models;
 
 internal static class LightingAndObscurementContext
 {
+    // Reach of the close-range Perception roll (EnableChanceToPerceiveCloseRange), in grid cells: 10 ft.
+    internal const int CloseRangePerceptionCells = 2;
+
     private static string[] MonstersThatShouldHaveDarkvision { get; } =
     [
         "Adam_The_Twelth",
@@ -566,8 +569,17 @@ internal static class LightingAndObscurementContext
                    targetLightingState != additionalBlockedLightingState;
         }
 
+        // Close-range Perception roll: a target no sense perceives can still be noticed within 10 ft (2 cells).
+        // The range is counted in grid cells, as combat ranges are: from the sensor's occupied cell nearest to the
+        // checked cell, with diagonal and vertical steps counting as one cell, so a large sensor measures from its
+        // edge. A large target reaches here once per occupied cell (useCellPos), so its nearest cell decides. The
+        // straight-line `distance` above stays the measure for the senses' own ranges.
+        var gridDistance = sensor != null && target != null && Main.Settings.EnableChanceToPerceiveCloseRange
+            ? (int)DistanceCalculation.GetDistanceFromCharacter(sensor, finalCellPosition)
+            : int.MaxValue;
+
         if (Main.Settings.EnableChanceToPerceiveCloseRange
-            && distance < 11
+            && gridDistance <= CloseRangePerceptionCells
             && sensor != null
             && target != null
             && !targetIsInvisible
@@ -578,8 +590,9 @@ internal static class LightingAndObscurementContext
                 || targetLightingState is (LightingState)MyLightingState.HeavilyObscured
                 || sourceIsBlindNotFromDarkness) advantage = RuleDefinitions.AdvantageType.Disadvantage;
 
-            // rolled once per pair and kept by PerceptionContext; in multiplayer only at synchronized points
-            var sensorOutcome = PerceptionContext.Resolve(sensor, target, (int)distance + 10, advantage);
+            // DC 10 plus the grid distance (10 to 12). Rolled once per pair and kept by PerceptionContext, so the
+            // first cell of a large target to be checked sets the DC; in multiplayer only at synchronized points.
+            var sensorOutcome = PerceptionContext.Resolve(sensor, target, gridDistance + 10, advantage);
 
             if (sensorOutcome == RuleDefinitions.RollOutcome.Success)
             {

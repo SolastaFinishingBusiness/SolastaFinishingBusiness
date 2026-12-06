@@ -1,4 +1,4 @@
-ModUI/&EnableChanceToPerceiveCloseRange=<i>+ Бросок Восприятия, чтобы заметить невоспринимаемые цели в пределах 10 клеток</i>
+ModUI/&EnableChanceToPerceiveCloseRange=<i>+ Бросок Восприятия, чтобы заметить невоспринимаемые цели в пределах 2 клеток (10 футов)</i>
 ModUI/&EnableCriticalHitsMissesAt10=Включить критические удары и промахи, когда разница между переменным и модифицированным результатом атаки составляет 10 или более
 ModUi/&DungeonMakerCategories=Категории
 ModUi/&DungeonMakerCategoryArmorClass=Класс доспеха

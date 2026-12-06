@@ -1,4 +1,4 @@
-ModUI/&EnableChanceToPerceiveCloseRange=<i>+ 인지되지 않은 10칸 이내의 대상을 알아차리기 위해 지각 판정을 굴림</i>
+ModUI/&EnableChanceToPerceiveCloseRange=<i>+ 인지되지 않은 2칸(10피트) 이내의 대상을 알아차리기 위해 지각 판정을 굴림</i>
 ModUi/&DungeonMakerCategories=분류
 ModUi/&DungeonMakerCategoryArmorClass=방어도
 ModUi/&DungeonMakerCategoryAuthor=제작자
