@@ -26,7 +26,10 @@ internal static class SpellPointsFont
                 return _source;
             }
 
-            var group = SharedSlotsStrip.LinePrefab.uniqueLevelSlotsGroup;
+            // A missing prefab or part leaves the labels in their own face instead of failing the screen's refresh.
+            var prefab = Resources.Load<GameObject>(SharedSlotsStrip.LinePrefabPath);
+            var line = prefab ? prefab.GetComponent<SpellRepertoireLine>() : null;
+            var group = line ? line.uniqueLevelSlotsGroup : null;
             var title = group ? group.transform.Find(SourceName) : null;
 
             _source = title ? title.GetComponentInChildren<TMP_Text>(true) : null;
@@ -43,7 +46,8 @@ internal static class SpellPointsFont
         var source = Source;
         var text = TextOf(label);
 
-        if (!source || !text || text.font == source.font)
+        if (!source || !text ||
+            (text.font == source.font && text.fontSharedMaterial == source.fontSharedMaterial))
         {
             return;
         }
@@ -73,7 +77,7 @@ internal static class SpellPointsFont
 
         var own = text.GetComponent<OwnFace>();
 
-        if (!own || text.font == own.Font)
+        if (!own || (text.font == own.Font && text.fontSharedMaterial == own.Material))
         {
             return;
         }

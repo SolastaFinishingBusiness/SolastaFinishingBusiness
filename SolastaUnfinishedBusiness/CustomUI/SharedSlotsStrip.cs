@@ -24,7 +24,7 @@ namespace SolastaUnfinishedBusiness.CustomUI;
 /// </summary>
 internal static class SharedSlotsStrip
 {
-    private const string LinePrefabPath = "Gui/Prefabs/Location/Magic/SpellRepertoireLine";
+    internal const string LinePrefabPath = "Gui/Prefabs/Location/Magic/SpellRepertoireLine";
     private const string SlotPrefabPath = "Gui/Prefabs/Location/Magic/SlotStatus";
     private const string PactSlotPrefabPath = "Gui/Prefabs/Location/Magic/SlotStatusWarlock";
 
@@ -58,7 +58,7 @@ internal static class SharedSlotsStrip
     // the strip or bar of the open casting panel
     private static GameObject _castingPanelRow;
 
-    internal static SpellRepertoireLine LinePrefab => _linePrefab
+    private static SpellRepertoireLine LinePrefab => _linePrefab
         ? _linePrefab
         // ReSharper disable once Unity.UnknownResource
         : _linePrefab = Resources.Load<GameObject>(LinePrefabPath).GetComponent<SpellRepertoireLine>();
