@@ -30,8 +30,9 @@ namespace SolastaUnfinishedBusiness.Patches;
 // screen, as the game's Bind does it (separator.SetActive(!last)).
 //
 // Only what is shown changes; the sort and its direction are the same saved choice as the other screens' bars. The
-// search belongs to each palette and stays while the palette stays open, as the game binds it again when the
-// environment changes.
+// search belongs to each palette and stays while the location editor stays open: through the game binding the
+// palette again (an environment change, a switch to another location from the editor) and through a Playtest and
+// back. Leaving the location editor empties it.
 [UsedImplicitly]
 public static class BlueprintPaletteSortPatcher
 {
@@ -337,6 +338,37 @@ public static class BlueprintPaletteSortPatcher
             }
 
             Apply(__instance);
+        }
+    }
+
+    //PATCH: leaving the location editor empties the palettes' searches, so the next opening starts with none
+    //
+    // The runtime state ends when the editor is left for the campaign editor or the main menu, and when it is left for
+    // a Playtest. A switch to another location from the editor's own shortcuts doesn't end it (the screen only hides
+    // and shows again, DeferredLocationSwitch), so a search stays through that. A Playtest keeps the search too: the
+    // editor's Play button (OnPlayCb) sets the session's PlaytestingUserLocation before it leaves, and the flag is only
+    // cleared once the playtest game exits (SessionState_ExitingGame), so it is on here exactly when the editor is
+    // left for a Playtest. The emptied search shows at the palettes' next Bind, whose bar (Ensure) sets the field
+    // from the kept text.
+    [HarmonyPatch(typeof(RuntimeState_UserLocationEditor), nameof(RuntimeState_UserLocationEditor.End))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class RuntimeState_UserLocationEditor_End
+    {
+        [UsedImplicitly]
+        public static void Prefix()
+        {
+            if (ServiceRepository.GetService<ISessionService>()?.PlaytestingUserLocation == true)
+            {
+                return;
+            }
+
+            Palettes.RemoveAll(x => !x);
+
+            foreach (var palette in Palettes)
+            {
+                DungeonMakerListTools.ClearSearch(KeyOf(palette));
+            }
         }
     }
 }
