@@ -123,6 +123,43 @@ public static class BlueprintPaletteSortPatcher
         }
     }
 
+    // Switches back on every header and row of the palette that the search switched off, and forgets what the
+    // palette bound, right before the game lets go of its headers or binds them again.
+    //
+    // The game's clean-up skips whatever is switched off (read in the IL): BaseBlueprintSelectionPanel.Unbind
+    // unbinds only the headers that are on and then sends every header to the prefab pool; BlueprintCategoryItem.Unbind
+    // does the same with a header's rows; and Bind checks the same flags before unbinding the headers and rows it no
+    // longer needs. A header the search hid would reach the pool with its rows still inside, and the next palette to
+    // take it from the pool binds its own blueprints to those rows by index: a room palette given a header with gadget
+    // rows calls GadgetBlueprintItem.Bind with a room blueprint, which fails in FurnitureBlueprintItem.Bind. A row the
+    // search hid would reach its pool still holding its blueprint, callback and sprite. With everything switched on,
+    // the game unbinds it all with its own code for each kind of row; the Bind postfix applies the search again.
+    //
+    // Only what the search switched off is touched: the headers in Bound were all on when the game bound them, and
+    // between two binds only Apply switches them off (folding switches the header's blueprintsTable, not the header);
+    // the rows come from the same record in DungeonMakerListTools. Unused headers and rows the game keeps switched off
+    // were never recorded and stay off. The folds must be remembered first, as they are read from the bound headers.
+    private static void ShowHidden(BaseBlueprintSelectionPanel panel)
+    {
+        if (!panel || !Bound.TryGetValue(panel, out var categories))
+        {
+            return;
+        }
+
+        foreach (var category in categories.Where(x => x && x.transform.parent == panel.categoriesTable))
+        {
+            // the rows first, so the header's own Unbind finds them switched on
+            DungeonMakerListTools.ShowHiddenRows(category.blueprintsTable);
+
+            if (!category.gameObject.activeSelf)
+            {
+                category.gameObject.SetActive(true);
+            }
+        }
+
+        categories.Clear();
+    }
+
     private static void ApplyAll()
     {
         Palettes.RemoveAll(x => !x);
@@ -218,7 +255,8 @@ public static class BlueprintPaletteSortPatcher
         LayoutRebuilder.ForceRebuildLayoutImmediate(panel.categoriesTable);
     }
 
-    //PATCH: the folds are remembered before the palette lets go of its headers
+    //PATCH: the folds are remembered, and what the search hid is switched back on, before the palette lets go of its
+    //headers
     [HarmonyPatch(typeof(BaseBlueprintSelectionPanel), nameof(BaseBlueprintSelectionPanel.Unbind))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
     [UsedImplicitly]
@@ -228,6 +266,7 @@ public static class BlueprintPaletteSortPatcher
         public static void Prefix(BaseBlueprintSelectionPanel __instance)
         {
             RememberFolds(__instance);
+            ShowHidden(__instance);
         }
     }
 
@@ -238,11 +277,13 @@ public static class BlueprintPaletteSortPatcher
     [UsedImplicitly]
     public static class BaseBlueprintSelectionPanel_Bind
     {
-        // the folds, if the headers are still held (a Bind with no Unbind before it)
+        // the folds, and what the search hid switched back on, if the headers are still held (a Bind with no Unbind
+        // before it, which unbinds the headers and rows it no longer needs only if they are switched on)
         [UsedImplicitly]
         public static void Prefix(BaseBlueprintSelectionPanel __instance)
         {
             RememberFolds(__instance);
+            ShowHidden(__instance);
         }
 
         [UsedImplicitly]

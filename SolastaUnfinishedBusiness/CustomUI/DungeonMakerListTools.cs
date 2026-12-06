@@ -468,6 +468,28 @@ internal static class DungeonMakerListTools
         }
     }
 
+    // Switches back on the rows of this table that the search switched off, and forgets the table's bound rows.
+    // Called right before the game lets go of the rows: its clean-up (e.g. BlueprintCategoryItem.Unbind) unbinds
+    // only the rows that are switched on and then sends every row back to the prefab pool, so a row left switched
+    // off would reach the pool still holding its blueprint, its selection callback and its sprite. Every remembered
+    // row was switched on when the game bound it, and between two binds only Apply switches rows off, so a
+    // remembered row that is off and still in this table is one the search hid; unused pooled rows the game keeps
+    // switched off are never remembered and stay as they are.
+    internal static void ShowHiddenRows(Transform table)
+    {
+        if (!table || !BoundRows.TryGetValue(table, out var rows))
+        {
+            return;
+        }
+
+        foreach (var row in rows.Where(row => row && row.parent == table && !row.gameObject.activeSelf))
+        {
+            row.gameObject.SetActive(true);
+        }
+
+        BoundRows.Remove(table);
+    }
+
     // Orders and filters the rows remembered for this table. name and second give a row's two sort keys; a row
     // is shown when its name or its second key contains the screen's search text. category, if given, is the
     // list's category key, which orders the rows before the main sort does. Returns true when the search left out

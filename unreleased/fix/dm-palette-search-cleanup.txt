@@ -1,0 +1,2 @@
+- Fixed an error in the Dungeon Maker location editor when it opened again after being left with a palette search applied (for example after a Playtest): the hidden categories and blueprints were put away without being cleaned up, and the Rooms palette could then fail to load.
+- Not tested in game yet.
