@@ -54,6 +54,11 @@ public static class SlotStatusTablePatcher
             int spellLevel)
         {
             var character = spellRepertoire?.GetCaster();
+
+            // A box that showed a points cost at an earlier binding gets the game's own face back for its slot
+            // count; a cost drawn below sets the points face again (SpellPointsContext.DisplayCostOnSpellLevelBlocks).
+            SpellPointsFont.Restore(__instance.slotsText);
+
             if (spellLevel == 0 && __instance.cantripLabel != null) // Missing cantrip localization
             {
                 __instance.cantripLabel.Text = Gui.LocalizeSpellLevel(spellLevel);

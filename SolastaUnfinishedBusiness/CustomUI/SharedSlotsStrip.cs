@@ -58,7 +58,7 @@ internal static class SharedSlotsStrip
     // the strip or bar of the open casting panel
     private static GameObject _castingPanelRow;
 
-    private static SpellRepertoireLine LinePrefab => _linePrefab
+    internal static SpellRepertoireLine LinePrefab => _linePrefab
         ? _linePrefab
         // ReSharper disable once Unity.UnknownResource
         : _linePrefab = Resources.Load<GameObject>(LinePrefabPath).GetComponent<SpellRepertoireLine>();
@@ -754,7 +754,7 @@ internal static class SharedSlotsStrip
     }
 
     // Draws the points box into the row: a cell of the strip's kind (the game's slot box background and frame) with
-    // the "Spell Points" caption on the left, the points over the maximum in the level numerals' style on the right,
+    // the "Spell Points" caption on the left, the points over the maximum on the right,
     // and a thin bar along its bottom with two fills (the full one under and the top one, BarFills).
     private static void DrawBar(RectTransform row, int pool, int max)
     {
@@ -846,7 +846,7 @@ internal static class SharedSlotsStrip
         labelRect.pivot = new Vector2(1f, 1f);
         labelRect.anchoredPosition = new Vector2(-PointsBoxInset, -2f);
         labelRect.sizeDelta = new Vector2((PointsBoxWidth / 2) - PointsBoxInset, CellLabelHeight);
-        label.Text = Gui.FormatCurrentOverMax(pool, max);
+        label.Text = $"{pool} / {max}";
 
         var labelText = label.GetComponent<TextMeshProUGUI>();
 
