@@ -34,9 +34,10 @@ namespace SolastaUnfinishedBusiness.CustomUI;
 // one dropdown with one direction arrow (SingleList): choosing one of the list's keys orders the list by that key
 // alone, rows with equal keys in the campaign's order; choosing Default, Name or the second key clears it.
 //
-// The sort and its direction are one saved choice for the three screens (Settings.DungeonMakerListSort and
-// DungeonMakerListSortDescending). The search text belongs to one screen and is emptied when it is shown; a palette's
-// search is kept while the location editor stays open and emptied when it is left (see BlueprintPaletteSortPatcher).
+// The sort and its direction are one saved choice for every bar, the palettes' included (Settings.DungeonMakerListSort
+// and DungeonMakerListSortDescending). The search text belongs to one screen and is emptied when it is shown. A
+// palette's search is kept through the game binding the palette again, a switch to another location and a Playtest,
+// and is emptied when the location editor is closed (see BlueprintPaletteSortPatcher).
 //
 // IT ONLY CHANGES WHAT IS SHOWN. Sorting the campaign's own lists would save the order with the campaign, and
 // auto-start quests, which the game starts in list order, would enter the journal in another order. So the lists
