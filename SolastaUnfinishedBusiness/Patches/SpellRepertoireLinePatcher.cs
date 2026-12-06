@@ -104,9 +104,10 @@ public static class SpellRepertoireLinePatcher
             var repertoire = line.spellRepertoire;
             var slotsGroup = line.uniqueLevelSlotsGroup;
 
-            if (!line.primaryLine || slotsGroup.gameObject.activeSelf ||
+            // the hero checks come first: a creature that isn't a hero (a controlled monster) has no Warlock list
+            if (!SharedSlotsStrip.ShowsStrip(hero) || !SharedSlotsStrip.PactSlotsWithLists(hero) ||
+                !line.primaryLine || slotsGroup.gameObject.activeSelf ||
                 repertoire == null || repertoire != SharedSpellsContext.GetWarlockSpellRepertoire(hero) ||
-                !SharedSlotsStrip.ShowsStrip(hero) || !SharedSlotsStrip.PactSlotsWithLists(hero) ||
                 line.relevantSpellsByLevel.Count == 0 ||
                 line.relevantSpellsByLevel.ContainsKey(SharedSpellsContext.GetWarlockSpellLevel(hero)))
             {

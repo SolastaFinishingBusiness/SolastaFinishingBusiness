@@ -44,6 +44,19 @@ public static class SpellRepertoirePanelPatcher
         }
     }
 
+    [HarmonyPatch(typeof(SpellRepertoirePanel), nameof(SpellRepertoirePanel.Unbind))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class Unbind_Patch
+    {
+        [UsedImplicitly]
+        public static void Postfix(SpellRepertoirePanel __instance)
+        {
+            //PATCH: the shared slots strip or the spell points bar goes with the tab's binding (MULTICLASS, SPELL_POINTS)
+            SharedSlotsStrip.UnbindSheet(__instance);
+        }
+    }
+
     //PATCH: Supports Wizard Mastery and Signature spell features
     //UI allows other spells to be selected so easier to prevent it here
     [HarmonyPatch(typeof(SpellRepertoirePanel), nameof(SpellRepertoirePanel.OnSpellSelectedForPreparation))]

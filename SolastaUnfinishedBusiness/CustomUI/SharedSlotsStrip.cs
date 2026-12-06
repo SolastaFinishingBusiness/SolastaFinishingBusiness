@@ -55,9 +55,6 @@ internal static class SharedSlotsStrip
     // the strip or bar of the open casting panel
     private static GameObject _castingPanelRow;
 
-    // the scroll area's top offset each character sheet panel had before a row took room above it
-    private static readonly Dictionary<SpellRepertoirePanel, Vector2> SheetScrollOffsetMax = new();
-
     private static SpellRepertoireLine LinePrefab => _linePrefab
         ? _linePrefab
         // ReSharper disable once Unity.UnknownResource
@@ -113,13 +110,11 @@ internal static class SharedSlotsStrip
         return SharedSpellsContext.IsSharedSpellList(repertoire) && repertoire.SpellCastingClass != Warlock;
     }
 
-    // Whether the hero gets the points bar: spell points mode, with a pool to show. A hero whose spellcasting gives
-    // no points (a lone Warlock) has no pool, as for the Cast Spell counter.
+    // Whether the hero gets the points bar: a hero in spell points mode, by the mode it holds (which follows the
+    // setting from its next long rest). A hero whose spellcasting gives no points shows 0 / 0.
     internal static bool ShowsBar([CanBeNull] RulesetCharacterHero hero)
     {
-        return hero != null &&
-               hero.IsSpellPointsEnabled() &&
-               (hero.GetMaxSpellPoints() > 0 || SpellPointsContext.GetPoolForDisplay(hero) > 0);
+        return hero != null && hero.IsSpellPointsEnabled();
     }
 
     // Whether the Warlock's pact slots are drawn with the strip's lists on the casting panel: the setting "Display
@@ -254,9 +249,7 @@ internal static class SharedSlotsStrip
     #region Casting panel
 
     // Puts the strip or bar above the casting panel's rows, as the first child of the row holder, and returns it, or
-    // null when the hero gets neither. "warlockHasLine" tells whether a line of the Warlock's list is on the panel:
-    // without one, the pact slots go to a cell at the end of the strip (PactSlotsWithLists). "resized" is called
-    // whenever the row is drawn again, as its width may change.
+    // null when the hero gets neither. "resized" is called whenever the row is drawn again, as its width may change.
     [CanBeNull]
     internal static RectTransform BindCastingPanel(
         SpellSelectionPanel panel, RectTransform holder, float maxWidth, Action resized)
@@ -288,16 +281,49 @@ internal static class SharedSlotsStrip
         _castingPanelRow = null;
     }
 
-    // the pact slots get a cell of the strip when they are drawn with the lists but no line of the Warlock's list is
-    // on the panel to hold them (its level box at the pact slot level, or its slot box: SpellRepertoireLinePatcher)
-    private static bool PactCellWanted(SpellSelectionPanel panel, RulesetCharacterHero hero)
+    // The pact slots get a cell of the strip when they are drawn with the lists (PactSlotsWithLists) and no line of
+    // the Warlock's list on the panel shows them: neither a level box at the pact slot level
+    // (SlotStatusTablePatcher) nor the Warlock's slot box (SpellRepertoireLinePatcher). Read from the lines as they
+    // are bound now, so a line that gains or loses its spells while the panel is open moves the pact slots too.
+    private static bool PactCellWanted(SpellSelectionPanel panel, [CanBeNull] RulesetCharacterHero hero)
     {
+        if (!PactSlotsWithLists(hero) || !ShowsStrip(hero))
+        {
+            return false;
+        }
+
         var warlockRepertoire = SharedSpellsContext.GetWarlockSpellRepertoire(hero);
 
-        return warlockRepertoire != null &&
-               PactSlotsWithLists(hero) &&
-               !panel.spellRepertoireLines.Any(line =>
-                   line && line.gameObject.activeSelf && line.spellRepertoire == warlockRepertoire);
+        if (warlockRepertoire == null)
+        {
+            return false;
+        }
+
+        var pactLevel = SharedSpellsContext.GetWarlockSpellLevel(hero);
+
+        foreach (var line in panel.spellRepertoireLines)
+        {
+            // NOTE: don't use line?. which bypasses Unity object lifetime check
+            if (!line || !line.gameObject.activeSelf || line.spellRepertoire != warlockRepertoire)
+            {
+                continue;
+            }
+
+            if (line.uniqueLevelSlotsGroup.gameObject.activeSelf)
+            {
+                return false;
+            }
+
+            foreach (var box in line.SpellsByLevelBoxes)
+            {
+                if (box && box.spellLevel == pactLevel)
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
     }
 
     #endregion
@@ -306,32 +332,18 @@ internal static class SharedSlotsStrip
 
     // Puts the strip or bar above the spells of a character sheet's spell tab, moving the spells down by its height,
     // or takes it away where the tab gets neither. The strip shows on the tabs of the lists that share slots (the
-    // Warlock's too), the bar on those whose class levels make up the pool (SpellPointsContext.AddsToPool).
+    // Warlock's too), the bar on the tabs of the class lists (the same lists).
     internal static void BindSheet(SpellRepertoirePanel panel)
     {
+        UnbindSheet(panel);
+
         var scroll = (RectTransform)panel.spellsScrollRect.transform;
         var parent = (RectTransform)scroll.parent;
-
-        if (!SheetScrollOffsetMax.TryGetValue(panel, out var offsetMax))
-        {
-            offsetMax = scroll.offsetMax;
-            SheetScrollOffsetMax.Add(panel, offsetMax);
-        }
-
-        var old = parent.Find(RowName);
-
-        // NOTE: don't use old?. which bypasses Unity object lifetime check
-        if (old)
-        {
-            DestroyRow(old.gameObject);
-        }
-
-        scroll.offsetMax = offsetMax;
+        var offsetMax = scroll.offsetMax;
 
         var hero = panel.GuiCharacter?.RulesetCharacterHero;
         var repertoire = panel.SpellRepertoire;
-        var wanted = (ShowsStrip(hero) && SharedSpellsContext.IsSharedSpellList(repertoire)) ||
-                     (ShowsBar(hero) && SpellPointsContext.AddsToPool(repertoire));
+        var wanted = (ShowsStrip(hero) || ShowsBar(hero)) && SharedSpellsContext.IsSharedSpellList(repertoire);
 
         if (!wanted)
         {
@@ -354,6 +366,12 @@ internal static class SharedSlotsStrip
             return;
         }
 
+        // the scroll area's own top, put back when the row goes (UnbindSheet)
+        var sheetRow = panel.gameObject.AddComponent<SheetRow>();
+
+        sheetRow.Row = row.gameObject;
+        sheetRow.ScrollOffsetMax = offsetMax;
+
         // a layout group the parent may have leaves the row where it is put
         row.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
         row.anchorMin = row.anchorMax = new Vector2(0.5f, 0.5f);
@@ -375,6 +393,36 @@ internal static class SharedSlotsStrip
             row.localPosition = topLeft;
             scroll.offsetMax = new Vector2(offsetMax.x, offsetMax.y - row.rect.height - CellSpacing);
         }
+    }
+
+    // Takes a character sheet tab's row away and gives the spells their room back. Run before every bind of the
+    // tab and when it is unbound, so no row stays with a hero the tab no longer shows.
+    internal static void UnbindSheet(SpellRepertoirePanel panel)
+    {
+        // NOTE: don't use panel?. which bypasses Unity object lifetime check
+        if (!panel)
+        {
+            return;
+        }
+
+        foreach (var sheetRow in panel.GetComponents<SheetRow>())
+        {
+            // NOTE: don't use sheetRow.Row?. which bypasses Unity object lifetime check
+            if (sheetRow.Row)
+            {
+                DestroyRow(sheetRow.Row);
+            }
+
+            ((RectTransform)panel.spellsScrollRect.transform).offsetMax = sheetRow.ScrollOffsetMax;
+            Object.DestroyImmediate(sheetRow);
+        }
+    }
+
+    // what a character sheet tab holds while it shows a row: the row and the scroll area's top before it moved
+    internal sealed class SheetRow : MonoBehaviour
+    {
+        internal GameObject Row { get; set; }
+        internal Vector2 ScrollOffsetMax { get; set; }
     }
 
     #endregion
@@ -414,6 +462,7 @@ internal static class SharedSlotsStrip
         var view = row.gameObject.AddComponent<SharedSlotsRowView>();
 
         view.Hero = hero;
+        view.Listen();
         view.Strip = strip;
         view.MaxWidth = maxWidth;
         view.PactCellWanted = pactCellWanted;
@@ -476,6 +525,42 @@ internal static class SharedSlotsStrip
         fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
         return line;
+    }
+
+    // Sets the pips and hover texts of the strip's cells as drawn, when only how many slots are left changed: the
+    // cells are the same, in the same order (the caller checks), so each keeps its place and size.
+    private static void UpdateStrip(RectTransform row, List<StripCell> cells)
+    {
+        var index = 0;
+
+        foreach (RectTransform line in row)
+        {
+            foreach (RectTransform group in line)
+            {
+                if (index >= cells.Count)
+                {
+                    return;
+                }
+
+                var cell = cells[index++];
+                var table = group.Find(LinePrefab.uniqueLevelSlotTable.name);
+
+                for (var i = 0; i < table.childCount; i++)
+                {
+                    var slot = table.GetChild(i).GetComponent<SlotStatus>();
+
+                    slot.Available.gameObject.SetActive(i < cell.Remaining);
+                    slot.Used.gameObject.SetActive(i >= cell.Remaining);
+                }
+
+                var content = CellTooltip(cell);
+
+                foreach (var tooltip in group.GetComponentsInChildren<GuiTooltip>(true))
+                {
+                    tooltip.Content = content;
+                }
+            }
+        }
     }
 
     // Draws the strip's cells into the row, starting a new line under the last one whenever a cell would make a line
@@ -699,22 +784,65 @@ internal static class SharedSlotsStrip
     }
 
     /// <summary>
-    ///     Keeps a strip or bar up to date with its hero. Once per frame it works out a number from everything the
-    ///     row shows (each cell's level and slots, or the pool and its maximum) and draws the row again when that
-    ///     number changed, then calls Resized. Reading the hero's state needs no subscriptions to undo, and drawing
-    ///     only happens when something the row shows has changed.
+    ///     Keeps a strip or bar up to date with its hero. The hero's spell lists raise RepertoireRefreshed whenever
+    ///     their slots change, and in points mode whenever the pool changes (SpellPointsContext.RebuildMarkers), so
+    ///     the view listens to them and looks again at the end of a frame in which one was raised; several in one
+    ///     frame make one look. It also looks once a second, for a change that raised none. A look works out a
+    ///     number from what the row shows (each cell's level and slots, or the pool and its maximum) and draws
+    ///     only when that number changed: in place when the strip keeps the same cells, or anew, then calling
+    ///     Resized, as the row's size may have changed.
     /// </summary>
     internal sealed class SharedSlotsRowView : MonoBehaviour
     {
+        private const float LookEvery = 1f;
+
         internal RulesetCharacterHero Hero { get; set; }
         internal bool Strip { get; set; }
         internal float MaxWidth { get; set; }
         internal Func<bool> PactCellWanted { get; set; }
         internal Action Resized { get; set; }
 
+        private readonly List<RulesetSpellRepertoire> _listened = [];
+        private bool _dirty;
+        private float _nextLook;
         private int _shown;
+        private int _shownCells;
         private int _hash;
+        private bool _withCounts;
         private Action<StripCell> _addToHash;
+
+        // listens to every spell list the hero has now; undone in OnDestroy
+        internal void Listen()
+        {
+            if (Hero == null)
+            {
+                return;
+            }
+
+            foreach (var repertoire in Hero.SpellRepertoires)
+            {
+                repertoire.RepertoireRefreshed += OnRepertoireRefreshed;
+                _listened.Add(repertoire);
+            }
+        }
+
+        private void OnRepertoireRefreshed(RulesetSpellRepertoire repertoire)
+        {
+            _dirty = true;
+        }
+
+        private void OnDestroy()
+        {
+            foreach (var repertoire in _listened)
+            {
+                repertoire.RepertoireRefreshed -= OnRepertoireRefreshed;
+            }
+
+            _listened.Clear();
+            Hero = null;
+            PactCellWanted = null;
+            Resized = null;
+        }
 
         // draws the row now, also when nothing changed
         internal void Draw()
@@ -723,10 +851,11 @@ internal static class SharedSlotsStrip
 
             if (Strip)
             {
-                var cells = CellsOf(Hero, PactCellWanted?.Invoke() == true);
+                var withPactCell = PactCellWanted?.Invoke() == true;
 
-                _shown = Fingerprint(Hero, cells.Count > 0 && cells[cells.Count - 1].Pact);
-                DrawStrip(row, cells, MaxWidth);
+                _shown = Fingerprint(Hero, withPactCell, true);
+                _shownCells = Fingerprint(Hero, withPactCell, false);
+                DrawStrip(row, CellsOf(Hero, withPactCell), MaxWidth);
             }
             else
             {
@@ -738,21 +867,44 @@ internal static class SharedSlotsStrip
             }
 
             LayoutRebuilder.ForceRebuildLayoutImmediate(row);
+            _nextLook = Time.unscaledTime + LookEvery;
         }
 
         private void LateUpdate()
         {
-            if (Hero == null)
+            if (Hero == null || (!_dirty && Time.unscaledTime < _nextLook))
             {
                 return;
             }
 
-            var now = Strip
-                ? Fingerprint(Hero, PactCellWanted?.Invoke() == true)
-                : (SpellPointsContext.GetPoolForDisplay(Hero) * 397) ^ Hero.GetMaxSpellPoints();
+            _dirty = false;
+            _nextLook = Time.unscaledTime + LookEvery;
+
+            if (!Strip)
+            {
+                if (((SpellPointsContext.GetPoolForDisplay(Hero) * 397) ^ Hero.GetMaxSpellPoints()) != _shown)
+                {
+                    Draw();
+                    Resized?.Invoke();
+                }
+
+                return;
+            }
+
+            var withPactCell = PactCellWanted?.Invoke() == true;
+            var now = Fingerprint(Hero, withPactCell, true);
 
             if (now == _shown)
             {
+                return;
+            }
+
+            // the same cells with other counts: only the pips change
+            if (Fingerprint(Hero, withPactCell, false) == _shownCells)
+            {
+                _shown = now;
+                UpdateStrip((RectTransform)transform, CellsOf(Hero, withPactCell));
+
                 return;
             }
 
@@ -760,14 +912,16 @@ internal static class SharedSlotsStrip
             Resized?.Invoke();
         }
 
-        // a number from every cell the strip shows; worked out each frame without allocating
-        private int Fingerprint(RulesetCharacterHero hero, bool withPactCell)
+        // A number from the strip's cells: their levels, sizes and kinds, and with "withCounts" how many slots each
+        // has left.
+        private int Fingerprint(RulesetCharacterHero hero, bool withPactCell, bool withCounts)
         {
+            _withCounts = withCounts;
             _addToHash ??= cell =>
             {
                 _hash = (_hash * 31) + cell.Level;
                 _hash = (_hash * 31) + cell.Max;
-                _hash = (_hash * 31) + cell.Remaining;
+                _hash = (_hash * 31) + (_withCounts ? cell.Remaining : 0);
                 _hash = (_hash * 31) + (cell.Pact ? 1 : 0);
             };
             _hash = 17;
