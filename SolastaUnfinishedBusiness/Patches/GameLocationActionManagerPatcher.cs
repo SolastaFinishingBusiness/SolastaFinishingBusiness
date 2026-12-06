@@ -2,6 +2,8 @@
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
+using System.Reflection;
+using System.Reflection.Emit;
 using HarmonyLib;
 using JetBrains.Annotations;
 using SolastaUnfinishedBusiness.Api.GameExtensions;
@@ -18,6 +20,134 @@ namespace SolastaUnfinishedBusiness.Patches;
 [UsedImplicitly]
 public static class GameLocationActionManagerPatcher
 {
+    //PATCH: a queued action whose explicitly chosen pact slot is gone is refused before it starts
+    // ExecuteActionAsync skips an action that is already aborted (IL_0042-004d) before it changes the save
+    // permissions, marks it executing, announces it, runs it or counts it as an action (IL_0063-012e); the coroutine
+    // then ends normally, so the queue drops the action and the targeting cursor gets its usual callback
+    // (UpdateImpl, FinishActionExecution). The action is marked aborted here, at the coroutine's first step, without
+    // AbortImpl, which is for actions already running.
+    [HarmonyPatch]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class ExecuteActionAsync_MoveNext_Patch
+    {
+        private static FieldInfo _state;
+        private static FieldInfo _action;
+
+        [UsedImplicitly]
+        public static MethodBase TargetMethod()
+        {
+            var type = typeof(GameLocationActionManager).GetNestedTypes(BindingFlags.NonPublic)
+                .First(x => x.Name.StartsWith($"<{nameof(GameLocationActionManager.ExecuteActionAsync)}>"));
+
+            _state = AccessTools.Field(type, "<>1__state");
+            _action = AccessTools.Field(type, "action");
+
+            return AccessTools.Method(type, "MoveNext");
+        }
+
+        [UsedImplicitly]
+        public static void Prefix(object __instance)
+        {
+            if ((int)_state.GetValue(__instance) != 0 ||
+                _action.GetValue(__instance) is not CharacterAction { Aborted: false } action ||
+                !PactChoiceContext.IsStalePactChoice(action.ActionParams))
+            {
+                return;
+            }
+
+            action.Aborted = true;
+            action.AbortReason = CharacterAction.InterruptionType.Failed;
+            PactChoiceContext.RefuseStaleAction(action.ActionParams);
+        }
+    }
+
+    //PATCH: an instant action whose explicitly chosen pact slot is gone is refused before it starts
+    // ExecuteInstantSingleAction makes, announces and runs the action at once (IL_0000-0026), with nothing to skip it.
+    [HarmonyPatch(typeof(GameLocationActionManager), nameof(GameLocationActionManager.ExecuteInstantSingleAction))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class ExecuteInstantSingleAction_Patch
+    {
+        [UsedImplicitly]
+        public static bool Prefix(CharacterActionParams actionParams)
+        {
+            if (!PactChoiceContext.IsStalePactChoice(actionParams))
+            {
+                return true;
+            }
+
+            PactChoiceContext.RefuseStaleAction(actionParams);
+
+            return false;
+        }
+    }
+
+    //PATCH: a reaction whose explicitly chosen pact slot is gone is refused before its action is made
+    // The group asks each request's IsStillValid first (ExecuteReactionRequestGroupAsync IL_0075-007b) and skips one
+    // that isn't to the request's clean-up (IL_02b2-02c0), so no action is made, announced or counted and the other
+    // requests of the group still run. The first IsStillValid call is replaced by one that also refuses a stale pact
+    // choice (and ends its effect and clears its confirmation itself, as the later IsStillValid call stays true).
+    [HarmonyPatch]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class ExecuteReactionRequestGroupAsync_MoveNext_Patch
+    {
+        [UsedImplicitly]
+        public static MethodBase TargetMethod()
+        {
+            return AccessTools.Method(
+                typeof(GameLocationActionManager).GetNestedTypes(BindingFlags.NonPublic)
+                    .First(x => x.Name.StartsWith(
+                        $"<{nameof(GameLocationActionManager.ExecuteReactionRequestGroupAsync)}>")),
+                "MoveNext");
+        }
+
+        private static bool IsStillValidAndPayable(ReactionRequest request)
+        {
+            if (!request.IsStillValid)
+            {
+                return false;
+            }
+
+            if (!PactChoiceContext.IsStalePactChoice(request.ReactionParams))
+            {
+                return true;
+            }
+
+            PactChoiceContext.RefuseStaleAction(request.ReactionParams);
+
+            return false;
+        }
+
+        [UsedImplicitly]
+        public static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+        {
+            var isStillValid = typeof(ReactionRequest).GetProperty(nameof(ReactionRequest.IsStillValid))!.GetGetMethod();
+            var myCheck = new System.Func<ReactionRequest, bool>(IsStillValidAndPayable).Method;
+            var replaced = false;
+
+            foreach (var code in instructions)
+            {
+                if (!replaced && code.Calls(isStillValid))
+                {
+                    replaced = true;
+
+                    yield return new CodeInstruction(OpCodes.Call, myCheck).MoveLabelsFrom(code);
+
+                    continue;
+                }
+
+                yield return code;
+            }
+
+            if (!replaced)
+            {
+                Main.Error("Harmony patch ExecuteReactionRequestGroupAsync: IsStillValid call not found");
+            }
+        }
+    }
+
     //PATCH: forced movement through areas (issue #32, ForcedMovementContext). A push worked out inside ApplyMotionForm
     // is queued here right after. Its cells are tied to these parameters, so they stay with this push however long
     // it waits and whatever other pushes are worked out for the same creature meanwhile.
@@ -104,7 +234,17 @@ public static class GameLocationActionManagerPatcher
         public static bool Prefix(GameLocationActionManager __instance, CharacterActionParams reactionParams)
         {
             //PATCH: replace `SpendSpellSlot` reaction with custom one
-            __instance.AddInterruptRequest(new ReactionRequestSpendSpellSlotExtended(reactionParams));
+            var request = new ReactionRequestSpendSpellSlotExtended(reactionParams);
+
+            // A request with no level that can be chosen is never shown: its rows can come out all unavailable
+            // where the caller's own check found a slot (a slot above the shared progression's highest level and
+            // below the pact level is left out of the rows, MulticlassGameUi.AddAvailableSubLevels; a spell no list
+            // can pay for). Nothing is queued, so the caller's wait ends at once and the reaction counts as not
+            // taken (ReactionValidated stays false).
+            if (request.SubOptionsAvailability.Values.Any(available => available))
+            {
+                __instance.AddInterruptRequest(request);
+            }
 
             return false;
         }
@@ -320,6 +460,40 @@ public static class GameLocationActionManagerPatcher
                 __instance.unstoppableCoroutines.Add(
                     __instance.DelayedProcessAutomatedReactionRequest(reactionRequest));
             }
+        }
+    }
+
+    //PATCH: a reaction confirmed with a choice that can't be paid for is handled as a pass (#129): a spell list or
+    // level that can't pay, the free 2024 Divine Smite already used, an Eldritch Smite with no pact slot left. Every
+    // answer arrives here: the player's through the reaction command on every computer, the AI's and the
+    // automated ones directly (AiLocationManager.DelayedReactionResponse, DelayedProcessAutomatedReactionRequest),
+    // which every computer simulating the battle runs alike. The game's own decline then removes the request, ends
+    // the effect it made for the reaction and tells the request it was turned down; the action that waited for it
+    // goes on. The Shift state registered for the answer is taken, so it can't choose the payer of a later spend.
+    // Requests ReactionChoiceContext doesn't check keep the game's handling.
+    [HarmonyPatch(typeof(GameLocationActionManager), nameof(GameLocationActionManager.ProcessReactionRequest))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class ProcessReactionRequest_Patch
+    {
+        [UsedImplicitly]
+        public static void Prefix(ReactionRequest reactionRequest, ref bool validated)
+        {
+            // what the answer spends at the pact slot level, before its legality is checked: a pact slot the answer
+            // committed to and that is gone by now turns it down (ReactionChoiceContext.IsCurrentChoiceLegal)
+            PactChoiceContext.MarkAnswer(reactionRequest);
+
+            if (!validated ||
+                (ReactionChoiceContext.IsCurrentChoiceLegal(reactionRequest) &&
+                 // also for a slot spent for a feature (a 2014 smite, Arcane Ward), which IsCurrentChoiceLegal
+                 // doesn't check
+                 !PactChoiceContext.IsStalePactChoice(reactionRequest.ReactionParams)))
+            {
+                return;
+            }
+
+            validated = false;
+            SpellPointsContext.TakeShift(reactionRequest.Character?.RulesetCharacter);
         }
     }
 }

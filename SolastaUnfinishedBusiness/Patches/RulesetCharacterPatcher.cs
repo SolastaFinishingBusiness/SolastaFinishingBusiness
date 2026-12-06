@@ -706,6 +706,9 @@ public static class RulesetCharacterPatcher
                     heroUsablePower.remainingUses = usablePower.remainingUses;
                 }
             }
+
+            //PATCH: the spell points pool comes back from the form at 0 or above
+            SpellPointsContext.CopyPoolBetweenForms(monster, __instance);
         }
     }
 
@@ -747,6 +750,120 @@ public static class RulesetCharacterPatcher
         }
     }
 
+    //PATCH: spells a Wizard can cast free at their own level count as usable without a slot left
+    [HarmonyPatch(typeof(RulesetCharacter), "EnumerateUsableSpells")]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class EnumerateUsableSpells_Patch
+    {
+        [UsedImplicitly]
+        public static void Postfix(RulesetCharacter __instance)
+        {
+            SpellPointsContext.AddFreeCastSpells(__instance, __instance.UsableSpells);
+
+            //PATCH: a hero's spell that no spell list can pay for is not usable (a list that can't upcast, with a
+            // use left only above the spell's level), so no reaction prompt opens for it
+            if (__instance is RulesetCharacterHero hero)
+            {
+                ReactionChoiceContext.RemoveUnpayable(hero, __instance.UsableSpells);
+
+                //PATCH: a spell only a Sorcerer's made slot above the list's highest level can pay for is usable too
+                // (the game's scan stops at the list's highest level, IL_021b-0267), so reactions such as Shield or
+                // Counterspell are offered with only that slot left
+                ReactionChoiceContext.AddMadeSlotSpells(hero, __instance.UsableSpells);
+            }
+        }
+    }
+
+    //PATCH: a revive spell's remaining uses are the casts the hero can pay for, one after another
+    // The game adds up the slots left at every level from the spell's up to the list's highest (IL_0031-0066), so a
+    // multiclass caster's single pact slot counts once at each level it is mirrored at, a made slot above the
+    // highest level isn't counted, and the points pool counts as one use per level. The sum (before the material
+    // component cap at IL_0164-0167) is replaced by SpellPointsContext.CountPayableCasts. While the game decides
+    // whether a dead hero is past saving (HasDeadCriticalCharacter, which counts each revive option's uses as it
+    // assigns them, IL_0247-028e), the casts already assigned to the caster's other revive spells are taken off
+    // first, so two revive spells can't both count on the same last slot.
+    [HarmonyPatch(typeof(RulesetCharacter), nameof(RulesetCharacter.ComputeReviveOptionRemainingUses))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class ComputeReviveOptionRemainingUses_Patch
+    {
+        [UsedImplicitly]
+        public static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+        {
+            var codes = instructions.ToList();
+            var min = typeof(Mathf).GetMethod(nameof(Mathf.Min), [typeof(int), typeof(int)]);
+            var payable = new Func<int, RulesetCharacter, SpellDefinition, int>(PayableReviveCasts).Method;
+
+            // the spell branch ends with ldloc.3 (the slot sum), ldloc.s V_4 (the component cap), Mathf.Min
+            for (var i = 2; i < codes.Count; i++)
+            {
+                if (!codes[i].Calls(min) || codes[i - 2].opcode != OpCodes.Ldloc_3)
+                {
+                    continue;
+                }
+
+                codes.InsertRange(i - 1, [
+                    new CodeInstruction(OpCodes.Ldarg_0),
+                    new CodeInstruction(OpCodes.Ldloc_0), // the revive option's spell
+                    new CodeInstruction(OpCodes.Call, payable)
+                ]);
+
+                return codes;
+            }
+
+            Main.Error("Harmony patch RulesetCharacter.ComputeReviveOptionRemainingUses: slot sum not found");
+
+            return codes;
+        }
+
+        private static int PayableReviveCasts(int slotSum, RulesetCharacter caster, SpellDefinition spell)
+        {
+            if (caster is not RulesetCharacterHero hero || !spell)
+            {
+                return slotSum;
+            }
+
+            var earlierCasts = new List<SpellDefinition>();
+
+            if (HasDeadCriticalCharacter_Patch.Running &&
+                ServiceRepository.GetService<IGameLocationCharacterService>() is GameLocationCharacterManager manager)
+            {
+                foreach (var option in caster.ReviveOptionsCache)
+                {
+                    if (option.device == null && option.magicEffect is SpellDefinition other && other != spell &&
+                        manager.usedReviveOptionsCache.TryGetValue(option, out var used))
+                    {
+                        earlierCasts.AddRange(Enumerable.Repeat(other, used));
+                    }
+                }
+            }
+
+            return SpellPointsContext.CountPayableCasts(hero, spell, earlierCasts);
+        }
+    }
+
+    [HarmonyPatch(typeof(GameLocationCharacterManager), nameof(GameLocationCharacterManager.HasDeadCriticalCharacter))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class HasDeadCriticalCharacter_Patch
+    {
+        // set while the game counts revive uses for its "past saving" check (see ComputeReviveOptionRemainingUses_Patch)
+        internal static bool Running { get; private set; }
+
+        [UsedImplicitly]
+        public static void Prefix()
+        {
+            Running = true;
+        }
+
+        [UsedImplicitly]
+        public static void Finalizer()
+        {
+            Running = false;
+        }
+    }
+
     [HarmonyPatch(typeof(RulesetCharacter), nameof(RulesetCharacter.GetLowestSlotLevelAndRepertoireToCastSpell))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
     [UsedImplicitly]
@@ -758,6 +875,48 @@ public static class RulesetCharacterPatcher
             ref int __result,
             ref RulesetSpellRepertoire matchingRepertoire)
         {
+            //PATCH: a spell a Wizard can cast free at its own level is cast at that level through the list that
+            // makes it free. The game looks for the lowest level with a slot left (IL_00f4-012e) and keeps the
+            // first list that has one, so it can find no slot, only a higher one, or a slot of the spell's own
+            // level in an earlier list (a Sorcerer / Wizard with the spell in both): in each case the free cast
+            // is the answer. This method picks the list by itself; a list a caller chose is never passed in.
+            if (spellDefinitionToCast.spellLevel > 0)
+            {
+                var freeCastList = SpellPointsContext.GetFreeCastList(__instance, spellDefinitionToCast);
+
+                if (freeCastList != null)
+                {
+                    matchingRepertoire = freeCastList;
+                    __result = spellDefinitionToCast.SpellLevel;
+
+                    return;
+                }
+
+                //PATCH: a spell the game found no slot for (it scans up to each list's highest level) is paid by a
+                // Sorcerer's made slot above that level when there is one: the first list in the hero's order with
+                // the spell ready and a legal level. Without it Counterspell's check reads level 0
+                // (HandleSpellCast IL_0830-0839) and a reaction spell's effect is built at level 0.
+                if ((__result <= 0 || matchingRepertoire == null) && __instance.GetOriginalHero() is { } hero)
+                {
+                    foreach (var repertoire in hero.SpellRepertoires)
+                    {
+                        if (!SharedSpellsContext.CountsMadeSlots(hero, repertoire) ||
+                            !ReactionChoiceContext.TryLowestLegalLevel(
+                                hero, repertoire, spellDefinitionToCast, out var slotLevel))
+                        {
+                            continue;
+                        }
+
+                        matchingRepertoire = repertoire;
+                        __result = slotLevel;
+
+                        break;
+                    }
+                }
+
+                return;
+            }
+
             //PATCH: game doesn't consider cantrips gained from BonusCantrips feature
             //because of __instance issue Inventor can't use Light cantrip from quick-cast button on UI
             //__instance patch tries to find requested cantrip in repertoire's ExtraSpellsByTag
@@ -1062,19 +1221,91 @@ public static class RulesetCharacterPatcher
         }
     }
 
+    //PATCH: Flexible Casting's new slot is a condition the game inflicts here, from a command every computer runs;
+    //for a hero using spell points it becomes points as soon as the game is done with it
+    [HarmonyPatch(typeof(RulesetCharacter), nameof(RulesetCharacter.CreateSpellSlot))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class CreateSpellSlot_Patch
+    {
+        [UsedImplicitly]
+        public static void Postfix(RulesetCharacter __instance)
+        {
+            SpellPointsContext.ConvertBonusSlotsCarried(__instance);
+        }
+    }
+
     //PATCH: ensures that original character sorcery point pool is in sync with substitute (Multiclass)
     [HarmonyPatch(typeof(RulesetCharacter), nameof(RulesetCharacter.CreateSorceryPoints))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
     [UsedImplicitly]
     public static class CreateSorceryPoints_Patch
     {
+        //PATCH: Flexible Casting's conversion carries the Shift state the player confirmed it with (registered
+        //by the modal, sent with the slot level in multiplayer); the slot the game spends inside is decided with it.
+        //The finalizer closes the scope even when the conversion throws.
+        //PATCH: a conversion sent to spend a pact slot (PactChoiceContext.TakePactConversion) spends a pact slot
+        //whatever Shift or the setting say; with no pact slot left the whole conversion is refused: nothing is spent
+        //or gained, here or for the original hero below, and the Shift state registered for it is taken, so it
+        //can't choose the payer of a later spend.
         [UsedImplicitly]
-        public static void Postfix(RulesetCharacter __instance, int slotLevel, RulesetSpellRepertoire repertoire)
+        public static bool Prefix(RulesetCharacter __instance, out (bool Scoped, bool Pact, bool Refused) __state)
         {
-            if (__instance.OriginalFormCharacter is RulesetCharacterHero hero && hero != __instance)
+            var pact = PactChoiceContext.TakePactConversion();
+
+            if (pact && !SharedSpellsContext.HasPactSlotLeft(__instance.GetOriginalHero()))
             {
-                hero.CreateSorceryPoints(slotLevel, repertoire);
+                SpellPointsContext.TakeShift(__instance);
+                __state = (false, true, true);
+
+                return false;
             }
+
+            SpellPointsContext.BeginShiftSpend(__instance);
+
+            if (pact)
+            {
+                SpellPointsContext.BeginPactOnlySpend();
+            }
+
+            __state = (true, pact, false);
+
+            return true;
+        }
+
+        [UsedImplicitly]
+        public static void Finalizer((bool Scoped, bool Pact, bool Refused) __state)
+        {
+            if (!__state.Scoped)
+            {
+                return;
+            }
+
+            if (__state.Pact)
+            {
+                SpellPointsContext.EndPactOnlySpend();
+            }
+
+            SpellPointsContext.EndShiftSpend();
+        }
+
+        [UsedImplicitly]
+        public static void Postfix(
+            RulesetCharacter __instance, int slotLevel, RulesetSpellRepertoire repertoire,
+            (bool Scoped, bool Pact, bool Refused) __state)
+        {
+            if (__state.Refused ||
+                __instance.OriginalFormCharacter is not RulesetCharacterHero hero || hero == __instance)
+            {
+                return;
+            }
+
+            // The form and its hero share the spell list (SpellRepertoires_Getter_Patch), so the slot is already
+            // spent once by the game's call on the form. Only the sorcery points are counted per character: the
+            // hero's count is lowered here the way RulesetCharacter.CreateSorceryPoints lowers the form's, without
+            // calling it again, which would spend a second slot from the same list.
+            hero.usedSorceryPoints = Math.Max(0, hero.usedSorceryPoints - slotLevel);
+            hero.SorceryPointsAltered?.Invoke(hero, hero.RemainingSorceryPoints, null);
         }
     }
 
@@ -1209,14 +1440,14 @@ public static class RulesetCharacterPatcher
     [UsedImplicitly]
     public static class RecoverMissingSlots_Patch
     {
+        //PATCH: This is what the game's RecoverSpellSlots command runs on every computer. A recovery through a spell
+        // list the spell points pool pays for credits the level the command carries under a reserved key, which
+        // is taken out of the dictionary before the game reads it; the slot counts of that list are left alone
+        // (RulesetSpellRepertoirePatcher.RecoverMissingSlots_Patch).
         [UsedImplicitly]
-        public static void Prefix(RulesetCharacter __instance, Dictionary<int, int> recoveredSlots)
+        public static void Prefix(RulesetSpellRepertoire spellRepertoire, Dictionary<int, int> recoveredSlots)
         {
-            if (__instance.IsSpellPointsEnabled())
-            {
-                __instance.AddSpellPoints(recoveredSlots.Sum(e =>
-                    SpellPointsContext.SpellCostByLevel[e.Key] * e.Value));
-            }
+            SpellPointsContext.CreditRecovery(spellRepertoire, recoveredSlots);
         }
     }
     
@@ -1674,9 +1905,42 @@ public static class RulesetCharacterPatcher
         public static IEnumerable<CodeInstruction> Transpiler([NotNull] IEnumerable<CodeInstruction> instructions)
         {
             //PATCH: make ISpellCastingAffinityProvider from dynamic item properties apply to repertoires
-            return instructions.ReplaceEnumerateFeaturesToBrowse<ISpellCastingAffinityProvider>(
+            var codes = instructions.ReplaceEnumerateFeaturesToBrowse<ISpellCastingAffinityProvider>(
                 "RulesetCharacter.RefreshSpellRepertoires",
-                EnumerateFeaturesFromItems<ISpellCastingAffinityProvider>);
+                EnumerateFeaturesFromItems<ISpellCastingAffinityProvider>).ToList();
+
+            //PATCH: each spell list's ComputeSpellSlots (IL_0059-0060: ldloc.1 repertoire, ldarg.0, get_FeaturesToBrowse)
+            // gets SharedSpellsContext.FeaturesForSlotsOf(this, repertoire) instead of the whole feature list, so a
+            // slot made by a Sorcerer adds no use to a racial or feat list
+            var getFeatures = typeof(RulesetActor).GetProperty(nameof(RulesetActor.FeaturesToBrowse))!.GetGetMethod();
+            var computeSlots = typeof(RulesetSpellRepertoire).GetMethod(nameof(RulesetSpellRepertoire.ComputeSpellSlots));
+            var featuresForSlots = new Func<RulesetActor, RulesetSpellRepertoire, List<FeatureDefinition>>(
+                SharedSpellsContext.FeaturesForSlotsOf).Method;
+            var replaced = false;
+
+            for (var i = 2; i + 1 < codes.Count; i++)
+            {
+                if (!codes[i].Calls(getFeatures) || !codes[i + 1].Calls(computeSlots) || !codes[i - 2].IsLdloc())
+                {
+                    continue;
+                }
+
+                var repertoireLoad =
+                    new CodeInstruction(codes[i - 2].opcode, codes[i - 2].operand).MoveLabelsFrom(codes[i]);
+
+                codes[i] = new CodeInstruction(OpCodes.Call, featuresForSlots);
+                codes.Insert(i, repertoireLoad);
+                replaced = true;
+
+                break;
+            }
+
+            if (!replaced)
+            {
+                Main.Error("Harmony patch RulesetCharacter.RefreshSpellRepertoires: ComputeSpellSlots call not found");
+            }
+
+            return codes;
         }
 
         [UsedImplicitly]
@@ -1687,12 +1951,6 @@ public static class RulesetCharacterPatcher
             if (hero != null)
             {
                 SpellPointsContext.BindRepertoires(hero);
-            }
-
-            if (hero.IsSpellPointsEnabled())
-            {
-                SpellPointsContext.ConvertAdditionalSlotsIntoSpellPointsBeforeRefreshSpellRepertoire(
-                    __instance.GetOriginalHero());
             }
         }
 
@@ -1743,11 +2001,9 @@ public static class RulesetCharacterPatcher
                 slots[i] += SharedSpellsContext.GetWarlockMaxSlots(hero);
             }
 
-            // reassign slots back to repertoires except for race ones
-            foreach (var spellRepertoire in hero.SpellRepertoires
-                         .Where(x => x.SpellCastingFeature.SpellCastingOrigin
-                             is FeatureDefinitionCastSpell.CastingOrigin.Class
-                             or FeatureDefinitionCastSpell.CastingOrigin.Subclass))
+            // reassign slots back to the spell lists that share them; a racial list and a class list with no
+            // caster progression keep the slots the game computed for them
+            foreach (var spellRepertoire in SharedSpellsContext.GetSharedSpellLists(hero))
             {
                 spellRepertoire.spellsSlotCapacities = slots.DeepCopy();
                 spellRepertoire.RepertoireRefreshed?.Invoke(spellRepertoire);
@@ -1768,6 +2024,16 @@ public static class RulesetCharacterPatcher
             bool canOnlyUseCantrips)
         {
             if (__result) { return; }
+
+            //PATCH: a spell a Wizard can cast free at its own level (Spell Mastery, an unused Signature Spell)
+            // needs no slot, so it keeps the Cast Spell action of its casting time available. The game asks for a
+            // slot of the spell's level or above (IL_005c-0066). Not when only cantrips may be cast.
+            if (!canOnlyUseCantrips && SpellPointsContext.HasFreeCastOfActionType(__instance, actionType))
+            {
+                __result = true;
+
+                return;
+            }
 
             if (actionType != ActionType.Bonus) { return; }
 
@@ -1846,8 +2112,16 @@ public static class RulesetCharacterPatcher
         // Binding a Pact of the Chain familiar recovers on a short or long rest: the game's ApplyRest resets the
         // shared Bind Chain count on every rest (IL_0155-0171), and the recharge label
         // (Rules/&RateBindChainFormatTitle in the translations) says so.
+        //PATCH: notes before the rest whether it gives spell points back, for the list of what the rest recovers
+        // (SPELL_POINTS). A real rest has already refilled the pool by the time the postfix runs.
         [UsedImplicitly]
-        public static void Postfix(RulesetCharacter __instance, RestType restType, bool simulate)
+        public static void Prefix(RulesetCharacter __instance, RestType restType, out bool __state)
+        {
+            __state = SpellPointsContext.RestRecoversPoints(__instance, restType);
+        }
+
+        [UsedImplicitly]
+        public static void Postfix(RulesetCharacter __instance, RestType restType, bool simulate, bool __state)
         {
             //PATCH: update usage for power pools
             if (!simulate)
@@ -1860,11 +2134,33 @@ public static class RulesetCharacterPatcher
 
             // The player isn't recharging the shared pool features, just the pool.
             // Hide the features that use the pool from the UI.
+            // The spell points variant's once-per-rest powers are bookkeeping with nothing to show either. This
+            // only edits the list of what the rest recovers, so it is the same for a simulated rest.
             foreach (var feature in __instance.RecoveredFeatures
-                         .Where(f => f is FeatureDefinitionPowerSharedPool)
+                         .Where(f => f is FeatureDefinitionPowerSharedPool ||
+                                     SpellPointsContext.IsHiddenRestRecharge(f))
                          .ToArray())
             {
                 __instance.RecoveredFeatures.Remove(feature);
+            }
+
+            //PATCH: the spell points pool is listed exactly when the rest gives points back (SPELL_POINTS).
+            // The game lists a power when its remaining uses are below the maximum stored on the usable power
+            // (RulesetCharacter.ApplyRest IL_0048-006b). For the pool that stored value is the power's fixed uses,
+            // 0: the pool's size comes from the hero's caster levels (GetMaxUsesOfPower). So the game by itself
+            // doesn't list the pool when points are spent. The entry is made here from the pool's real size, and
+            // one the game adds from a stored maximum that isn't that size is taken out, so a hero with no pool
+            // (a lone Warlock) is never told spell points come back. Like the edit above, this only touches the
+            // list the rest screens read.
+            var listsPool = __instance.RecoveredFeatures.Contains(SpellPointsContext.PowerSpellPoints);
+
+            if (listsPool && !__state)
+            {
+                __instance.RecoveredFeatures.Remove(SpellPointsContext.PowerSpellPoints);
+            }
+            else if (!listsPool && __state)
+            {
+                __instance.RecoveredFeatures.Add(SpellPointsContext.PowerSpellPoints);
             }
 
             //PATCH: support for invocations that recharge on short rest (like Fey Teleportation feat)
@@ -1988,33 +2284,28 @@ public static class RulesetCharacterPatcher
             RulesetCharacter rulesetCharacter,
             RestType restType)
         {
-            if (restType == RestType.LongRest
-                || rulesetCharacter is not RulesetCharacterHero hero
-                || !SharedSpellsContext.IsMulticaster(hero))
+            if (restType == RestType.LongRest)
             {
                 rulesetCharacter.RestoreAllSpellSlots();
 
                 return;
             }
 
-            var warlockSpellLevel = SharedSpellsContext.GetWarlockSpellLevel(hero);
-            var warlockUsedSlots = SharedSpellsContext.GetWarlockUsedSlots(hero);
-
-            foreach (var spellRepertoire in hero.SpellRepertoires
-                         .Where(x => x.SpellCastingFeature.SpellCastingOrigin
-                             is FeatureDefinitionCastSpell.CastingOrigin.Class
-                             or FeatureDefinitionCastSpell.CastingOrigin.Subclass))
+            // A short rest. The game calls this for each spell list whose slots recharge on a short rest
+            // (RulesetCharacter.ApplyRest IL_0431-045d), and only that list is restored: a racial list or another
+            // class's list that recharges on a long rest keeps what it has used.
+            if (rulesetCharacter is not RulesetCharacterHero hero
+                || !SharedSpellsContext.IsMulticaster(hero)
+                || __instance != SharedSpellsContext.GetWarlockSpellRepertoire(hero))
             {
-                for (var i = SharedSpellsContext.PactMagicSlotsTab; i <= warlockSpellLevel; i++)
-                {
-                    if (spellRepertoire.usedSpellsSlots.ContainsKey(i))
-                    {
-                        spellRepertoire.usedSpellsSlots[i] -= warlockUsedSlots;
-                    }
-                }
+                __instance.RestoreAllSpellSlots();
 
-                spellRepertoire.RepertoireRefreshed?.Invoke(spellRepertoire);
+                return;
             }
+
+            // The Warlock's list of a multiclass caster also holds the shared slots, which a short rest doesn't
+            // give back: only the pact slots spent are taken off, in every list that shares them.
+            SharedSpellsContext.RestorePactSlots(hero, SharedSpellsContext.GetWarlockUsedSlots(hero));
         }
     }
 
@@ -2538,6 +2829,12 @@ public static class RulesetCharacterPatcher
         [UsedImplicitly]
         public static void Postfix(RulesetCharacter __instance)
         {
+            //PATCH: a shape-changed form saved with its copy of the spell points pool below 0 gets it back at 0
+            if (__instance is RulesetCharacterMonster monster)
+            {
+                SpellPointsContext.RepairFormPool(monster);
+            }
+
             if (__instance is not RulesetCharacterHero hero)
             {
                 return;
@@ -2568,7 +2865,8 @@ public static class RulesetCharacterPatcher
             if (featureDefinitionPowers.Any(x => hero.GetPowerFromDefinition(x) == null))
             {
                 Main.Info($"Hero [{hero.Name}] had missing powers, granting them");
-                hero.GrantPowers();
+                // the rebuild recharges every power; the spell points state loaded above is kept
+                SpellPointsContext.GrantPowersKeepingSpellPoints(hero, true);
             }
 
             //BUGFIX: fix Sorcerer Child of the Rift missing PowerSorcererChildRiftRiftwalkDamage at 14th
@@ -2897,7 +3195,13 @@ public static class RulesetCharacterPatcher
         [UsedImplicitly]
         public static bool Prefix(RulesetCharacter __instance, RulesetEffectSpell activeSpell)
         {
-            if (CastsWithoutSlot.TryGetValue(activeSpell, out _))
+            //PATCH: The Shift state registered for this cast is taken here, whatever ends up paying, so a cast
+            //that spends no slot (marked free, slot kept by the roll, a free cast) can't leave it for a later one.
+            var shift = SpellPointsContext.TakeShift(__instance);
+
+            // a cast marked as spending no slot pays nothing and rolls nothing
+            if (SpellPointsContext.GetExplicitPayment(__instance, activeSpell) ==
+                SpellPointsContext.ExplicitPayment.FreeCast)
             {
                 __instance.AccountUsedMagicAndPower(activeSpell.SlotLevel);
 
@@ -2943,19 +3247,51 @@ public static class RulesetCharacterPatcher
                 }
                 else
                 {
-                    //BEGIN PATCH: supports Wizard Spell Mastery and Signature Spells
-                    if (!Level20Context.WizardSpellMastery.ShouldConsumeSlot(__instance, activeSpell))
+                    //PATCH: the cast is paid by what SpellPointsContext says pays for it. The question is asked
+                    //only here, after the roll to keep the slot failed, so a kept slot uses up no free cast.
+                    switch (SpellPointsContext.GetExplicitPayment(__instance, activeSpell))
                     {
-                        return false;
-                    }
+                        //PATCH: supports Wizard Spell Mastery and Signature Spells
+                        case SpellPointsContext.ExplicitPayment.SpellMastery:
+                            Level20Context.WizardSpellMastery.UseFreeCast(__instance);
 
-                    if (!Level20Context.WizardSignatureSpells.ShouldConsumeSlot(__instance, activeSpell))
-                    {
-                        return false;
-                    }
-                    //END PATCH
+                            return false;
+                        case SpellPointsContext.ExplicitPayment.SignatureSpells:
+                            Level20Context.WizardSignatureSpells.UseFreeCast(__instance, activeSpell);
 
-                    activeSpell.SpellRepertoire.SpendSpellSlot(activeSpell.SlotLevel);
+                            return false;
+                        // the spell list pays: with its own slots, a pact slot, shared slots or spell points
+                        case SpellPointsContext.ExplicitPayment.None:
+                            //PATCH: a cast of the explicit pact slot choice spends a pact slot, whatever Shift, the
+                            // "pact slots first" setting or the payer rule say; with none left it spends nothing (the
+                            // payment check refuses such a cast before it starts)
+                            if (PactChoiceContext.IsPactCast(activeSpell))
+                            {
+                                if (__instance.GetOriginalHero() is { } pactHero &&
+                                    SharedSpellsContext.HasPactSlotLeft(pactHero))
+                                {
+                                    SpellPointsContext.BeginPactOnlySpend();
+
+                                    try
+                                    {
+                                        SpellPointsContext.SpendSlotForCast(activeSpell, shift);
+                                    }
+                                    finally
+                                    {
+                                        SpellPointsContext.EndPactOnlySpend();
+                                    }
+                                }
+
+                                break;
+                            }
+
+                            SpellPointsContext.SpendSlotForCast(activeSpell, shift);
+
+                            break;
+                        // An item, an invocation and Mystic Arcanum are spent by the game before it calls this
+                        // method (CharacterActionCastSpell.SpendMagicEffectUses, RulesetCharacter.CastSpell), and
+                        // a spell without a spell list has no slot to spend.
+                    }
                 }
             }
 

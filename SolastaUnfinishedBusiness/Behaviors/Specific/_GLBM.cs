@@ -1050,10 +1050,9 @@ internal static class GLBM
                                         NotificationTag: InvocationsBuilders.EldritchSmiteTag
                                     })
                                 {
-                                    var pactMagicMaxSlots = SharedSpellsContext.GetWarlockMaxSlots(hero);
-                                    var pactMagicUsedSlots = SharedSpellsContext.GetWarlockUsedSlots(hero);
-
-                                    remaining = pactMagicMaxSlots - pactMagicUsedSlots;
+                                    // the same test as its slot row and its confirmation
+                                    // (ReactionRequestSpendSpellSlotExtended, ReactionChoiceContext)
+                                    remaining = SharedSpellsContext.HasPactSlotLeft(hero) ? 1 : 0;
                                 }
 
                                 if (remaining <= 0)
@@ -1065,6 +1064,19 @@ internal static class GLBM
                                 atLeastOneSpellSlotAvailable = true;
 
                                 break;
+                            }
+
+                            // a slot a Sorcerer made above the list's highest level pays too (not Eldritch Smite,
+                            // which spends pact slots only)
+                            if (!atLeastOneSpellSlotAvailable &&
+                                featureDefinition is not FeatureDefinitionAdditionalDamage
+                                {
+                                    NotificationTag: InvocationsBuilders.EldritchSmiteTag
+                                } &&
+                                spellRepertoire.HasMadeSlotAboveHighestLevel())
+                            {
+                                selectedSpellRepertoire = spellRepertoire;
+                                atLeastOneSpellSlotAvailable = true;
                             }
 
                             if (!atLeastOneSpellSlotAvailable)

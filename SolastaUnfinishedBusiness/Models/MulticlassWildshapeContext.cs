@@ -119,6 +119,9 @@ internal static class MulticlassWildshapeContext
                 monsterUsablePower.remainingUses = usablePower.remainingUses;
             }
         }
+
+        // the form's copy of the spell points pool starts at 0 or above
+        SpellPointsContext.CopyPoolBetweenForms(hero, monster);
     }
 
     private static void UpdateAttributeModifiers(RulesetCharacterMonster monster, bool keepMentalAbilityScores)

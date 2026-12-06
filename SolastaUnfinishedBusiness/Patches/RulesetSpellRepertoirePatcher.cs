@@ -122,77 +122,73 @@ public static class RulesetSpellRepertoirePatcher
             repertoire.RepertoireRefreshed?.Invoke(repertoire);
         }
 
+        // Spends a slot of "slotLevel" through this spell list. Every spend arrives here: a cast with no explicit
+        // payment (RulesetCharacter.SpendSpellSlot), the game's own slot costs (the Spend Spell Slot action,
+        // powers that cost a slot, Flexible Casting, invocations) and the mod's feature costs. What is spent is
+        // decided by SpellPointsContext.WhatPays alone, so displays that ask the same question match it.
         private static void SpendSpellSlot(RulesetSpellRepertoire __instance, int slotLevel)
         {
-            // cantrips don't have usage
-            if (slotLevel == 0)
+            // the caster's original hero: a shape-changed form isn't a hero and isn't in spell points mode
+            var hero = __instance.GetCaster()?.GetOriginalHero();
+
+            // Eldritch Smite and the invocations that consume a spell slot spend one Warlock pact slot, written the
+            // way the hero keeps it: a lone Warlock's own slot at the pact slot level, or the pact slot counted in
+            // every shared spell list of a multiclass caster (SpendWarlockSlots). Shift, the "spend pact slots
+            // first" setting and spell points don't choose here.
+            if (SpellPointsContext.PactOnlySpend &&
+                hero != null &&
+                SharedSpellsContext.GetWarlockSpellRepertoire(hero) is { } warlockRepertoire)
             {
-                return;
-            }
-
-            var character = __instance.GetCaster();
-
-            // vanilla behavior if a race or monster origin
-            if (__instance.SpellCastingFeature.SpellCastingOrigin
-                is FeatureDefinitionCastSpell.CastingOrigin.Race
-                or FeatureDefinitionCastSpell.CastingOrigin.Monster)
-            {
-                ConsumeSlot(__instance, slotLevel);
-
-                return;
-            }
-
-            var hero = character as RulesetCharacterHero;
-
-            RulesetSpellRepertoire warlockSpellRepertoire = null;
-
-            if (hero != null)
-            {
-                warlockSpellRepertoire = SharedSpellsContext.GetWarlockSpellRepertoire(hero);
-            }
-
-            // handle single caster scenarios both alternate system and vanilla
-            if (!SharedSpellsContext.IsMulticaster(hero))
-            {
-                if (hero.IsSpellPointsEnabled() &&
-                    warlockSpellRepertoire == null)
+                if (SharedSpellsContext.IsMulticaster(hero))
                 {
-                    SpellPointsContext.ConsumeSlotsAtLevelsPointsCannotCastAnymore(hero, __instance, slotLevel);
+                    foreach (var spellRepertoire in SharedSpellsContext.GetSharedSpellLists(hero))
+                    {
+                        SpendWarlockSlots(spellRepertoire, hero);
+                    }
                 }
                 else
                 {
-                    ConsumeSlot(__instance, slotLevel);
+                    ConsumeSlot(warlockRepertoire, SharedSpellsContext.GetWarlockSpellLevel(hero));
                 }
 
                 return;
             }
 
-            // handles MC non-Warlock
-            if (warlockSpellRepertoire == null)
+            // Shift counts only for a spend whose command carries it (a cast, the Spend Spell Slot action, Flexible
+            // Casting), which hands it over through SpellPointsContext. Every other spend that arrives here is
+            // decided with Shift up and leaves the state registered on the character alone.
+            switch (SpellPointsContext.WhatPays(__instance, slotLevel, SpellPointsContext.SpendShift))
             {
-                var consume = true;
+                case SpellPointsContext.SpellPayer.OwnSlots:
+                    ConsumeSlot(__instance, slotLevel);
 
-                foreach (var spellRepertoire in character.SpellRepertoires
-                             .Where(x => x.SpellCastingFeature.SpellCastingOrigin !=
-                                         FeatureDefinitionCastSpell.CastingOrigin.Race))
-                {
-                    if (hero.IsSpellPointsEnabled())
-                    {
-                        SpellPointsContext.ConsumeSlotsAtLevelsPointsCannotCastAnymore(
-                            character, spellRepertoire, slotLevel, consume, true);
-
-                        consume = false;
-                    }
-                    else
+                    break;
+                // A multiclass caster's slots are counted in every spell list that shares them. A racial list and
+                // a class list with no caster progression keep their own counts.
+                case SpellPointsContext.SpellPayer.SharedSlots:
+                    foreach (var spellRepertoire in SharedSpellsContext.GetSharedSpellLists(hero))
                     {
                         ConsumeSlot(spellRepertoire, slotLevel);
                     }
-                }
-            }
-            // handles MC Warlock
-            else
-            {
-                SpendMulticasterWarlockSlots(__instance, hero, slotLevel);
+
+                    break;
+                // a pact slot is counted the same way, at every level up to the pact slot level
+                case SpellPointsContext.SpellPayer.PactSlots:
+                    foreach (var spellRepertoire in SharedSpellsContext.GetSharedSpellLists(hero))
+                    {
+                        SpendWarlockSlots(spellRepertoire, hero);
+                    }
+
+                    break;
+                case SpellPointsContext.SpellPayer.SpellPoints:
+                    SpellPointsContext.SpendSpellPoints(hero, __instance, slotLevel);
+
+                    break;
+                // a cantrip spends nothing, and an explicit payment never comes through a spell list
+                case SpellPointsContext.SpellPayer.Nothing:
+                case SpellPointsContext.SpellPayer.Explicit:
+                default:
+                    break;
             }
         }
 
@@ -216,70 +212,6 @@ public static class RulesetSpellRepertoirePatcher
 
             rulesetSpellRepertoire.RepertoireRefreshed?.Invoke(rulesetSpellRepertoire);
         }
-
-        private static void SpendMulticasterWarlockSlots(
-            RulesetSpellRepertoire __instance, RulesetCharacterHero hero, int slotLevel)
-        {
-            var pactMaxSlots = SharedSpellsContext.GetWarlockMaxSlots(hero);
-            var pactUsedSlots = SharedSpellsContext.GetWarlockUsedSlots(hero);
-
-            var warlockSpellLevel = SharedSpellsContext.GetWarlockSpellLevel(hero);
-            var canConsumePactSlot = pactMaxSlots - pactUsedSlots > 0 &&
-                                     (!Main.Settings.AlwaysSpendPactSlotsFirst && slotLevel <= warlockSpellLevel ||
-                                        slotLevel == warlockSpellLevel);
-
-            __instance.GetSlotsNumber(slotLevel, out var totalRemainingSlots, out var totalMaxSlots);
-
-            var totalUsedSlots = totalMaxSlots - totalRemainingSlots;
-            var sharedMaxSlots = totalMaxSlots - pactMaxSlots;
-            var sharedUsedSlots = totalUsedSlots - pactUsedSlots;
-
-            // collect shift key state registered on spell activation box, reaction, and flexible casting modals
-            var glc = GameLocationCharacter.GetFromActor(hero);
-            var wasShiftPressed = glc.GetAndClearShiftState();
-
-            // determine if a pact slot should be forced
-            var forceConsumePactSlot = sharedUsedSlots == sharedMaxSlots ||
-                                       Main.Settings.AlwaysSpendPactSlotsFirst ||
-                                       (__instance.SpellCastingClass !=
-                                           DatabaseHelper.CharacterClassDefinitions.Warlock && wasShiftPressed) ||
-                                       (__instance.SpellCastingClass ==
-                                           DatabaseHelper.CharacterClassDefinitions.Warlock && !wasShiftPressed);
-
-            // uses short rest slots across all non race repertoires
-            if (canConsumePactSlot && forceConsumePactSlot)
-            {
-                foreach (var spellRepertoire in hero.SpellRepertoires
-                             .Where(x => x.SpellCastingFeature.SpellCastingOrigin !=
-                                         FeatureDefinitionCastSpell.CastingOrigin.Race))
-                {
-                    SpendWarlockSlots(spellRepertoire, hero);
-                }
-            }
-
-            // otherwise uses long rest slots across all non-race repertoires
-            else
-            {
-                var consume = true;
-
-                foreach (var spellRepertoire in hero.SpellRepertoires
-                             .Where(x => x.SpellCastingFeature.SpellCastingOrigin !=
-                                         FeatureDefinitionCastSpell.CastingOrigin.Race))
-                {
-                    if (hero.IsSpellPointsEnabled())
-                    {
-                        SpellPointsContext.ConsumeSlotsAtLevelsPointsCannotCastAnymore(
-                            hero, spellRepertoire, slotLevel, consume, true);
-
-                        consume = false;
-                    }
-                    else
-                    {
-                        ConsumeSlot(spellRepertoire, slotLevel);
-                    }
-                }
-            }
-        }
     }
 
     //PATCH: handles all different scenarios to determine max spell level
@@ -297,8 +229,8 @@ public static class RulesetSpellRepertoirePatcher
                 return;
             }
 
-            if (__instance.SpellCastingFeature.SpellCastingOrigin is FeatureDefinitionCastSpell.CastingOrigin.Race
-                or FeatureDefinitionCastSpell.CastingOrigin.Monster)
+            // only a spell list that shares a multiclass caster's slots is handled here
+            if (!SharedSpellsContext.IsSharedSpellList(__instance))
             {
                 return;
             }
@@ -331,8 +263,8 @@ public static class RulesetSpellRepertoirePatcher
         [UsedImplicitly]
         public static bool Prefix(RulesetSpellRepertoire __instance, Dictionary<int, int> recoveredSlots)
         {
-            if (__instance.SpellCastingFeature.SpellCastingOrigin is FeatureDefinitionCastSpell.CastingOrigin.Race
-                or FeatureDefinitionCastSpell.CastingOrigin.Monster)
+            // only a spell list that shares a multiclass caster's slots is handled here
+            if (!SharedSpellsContext.IsSharedSpellList(__instance))
             {
                 return true;
             }
@@ -342,12 +274,29 @@ public static class RulesetSpellRepertoirePatcher
                 return true;
             }
 
+            // A recovery through the Warlock's list gives pact slots back, with spell slots or spell points, for a
+            // lone Warlock or a multiclass one. The slots picked only say how many: a pact slot is counted at
+            // several entries of the table, which RestorePactSlots lowers together.
+            if (__instance == SharedSpellsContext.GetWarlockSpellRepertoire(hero))
+            {
+                SharedSpellsContext.RestorePactSlots(hero, recoveredSlots.Values.Where(x => x > 0).Sum());
+
+                return false;
+            }
+
+            // A recovery that gives spell points changes no slot count: with spell points the counts are markers
+            // worked out from the pool, which RulesetCharacter.RecoverMissingSlots has just credited.
+            if (SpellPointsContext.RecoversPoints(__instance))
+            {
+                return false;
+            }
+
             if (!SharedSpellsContext.IsMulticaster(hero))
             {
                 return true;
             }
 
-            foreach (var spellRepertoire in hero.SpellRepertoires)
+            foreach (var spellRepertoire in SharedSpellsContext.GetSharedSpellLists(hero))
             {
                 var usedSpellsSlots = spellRepertoire.usedSpellsSlots;
 
@@ -374,36 +323,188 @@ public static class RulesetSpellRepertoirePatcher
     [UsedImplicitly]
     public static class CanUpcastSpell_Patch
     {
+        // Whether the levels between the shared spell level and the pact slot level are taken out of this list's
+        // upcast choices: a non-Warlock spell list of a multiclass caster with Warlock levels above its shared
+        // level.
+        private static bool RemovesGapLevels(RulesetSpellRepertoire repertoire, out int from, out int to)
+        {
+            from = to = 0;
+
+            // only a spell list that shares a multiclass caster's slots is handled here
+            if (!SharedSpellsContext.IsSharedSpellList(repertoire) ||
+                repertoire.SpellCastingClass == DatabaseHelper.CharacterClassDefinitions.Warlock ||
+                repertoire.GetCaster() is not RulesetCharacterHero hero ||
+                !SharedSpellsContext.IsMulticaster(hero))
+            {
+                return false;
+            }
+
+            from = SharedSpellsContext.GetSharedSpellLevel(hero) + 1;
+            to = SharedSpellsContext.GetWarlockSpellLevel(hero) - 1;
+
+            return from <= to;
+        }
+
+        // The game also asks without a list, only to know whether any upcast exists (CanUpcastSpell IL_006c-0079
+        // then returns at the first level with a slot). Where the postfix below would take levels away, that
+        // answer could count a removed level, so it is asked again with a list and the postfix's result is used.
+        [UsedImplicitly]
+        public static bool Prefix(
+            RulesetSpellRepertoire __instance,
+            SpellDefinition spellDefinition,
+            List<int> availableSlotLevels,
+            ref bool __result)
+        {
+            // A spell list whose casting feature can't upcast (a Tiefling's racial Hellish Rebuke) has no upcast
+            // choices, also on a hero who has higher-level uses of it: asked with or without a list. The casting
+            // panel only asks this for lists with unique level slots (SpellActivationBox.BindSpell), but every
+            // other reader gets the same answer.
+            if (ReactionChoiceContext.IsFixedLevel(__instance))
+            {
+                availableSlotLevels?.Clear();
+                __result = false;
+
+                return false;
+            }
+
+            if (availableSlotLevels != null || !ChangesLevels(__instance))
+            {
+                return true;
+            }
+
+            __result = __instance.CanUpcastSpell(spellDefinition, []);
+
+            return false;
+        }
+
+        // Whether the postfix below may change the game's list for this spell list: the gap levels of a multiclass
+        // caster, a Sorcerer's made slots, or a multiclass Warlock list's levels only the pact count fills.
+        private static bool ChangesLevels(RulesetSpellRepertoire repertoire)
+        {
+            if (RemovesGapLevels(repertoire, out _, out _))
+            {
+                return true;
+            }
+
+            var hero = repertoire.GetCaster()?.GetOriginalHero();
+
+            return DropsPactOnlyLevels(hero, repertoire) ||
+                   (SharedSpellsContext.CountsMadeSlots(hero, repertoire) &&
+                    Enumerable.Range(1, SharedSpellsContext.MaxMadeSlotLevel)
+                        .Any(level => SharedSpellsContext.MadeSlotConditionsAt(hero, level) > 0));
+        }
+
+        // A multiclass caster's Warlock list with "pact slots first" off: the pact slots are counted at every level
+        // up to their own, so the game's list (IL_005c-0076) offers each of those levels by the pact count alone.
+        // Upcasting a Warlock spell with a pact slot to a level below the pact level gains nothing over the pact
+        // level itself, so such a level is kept only when something else can pay there (shared or made slots).
+        private static bool DropsPactOnlyLevels([CanBeNull] RulesetCharacterHero hero, RulesetSpellRepertoire repertoire)
+        {
+            return hero != null &&
+                   !Main.Settings.AlwaysSpendPactSlotsFirst &&
+                   SharedSpellsContext.IsMulticaster(hero) &&
+                   repertoire == SharedSpellsContext.GetWarlockSpellRepertoire(hero);
+        }
+
+        // Shapes the game's upcast levels (filled only when a list is passed):
+        // - a multiclass caster's non-Warlock list loses the levels between its shared level and the pact slot level
+        //   (only the pact count fills them), except a level holding a Sorcerer's made slot;
+        // - a level above the list's highest that holds a made slot (SharedSpellsContext.HasMadeSlotAt) is added:
+        //   the game's ceiling comes from the slot counts (IL_0009-0037), so it can stop below it;
+        // - a multiclass Warlock list keeps a level below the pact slot level only when shared or made slots are
+        //   left there (DropsPactOnlyLevels).
+        // The result holds each level once, in order, every one above the spell's level.
         [UsedImplicitly]
         public static void Postfix(
             RulesetSpellRepertoire __instance,
-            List<int> availableSlotLevels)
+            SpellDefinition spellDefinition,
+            List<int> availableSlotLevels,
+            ref bool __result)
         {
-            if (__instance.SpellCastingFeature.SpellCastingOrigin is FeatureDefinitionCastSpell.CastingOrigin.Race
-                or FeatureDefinitionCastSpell.CastingOrigin.Monster)
+            if (availableSlotLevels == null || !ChangesLevels(__instance))
             {
                 return;
             }
 
-            if (__instance.SpellCastingClass == DatabaseHelper.CharacterClassDefinitions.Warlock)
+            var hero = __instance.GetCaster()?.GetOriginalHero();
+
+            if (RemovesGapLevels(__instance, out var from, out var to))
+            {
+                for (var i = from; i <= to; i++)
+                {
+                    if (!SharedSpellsContext.HoldsMadeSlotAt(hero, __instance, i))
+                    {
+                        availableSlotLevels.Remove(i);
+                    }
+                }
+            }
+
+            for (var level = spellDefinition.SpellLevel + 1; level <= SharedSpellsContext.MaxMadeSlotLevel; level++)
+            {
+                if (SharedSpellsContext.HasMadeSlotAt(hero, __instance, level))
+                {
+                    availableSlotLevels.Add(level);
+                }
+            }
+
+            if (DropsPactOnlyLevels(hero, __instance))
+            {
+                var pactLevel = SharedSpellsContext.GetWarlockSpellLevel(hero);
+
+                availableSlotLevels.RemoveAll(level =>
+                    level < pactLevel && SharedSpellsContext.NonPactSlotsLeftAt(hero, __instance, level) <= 0);
+            }
+
+            var levels = availableSlotLevels
+                .Where(level => level > spellDefinition.SpellLevel)
+                .Distinct()
+                .OrderBy(level => level)
+                .ToList();
+
+            availableSlotLevels.Clear();
+            availableSlotLevels.AddRange(levels);
+
+            // the game's answer was "the list has entries", worked out before the changes above
+            __result = availableSlotLevels.Count > 0;
+        }
+    }
+
+    //PATCH: a slot a Sorcerer made above the list's highest level counts for "a slot of this level or higher"
+    // The game scans from the level up to MaxSpellLevelOfSpellCastingLevel (IL_0000-0022), so a made slot above
+    // that is never seen. Read by CanCastSpellOfActionType (IL_0061, the Cast Spell actions) and the 2024 smites'
+    // offer.
+    [HarmonyPatch(typeof(RulesetSpellRepertoire), nameof(RulesetSpellRepertoire.CanCastSpellOfLevel))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class CanCastSpellOfLevel_Patch
+    {
+        [UsedImplicitly]
+        public static void Postfix(RulesetSpellRepertoire __instance, int spellLevel, ref bool __result)
+        {
+            if (__result || spellLevel <= 0 || __instance.GetCaster()?.GetOriginalHero() is not { } hero)
             {
                 return;
             }
 
-            var heroWithSpellRepertoire = __instance.GetCaster() as RulesetCharacterHero;
-
-            if (!SharedSpellsContext.IsMulticaster(heroWithSpellRepertoire))
+            for (var level = spellLevel; level <= SharedSpellsContext.MaxMadeSlotLevel && !__result; level++)
             {
-                return;
+                __result = SharedSpellsContext.HasMadeSlotAt(hero, __instance, level);
             }
+        }
+    }
 
-            var sharedSpellLevel = SharedSpellsContext.GetSharedSpellLevel(heroWithSpellRepertoire);
-            var warlockSpellLevel = SharedSpellsContext.GetWarlockSpellLevel(heroWithSpellRepertoire);
-
-            for (var i = sharedSpellLevel + 1; i < warlockSpellLevel; i++)
-            {
-                availableSlotLevels.Remove(i);
-            }
+    //PATCH: leaves pact slots out of the levels below their own where they can't pay (MULTICLASS)
+    // See SharedSpellsContext.LeavePactSlotsOut. The readers of one level's availability call this method, so the
+    // casting panel, the upcast choices, reactions, the AI and feature costs see only what can pay for the level.
+    [HarmonyPatch(typeof(RulesetSpellRepertoire), nameof(RulesetSpellRepertoire.GetSlotsNumber))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class GetSlotsNumber_Patch
+    {
+        [UsedImplicitly]
+        public static void Postfix(RulesetSpellRepertoire __instance, int spellLevel, ref int remaining, ref int max)
+        {
+            SharedSpellsContext.LeavePactSlotsOut(__instance, spellLevel, ref remaining, ref max);
         }
     }
 
@@ -442,8 +543,9 @@ public static class RulesetSpellRepertoirePatcher
         [UsedImplicitly]
         public static bool Prefix(RulesetSpellRepertoire __instance, ref int __result)
         {
-            // get off here if not multicaster
-            if (__instance.GetCaster() is not RulesetCharacterHero hero ||
+            // get off here if not multicaster, or if this spell list keeps its own slots
+            if (!SharedSpellsContext.IsSharedSpellList(__instance) ||
+                __instance.GetCaster() is not RulesetCharacterHero hero ||
                 !SharedSpellsContext.IsMulticaster(hero))
             {
                 return true;
@@ -500,15 +602,27 @@ public static class RulesetSpellRepertoirePatcher
         [UsedImplicitly]
         public static void Postfix(RulesetSpellRepertoire __instance, ref bool __result)
         {
-            //PATCH: consider having missing Spell Slots if some Spell Points are spent - needed for Arcane Recovery to show on Short Rest
-            if (__result) { return; }
-
-            var caster = __instance.GetCaster();
-            if (caster == null) { return; }
-
-            if (caster.IsSpellPointsEnabled() && caster.GetMaxSpellPoints() > caster.GetRemainingSpellPoints())
+            //PATCH: A slot recovery is offered when the resource it gives back is missing something. The game asks
+            // the spell list (any used slot), which is wrong for two kinds of list:
+            // - one whose recovery gives spell points: its slot counts are markers, so the pool is asked instead
+            //   (needed for Arcane Recovery to show on a short rest, and not to show with a full pool);
+            // - the Warlock's list of a multiclass caster: it also counts the shared slots, so the pact slots
+            //   spent are asked instead.
+            // Any other list keeps the game's answer.
+            if (SpellPointsContext.RecoversPoints(__instance))
             {
-                __result = true;
+                var caster = __instance.GetCaster();
+
+                __result = caster.GetMaxSpellPoints() > caster.GetRemainingSpellPoints();
+
+                return;
+            }
+
+            if (__instance.GetCaster() is RulesetCharacterHero hero &&
+                SharedSpellsContext.IsMulticaster(hero) &&
+                __instance == SharedSpellsContext.GetWarlockSpellRepertoire(hero))
+            {
+                __result = SharedSpellsContext.GetWarlockUsedSlots(hero) > 0;
             }
         }
     }

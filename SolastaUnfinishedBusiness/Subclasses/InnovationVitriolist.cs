@@ -422,22 +422,9 @@ public sealed class InnovationVitriolist : AbstractSubclass
 
             var actingCharacter = action.ActingCharacter;
             var rulesetCharacter = actingCharacter.RulesetCharacter;
-            var atLeastOneSpellSlotAvailable = false;
             var spellRepertoire = rulesetCharacter.GetClassSpellRepertoire(InventorClass.Class);
-
-            for (var spellLevel = 1; spellLevel <= spellRepertoire!.MaxSpellLevelOfSpellCastingLevel; spellLevel++)
-            {
-                spellRepertoire.GetSlotsNumber(spellLevel, out var remaining, out _);
-
-                if (remaining <= 0)
-                {
-                    continue;
-                }
-
-                atLeastOneSpellSlotAvailable = true;
-
-                break;
-            }
+            // a slot of any level up to the list's highest, or a slot a Sorcerer made above it
+            var atLeastOneSpellSlotAvailable = spellRepertoire!.AtLeastOneSpellSlotAvailable();
 
             if (!atLeastOneSpellSlotAvailable)
             {

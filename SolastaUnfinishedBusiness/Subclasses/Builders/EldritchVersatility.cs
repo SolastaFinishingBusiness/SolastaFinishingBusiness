@@ -955,20 +955,9 @@ internal static class EldritchVersatilityBuilders
                 yield break;
             }
 
-            var warlockRepertoire =
-                rulesetHero.SpellRepertoires.Find(x => x.SpellCastingClass == CharacterClassDefinitions.Warlock);
-            var slotLevelIndex = SharedSpellsContext.IsMulticaster(rulesetHero)
-                ? -1
-                : SharedSpellsContext.GetWarlockSpellLevel(rulesetHero);
-
-            // Restore Slot and refresh
-            if (!warlockRepertoire.usedSpellsSlots.TryGetValue(slotLevelIndex, out var warlockUsedSlots))
-            {
-                yield break;
-            }
-
-            warlockRepertoire.usedSpellsSlots[slotLevelIndex] = Math.Max(0, warlockUsedSlots - 1);
-            warlockRepertoire.RepertoireRefreshed?.Invoke(warlockRepertoire);
+            // Restore one pact slot: every entry of the slot table that counts it is lowered, in each list that
+            // shares pact slots for a multiclass caster
+            SharedSpellsContext.RestorePactSlots(rulesetHero, 1);
         }
 
         public bool CanUsePower(RulesetCharacter character, FeatureDefinitionPower power)

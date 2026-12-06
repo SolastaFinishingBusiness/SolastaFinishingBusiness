@@ -217,6 +217,9 @@ internal static class LevelDownContext
             return;
         }
 
+        // read before the level is taken away: the pool's maximum follows the hero's classes
+        var oldMaxSpellPoints = hero.IsSpellPointsEnabled() ? hero.GetMaxSpellPoints() : -1;
+
         record.Revert(hero);
         Histories.TryGetValue(hero, out var history);
         history?.Records.Remove(record);
@@ -224,7 +227,8 @@ internal static class LevelDownContext
         hero.RemoveClassLevel();
         hero.UpgradeSpellRepertoires();
         hero.GrantInvocations();
-        hero.GrantPowers();
+        // rebuilds and recharges every power; spell points spent before the level down stay spent
+        SpellPointsContext.GrantPowersKeepingSpellPoints(hero, false, oldMaxSpellPoints);
         hero.RefreshAll();
 
         Main.Info($"Level down [{hero.Name}] from level {level} to {level - 1}");

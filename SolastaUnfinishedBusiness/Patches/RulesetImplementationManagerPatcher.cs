@@ -10,6 +10,7 @@ using SolastaUnfinishedBusiness.Api.GameExtensions;
 using SolastaUnfinishedBusiness.Api.Helpers;
 using SolastaUnfinishedBusiness.Behaviors;
 using SolastaUnfinishedBusiness.Behaviors.Specific;
+using SolastaUnfinishedBusiness.CustomUI;
 using SolastaUnfinishedBusiness.Interfaces;
 using SolastaUnfinishedBusiness.Models;
 using SolastaUnfinishedBusiness.Spells;
@@ -47,6 +48,16 @@ public static class RulesetImplementationManagerPatcher
         {
             //PATCH: setup repertoire for spells cast through invocation
             __result.spellRepertoire ??= invocation.invocationRepertoire;
+
+            //PATCH: an invocation paid with a pact slot (SharedSpellsContext.SpendsPactSlot) is cast at the pact
+            // slot level. The game takes the level from the list's GetLowestAvailableSlotLevel (IL_001f-0029),
+            // which for a multiclass caster with no pact slot left answers another class's level; the cast is then
+            // stopped before anything is spent (CharacterActionMagicEffectPatcher), but its level is the pact one.
+            if (SharedSpellsContext.SpendsPactSlot(invocation, invocation.invocationRepertoire) &&
+                invocation.invocationRepertoire.GetCaster()?.GetOriginalHero() is { } hero)
+            {
+                __result.SlotLevel = SharedSpellsContext.GetWarlockSpellLevel(hero);
+            }
         }
     }
 
@@ -733,6 +744,8 @@ public static class RulesetImplementationManagerPatcher
                             continue;
                         }
 
+                        var slotsCapital = (currentValue % 2) + (currentValue / 2);
+
                         if (ServiceRepository.GetService<IPlayerControllerService>()?
                                 .ActivePlayerController?
                                 .IsCharacterControlled(originalHero) == false)
@@ -740,7 +753,20 @@ public static class RulesetImplementationManagerPatcher
                             break;
                         }
 
-                        var slotsCapital = (currentValue % 2) + (currentValue / 2);
+                        //PATCH: With spell points the recovery gives points and there are no slots to pick: the
+                        // player confirms the amount, and the command carries the level to pay for to every
+                        // computer (SpellPointsContext.CreditRecovery).
+                        if (SpellPointsContext.RecoversPoints(spellRepertoire))
+                        {
+                            SpellPointsRecoveryPrompt.Show(
+                                originalHero,
+                                formsParams.activeEffect.SourceDefinition.Name,
+                                spellRepertoire,
+                                slotsCapital,
+                                spellSlotsForm.MaxSlotLevel);
+
+                            break;
+                        }
 
                         Gui.GuiService.GetScreen<SlotRecoveryModal>().ShowSlotRecovery(
                             originalHero,
@@ -957,6 +983,22 @@ public static class RulesetImplementationManagerPatcher
     [UsedImplicitly]
     public static class ApplyConditionForm_Patch
     {
+        //PATCH: A condition that grants a hero using spell points a bonus spell slot is turned into points once
+        //the form has finished applying, effect tracking included, never while the game still holds the
+        //condition it has just added. The finalizer runs even when applying the form throws.
+        [UsedImplicitly]
+        public static void Prefix()
+        {
+            SpellPointsContext.ConditionFormApplying();
+        }
+
+        [UsedImplicitly]
+        public static void Finalizer(RulesetImplementationDefinitions.ApplyFormsParams formsParams)
+        {
+            // both ends of the form: one applied to self reaches its source (IL_0141 to IL_0157)
+            SpellPointsContext.ConditionFormApplied(formsParams.targetCharacter, formsParams.sourceCharacter);
+        }
+
         private static readonly List<CodeInstruction> MatchPattern =
         [
             new(OpCodes.Ldarg_2),

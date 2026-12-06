@@ -884,6 +884,19 @@ internal static class Level20Context
             return activity != RestActivitySpellMastery || hero.GetClassLevel(Wizard) >= 18;
         }
 
+        // Where "spell" stands in a list of tagged spells (the mastered or the signature spells): its own place,
+        // or the place of the tagged spell it is a variant of, or -1. A spell with variants (Chromatic Orb and
+        // its damage types) is tagged as the parent, which lists its variants (SpellDefinition.SpellsBundle and
+        // SubspellsList), but is cast as the variant the player picks: the cast's spell is then the variant.
+        internal static int IndexOfSpellOrItsBundle(List<SpellDefinition> taggedSpells, SpellDefinition spell)
+        {
+            var index = taggedSpells.IndexOf(spell);
+
+            return index >= 0
+                ? index
+                : taggedSpells.FindIndex(x => x && x.SpellsBundle && x.SubspellsList.Contains(spell));
+        }
+
         internal static bool IsInvalidSelectedSpell(RulesetSpellRepertoire repertoire, SpellDefinition spell)
         {
             return TaggedSpellPreparation.IsMode(repertoire, Mastery) && spell.SpellLevel is not (1 or 2);
@@ -896,19 +909,39 @@ internal static class Level20Context
             return TaggedSpellPreparation.IsMode(repertoire, Mastery);
         }
 
-        internal static bool ShouldConsumeSlot(RulesetCharacter caster, RulesetEffectSpell activeSpell)
+        // Whether Spell Mastery pays for this cast: a mastered spell cast at its own level costs nothing, any
+        // number of times. Reads only, so it can be asked before the cast as well as when spending.
+        internal static bool IsFreeCast(RulesetEffectSpell activeSpell)
         {
-            if (!activeSpell.SpellRepertoire.ExtraSpellsByTag.TryGetValue(Mastery,
-                    out var signaturePreparedSpells) ||
-                !signaturePreparedSpells.Contains(activeSpell.SpellDefinition) ||
-                activeSpell.EffectLevel != activeSpell.SpellDefinition.SpellLevel)
+            return IsFreeCast(activeSpell.SpellRepertoire, activeSpell.SpellDefinition, activeSpell.EffectLevel);
+        }
+
+        // The same question for a cast that isn't under way: "spell" cast through "repertoire" at the effect
+        // level "effectLevel" (the slot level plus what the caster's features add to it). Reads only.
+        internal static bool IsFreeCast(RulesetSpellRepertoire repertoire, SpellDefinition spell, int effectLevel)
+        {
+            if (repertoire == null || !repertoire.ExtraSpellsByTag.TryGetValue(Mastery, out var masteredSpells))
             {
-                return true;
+                return false;
             }
 
-            caster.LogCharacterUsedFeature(FeatureSpellMastery);
+            var index = IndexOfSpellOrItsBundle(masteredSpells, spell);
 
-            return false;
+            return index >= 0 && effectLevel == masteredSpells[index].SpellLevel;
+        }
+
+        // Whether the spell is one of this list's mastered spells, whatever level it is cast at.
+        internal static bool IsMastered(RulesetSpellRepertoire repertoire, SpellDefinition spell)
+        {
+            return repertoire != null &&
+                   repertoire.ExtraSpellsByTag.TryGetValue(Mastery, out var masteredSpells) &&
+                   IndexOfSpellOrItsBundle(masteredSpells, spell) >= 0;
+        }
+
+        // Records in the game log that a cast IsFreeCast accepted was paid by Spell Mastery.
+        internal static void UseFreeCast(RulesetCharacter caster)
+        {
+            caster.LogCharacterUsedFeature(FeatureSpellMastery);
         }
 
         internal static FeatureDefinition BuildWizardSpellMastery()
@@ -983,44 +1016,71 @@ internal static class Level20Context
             return TaggedSpellPreparation.IsMode(repertoire, Signature) && spell.SpellLevel is not 3;
         }
 
-        internal static bool ShouldConsumeSlot(RulesetCharacter caster, RulesetEffectSpell activeSpell)
+        // The free use this cast would take from PowerSignatureSpells, or 0 when Signature Spells doesn't pay for
+        // it. Each of the two signature spells has one free cast at its own level between rests. The power's
+        // remaining uses hold both: 1 stands for the first spell's free cast and 2 for the second's, so 3 means
+        // both are left, 2 only the second's, 1 only the first's. Reads only.
+        private static int FreeCastUse(RulesetCharacter caster, RulesetEffectSpell activeSpell)
         {
-            if (activeSpell.EffectLevel != activeSpell.SpellDefinition.SpellLevel)
+            return FreeCastUse(
+                caster, activeSpell.SpellRepertoire, activeSpell.SpellDefinition, activeSpell.EffectLevel);
+        }
+
+        // "spell" cast through "repertoire" at the effect level "effectLevel", with or without a cast under way.
+        private static int FreeCastUse(
+            RulesetCharacter caster, RulesetSpellRepertoire repertoire, SpellDefinition spell, int effectLevel)
+        {
+            if (repertoire == null ||
+                !repertoire.ExtraSpellsByTag.TryGetValue(Signature, out var signatureSpells))
             {
-                return true;
+                return 0;
             }
 
-            if (!activeSpell.SpellRepertoire.ExtraSpellsByTag
-                    .TryGetValue(Signature, out var signaturePreparedSpells))
+            var index = WizardSpellMastery.IndexOfSpellOrItsBundle(signatureSpells, spell);
+
+            if (index < 0 || effectLevel != signatureSpells[index].SpellLevel)
             {
-                return true;
+                return 0;
             }
 
-            var usablePower = PowerProvider.Get(PowerSignatureSpells, caster);
+            return SpellPointsRules.SignatureFreeCastUse(
+                index, PowerProvider.Get(PowerSignatureSpells, caster).remainingUses);
+        }
 
-            if (usablePower.remainingUses == 0)
+        // Whether the spell is one of this list's signature spells, whatever level it is cast at and whether or
+        // not its free cast is left.
+        internal static bool IsSignature(RulesetSpellRepertoire repertoire, SpellDefinition spell)
+        {
+            return repertoire != null &&
+                   repertoire.ExtraSpellsByTag.TryGetValue(Signature, out var signatureSpells) &&
+                   WizardSpellMastery.IndexOfSpellOrItsBundle(signatureSpells, spell) >= 0;
+        }
+
+        // Whether Signature Spells pays for this cast. Reads only: asking doesn't use the free cast up.
+        internal static bool IsFreeCast(RulesetCharacter caster, RulesetEffectSpell activeSpell)
+        {
+            return FreeCastUse(caster, activeSpell) > 0;
+        }
+
+        // The same question for a cast that isn't under way, at a given effect level. Reads only.
+        internal static bool IsFreeCast(
+            RulesetCharacter caster, RulesetSpellRepertoire repertoire, SpellDefinition spell, int effectLevel)
+        {
+            return FreeCastUse(caster, repertoire, spell, effectLevel) > 0;
+        }
+
+        // Uses up the free cast IsFreeCast accepted. Called only when the cast is actually paid for.
+        internal static void UseFreeCast(RulesetCharacter caster, RulesetEffectSpell activeSpell)
+        {
+            var use = FreeCastUse(caster, activeSpell);
+
+            if (use == 0)
             {
-                return true;
+                return;
             }
 
-            for (var i = 0; i < signaturePreparedSpells.Count; i++)
-            {
-                if (signaturePreparedSpells[i] == activeSpell.SpellDefinition)
-                {
-                    switch (i)
-                    {
-                        case 0 when usablePower.remainingUses == 2:
-                        case 1 when usablePower.remainingUses == 1:
-                            return true;
-                        default:
-                            usablePower.remainingUses -= i == 0 ? 1 : 2;
-                            caster.LogCharacterUsedFeature(PowerSignatureSpells);
-                            return false;
-                    }
-                }
-            }
-
-            return true;
+            PowerProvider.Get(PowerSignatureSpells, caster).remainingUses -= use;
+            caster.LogCharacterUsedFeature(PowerSignatureSpells);
         }
 
         internal static FeatureDefinition BuildWizardSignatureSpells()

@@ -448,7 +448,8 @@ ModUi/&Metamagic=<color=#F0DAA0>Metamagie</color>
 ModUi/&ModQoL=<b><color=#D89555>QoL-Einstellungen aktivieren</color></b>
 ModUi/&ModifyGravitySlam=Ändern Sie den Zauber <color=#D89555>Gravitationsschlag</color>, um betroffene Ziele nach unten zu ziehen und einen Zylinder statt einer Kugel darzustellen\n<i><color=#F0DAA0>[erfordert <color=#D89555>Push- und Pull-Bewegungseffekte, damit sie auf der Auf-/Ab-Achse funktionieren</color> aktiviert]</color></i>
 ModUi/&MovementGridWidthModifier=<color=white>Multiplizieren Sie die Breite des Bewegungsrasters mit</color> <color=#C04040E0>[%]</color>
-ModUi/&MulticlassKeyHelp=Ein <color=#1E81B0>SHIFT</color>-Klick auf einen Zauber kehrt den Typ des verbrauchten Repertoireplatzes um\n<i><color=#F0DAA0>[<color=#D89555>Hexenmeister</color> verbraucht weiße Zauberplätze und andere verbrauchen grüne Paktplätze]</color></i>
+ModUi/&MulticlassKeyHelp=Ein <color=#1E81B0>SHIFT</color>-Klick auf einen Zauber auf dem Grad des Paktplatzes kehrt den Typ des verbrauchten Repertoireplatzes um
+<i><color=#F0DAA0>[<color=#D89555>Hexenmeister</color> verbraucht weiße Zauberplätze und andere verbrauchen grüne Paktplätze. Unter dem Grad des Paktplatzes werden immer zuerst andere Zauberplätze oder Zauberpunkte verbraucht. Die grüne Paktplatz-Wahl unter den Graden eines Zaubers verbraucht immer einen Paktplatz]</color></i>
 ModUi/&Multiplayer=<color=#F0DAA0>Mehrspieler:</color>
 ModUi/&MultiplyTheExperienceGainedBy=<color=white>Multipliziere die gewonnene Erfahrung um</color> <color=#C04040E0>[%]</color>
 ModUi/&NeverMoveCameraOnEnemyTurn=<i>+ Die Kamera bewegt sich nie während der Züge des Gegners</i>

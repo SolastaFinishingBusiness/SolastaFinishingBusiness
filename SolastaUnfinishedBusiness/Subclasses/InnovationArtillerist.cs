@@ -444,6 +444,14 @@ public sealed class InnovationArtillerist : AbstractSubclass
             .AddCustomSubFeatures(new CustomBehaviorRefundCannon())
             .AddToDB();
 
+        // Refund Cannon is paid with the lowest spell slot that isn't a pact slot or with a pact slot, chosen from its
+        // sub-powers (FeatureSlotChoiceContext); the cannon summons come back once the slot is spent
+        FeatureSlotChoiceContext.RegisterSlotChoices(
+            powerEldritchCannonRefund,
+            character => character.GetClassSpellRepertoire(InventorClass.Class),
+            CustomBehaviorRefundCannon.HasUsedPowerActivate,
+            CustomBehaviorRefundCannon.RepayPowerActivate);
+
         // Eldritch Cannon
 
         var powerEldritchCannonPool = FeatureDefinitionPowerBuilder
@@ -1011,49 +1019,39 @@ public sealed class InnovationArtillerist : AbstractSubclass
 
     // Refund Cannon
 
-    private class CustomBehaviorRefundCannon : IValidatePowerUse, IPowerOrSpellFinishedByMe
+    // The bundle's master power: usable while a cannon summon is used up and one of its slot choices can be paid.
+    // The spend and the refund come from the sub-power chosen (FeatureSlotChoiceContext).
+    private class CustomBehaviorRefundCannon : IValidatePowerUse
     {
-        public IEnumerator OnPowerOrSpellFinishedByMe(CharacterActionMagicEffect action, BaseDefinition power)
-        {
-            var rulesetCharacter = action.ActingCharacter.RulesetCharacter;
-
-            foreach (var rulesetPower in rulesetCharacter.UsablePowers
-                         .Where(x =>
-                             x.PowerDefinition.Name.StartsWith($"Power{Name}") &&
-                             x.PowerDefinition.Name.EndsWith("Activate")))
-            {
-                rulesetCharacter.RepayPowerUse(rulesetPower);
-            }
-
-            var spellRepertoire = rulesetCharacter.GetClassSpellRepertoire(InventorClass.Class);
-
-            if (spellRepertoire == null)
-            {
-                yield break;
-            }
-
-            var slotLevel = spellRepertoire.GetLowestAvailableSlotLevel();
-
-            spellRepertoire.SpendSpellSlot(slotLevel);
-        }
-
         public bool CanUsePower(RulesetCharacter character, FeatureDefinitionPower featureDefinitionPower)
         {
             var spellRepertoire = character.GetClassSpellRepertoire(InventorClass.Class);
 
-            if (spellRepertoire == null)
-            {
-                return false;
-            }
+            return spellRepertoire != null &&
+                   HasUsedPowerActivate(character) &&
+                   (FeatureSlotChoiceContext.CanPay(character, spellRepertoire, false) ||
+                    FeatureSlotChoiceContext.CanPay(character, spellRepertoire, true));
+        }
 
-            var hasUsedPowerActivate = character.UsablePowers
+        internal static bool HasUsedPowerActivate(RulesetCharacter character)
+        {
+            return character.UsablePowers
                 .Any(x => x.RemainingUses == 0 &&
                           x.PowerDefinition.Name.StartsWith($"Power{Name}") &&
                           x.PowerDefinition.Name.EndsWith("Activate"));
+        }
 
-            var hasSpellSlotsAvailable = spellRepertoire.GetLowestAvailableSlotLevel() > 0;
-
-            return hasUsedPowerActivate && hasSpellSlotsAvailable;
+        // gives back every used cannon summon
+        internal static void RepayPowerActivate(RulesetCharacter character)
+        {
+            foreach (var rulesetPower in character.UsablePowers
+                         .Where(x =>
+                             x.PowerDefinition.Name.StartsWith($"Power{Name}") &&
+                             x.PowerDefinition.Name.EndsWith("Activate"))
+                         .ToArray())
+            {
+                character.RepayPowerUse(rulesetPower);
+            }
         }
     }
 

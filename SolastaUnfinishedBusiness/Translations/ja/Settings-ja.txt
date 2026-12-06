@@ -448,7 +448,8 @@ ModUi/&Metamagic=<color=#F0DAA0>メタマジック</color>
 ModUi/&ModQoL=<b><color=#D89555>QoL設定を有効にする</color></b>
 ModUi/&ModifyGravitySlam=<color=#D89555>重力スラム</color> 呪文を変更して、影響を受けたターゲットを引き下げ、球体ではなく円筒形になるようにします\n<i><color=#F0DAA0>[<color=#D89555>上下軸でプッシュおよびプル モーション エフェクトを有効にするには</color> を有効にする必要があります]</color></i>
 ModUi/&MovementGridWidthModifier=<color=white>移動グリッドの幅を</color> <color=#C04040E0>[%]</color> で乗算します
-ModUi/&MulticlassKeyHelp=<color=#1E81B0>SHIFT</color> キーを押しながら呪文をクリックすると、消費されるデフォルトのレパートリー スロットの種類が反転します\n<i><color=#F0DAA0>[<color=#D89555>ウォーロック</color> は白の呪文スロットを消費し、その他の呪文スロットはパクトの緑の呪文スロットを消費します]</color></i>
+ModUi/&MulticlassKeyHelp=<color=#1E81B0>SHIFT</color> キーを押しながら契約スロットのレベルで唱える呪文をクリックすると、消費されるデフォルトのレパートリー スロットの種類が反転します
+<i><color=#F0DAA0>[<color=#D89555>ウォーロック</color> は白の呪文スロットを消費し、その他は緑の契約スロットを消費します。契約スロットのレベル未満では、常に他の呪文スロットまたは呪文ポイントが先に消費されます。呪文のレベル選択にある緑の契約スロットは、常に契約スロットを消費します]</color></i>
 ModUi/&Multiplayer=<color=#F0DAA0>マルチプレイヤー:</color>
 ModUi/&MultiplyTheExperienceGainedBy=<color=white>獲得経験値を</color> <color=#C04040E0>[%]</color> 倍にします
 ModUi/&NeverMoveCameraOnEnemyTurn=<i>+ 敵のターン中はカメラが動かない</i>

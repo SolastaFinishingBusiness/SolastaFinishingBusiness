@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Linq;
 using SolastaUnfinishedBusiness.Api;
 using SolastaUnfinishedBusiness.Api.GameExtensions;
@@ -22,15 +23,87 @@ internal sealed class ReactionRequestSpendSpellSlotExtended : ReactionRequest
 
         if (actionParams.StringParameter == InvocationsBuilders.EldritchSmiteTag)
         {
-            var minLevel = SharedSpellsContext.GetWarlockSpellLevel(hero);
+            // Eldritch Smite spends a pact slot only: one row, the pact slot level, available while a pact slot is
+            // left (the same test as its offer in GLBM and its confirmation in ReactionChoiceContext), not while
+            // the level holds some other slot
+            var pactLevel = SharedSpellsContext.GetWarlockSpellLevel(hero);
+            var pactSlotLeft = SharedSpellsContext.HasPactSlotLeft(hero);
 
-            selected = MulticlassGameUi.AddAvailableSubLevels(SubOptionsAvailability, hero, spellRepertoire,
-                minLevel, minLevel);
+            SubOptionsAvailability.Add(pactLevel, pactSlotLeft);
+            selected = pactSlotLeft ? 0 : -1;
         }
         else
         {
+            // a spell this prompt casts (Elemental Infusion, Rescue the Dying) from a list that can't upcast is
+            // offered at its own level only
+            var minLevel = actionParams.IntParameter;
+            var maxLevel = actionParams.RulesetEffect is RulesetEffectSpell &&
+                           ReactionChoiceContext.IsFixedLevel(spellRepertoire)
+                ? minLevel
+                : 0;
+
             selected = MulticlassGameUi.AddAvailableSubLevels(SubOptionsAvailability, hero, spellRepertoire,
-                actionParams.IntParameter);
+                minLevel, maxLevel);
+
+            // A spell's rows are available by what can pay for the spell (ReactionChoiceContext), so a level a
+            // free cast pays (Spell Mastery, an unused Signature Spell) is available with no slot left, and the
+            // level the cast was resolved to (MyReactToCastSpell) stays selected when it is legal.
+            if (actionParams.RulesetEffect is RulesetEffectSpell spellEffect)
+            {
+                var caster = actionParams.ActingCharacter.RulesetCharacter;
+
+                foreach (var slotLevel in SubOptionsAvailability.Keys.ToArray())
+                {
+                    SubOptionsAvailability[slotLevel] = ReactionChoiceContext.IsLegal(
+                        caster, spellRepertoire, spellEffect.SpellDefinition, slotLevel);
+                }
+
+                // The level the cast was resolved to can be one the rows leave out: AddAvailableSubLevels skips a
+                // level above the shared progression's highest that isn't the pact slot level, yet a slot made
+                // there (Flexible Casting on a Sorcerer / Warlock) pays. A legal resolved level gets its own row,
+                // in level order, so the prompt can still be confirmed with it.
+                if (!SubOptionsAvailability.ContainsKey(minLevel) &&
+                    ReactionChoiceContext.IsLegal(caster, spellRepertoire, spellEffect.SpellDefinition, minLevel))
+                {
+                    var rows = SubOptionsAvailability.ToList();
+
+                    rows.Add(new KeyValuePair<int, bool>(minLevel, true));
+                    SubOptionsAvailability.Clear();
+
+                    foreach (var row in rows.OrderBy(row => row.Key))
+                    {
+                        SubOptionsAvailability.Add(row.Key, row.Value);
+                    }
+                }
+
+                var levels = SubOptionsAvailability.Keys.ToArray();
+                var resolved = Array.IndexOf(levels, minLevel);
+
+                selected = resolved >= 0 && SubOptionsAvailability[minLevel]
+                    ? resolved
+                    : Array.FindIndex(levels, slotLevel => SubOptionsAvailability[slotLevel]);
+            }
+
+            // the pact slot level's row spends a pact slot first (PactChoiceContext.PactFirstAt): for a spell this
+            // prompt casts, when a pact slot can pay for it; for a slot spent for a feature (the 2014 smites), when
+            // a pact slot is left. The row is there and available then, also where the shared slots don't reach.
+            ReactionParams.IntParameter2 = 0;
+
+            var pactLevel = SharedSpellsContext.GetWarlockSpellLevel(hero);
+            var pactFirst = actionParams.RulesetEffect is RulesetEffectSpell castSpell
+                ? maxLevel == 0 &&
+                  PactChoiceContext.PactFirstAt(hero, spellRepertoire, castSpell.SpellDefinition, pactLevel)
+                : PactChoiceContext.PactFirstAt(hero, spellRepertoire, null, pactLevel);
+
+            if (pactFirst)
+            {
+                PactChoiceContext.EnsurePactLevelRow(SubOptionsAvailability, pactLevel, ref selected);
+
+                if (selected < 0)
+                {
+                    selected = SubOptionsAvailability.Keys.ToList().IndexOf(pactLevel);
+                }
+            }
         }
 
         if (selected >= 0)
@@ -41,6 +114,7 @@ internal sealed class ReactionRequestSpendSpellSlotExtended : ReactionRequest
         _guiCharacter = new GuiCharacter(Character);
     }
 
+    // the selected row is found by its level, whatever pays for it
     public override int SelectedSubOption =>
         Array.IndexOf([.. SubOptionsAvailability.Keys], ReactionParams.IntParameter);
 
@@ -77,8 +151,20 @@ internal sealed class ReactionRequestSpendSpellSlotExtended : ReactionRequest
             ReactionParams.StringParameter));
     }
 
+    // The level chosen is the action's (IntParameter, which the spend and Elemental Infusion's callback read) and,
+    // when the prompt casts a spell, the spell's too, so the cast, its payment and its effects agree.
+    // Whether a pact slot pays is decided when the answer is handled (PactChoiceContext.MarkAnswer sets IntParameter2,
+    // which the Spend Spell Slot action and the cast read on every computer), so a selection carries no mark.
     public override void SelectSubOption(int option)
     {
-        ReactionParams.IntParameter = SubOptionsAvailability.Keys.ToArray()[option];
+        var slotLevel = SubOptionsAvailability.Keys.ToArray()[option];
+
+        ReactionParams.IntParameter = slotLevel;
+        ReactionParams.IntParameter2 = 0;
+
+        if (ReactionParams.RulesetEffect is RulesetEffectSpell spellEffect)
+        {
+            spellEffect.SlotLevel = slotLevel;
+        }
     }
 }

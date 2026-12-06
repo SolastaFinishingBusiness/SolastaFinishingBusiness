@@ -51,7 +51,10 @@ public static class GuiCharacterPatcher
                 return;
             }
 
-            if (hero != null && !SharedSpellsContext.IsMulticaster(hero))
+            // Only a spell list that shares a multiclass caster's slots has its slots drawn on the level boxes
+            // instead. A list that keeps its own slots (a lone Warlock's, or one with no caster progression beside
+            // other spellcasting) keeps its slot box.
+            if (hero != null && !SharedSpellsContext.SharesSlots(hero, spellRepertoire))
             {
                 return;
             }
@@ -72,7 +75,8 @@ public static class GuiCharacterPatcher
 
             var hero = guiCharacter.RulesetCharacterHero;
 
-            if (!SharedSpellsContext.IsMulticaster(hero))
+            // a spell list that keeps its own slots shows its own count
+            if (!SharedSpellsContext.SharesSlots(hero, spellRepertoire))
             {
                 return;
             }

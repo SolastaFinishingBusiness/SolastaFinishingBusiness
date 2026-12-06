@@ -54,6 +54,28 @@ public static class CharacterActionPatcher
 
             return false;
         }
+
+        // Finds a game action class by name in the game's own assembly. The game's factory looks it up with
+        // Type.GetType and a bare name (IL_000b-0010), which searches the calling assembly as the runtime sees it.
+        // With the factory and its callers running as Harmony-generated code, that lookup has returned null for a
+        // stock action (a confirmed reaction from the patched reaction group), and Activator.CreateInstance then
+        // throws ArgumentNullException, so the action is never created. Looking in typeof(CharacterAction).Assembly
+        // makes the lookup independent of which generated code runs it. Only that call is replaced, so the factory
+        // and any other mod's patches of it still run.
+        private static Type GetGameActionType(string name)
+        {
+            return typeof(CharacterAction).Assembly.GetType(name);
+        }
+
+        [UsedImplicitly]
+        public static IEnumerable<CodeInstruction> Transpiler([NotNull] IEnumerable<CodeInstruction> instructions)
+        {
+            var getType = typeof(Type).GetMethod(nameof(Type.GetType), [typeof(string)]);
+            var myGetType = new Func<string, Type>(GetGameActionType).Method;
+
+            return instructions.ReplaceCalls(getType, "CharacterAction.InstantiateAction",
+                new CodeInstruction(OpCodes.Call, myGetType));
+        }
     }
 
     [HarmonyPatch(typeof(CharacterAction), nameof(CharacterAction.Execute))]

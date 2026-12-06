@@ -220,6 +220,22 @@ public static class GameLocationCharacterExtensions
         var ruleCaster = caster.RulesetCharacter;
         var slotLevel = ruleCaster.GetLowestSlotLevelAndRepertoireToCastSpell(spell, out var repertoire);
 
+        // A hero's cast uses a spell list and level it can legally pay with (ReactionChoiceContext): the game's
+        // pick when it is legal, else another level or another list that has the spell ready (a Wizard's book
+        // with the spell scribed but not prepared, a list that can't upcast), found before the effect is made.
+        // When no list can pay, no prompt is opened: the game's pick would only give one nothing can confirm.
+        if (ruleCaster is RulesetCharacterHero)
+        {
+            if (!ReactionChoiceContext.TryResolve(ruleCaster, spell, repertoire, slotLevel,
+                    out var resolvedRepertoire, out var resolvedLevel))
+            {
+                yield break;
+            }
+
+            repertoire = resolvedRepertoire;
+            slotLevel = resolvedLevel;
+        }
+
         if (slotLevel < spell.SpellLevel || repertoire == null)
         {
             yield break;
@@ -361,6 +377,17 @@ public static class GameLocationCharacterExtensions
         };
         var reactionRequest =
             new ReactionRequestSpendBundlePower(reactionParams, reactionValidated, reactionNotValidated);
+
+        // A bundle with no sub-power left to use (each one owned, allowed by its validators and with a use left,
+        // ReactionRequestSpendBundlePower.BuildSuboptions) is never shown: the reaction counts as declined, the
+        // same callback a Pass would run, and nothing is queued.
+        if (reactionRequest.SubOptionsAvailability.Count == 0)
+        {
+            reactionNotValidated?.Invoke(reactionRequest);
+
+            yield break;
+        }
+
         var count = actionManager.PendingReactionRequestGroups.Count;
 
         actionManager.AddInterruptRequest(reactionRequest);
@@ -834,6 +861,16 @@ public static class GameLocationCharacterExtensions
                         isValid = false;
                     }
                 }
+            }
+
+            // An invocation paid with a pact slot offers the action only while it can be cast: a pact slot left,
+            // its long-rest use unspent and its components valid (the game's CanCastInvocation, whose slot check
+            // RulesetInvocationPatcher answers with the pact slots). Other invocations keep being looked at.
+            if (isValid &&
+                SharedSpellsContext.SpendsPactSlot(invocation, invocation.invocationRepertoire) &&
+                !character.CanCastInvocation(invocation))
+            {
+                isValid = false;
             }
 
             if (isValid)

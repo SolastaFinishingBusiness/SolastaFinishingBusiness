@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Linq;
 using System.Reflection;
@@ -112,7 +112,9 @@ public static class MultiplayerPatcher
         }
     }
 
-    //PATCH: sends the SHIFT key state with reaction answers (MULTIPLAYER)
+    //PATCH: sends the SHIFT key state with reaction answers, and whether the answer spends a pact slot (MULTIPLAYER)
+    // The pact slot decision (PactChoiceContext.EncodeAnswer) is made here, by the computer whose player answers, and
+    // goes with the answer, so every computer spends what that player committed to; the Shift flag is added on top.
     [HarmonyPatch(typeof(NetworkingManager), nameof(NetworkingManager.ProcessReactionRequest))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
     [UsedImplicitly]
@@ -121,6 +123,11 @@ public static class MultiplayerPatcher
         [UsedImplicitly]
         public static void Prefix(ReactionRequest reactionRequest, ref int subOption)
         {
+            if (Global.IsMultiplayer)
+            {
+                subOption = PactChoiceContext.EncodeAnswer(reactionRequest, subOption);
+            }
+
             subOption = MultiplayerContext.EncodeShiftKeyState(subOption, reactionRequest?.Character);
         }
     }
@@ -136,6 +143,12 @@ public static class MultiplayerPatcher
         public static void Prefix(ReactionRequest reactionRequest, ref int subOption)
         {
             subOption = MultiplayerContext.DecodeShiftKeyState(subOption, reactionRequest?.Character);
+
+            // the pact slot decision sent with the answer, kept for the request until the game handles it
+            if (Global.IsMultiplayer)
+            {
+                subOption = PactChoiceContext.DecodeAnswer(reactionRequest, subOption);
+            }
         }
     }
 
@@ -163,6 +176,8 @@ public static class MultiplayerPatcher
         public static void Prefix(RulesetCharacter character, ref int slotLevel)
         {
             slotLevel = MultiplayerContext.DecodeShiftKeyState(slotLevel, GameLocationCharacter.GetFromActor(character));
+            // Flexible Casting's pact slot row (PactChoiceContext), in single player too
+            slotLevel = PactChoiceContext.DecodeConversion(slotLevel);
         }
     }
 

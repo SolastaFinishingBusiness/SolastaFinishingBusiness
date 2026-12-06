@@ -5,6 +5,7 @@ using SolastaUnfinishedBusiness.Api.GameExtensions;
 using SolastaUnfinishedBusiness.CustomUI;
 using SolastaUnfinishedBusiness.Models;
 using UnityEngine;
+using static FeatureDefinitionCastSpell;
 
 namespace SolastaUnfinishedBusiness.Patches;
 
@@ -23,35 +24,128 @@ public static class CharacterReactionSubitemPatcher
             RulesetSpellRepertoire spellRepertoire,
             int slotLevel)
         {
-            var character = spellRepertoire?.GetCaster();
+            // The option is bound without the prompt it belongs to, so the payer is asked of the spell list
+            // alone here. A prompt that casts a spell paints its options again with the spell
+            // (CharacterReactionItemPatcher), which also knows the spell's free casts.
+            PaintSlots(__instance, spellRepertoire, slotLevel,
+                SpellPointsContext.WhatPaysAtLevel(
+                    spellRepertoire?.GetCaster(), null, spellRepertoire, slotLevel, Global.IsShiftPressed),
+                false);
+        }
+    }
 
-            if (character == null)
+    // Paints the slots of one slot level option by what the level's slots are and by "payer", what would pay for
+    // choosing it now.
+    // - A racial or feat spell list (told by its feature's origin: the list's own race field is empty for some of
+    //   them), a monster's and the placeholder lists some prompts carry keep the game's own pips and hover text.
+    //   So does a choice that spends no slot (level 0, the free Divine Smite).
+    // - A list that shares a multiclass caster's slots gets the pact slot colors.
+    // - A level the spell points pool reaches has one slot that only stands for "the pool can pay": it is never
+    //   drawn. What the option shows instead follows the payer. The pool: no pips, and the cost in points on
+    //   hover. A pact slot: the pact slots' pips, also below their own level, and the pact slots spent on hover.
+    //   Anything else (a free cast): no pips and no hover text.
+    // "repaint" is set when the option is painted again without the game having rebound it (the Shift key
+    // changed, or the prompt supplies the exact payer): the pips are first put back the way the game draws them.
+    // "pactOnly" is set for a prompt that only ever spends a pact slot (Eldritch Smite): a multiclass caster's
+    // option shows the pact slots alone, and the hover text counts the pact slots spent, also in slot mode. The
+    // game's Bind sets the hover text again whenever the option is reused for another prompt.
+    // "pactBelowLevel" is false for a prompt whose pact slot level row shows the pact slots
+    // (PactChoiceContext.PactFirstAt): its other levels never draw them, whoever pays there.
+    internal static void PaintSlots(
+        CharacterReactionSubitem instance, RulesetSpellRepertoire spellRepertoire, int slotLevel,
+        SpellPointsContext.SpellPayer payer, bool repaint, bool pactOnly = false, bool pactBelowLevel = true)
+    {
+        var character = spellRepertoire?.GetCaster();
+
+        if (character == null)
+        {
+            return;
+        }
+
+        var feature = spellRepertoire.SpellCastingFeature;
+
+        if (slotLevel <= 0 || !feature ||
+            feature.SpellCastingOrigin is not (CastingOrigin.Class or CastingOrigin.Subclass))
+        {
+            return;
+        }
+
+        var table = instance.slotStatusTable;
+        // Whether the points pool reaches this level of this list. A list that gives no points and a lone
+        // Warlock's keep their pips.
+        var poolReaches = SpellPointsContext.PoolPaysLevel(spellRepertoire, slotLevel);
+
+        spellRepertoire.GetSlotsNumber(slotLevel, out var totalSlotsRemainingCount, out var totalSlotsCount);
+
+        if (repaint)
+        {
+            // CharacterReactionSubitem.Bind: one pip per slot of the level, the first "remaining" available, the
+            // rest used
+            for (var index = 0; index < table.childCount && index < totalSlotsCount; ++index)
             {
-                return;
-            }
+                var child = table.GetChild(index);
+                var slotStatus = child.GetComponent<SlotStatus>();
 
-            if (spellRepertoire.SpellCastingRace)
+                child.gameObject.SetActive(true);
+
+                slotStatus.Available.gameObject.SetActive(index < totalSlotsRemainingCount);
+                slotStatus.Used.gameObject.SetActive(index >= totalSlotsRemainingCount);
+            }
+        }
+
+        // NPCs cannot be multicasters so try to get a hero here
+        // don't use GetOriginalHero here
+        var hero = character as RulesetCharacterHero;
+
+        if (hero == null || !SharedSpellsContext.SharesSlots(hero, spellRepertoire))
+        {
+            //PATCH: support alternate spell system to avoid displaying spell slots on selection (SPELL_POINTS)
+            if (poolReaches)
             {
-                return;
+                SpellPointsContext.HideSpellSlots(table);
             }
-
-            // NPCs cannot be multicasters so try to get a hero here
-            // don't use GetOriginalHero here
-            var hero = character as RulesetCharacterHero;
-
-            if (hero == null || !SharedSpellsContext.IsMulticaster(hero))
-            {
-                //PATCH: support alternate spell system to avoid displaying spell slots on selection (SPELL_POINTS)
-                SpellPointsContext.HideSpellSlots(hero, __instance.slotStatusTable);
-
-                return;
-            }
-
-            spellRepertoire.GetSlotsNumber(slotLevel, out var totalSlotsRemainingCount, out var totalSlotsCount);
-
+        }
+        else
+        {
+            //PATCH: creates different slots colors and pop up messages depending on slot types
+            // a pact-only option hides the shared slots' pips, as a pool-paid level hides its stand-in slot
             MulticlassGameUi.PaintPactSlotsAlternate(
-                hero, totalSlotsCount, totalSlotsRemainingCount, slotLevel,
-                __instance.slotStatusTable);
+                hero, totalSlotsCount, totalSlotsRemainingCount, slotLevel, table, poolReaches || pactOnly,
+                pactBelowLevel && payer == SpellPointsContext.SpellPayer.PactSlots);
+        }
+
+        // a pact-only option counts the pact slots spent, not the level's other slots
+        if (pactOnly && character.GetOriginalHero() is { } pactHero)
+        {
+            table.GetComponent<GuiTooltip>().Content = Gui.Format("Screen/&SpellSlotsUsedShortDescription",
+                SharedSpellsContext.GetWarlockUsedSlots(pactHero).ToString());
+
+            return;
+        }
+
+        // a level with real slots only: the game's hover text counts them
+        if (!poolReaches)
+        {
+            return;
+        }
+
+        var tooltip = table.GetComponent<GuiTooltip>();
+
+        switch (payer)
+        {
+            case SpellPointsContext.SpellPayer.SpellPoints:
+                // the pool pays, so no slot of the option is what would be spent, pact slots included
+                SpellPointsContext.HideSpellSlots(table);
+                tooltip.Content = SpellPointsContext.FormatSpellPointsCost(slotLevel);
+                break;
+            case SpellPointsContext.SpellPayer.PactSlots when hero != null:
+                tooltip.Content = Gui.Format("Screen/&SpellSlotsUsedShortDescription",
+                    SharedSpellsContext.GetWarlockUsedSlots(hero).ToString());
+                break;
+            default:
+                SpellPointsContext.HideSpellSlots(table);
+                tooltip.Content = string.Empty;
+                break;
         }
     }
 

@@ -325,6 +325,11 @@ public static class CharacterBuildingManagerPatcher
         [UsedImplicitly]
         public static void Postfix(CharacterBuildingManager __instance, [NotNull] RulesetCharacterHero hero)
         {
+            //PATCH: A level can raise the highest spell level a hero using spell points casts. The game has just
+            //rebuilt the hero's powers and emptied its slot table (UpdateCharacter); the markers are written again
+            //so the new level has its entry like the others. FinalizeCharacter is a command every computer runs.
+            SpellPointsContext.RebuildMarkers(hero);
+
             //PATCH: grants cantrip that for whatever reason vanilla has a hard time granting ;-)
             GrantCantripFromCustomAcquiredPool(hero, "Thaumaturge");
             GrantCantripFromCustomAcquiredPool(hero, "DomainNature");

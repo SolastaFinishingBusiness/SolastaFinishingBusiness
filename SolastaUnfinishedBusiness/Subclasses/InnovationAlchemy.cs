@@ -850,7 +850,7 @@ public sealed class InnovationAlchemy : AbstractSubclass
             var rulesetRepertoire = rulesetCharacter.GetClassSpellRepertoire(InventorClass.Class);
             var rulesetUsablePower = PowerProvider.Get(powerAlchemyPool, rulesetCharacter);
 
-            rulesetRepertoire!.SpendSpellSlot(slotLevel);
+            SpellPointsContext.SpendSlotForFeature(rulesetRepertoire, slotLevel, baseDefinition.Name);
             rulesetUsablePower.remainingUses += slotLevel;
 
             yield break;

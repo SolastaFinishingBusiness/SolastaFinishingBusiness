@@ -24,6 +24,76 @@ namespace SolastaUnfinishedBusiness.Patches;
 [UsedImplicitly]
 public static class CharacterActionPanelPatcher
 {
+    //PATCH: a cast started from the casting panel's pact slot entry carries PactChoiceContext.PactCastMark
+    // The entry was picked in SpellsByLevelBox.OnActivateAdvancedBox (or a variant of it in the subspell window right
+    // after). The mark goes in the action parameters before the game builds the cast, as SpellcastEngaged can confirm
+    // and send a cast with no target to pick at once (IL_00df, SpellCastConfirmed), cloning the parameters; the cast
+    // command carries them to every computer, which then pays the cast with a pact slot. Any other cast clears a mark
+    // left in the reused parameters.
+    [HarmonyPatch(typeof(CharacterActionPanel), nameof(CharacterActionPanel.SpellcastEngaged))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class SpellcastEngaged_Patch
+    {
+        [UsedImplicitly]
+        public static void Prefix(CharacterActionPanel __instance, SpellDefinition spellDefinition, int slotLevel)
+        {
+            var actionParams = __instance.actionParams;
+            var pact = PactChoiceContext.TakePending(
+                __instance.GuiCharacter?.RulesetCharacter, spellDefinition, slotLevel);
+
+            if (actionParams == null)
+            {
+                return;
+            }
+
+            if (pact)
+            {
+                actionParams.IntParameter2 = PactChoiceContext.PactCastMark;
+            }
+            else if (actionParams.IntParameter2 == PactChoiceContext.PactCastMark)
+            {
+                actionParams.IntParameter2 = 0;
+            }
+        }
+    }
+
+    //PATCH: a non-ritual Identify cast on an item from the inventory is made at the lowest level something pays
+    // The game takes the spell list's GetLowestAvailableSlotLevel (IL_00b6-00bc), the lowest level with any slot left
+    // in the list, which needn't pay for Identify (a Sorcerer's made slot above the list's highest level is never
+    // seen, and a multiclass caster's pact slots count at every level). SharedSpellsContext.LowestLegalCastLevel
+    // gets the getter's answer, the spell list (local 3) and Identify (local 0).
+    [HarmonyPatch(typeof(CharacterActionPanel), nameof(CharacterActionPanel.OnCastSpellOnItemExternal))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class OnCastSpellOnItemExternal_Patch
+    {
+        [UsedImplicitly]
+        public static IEnumerable<CodeInstruction> Transpiler([NotNull] IEnumerable<CodeInstruction> instructions)
+        {
+            var codes = instructions.ToList();
+            var getter = typeof(RulesetSpellRepertoire).GetMethod(nameof(RulesetSpellRepertoire.GetLowestAvailableSlotLevel));
+            var myLevel = new Func<int, RulesetSpellRepertoire, SpellDefinition, int>(
+                SharedSpellsContext.LowestLegalCastLevel).Method;
+            var index = codes.FindIndex(x => x.Calls(getter));
+
+            if (index < 1 || !codes[index - 1].IsLdloc())
+            {
+                Main.Error("Harmony patch CharacterActionPanel.OnCastSpellOnItemExternal: slot level read not found");
+
+                return codes;
+            }
+
+            codes.InsertRange(index + 1, [
+                new CodeInstruction(codes[index - 1].opcode, codes[index - 1].operand),
+                new CodeInstruction(OpCodes.Ldloc_0),
+                new CodeInstruction(OpCodes.Call, myLevel)
+            ]);
+
+            return codes;
+        }
+    }
+
     private static bool HasShapeChangeForm(RulesetEffectSpell rulesetEffectSpell)
     {
         return rulesetEffectSpell.SpellDefinition.EffectDescription.EffectForms.Any(x =>

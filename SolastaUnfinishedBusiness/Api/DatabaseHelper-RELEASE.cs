@@ -308,6 +308,21 @@ internal static partial class DatabaseHelper
 
     internal static class ConditionDefinitions
     {
+        internal static ConditionDefinition ConditionAdditionalSpellSlot1 { get; } =
+            GetDefinition<ConditionDefinition>("ConditionAdditionalSpellSlot1");
+
+        internal static ConditionDefinition ConditionAdditionalSpellSlot2 { get; } =
+            GetDefinition<ConditionDefinition>("ConditionAdditionalSpellSlot2");
+
+        internal static ConditionDefinition ConditionAdditionalSpellSlot3 { get; } =
+            GetDefinition<ConditionDefinition>("ConditionAdditionalSpellSlot3");
+
+        internal static ConditionDefinition ConditionAdditionalSpellSlot4 { get; } =
+            GetDefinition<ConditionDefinition>("ConditionAdditionalSpellSlot4");
+
+        internal static ConditionDefinition ConditionAdditionalSpellSlot5 { get; } =
+            GetDefinition<ConditionDefinition>("ConditionAdditionalSpellSlot5");
+
         internal static ConditionDefinition ConditionShadowMurder { get; } =
             GetDefinition<ConditionDefinition>("ConditionShadowMurder");
 
