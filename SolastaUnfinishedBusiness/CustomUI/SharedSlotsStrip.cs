@@ -92,11 +92,18 @@ internal static class SharedSlotsStrip
         return SharedSpellsContext.IsSharedSpellList(repertoire) && repertoire.SpellCastingClass != Warlock;
     }
 
-    // Whether the hero gets the points bar: a hero in spell points mode, by the mode it holds (which follows the
-    // setting from its next long rest). A hero whose spellcasting gives no points shows 0 / 0.
+    // Whether the hero gets the points box: a hero in spell points mode, by the mode it holds (which follows the
+    // setting from its next long rest), that has points or a maximum of them. A hero whose spellcasting gives no
+    // points (a lone Warlock) has neither and gets no box.
     internal static bool ShowsBar([CanBeNull] RulesetCharacterHero hero)
     {
-        return hero != null && hero.IsSpellPointsEnabled();
+        return hero != null && hero.IsSpellPointsEnabled() && HasPoints(hero);
+    }
+
+    // whether the hero's pool or its maximum is above 0, so the box has something to show
+    private static bool HasPoints(RulesetCharacterHero hero)
+    {
+        return SpellPointsContext.GetPoolForDisplay(hero) > 0 || hero.GetMaxSpellPoints() > 0;
     }
 
     // Whether the Warlock's pact slots are drawn with the strip's lists on the casting panel: the setting "Display
@@ -993,7 +1000,16 @@ internal static class SharedSlotsStrip
                 var max = Hero.GetMaxSpellPoints();
 
                 _shown = (pool * 397) ^ max;
-                DrawBar(row, pool, max);
+
+                // a pool and maximum that both dropped to 0 while the screen is open leave the row empty
+                if (pool > 0 || max > 0)
+                {
+                    DrawBar(row, pool, max);
+                }
+                else
+                {
+                    Clear(row);
+                }
             }
 
             LayoutRebuilder.ForceRebuildLayoutImmediate(row);
