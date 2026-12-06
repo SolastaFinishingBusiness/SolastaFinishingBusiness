@@ -17,18 +17,16 @@ namespace SolastaUnfinishedBusiness.CustomUI;
 ///     - in slot mode, for a hero whose slots are shared by two or more spell lists other than the Warlock's, a strip
 ///       with one cell per slot level holding that level's shared slots, so the shared slots show once instead of in
 ///       every list's level boxes (the level boxes then leave them out, SlotStatusTablePatcher);
-///     - in spell points mode, a bar with the pool's points over its maximum, points above the maximum drawn as
-///       further fills over the full bar.
-///     The row only reads the hero's state. It is kept up to date by its view, which compares what it shows with the
-///     hero's state once per frame and draws again when they differ, so a spent or regained slot or point shows while
-///     the screen is open, whatever changed it.
+///     - in spell points mode, a box with the pool's points over its maximum and a bar of them, points above the
+///       maximum drawn as further fills over the full bar.
+///     The row only reads the hero's state. It is kept up to date by its view (SharedSlotsRowView), so a spent or
+///     regained slot or point shows while the screen is open.
 /// </summary>
 internal static class SharedSlotsStrip
 {
     private const string LinePrefabPath = "Gui/Prefabs/Location/Magic/SpellRepertoireLine";
     private const string SlotPrefabPath = "Gui/Prefabs/Location/Magic/SlotStatus";
     private const string PactSlotPrefabPath = "Gui/Prefabs/Location/Magic/SlotStatusWarlock";
-    private const string CharacterLabelPrefabPath = "Gui/Prefabs/Location/Label/CharacterLabel";
 
     // a cell holds the level's numeral above its pips, without the slot box's title
     private const float CellHeight = 62f;
@@ -37,20 +35,22 @@ internal static class SharedSlotsStrip
     private const float CellSpacing = 8f;
     private const float StripLineSpacing = 4f;
 
-    // the bar is the game's hit points gauge (158 x 20) made longer and taller; its parts keep their insets
-    private const float GaugeWidth = 158f;
-    private const float BarWidth = 360f;
-    private const float BarHeightScale = 1.8f;
+    // the points box: as tall as a strip cell, its caption and count side by side, its bar along the bottom
+    private const float PointsBoxWidth = 300f;
+    private const float PointsBoxInset = 14f;
+    private const float PointsBarHeight = 8f;
+    private const float PointsBarBottom = 12f;
 
-    // the fills of the points bar: the pool up to its maximum, then each further maximum's worth alternates
-    private static readonly Color PointsColor = new(0.30f, 0.56f, 0.96f);
-    private static readonly Color FirstOverflowColor = new(0.66f, 0.38f, 0.93f);
-    private static readonly Color NextOverflowColor = new(0.96f, 0.77f, 0.26f);
+    // the fills of the points bar: the pool up to its maximum in the pips' pale blue, then each further maximum's
+    // worth alternates a muted purple and a muted gold; the track under them is a dark shade
+    private static readonly Color PointsColor = new(0.70f, 0.87f, 0.98f);
+    private static readonly Color FirstOverflowColor = new(0.62f, 0.50f, 0.82f);
+    private static readonly Color NextOverflowColor = new(0.84f, 0.71f, 0.42f);
+    private static readonly Color TrackColor = new(0f, 0f, 0f, 0.45f);
 
     private static SpellRepertoireLine _linePrefab;
     private static GameObject _slotPrefab;
     private static GameObject _pactSlotPrefab;
-    private static Transform _gaugePrefab;
 
     // the strip or bar of the open casting panel
     private static GameObject _castingPanelRow;
@@ -69,27 +69,6 @@ internal static class SharedSlotsStrip
         ? _pactSlotPrefab
         // ReSharper disable once Unity.UnknownResource
         : _pactSlotPrefab = Resources.Load<GameObject>(PactSlotPrefabPath);
-
-    // the hit points gauge of the label the game shows over a creature; a Resources prefab, so it can be read on any
-    // screen, also outside a location
-    [CanBeNull]
-    private static Transform GaugePrefab
-    {
-        get
-        {
-            if (_gaugePrefab)
-            {
-                return _gaugePrefab;
-            }
-
-            // ReSharper disable once Unity.UnknownResource
-            var label = Resources.Load<GameObject>(CharacterLabelPrefabPath);
-
-            _gaugePrefab = label ? label.transform.FindChildRecursive("HealthGaugeGroup") : null;
-
-            return _gaugePrefab;
-        }
-    }
 
     #region Rules
 
@@ -330,9 +309,10 @@ internal static class SharedSlotsStrip
 
     #region Character sheet
 
-    // Puts the strip or bar above the spells of a character sheet's spell tab, moving the spells down by its height,
-    // or takes it away where the tab gets neither. The strip shows on the tabs of the lists that share slots (the
-    // Warlock's too), the bar on the tabs of every class or subclass list.
+    // Puts the strip or points box above the spells of a character sheet's spell tab, moving the spells down by its
+    // height and making their level columns shorter (FitColumnsUnderRow), or takes it away where the tab gets
+    // neither. The strip shows on the tabs of the lists that share slots (the Warlock's too), the points box on the
+    // tabs of every class or subclass list.
     internal static void BindSheet(SpellRepertoirePanel panel)
     {
         UnbindSheet(panel);
@@ -381,6 +361,7 @@ internal static class SharedSlotsStrip
         row.anchorMin = row.anchorMax = new Vector2(0.5f, 0.5f);
         row.pivot = new Vector2(0f, 1f);
         Place();
+        FitColumnsUnderRow(panel);
 
         return;
 
@@ -397,6 +378,64 @@ internal static class SharedSlotsStrip
             row.localPosition = topLeft;
             scroll.offsetMax = new Vector2(offsetMax.x, offsetMax.y - row.rect.height - CellSpacing);
         }
+    }
+
+    // The game makes each spell level's column on the tab at most four spells tall (SpellsByLevelGroup.CommonBind
+    // gives a level of n spells max(3, ceil(n / 4)) columns), which fills the tab's whole height, and the spells
+    // scroll only sideways. Under the row there is less height, so each column is made at most three spells tall
+    // and wider instead, and the level table as wide as SpellRepertoirePanel.Bind would make it for these widths:
+    // every spell stays in view or within reach of the sideways scroll. A level of one or two spells is already one
+    // row. The next bind of the tab sets the game's own columns again before the row is put back.
+    private static void FitColumnsUnderRow(SpellRepertoirePanel panel)
+    {
+        var table = panel.spellsByLevelTable;
+        var tableLayout = table.GetComponent<HorizontalLayoutGroup>();
+        var spacing = tableLayout ? tableLayout.spacing : 0f;
+        var width = 0f;
+        var lastWidth = 0f;
+
+        foreach (Transform child in table)
+        {
+            var group = child.GetComponent<SpellsByLevelGroup>();
+
+            // NOTE: don't use group?. which bypasses Unity object lifetime check
+            if (!child.gameObject.activeSelf || !group)
+            {
+                continue;
+            }
+
+            var spells = group.SpellsTable;
+            var grid = spells.GetComponent<GridLayoutGroup>();
+            var count = 0;
+
+            foreach (Transform spell in spells)
+            {
+                if (spell.gameObject.activeSelf)
+                {
+                    count++;
+                }
+            }
+
+            if (grid && count > 2)
+            {
+                grid.constraintCount = Math.Max(3, (count + 2) / 3);
+
+                var columnsWidth = Math.Max(
+                    group.minWidth,
+                    (grid.constraintCount * grid.cellSize.x) + ((grid.constraintCount - 1) * grid.spacing.x));
+
+                spells.sizeDelta = new Vector2(columnsWidth, spells.sizeDelta.y);
+                group.RectTransform.sizeDelta = new Vector2(columnsWidth, group.RectTransform.sizeDelta.y);
+            }
+
+            lastWidth = group.RectTransform.rect.width + spacing;
+            width += lastWidth;
+        }
+
+        // as the game does: room after the last column for it to scroll to the tab's left edge
+        width += ((RectTransform)panel.spellsScrollRect.transform).rect.width - lastWidth;
+        table.sizeDelta = new Vector2(width, table.sizeDelta.y);
+        LayoutRebuilder.ForceRebuildLayoutImmediate(table);
     }
 
     // Takes a character sheet tab's row away and gives the spells their room back. Run before every bind of the
@@ -674,117 +713,144 @@ internal static class SharedSlotsStrip
         }
     }
 
-    // Draws the points bar into the row: the game's hit points gauge, longer and taller, with two fills (the full
-    // one under and the top one, BarFills) and the points over the maximum on it. Without the gauge prefab the bar
-    // is left out and only the numbers show.
+    // Draws the points box into the row: a cell of the strip's kind (the game's slot box background and frame) with
+    // the "Spell Points" caption on the left, the points over the maximum in the level numerals' style on the right,
+    // and a thin bar along its bottom with two fills (the full one under and the top one, BarFills).
     private static void DrawBar(RectTransform row, int pool, int max)
     {
         Clear(row);
 
-        var bar = NewRect("PointsBar", row);
-        var element = bar.gameObject.AddComponent<LayoutElement>();
-        var height = 20f * BarHeightScale;
+        var prefab = LinePrefab;
+        var box = Object.Instantiate(prefab.uniqueLevelSlotsGroup.gameObject, row, false);
+        var rect = (RectTransform)box.transform;
 
-        element.minWidth = element.preferredWidth = BarWidth;
-        element.minHeight = element.preferredHeight = height;
-        bar.sizeDelta = new Vector2(BarWidth, height);
+        box.name = "PointsBox";
+        box.SetActive(true);
+        rect.localScale = Vector3.one;
+        rect.anchorMin = rect.anchorMax = Vector2.zero;
+        rect.pivot = Vector2.zero;
+        rect.sizeDelta = new Vector2(PointsBoxWidth, CellHeight);
 
-        var (topColor, topShare, underColor) = BarFills(pool, max);
-        var gaugePrefab = GaugePrefab;
+        // the slot box is left out of its line's layout in the prefab; the box is laid out by the row
+        var element = box.GetComponent<LayoutElement>();
 
-        // NOTE: don't use gaugePrefab?. which bypasses Unity object lifetime check
-        if (gaugePrefab)
+        // NOTE: don't use ?? on element, which bypasses Unity object lifetime check
+        if (!element)
         {
-            var gauge = Object.Instantiate(gaugePrefab.gameObject, bar, false);
-            var gaugeRect = (RectTransform)gauge.transform;
+            element = box.AddComponent<LayoutElement>();
+        }
 
-            // the gauge's own script reads a creature's hit points; the bar sets its fills itself
-            foreach (var behaviour in gauge.GetComponents<HealthGaugeGroup>())
+        element.ignoreLayout = false;
+        element.minWidth = element.preferredWidth = PointsBoxWidth;
+        element.minHeight = element.preferredHeight = CellHeight;
+        element.flexibleWidth = element.flexibleHeight = 0;
+
+        // the box shows points, not slots: no pips
+        var table = box.transform.Find(prefab.uniqueLevelSlotTable.name);
+
+        // NOTE: don't use table?. which bypasses Unity object lifetime check
+        if (table)
+        {
+            table.gameObject.SetActive(false);
+        }
+
+        // the slot box's title, its small grey capitals, carries the caption on the box's upper left
+        var title = box.transform.Find("SpellSlotsTitle");
+
+        // NOTE: don't use title?. which bypasses Unity object lifetime check
+        if (title)
+        {
+            var titleRect = (RectTransform)title;
+
+            title.gameObject.SetActive(true);
+            titleRect.anchorMin = titleRect.anchorMax = new Vector2(0f, 1f);
+            titleRect.pivot = new Vector2(0f, 1f);
+            titleRect.anchoredPosition = new Vector2(PointsBoxInset, -2f);
+            titleRect.sizeDelta = new Vector2((PointsBoxWidth / 2) - PointsBoxInset, CellLabelHeight);
+
+            var caption = title.GetComponentInChildren<GuiLabel>(true);
+
+            // NOTE: don't use caption?. which bypasses Unity object lifetime check
+            if (caption)
             {
-                Object.DestroyImmediate(behaviour);
-            }
+                var captionRect = caption.RectTransform;
 
-            gauge.SetActive(true);
-            gaugeRect.anchorMin = gaugeRect.anchorMax = new Vector2(0.5f, 0.5f);
-            gaugeRect.pivot = new Vector2(0.5f, 0.5f);
-            gaugeRect.anchoredPosition = Vector2.zero;
-            gaugeRect.sizeDelta = new Vector2(BarWidth, height);
-
-            var extra = BarWidth - GaugeWidth;
-            RectTransform current = null;
-
-            foreach (RectTransform part in gaugeRect)
-            {
-                switch (part.name)
+                if (captionRect != titleRect)
                 {
-                    case "GaugeOutlineMedium" or "GaugeOutlineElite":
-                        part.gameObject.SetActive(false);
-                        continue;
-                    case "GaugeOutlineNormal":
-                        part.gameObject.SetActive(true);
-                        break;
-                    case "GaugeCurrent":
-                        current = part;
-                        break;
+                    captionRect.anchorMin = Vector2.zero;
+                    captionRect.anchorMax = Vector2.one;
+                    captionRect.offsetMin = captionRect.offsetMax = Vector2.zero;
                 }
 
-                // the parts are centred, the fills drawn from their left edge: each keeps its inset from the left
-                // and grows by what the bar adds
-                part.anchoredPosition = new Vector2(
-                    part.pivot.x == 0f ? part.anchoredPosition.x - (extra / 2) : part.anchoredPosition.x,
-                    part.anchoredPosition.y * BarHeightScale);
-                part.sizeDelta = new Vector2(part.sizeDelta.x + extra, part.sizeDelta.y * BarHeightScale);
-            }
+                caption.Text = "Screen/&SpellPointsRecoveredTitle";
 
-            // NOTE: don't use current?. which bypasses Unity object lifetime check
-            if (current)
-            {
-                var cursor = current.Find("GaugeCursor");
+                var captionText = caption.GetComponent<TextMeshProUGUI>();
 
-                // NOTE: don't use cursor?. which bypasses Unity object lifetime check
-                if (cursor)
+                // NOTE: don't use captionText?. which bypasses Unity object lifetime check
+                if (captionText)
                 {
-                    cursor.gameObject.SetActive(false);
+                    captionText.alignment = TextAlignmentOptions.MidlineLeft;
+                    captionText.enableWordWrapping = false;
                 }
-
-                var fullWidth = current.sizeDelta.x;
-                var under = Object.Instantiate(current.gameObject, gaugeRect, false);
-                var underRect = (RectTransform)under.transform;
-
-                under.name = "GaugeUnder";
-                underRect.SetSiblingIndex(current.GetSiblingIndex());
-                under.SetActive(underColor.HasValue);
-                under.GetComponent<Image>().color = underColor ?? PointsColor;
-                underRect.sizeDelta = new Vector2(fullWidth, current.sizeDelta.y);
-
-                current.gameObject.SetActive(topShare > 0);
-                current.GetComponent<Image>().color = topColor;
-                current.sizeDelta = new Vector2(fullWidth * topShare, current.sizeDelta.y);
             }
         }
 
-        var label = Object.Instantiate(LinePrefab.uniqueLevelSlotLabel.gameObject, bar, false);
-        var labelRect = (RectTransform)label.transform;
+        // the slot box's level numeral, green, shows the points on the box's upper right
+        var label = box.transform.Find(prefab.uniqueLevelSlotLabel.name).GetComponent<GuiLabel>();
+        var labelRect = label.RectTransform;
 
         label.name = "PointsLabel";
-        label.SetActive(true);
-        labelRect.anchorMin = Vector2.zero;
-        labelRect.anchorMax = Vector2.one;
-        labelRect.pivot = new Vector2(0.5f, 0.5f);
-        labelRect.offsetMin = labelRect.offsetMax = Vector2.zero;
+        labelRect.anchorMin = labelRect.anchorMax = new Vector2(1f, 1f);
+        labelRect.pivot = new Vector2(1f, 1f);
+        labelRect.anchoredPosition = new Vector2(-PointsBoxInset, -2f);
+        labelRect.sizeDelta = new Vector2((PointsBoxWidth / 2) - PointsBoxInset, CellLabelHeight);
+        label.Text = Gui.FormatCurrentOverMax(pool, max);
 
-        var text = label.GetComponent<TextMeshProUGUI>();
+        var labelText = label.GetComponent<TextMeshProUGUI>();
 
-        // NOTE: don't use text?. which bypasses Unity object lifetime check
-        if (text)
+        // NOTE: don't use labelText?. which bypasses Unity object lifetime check
+        if (labelText)
         {
-            text.enableAutoSizing = false;
-            text.fontSize = 20;
-            text.alignment = TextAlignmentOptions.Center;
-            text.enableWordWrapping = false;
+            labelText.alignment = TextAlignmentOptions.MidlineRight;
+            labelText.enableWordWrapping = false;
         }
 
-        label.GetComponent<GuiLabel>().Text = Gui.FormatCurrentOverMax(pool, max);
+        // the bar: a dark track along the box's bottom, the full fill over it and the top fill over that
+        var track = NewRect("PointsTrack", box.transform);
+
+        track.anchorMin = new Vector2(0f, 0f);
+        track.anchorMax = new Vector2(1f, 0f);
+        track.pivot = new Vector2(0.5f, 0f);
+        track.offsetMin = new Vector2(PointsBoxInset, PointsBarBottom);
+        track.offsetMax = new Vector2(-PointsBoxInset, PointsBarBottom + PointsBarHeight);
+        track.gameObject.AddComponent<Image>().color = TrackColor;
+
+        var (topColor, topShare, underColor) = BarFills(pool, max);
+
+        if (underColor.HasValue)
+        {
+            NewFill("PointsUnder", track, 1f, underColor.Value);
+        }
+
+        if (topShare > 0)
+        {
+            NewFill("PointsTop", track, topShare, topColor);
+        }
+    }
+
+    // a fill of the points bar, from the track's left edge across "share" of it
+    private static void NewFill(string name, RectTransform track, float share, Color color)
+    {
+        var fill = NewRect(name, track);
+
+        fill.anchorMin = Vector2.zero;
+        fill.anchorMax = new Vector2(share, 1f);
+        fill.offsetMin = fill.offsetMax = Vector2.zero;
+
+        var image = fill.gameObject.AddComponent<Image>();
+
+        image.color = color;
+        image.raycastTarget = false;
     }
 
     /// <summary>
