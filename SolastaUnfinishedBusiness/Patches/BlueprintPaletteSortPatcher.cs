@@ -31,7 +31,7 @@ namespace SolastaUnfinishedBusiness.Patches;
 // Only what is shown changes; the sort and its direction are the same saved choice as the other screens' bars. The
 // search belongs to each palette and stays while the location editor stays open: through the game binding the
 // palette again (an environment change, a switch to another location from the editor) and through a Playtest and
-// back. Leaving the location editor empties it.
+// back. Closing the location editor empties it.
 [UsedImplicitly]
 public static class BlueprintPaletteSortPatcher
 {
