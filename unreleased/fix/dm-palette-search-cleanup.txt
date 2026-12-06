@@ -1,0 +1,4 @@
+- Fixed an error in the Dungeon Maker location editor when it opened again after being left with a palette search applied (for example after a Playtest): the hidden categories and blueprints were put away without being cleaned up, and the Rooms palette could then fail to load.
+- Leaving a campaign's location in the Dungeon Maker without saving its changes now returns to the campaign editor, as leaving it unchanged does, instead of the main menu.
+- The Dungeon Maker location editor's palette searches are now emptied when the editor is left. They stay through a Playtest and back, and through switching to another location from the editor.
+- Not tested in game: a change of the location's environment, a switch to a linked location from inside the location editor, and multiplayer.

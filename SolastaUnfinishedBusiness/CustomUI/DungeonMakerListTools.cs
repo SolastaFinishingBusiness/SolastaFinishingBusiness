@@ -10,10 +10,9 @@ using Object = UnityEngine.Object;
 
 namespace SolastaUnfinishedBusiness.CustomUI;
 
-// Sorting and searching the Dungeon Maker's lists (issue #42; the alphabetical order comes from BlackguardRogue's
-// Dungeon Maker tools): the twelve content lists of the campaign editor, the variable picker, the
-// Cheats > Campaign Variables panel, and the location editor's gadget, prop and room palettes (which replace the
-// former "Enable assets sorting on Dungeon Maker editor" setting; see BlueprintPaletteSortPatcher).
+// Sorting and searching the Dungeon Maker's lists: the twelve content lists of the campaign editor, the variable
+// picker, the Cheats > Campaign Variables panel, and the location editor's gadget, prop and room palettes (see
+// BlueprintPaletteSortPatcher).
 //
 // Each screen gets a bar with:
 //
@@ -35,8 +34,10 @@ namespace SolastaUnfinishedBusiness.CustomUI;
 // one dropdown with one direction arrow (SingleList): choosing one of the list's keys orders the list by that key
 // alone, rows with equal keys in the campaign's order; choosing Default, Name or the second key clears it.
 //
-// The sort and its direction are one saved choice for the three screens (Settings.DungeonMakerListSort and
-// DungeonMakerListSortDescending). The search text belongs to one screen and is emptied when it is shown.
+// The sort and its direction are one saved choice for every bar, the palettes' included (Settings.DungeonMakerListSort
+// and DungeonMakerListSortDescending). The search text belongs to one screen and is emptied when it is shown. A
+// palette's search is kept through the game binding the palette again, a switch to another location and a Playtest,
+// and is emptied when the location editor is closed (see BlueprintPaletteSortPatcher).
 //
 // IT ONLY CHANGES WHAT IS SHOWN. Sorting the campaign's own lists would save the order with the campaign, and
 // auto-start quests, which the game starts in list order, would enter the journal in another order. So the lists
@@ -466,6 +467,28 @@ internal static class DungeonMakerListTools
                 rows.Add(child);
             }
         }
+    }
+
+    // Switches back on the rows of this table that the search switched off, and forgets the table's bound rows.
+    // Called right before the game lets go of the rows: its clean-up (e.g. BlueprintCategoryItem.Unbind) unbinds
+    // only the rows that are switched on and then sends every row back to the prefab pool, so a row left switched
+    // off would reach the pool still holding its blueprint, its selection callback and its sprite. Every remembered
+    // row was switched on when the game bound it, and between two binds only Apply switches rows off, so a
+    // remembered row that is off and still in this table is one the search hid; unused pooled rows the game keeps
+    // switched off are never remembered and stay as they are.
+    internal static void ShowHiddenRows(Transform table)
+    {
+        if (!table || !BoundRows.TryGetValue(table, out var rows))
+        {
+            return;
+        }
+
+        foreach (var row in rows.Where(row => row && row.parent == table && !row.gameObject.activeSelf))
+        {
+            row.gameObject.SetActive(true);
+        }
+
+        BoundRows.Remove(table);
     }
 
     // Orders and filters the rows remembered for this table. name and second give a row's two sort keys; a row
