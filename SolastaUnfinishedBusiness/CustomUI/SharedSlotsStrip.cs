@@ -92,18 +92,13 @@ internal static class SharedSlotsStrip
         return SharedSpellsContext.IsSharedSpellList(repertoire) && repertoire.SpellCastingClass != Warlock;
     }
 
-    // Whether the hero gets the points box: a hero in spell points mode, by the mode it holds (which follows the
-    // setting from its next long rest), that has points or a maximum of them. A hero whose spellcasting gives no
-    // points (a lone Warlock) has neither and gets no box.
+    // Whether the hero gets the points row: a hero in spell points mode, by the mode it holds (which follows the
+    // setting from its next long rest). The row draws its box only while the pool or its maximum is above 0, so a
+    // hero whose spellcasting gives no points (a lone Warlock) sees none; the row stays, empty and taking no room,
+    // to draw the box if points come while the screen is open.
     internal static bool ShowsBar([CanBeNull] RulesetCharacterHero hero)
     {
-        return hero != null && hero.IsSpellPointsEnabled() && HasPoints(hero);
-    }
-
-    // whether the hero's pool or its maximum is above 0, so the box has something to show
-    private static bool HasPoints(RulesetCharacterHero hero)
-    {
-        return SpellPointsContext.GetPoolForDisplay(hero) > 0 || hero.GetMaxSpellPoints() > 0;
+        return hero != null && hero.IsSpellPointsEnabled();
     }
 
     // Whether the Warlock's pact slots are drawn with the strip's lists on the casting panel: the setting "Display
@@ -367,7 +362,8 @@ internal static class SharedSlotsStrip
         sheetRow.ScrollOffsetMax = offsetMax;
 
         // a layout group the parent may have leaves the row where it is put
-        row.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+        row.GetComponent<SharedSlotsRowView>().KeepOutOfLayout = true;
+        row.GetComponent<LayoutElement>().ignoreLayout = true;
         row.anchorMin = row.anchorMax = new Vector2(0.5f, 0.5f);
         row.pivot = new Vector2(0f, 1f);
         Place();
@@ -385,7 +381,10 @@ internal static class SharedSlotsStrip
 
             LayoutRebuilder.ForceRebuildLayoutImmediate(row);
             row.localPosition = topLeft;
-            scroll.offsetMax = new Vector2(offsetMax.x, offsetMax.y - row.rect.height - CellSpacing);
+            // an empty row (a points row with nothing to show) takes no room
+            var used = row.childCount > 0 ? row.rect.height + CellSpacing : 0f;
+
+            scroll.offsetMax = new Vector2(offsetMax.x, offsetMax.y - used);
             FitColumnsUnderRow(panel);
         }
     }
@@ -550,6 +549,7 @@ internal static class SharedSlotsStrip
         view.MaxWidth = maxWidth;
         view.PactCellWanted = pactCellWanted;
         view.Resized = resized;
+        view.Element = row.gameObject.AddComponent<LayoutElement>();
         view.Draw();
 
         return row;
@@ -914,6 +914,11 @@ internal static class SharedSlotsStrip
         internal Func<bool> PactCellWanted { get; set; }
         internal Action Resized { get; set; }
 
+        // the row's place in its parent's layout, and whether the row always stays out of it (on the character
+        // sheet, where it is placed by hand); an empty row also stays out, so it adds no height or spacing
+        internal LayoutElement Element { get; set; }
+        internal bool KeepOutOfLayout { get; set; }
+
         private readonly List<RulesetSpellRepertoire> _listened = [];
         private bool _dirty;
         private float _nextLook;
@@ -1001,7 +1006,7 @@ internal static class SharedSlotsStrip
 
                 _shown = (pool * 397) ^ max;
 
-                // a pool and maximum that both dropped to 0 while the screen is open leave the row empty
+                // a pool and maximum that are both 0 leave the row empty
                 if (pool > 0 || max > 0)
                 {
                     DrawBar(row, pool, max);
@@ -1010,6 +1015,12 @@ internal static class SharedSlotsStrip
                 {
                     Clear(row);
                 }
+            }
+
+            // NOTE: don't use Element?. which bypasses Unity object lifetime check
+            if (Element)
+            {
+                Element.ignoreLayout = KeepOutOfLayout || row.childCount == 0;
             }
 
             LayoutRebuilder.ForceRebuildLayoutImmediate(row);
