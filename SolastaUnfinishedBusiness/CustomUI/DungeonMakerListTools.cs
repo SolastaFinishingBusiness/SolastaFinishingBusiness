@@ -10,10 +10,9 @@ using Object = UnityEngine.Object;
 
 namespace SolastaUnfinishedBusiness.CustomUI;
 
-// Sorting and searching the Dungeon Maker's lists (issue #42; the alphabetical order comes from BlackguardRogue's
-// Dungeon Maker tools): the twelve content lists of the campaign editor, the variable picker, the
-// Cheats > Campaign Variables panel, and the location editor's gadget, prop and room palettes (which replace the
-// former "Enable assets sorting on Dungeon Maker editor" setting; see BlueprintPaletteSortPatcher).
+// Sorting and searching the Dungeon Maker's lists: the twelve content lists of the campaign editor, the variable
+// picker, the Cheats > Campaign Variables panel, and the location editor's gadget, prop and room palettes (see
+// BlueprintPaletteSortPatcher).
 //
 // Each screen gets a bar with:
 //
@@ -36,7 +35,8 @@ namespace SolastaUnfinishedBusiness.CustomUI;
 // alone, rows with equal keys in the campaign's order; choosing Default, Name or the second key clears it.
 //
 // The sort and its direction are one saved choice for the three screens (Settings.DungeonMakerListSort and
-// DungeonMakerListSortDescending). The search text belongs to one screen and is emptied when it is shown.
+// DungeonMakerListSortDescending). The search text belongs to one screen and is emptied when it is shown; a palette's
+// search is kept while the location editor stays open and emptied when it is left (see BlueprintPaletteSortPatcher).
 //
 // IT ONLY CHANGES WHAT IS SHOWN. Sorting the campaign's own lists would save the order with the campaign, and
 // auto-start quests, which the game starts in list order, would enter the journal in another order. So the lists
