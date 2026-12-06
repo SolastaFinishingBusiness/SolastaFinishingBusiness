@@ -578,8 +578,8 @@ internal static class LightingAndObscurementContext
         // The cheap eligibility checks come first, so the footprint search only runs for pairs that could roll.
         // An invisible target can only be rolled for by a sensor with a sense that sees invisible creatures (the
         // senses that cancel invisibility under these rules), in range and not prevented by the target: its sense
-        // failed only because of the light or obscurement, so the target is treated as a visible one would be. A
-        // sensor blinded by magical darkness never rolls.
+        // failed only because of the light, obscurement or the sensor's own blindness, so the target is treated as a
+        // visible one would be. A sensor blinded by magical darkness never rolls.
         if (Main.Settings.EnableChanceToPerceiveCloseRange
             && sensor != null
             && target != null
