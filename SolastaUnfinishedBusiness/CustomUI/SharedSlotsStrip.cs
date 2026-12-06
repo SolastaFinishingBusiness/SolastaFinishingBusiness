@@ -796,6 +796,7 @@ internal static class SharedSlotsStrip
 
         // the slot box's title, its small grey capitals, carries the caption on the box's upper left
         var title = box.transform.Find("SpellSlotsTitle");
+        TextMeshProUGUI captionText = null;
 
         // NOTE: don't use title?. which bypasses Unity object lifetime check
         if (title)
@@ -824,7 +825,7 @@ internal static class SharedSlotsStrip
 
                 caption.Text = "Screen/&SpellPointsRecoveredTitle";
 
-                var captionText = caption.GetComponent<TextMeshProUGUI>();
+                captionText = caption.GetComponent<TextMeshProUGUI>();
 
                 // NOTE: don't use captionText?. which bypasses Unity object lifetime check
                 if (captionText)
@@ -835,7 +836,8 @@ internal static class SharedSlotsStrip
             }
         }
 
-        // the slot box's level numeral, green, shows the points on the box's upper right
+        // the slot box's level numeral shows the points on the box's upper right, in its green but in the caption's
+        // font and size, the plain face the spell screens use for their labels and numbers
         var label = box.transform.Find(prefab.uniqueLevelSlotLabel.name).GetComponent<GuiLabel>();
         var labelRect = label.RectTransform;
 
@@ -853,6 +855,16 @@ internal static class SharedSlotsStrip
         {
             labelText.alignment = TextAlignmentOptions.MidlineRight;
             labelText.enableWordWrapping = false;
+
+            // NOTE: don't use captionText?. which bypasses Unity object lifetime check
+            if (captionText)
+            {
+                labelText.font = captionText.font;
+                labelText.fontSharedMaterial = captionText.fontSharedMaterial;
+                labelText.fontStyle = captionText.fontStyle;
+                labelText.enableAutoSizing = false;
+                labelText.fontSize = captionText.fontSize;
+            }
         }
 
         // the bar: a dark track along the box's bottom, the full fill over it and the top fill over that
