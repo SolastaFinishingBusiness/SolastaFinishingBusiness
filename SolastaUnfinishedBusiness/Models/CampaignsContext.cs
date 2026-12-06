@@ -9,6 +9,7 @@ using SolastaUnfinishedBusiness.Api.LanguageExtensions;
 using SolastaUnfinishedBusiness.Behaviors;
 using SolastaUnfinishedBusiness.Builders;
 using SolastaUnfinishedBusiness.Builders.Features;
+using SolastaUnfinishedBusiness.CustomUI;
 using SolastaUnfinishedBusiness.Patches;
 using TA;
 using UnityEngine;
@@ -345,20 +346,48 @@ internal static class CampaignsContext
             BindRows();
         }
 
-        // the panel is as wide as its widest row, as the game makes it as wide as its one table. The width is
-        // read from what each table's layout asks for, which is also the width the table's fitter gives it
-        // (GetRowHolder).
-        var width = 0f;
+        // the shared slots strip or the spell points bar stands above every row (SharedSlotsStrip); it wraps
+        // its own cells within the same width. When it is drawn again while the panel is open, the panel's width
+        // follows it.
+        RectTransform stripRow = null;
 
-        foreach (var table in tables)
-        {
-            width = Math.Max(width, LayoutUtility.GetPreferredWidth(table));
-        }
+        stripRow = SharedSlotsStrip.BindCastingPanel(__instance, holder, maxRowWidth, FitWidth);
 
-        LayoutRebuilder.ForceRebuildLayoutImmediate(holder);
-        __instance.RectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, width);
+        FitWidth();
 
         return;
+
+        // the panel is as wide as its widest row, as the game makes it as wide as its one table. The width is
+        // read from what each table's layout asks for, which is also the width the table's fitter gives it
+        // (GetRowHolder), and from the strip's or bar's.
+        void FitWidth()
+        {
+            var width = 0f;
+
+            foreach (var table in tables)
+            {
+                // NOTE: don't use table?. which bypasses Unity object lifetime check
+                if (table)
+                {
+                    width = Math.Max(width, LayoutUtility.GetPreferredWidth(table));
+                }
+            }
+
+            // NOTE: don't use stripRow?. which bypasses Unity object lifetime check
+            if (stripRow)
+            {
+                width = Math.Max(width, LayoutUtility.GetPreferredWidth(stripRow));
+            }
+
+            // NOTE: don't use holder?. which bypasses Unity object lifetime check
+            if (!holder)
+            {
+                return;
+            }
+
+            LayoutRebuilder.ForceRebuildLayoutImmediate(holder);
+            __instance.RectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, width);
+        }
 
         // unbinds every line of the panel and destroys the extra row tables, leaving the panel's own table empty
         void TakeDownRows()

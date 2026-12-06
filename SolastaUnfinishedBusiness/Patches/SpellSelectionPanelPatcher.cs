@@ -8,6 +8,7 @@ using SolastaUnfinishedBusiness.Api.GameExtensions;
 using SolastaUnfinishedBusiness.Api.Helpers;
 using SolastaUnfinishedBusiness.Behaviors;
 using SolastaUnfinishedBusiness.Behaviors.Specific;
+using SolastaUnfinishedBusiness.CustomUI;
 using SolastaUnfinishedBusiness.Models;
 
 namespace SolastaUnfinishedBusiness.Patches;
@@ -40,6 +41,7 @@ public static class SpellSelectionPanelPatcher
 
             __instance.spellRepertoireLines.Clear();
             CampaignsContext.SpellSelectionPanelRowsUnbind();
+            SharedSlotsStrip.UnbindCastingPanel();
 
             //PATCH: supports `IReplaceAttackWithCantrip`
             var gameLocationCaster = caster.GameLocationCharacter;
@@ -94,6 +96,7 @@ public static class SpellSelectionPanelPatcher
         public static void Postfix()
         {
             CampaignsContext.SpellSelectionPanelRowsUnbind();
+            SharedSlotsStrip.UnbindCastingPanel();
         }
     }
 }

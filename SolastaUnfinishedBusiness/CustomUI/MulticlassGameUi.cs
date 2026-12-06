@@ -53,7 +53,7 @@ internal static class MulticlassGameUi
         img.color = RegularSlotColor;
     }
 
-    private static void SetPactSlotImage(Image img)
+    internal static void SetPactSlotImage(Image img)
     {
         img.sprite = PactSlotSprite;
     }

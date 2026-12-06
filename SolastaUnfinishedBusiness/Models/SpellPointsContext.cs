@@ -1441,6 +1441,13 @@ internal static class SpellPointsContext
         return Gui.Format("Screen/&SpellAlternatePointsTooltip", (hero == null ? 0 : GetPool(hero)).ToString());
     }
 
+    // The points the hero has, as the displays show them: the pool of the form in use, which can be above the
+    // maximum (bonus slots turned into points).
+    internal static int GetPoolForDisplay(RulesetCharacterHero hero)
+    {
+        return hero == null ? 0 : GetPool(hero);
+    }
+
     // The cost of a slot of this level in points, as shown to the player ("5 points").
     internal static string FormatSpellPointsCost(int slotLevel)
     {

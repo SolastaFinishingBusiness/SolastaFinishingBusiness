@@ -101,6 +101,14 @@ public static class SlotStatusTablePatcher
                 return;
             }
 
+            //PATCH: the shared slots show once, in the strip above the spells (MULTICLASS)
+            if (SharedSlotsStrip.ShowsStrip(hero))
+            {
+                PaintWithStrip(__instance, hero, spellRepertoire, spellLevel);
+
+                return;
+            }
+
             spellRepertoire.GetSlotsNumber(spellLevel, out var totalSlotsRemainingCount, out var totalSlotsCount);
 
             // The box shows the points cost only while the pool is what a plain cast at this level would spend: when a
@@ -125,6 +133,89 @@ public static class SlotStatusTablePatcher
                    !hero.IsSpellPointsEnabled())),
                 pactPays);
         }
+    }
+
+    // A level box or sheet level header of a spell list that shares slots, for a hero whose shared slots show in the
+    // strip (SharedSlotsStrip.ShowsStrip): it shows none of the shared slots, neither as pips nor as the compact
+    // "remaining / maximum" count, nor the "slots" title beside them. The level's numeral stays. The one exception is
+    // the Warlock's box at the pact slot level on the casting panel while the pact slots are drawn with the spell
+    // lists (SharedSlotsStrip.PactSlotsWithLists): it shows the pact slots alone, as pips, also where the game would
+    // have used its compact count for a single spell. A box the game drew without slots (Mystic Arcanum) is left as
+    // it is.
+    private static void PaintWithStrip(
+        SlotStatusTable slotStatusTable,
+        RulesetCharacterHero hero,
+        RulesetSpellRepertoire spellRepertoire,
+        int spellLevel)
+    {
+        var table = slotStatusTable.table;
+        var slotsText = slotStatusTable.slotsText;
+
+        if (!table.gameObject.activeSelf && !slotsText.gameObject.activeSelf)
+        {
+            return;
+        }
+
+        slotsText.gameObject.SetActive(false);
+
+        if (spellRepertoire.SpellCastingClass == Warlock &&
+            spellLevel == SharedSpellsContext.GetWarlockSpellLevel(hero) &&
+            SharedSlotsStrip.PactSlotsWithLists(hero))
+        {
+            PaintPactPips(slotStatusTable, hero);
+
+            return;
+        }
+
+        table.gameObject.SetActive(false);
+
+        // NOTE: don't use slotsTitle?. which bypasses Unity object lifetime check
+        if (slotStatusTable.slotsTitle)
+        {
+            slotStatusTable.slotsTitle.gameObject.SetActive(false);
+        }
+    }
+
+    // The pact slots as pips in a level box: the ones left available, the spent ones marked used, all with the pact
+    // slot pip. The pips come from the box's own pool, as in SlotStatusTable.Bind; Unbind_Patch puts the ordinary
+    // pip back before they return to it.
+    private static void PaintPactPips(SlotStatusTable slotStatusTable, RulesetCharacterHero hero)
+    {
+        var table = slotStatusTable.table;
+        var max = SharedSpellsContext.GetWarlockMaxSlots(hero);
+        var used = SharedSpellsContext.GetWarlockUsedSlots(hero);
+        var left = max - used;
+
+        table.gameObject.SetActive(true);
+
+        while (table.childCount < max)
+        {
+            Gui.GetPrefabFromPool(slotStatusTable.slotStatusPrefab, table);
+        }
+
+        for (var index = 0; index < table.childCount; index++)
+        {
+            var child = table.GetChild(index);
+
+            child.gameObject.SetActive(index < max);
+
+            if (index >= max)
+            {
+                continue;
+            }
+
+            var component = child.GetComponent<SlotStatus>();
+
+            component.Available.gameObject.SetActive(index < left);
+            component.Used.gameObject.SetActive(index >= left);
+            MulticlassGameUi.SetPactSlotImage(component.Available.GetComponent<UnityEngine.UI.Image>());
+        }
+
+        table.GetComponent<GuiTooltip>().Content = left == max
+            ? "Screen/&SpellSlotsUsedNoneDescription"
+            : left == 0
+                ? "Screen/&SpellSlotsUsedAllDescription"
+                : Gui.Format("Screen/&SpellSlotsUsedShortDescription", used.ToString());
     }
 
     //PATCH: ensures slot colors are white before getting back to pool
