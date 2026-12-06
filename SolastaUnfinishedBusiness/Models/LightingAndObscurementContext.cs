@@ -576,10 +576,14 @@ internal static class LightingAndObscurementContext
         // projected position, or for a large target each occupied cell in turn, useCellPos), not the rounded centre
         // in `finalCellPosition`. The straight-line `distance` above stays the measure for the senses' own ranges.
         // The cheap eligibility checks come first, so the footprint search only runs for pairs that could roll.
+        // An invisible target can only be rolled for by a sensor with a sense that sees invisible creatures (the
+        // senses that cancel invisibility under these rules), in range and not prevented by the target: its sense
+        // failed only because of the light or obscurement, so the target is treated as a visible one would be. A
+        // sensor blinded by magical darkness never rolls.
         if (Main.Settings.EnableChanceToPerceiveCloseRange
             && sensor != null
             && target != null
-            && !targetIsInvisible
+            && (!targetIsInvisible || SensorHasSenseForInvisible())
             && !sourceIsBlindFromDarkness)
         {
             var gridDistance = (int)DistanceCalculation.GetDistanceFromCharacter(sensor, cellPosition);
@@ -608,8 +612,23 @@ internal static class LightingAndObscurementContext
             }
         }
 
-
         return false;
+
+        // Whether the sensor has a sense that sees an invisible target (See Invisibility's DetectInvisibility,
+        // Truesight, Blindsight or Tremorsense, the senses CombatAffinityInvisible is nullified by under these rules)
+        // within that sense's own range and not prevented by the target. Tremorsense only counts for a target that
+        // touches the ground, as in the sense loop above.
+        bool SensorHasSenseForInvisible()
+        {
+            return sensorCharacter.SenseModes.Any(x =>
+                x.SenseType is SenseMode.Type.DetectInvisibility
+                    or SenseMode.Type.Truesight
+                    or SenseMode.Type.Blindsight
+                    or SenseMode.Type.Tremorsense
+                && distance <= x.SenseRange
+                && !senseModesToPrevent.Contains(x.SenseType)
+                && !(x.SenseType is SenseMode.Type.Tremorsense && targetIsNotTouchingGround));
+        }
     }
 
     private static LightingState ComputeLightingStateOnTargetPosition(
