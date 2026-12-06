@@ -332,7 +332,7 @@ internal static class SharedSlotsStrip
 
     // Puts the strip or bar above the spells of a character sheet's spell tab, moving the spells down by its height,
     // or takes it away where the tab gets neither. The strip shows on the tabs of the lists that share slots (the
-    // Warlock's too), the bar on the tabs of the class lists (the same lists).
+    // Warlock's too), the bar on the tabs of every class or subclass list.
     internal static void BindSheet(SpellRepertoirePanel panel)
     {
         UnbindSheet(panel);
@@ -343,7 +343,11 @@ internal static class SharedSlotsStrip
 
         var hero = panel.GuiCharacter?.RulesetCharacterHero;
         var repertoire = panel.SpellRepertoire;
-        var wanted = (ShowsStrip(hero) || ShowsBar(hero)) && SharedSpellsContext.IsSharedSpellList(repertoire);
+        var wanted = (ShowsStrip(hero) && SharedSpellsContext.IsSharedSpellList(repertoire)) ||
+                     (ShowsBar(hero) && repertoire?.SpellCastingFeature &&
+                      repertoire.SpellCastingFeature.SpellCastingOrigin is
+                          FeatureDefinitionCastSpell.CastingOrigin.Class or
+                          FeatureDefinitionCastSpell.CastingOrigin.Subclass);
 
         if (!wanted)
         {
@@ -786,11 +790,13 @@ internal static class SharedSlotsStrip
     /// <summary>
     ///     Keeps a strip or bar up to date with its hero. The hero's spell lists raise RepertoireRefreshed whenever
     ///     their slots change, and in points mode whenever the pool changes (SpellPointsContext.RebuildMarkers), so
-    ///     the view listens to them and looks again at the end of a frame in which one was raised; several in one
-    ///     frame make one look. It also looks once a second, for a change that raised none. A look works out a
-    ///     number from what the row shows (each cell's level and slots, or the pool and its maximum) and draws
-    ///     only when that number changed: in place when the strip keeps the same cells, or anew, then calling
-    ///     Resized, as the row's size may have changed.
+    ///     the view listens to them while it is enabled and looks again at the end of a frame in which one was
+    ///     raised; several in one frame make one look. It also looks once a second, for a change that raised none,
+    ///     and when it is enabled again. A look works out a number from what the row shows (each cell's level and
+    ///     slots, or the pool and its maximum) and draws only when that number changed: in place when the strip
+    ///     keeps the same cells, or anew. After a look that a raised event caused, Resized is called whether or not
+    ///     the row changed, as the lines the event rebound (a Warlock line showing or hiding its slot box) may
+    ///     have changed the panel's width.
     /// </summary>
     internal sealed class SharedSlotsRowView : MonoBehaviour
     {
@@ -811,10 +817,38 @@ internal static class SharedSlotsStrip
         private bool _withCounts;
         private Action<StripCell> _addToHash;
 
-        // listens to every spell list the hero has now; undone in OnDestroy
+        // Listens to every spell list the hero has now, while the view is enabled: a view that is disabled,
+        // destroyed or under an inactive parent holds no handler, so no spell list keeps it or its screen alive.
         internal void Listen()
         {
-            if (Hero == null)
+            if (isActiveAndEnabled)
+            {
+                Subscribe();
+            }
+        }
+
+        private void OnEnable()
+        {
+            _dirty = true;
+            Subscribe();
+        }
+
+        private void OnDisable()
+        {
+            Unsubscribe();
+        }
+
+        private void OnDestroy()
+        {
+            Unsubscribe();
+            Hero = null;
+            PactCellWanted = null;
+            Resized = null;
+        }
+
+        private void Subscribe()
+        {
+            if (Hero == null || _listened.Count > 0)
             {
                 return;
             }
@@ -826,12 +860,7 @@ internal static class SharedSlotsStrip
             }
         }
 
-        private void OnRepertoireRefreshed(RulesetSpellRepertoire repertoire)
-        {
-            _dirty = true;
-        }
-
-        private void OnDestroy()
+        private void Unsubscribe()
         {
             foreach (var repertoire in _listened)
             {
@@ -839,9 +868,11 @@ internal static class SharedSlotsStrip
             }
 
             _listened.Clear();
-            Hero = null;
-            PactCellWanted = null;
-            Resized = null;
+        }
+
+        private void OnRepertoireRefreshed(RulesetSpellRepertoire repertoire)
+        {
+            _dirty = true;
         }
 
         // draws the row now, also when nothing changed
@@ -877,18 +908,32 @@ internal static class SharedSlotsStrip
                 return;
             }
 
+            var raised = _dirty;
+
             _dirty = false;
             _nextLook = Time.unscaledTime + LookEvery;
 
+            var drawn = Look();
+
+            if (drawn || raised)
+            {
+                Resized?.Invoke();
+            }
+        }
+
+        // draws what changed and tells whether the row was drawn anew
+        private bool Look()
+        {
             if (!Strip)
             {
-                if (((SpellPointsContext.GetPoolForDisplay(Hero) * 397) ^ Hero.GetMaxSpellPoints()) != _shown)
+                if (((SpellPointsContext.GetPoolForDisplay(Hero) * 397) ^ Hero.GetMaxSpellPoints()) == _shown)
                 {
-                    Draw();
-                    Resized?.Invoke();
+                    return false;
                 }
 
-                return;
+                Draw();
+
+                return true;
             }
 
             var withPactCell = PactCellWanted?.Invoke() == true;
@@ -896,7 +941,7 @@ internal static class SharedSlotsStrip
 
             if (now == _shown)
             {
-                return;
+                return false;
             }
 
             // the same cells with other counts: only the pips change
@@ -905,11 +950,12 @@ internal static class SharedSlotsStrip
                 _shown = now;
                 UpdateStrip((RectTransform)transform, CellsOf(Hero, withPactCell));
 
-                return;
+                return false;
             }
 
             Draw();
-            Resized?.Invoke();
+
+            return true;
         }
 
         // A number from the strip's cells: their levels, sizes and kinds, and with "withCounts" how many slots each
