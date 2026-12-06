@@ -359,9 +359,18 @@ internal static class CampaignsContext
 
         // the panel is as wide as its widest row, as the game makes it as wide as its one table. The width is
         // read from what each table's layout asks for, which is also the width the table's fitter gives it
-        // (GetRowHolder), and from the strip's or bar's.
+        // (GetRowHolder), and from the strip's or bar's. The holder's layout is worked out first, so a line that
+        // was bound again since (a refresh) is measured as it is now.
         void FitWidth()
         {
+            // NOTE: don't use holder?. which bypasses Unity object lifetime check
+            if (!holder)
+            {
+                return;
+            }
+
+            LayoutRebuilder.ForceRebuildLayoutImmediate(holder);
+
             var width = 0f;
 
             foreach (var table in tables)
@@ -379,13 +388,6 @@ internal static class CampaignsContext
                 width = Math.Max(width, LayoutUtility.GetPreferredWidth(stripRow));
             }
 
-            // NOTE: don't use holder?. which bypasses Unity object lifetime check
-            if (!holder)
-            {
-                return;
-            }
-
-            LayoutRebuilder.ForceRebuildLayoutImmediate(holder);
             __instance.RectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, width);
         }
 
