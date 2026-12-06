@@ -9,6 +9,7 @@ using SolastaUnfinishedBusiness.Behaviors;
 using SolastaUnfinishedBusiness.Builders;
 using SolastaUnfinishedBusiness.Builders.Features;
 using SolastaUnfinishedBusiness.Classes;
+using SolastaUnfinishedBusiness.CustomUI;
 using SolastaUnfinishedBusiness.Interfaces;
 using SolastaUnfinishedBusiness.Subclasses;
 using TMPro;
@@ -1352,6 +1353,11 @@ internal static class SpellPointsContext
     internal static void DisplayRemainingSpellPointsOnCastActions(GuiCharacterAction guiCharacterAction,
         RectTransform useSlotsTable, GuiLabel highSlotNumber, GuiLabel attackNumber)
     {
+        // The game reuses these labels for other counts (a power's uses, the number of attacks): they get their own
+        // face back first, and only the one that shows the points takes the points face below.
+        SpellPointsFont.Restore(highSlotNumber);
+        SpellPointsFont.Restore(attackNumber);
+
         if (!guiCharacterAction.ActionDefinition.IsCastSpellAction() ||
             guiCharacterAction.ActingCharacter.RulesetCharacter is not RulesetCharacterHero hero ||
             !hero.IsSpellPointsEnabled())
@@ -1386,6 +1392,7 @@ internal static class SpellPointsContext
         if (!highSlotNumber)
         {
             attackNumber.Text = remainingSpellPoints;
+            SpellPointsFont.Apply(attackNumber);
             attackNumber.transform.parent.gameObject.SetActive(true);
             return;
         }
@@ -1394,6 +1401,7 @@ internal static class SpellPointsContext
         highSlotNumber.gameObject.SetActive(true);
         useSlotsTable.gameObject.SetActive(false);
         highSlotNumber.Text = remainingSpellPoints;
+        SpellPointsFont.Apply(highSlotNumber);
         highSlotNumber.GuiTooltip.Content =
             Gui.Format("Screen/&SpellAlternatePointsTooltip", remainingSpellPoints);
     }
@@ -1431,6 +1439,7 @@ internal static class SpellPointsContext
         // a box with a single spell is too narrow for the word
         slotStatusTable.slotsText.Text =
             spellsAtLevel < 2 ? cost : Gui.Format("Screen/&SpellAlternatePointsCostTooltip", cost);
+        SpellPointsFont.Apply(slotStatusTable.slotsText);
     }
 
     // The text a level the pool pays shows when hovered: the points the hero has left.
@@ -1439,6 +1448,13 @@ internal static class SpellPointsContext
         var hero = caster?.GetOriginalHero();
 
         return Gui.Format("Screen/&SpellAlternatePointsTooltip", (hero == null ? 0 : GetPool(hero)).ToString());
+    }
+
+    // The points the hero has, as the displays show them: the pool of the form in use, which can be above the
+    // maximum (bonus slots turned into points).
+    internal static int GetPoolForDisplay(RulesetCharacterHero hero)
+    {
+        return hero == null ? 0 : GetPool(hero);
     }
 
     // The cost of a slot of this level in points, as shown to the player ("5 points").

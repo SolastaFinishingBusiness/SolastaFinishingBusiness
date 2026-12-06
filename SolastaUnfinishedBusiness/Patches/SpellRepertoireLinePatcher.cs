@@ -6,6 +6,7 @@ using HarmonyLib;
 using JetBrains.Annotations;
 using SolastaUnfinishedBusiness.Api;
 using SolastaUnfinishedBusiness.Api.GameExtensions;
+using SolastaUnfinishedBusiness.CustomUI;
 using SolastaUnfinishedBusiness.Models;
 using UnityEngine;
 using SolastaUnfinishedBusiness.Subclasses;
@@ -80,16 +81,52 @@ public static class SpellRepertoireLinePatcher
         // Only the Sorcerer's own line shows the empty boxes of made slots: Flexible Casting makes them, and a made slot
         // needs Sorcerer levels (SharedSpellsContext.CountsMadeSlots), so whatever other lists share slots with it,
         // the slot appears once, in the Sorcerer row. The other lists still spend it through their spells' higher-level
-        // choices.
+        // choices. With the shared slots strip (SharedSlotsStrip.ShowsStrip) the strip shows the made slots' levels,
+        // so no line adds these boxes.
         private static bool ShowsMadeSlotBoxes(RulesetCharacterHero hero, RulesetSpellRepertoire repertoire)
         {
             return SharedSpellsContext.CountsMadeSlots(hero, repertoire) &&
-                   repertoire.SpellCastingClass == DatabaseHelper.CharacterClassDefinitions.Sorcerer;
+                   repertoire.SpellCastingClass == DatabaseHelper.CharacterClassDefinitions.Sorcerer &&
+                   !SharedSlotsStrip.ShowsStrip(hero);
+        }
+
+        // With the shared slots strip, the Warlock's pact slots drawn with the spell lists on the casting panel
+        // (SharedSlotsStrip.PactSlotsWithLists) need a place on the Warlock's line: its level box at the pact slot
+        // level shows them (SlotStatusTablePatcher), and a line that offers other levels only shows the Warlock's own
+        // slot box again, which GuiCharacterPatcher hid. The box was filled before it was hidden, so it only needs
+        // showing and the room the game's Bind gives it (SpellRepertoireLine.Bind: the left padding grows by its
+        // width). Decided from every level the line gathered, whatever its range, so each line of the list decides
+        // the same; only a primary line has the box. A Warlock with no line on the panel gets a cell at the end of
+        // the strip instead (SharedSlotsStrip.PactCellWanted).
+        private static void ShowPactSlotBox(SpellRepertoireLine line)
+        {
+            var hero = line.caster?.RulesetCharacter?.GetOriginalHero();
+            var repertoire = line.spellRepertoire;
+            var slotsGroup = line.uniqueLevelSlotsGroup;
+
+            // the hero checks come first: a creature that isn't a hero (a controlled monster) has no Warlock list
+            if (!SharedSlotsStrip.ShowsStrip(hero) || !SharedSlotsStrip.PactSlotsWithLists(hero) ||
+                !line.primaryLine || slotsGroup.gameObject.activeSelf ||
+                repertoire == null || repertoire != SharedSpellsContext.GetWarlockSpellRepertoire(hero) ||
+                line.relevantSpellsByLevel.Count == 0 ||
+                line.relevantSpellsByLevel.ContainsKey(SharedSpellsContext.GetWarlockSpellLevel(hero)))
+            {
+                return;
+            }
+
+            var layoutGroup = line.layoutGroup;
+
+            slotsGroup.gameObject.SetActive(true);
+            slotsGroup.offsetMin = new Vector2(layoutGroup.padding.left, 0f);
+            layoutGroup.padding.left += (int)(slotsGroup.rect.width + SpellRepertoireLine.Margin);
         }
 
         [UsedImplicitly]
         public static void Postfix(SpellRepertoireLine __instance)
         {
+            //PATCH: the Warlock's slot box on its line when the shared slots strip needs it there (MULTICLASS)
+            ShowPactSlotBox(__instance);
+
             //PATCH: a line that shows its slot box is at least as tall as that box. The line's height comes from
             //its HorizontalLayoutGroup, which only counts the table of level boxes: the header and the slot box
             //(uniqueLevelSlotsGroup) are left out of the layout (LayoutElement.ignoreLayout) and the group has no

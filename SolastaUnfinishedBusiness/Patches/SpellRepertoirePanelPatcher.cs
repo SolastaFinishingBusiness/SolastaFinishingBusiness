@@ -28,6 +28,9 @@ public static class SpellRepertoirePanelPatcher
             //PATCH: filters how spells and slots are displayed on inspection (MULTICLASS)
             MulticlassGameUi.RebuildSlotsTable(__instance);
 
+            //PATCH: the shared slots strip or the spell points bar above the spells (MULTICLASS, SPELL_POINTS)
+            SharedSlotsStrip.BindSheet(__instance);
+
             //PATCH: displays sorcery point box for sorcerers only
             if (!Main.Settings.EnableDisplaySorceryPointBoxSorcererOnly)
             {
@@ -38,6 +41,19 @@ public static class SpellRepertoirePanelPatcher
             {
                 __instance.sorceryPointsBox.gameObject.SetActive(false);
             }
+        }
+    }
+
+    [HarmonyPatch(typeof(SpellRepertoirePanel), nameof(SpellRepertoirePanel.Unbind))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class Unbind_Patch
+    {
+        [UsedImplicitly]
+        public static void Postfix(SpellRepertoirePanel __instance)
+        {
+            //PATCH: the shared slots strip or the spell points bar goes with the tab's binding (MULTICLASS, SPELL_POINTS)
+            SharedSlotsStrip.UnbindSheet(__instance);
         }
     }
 

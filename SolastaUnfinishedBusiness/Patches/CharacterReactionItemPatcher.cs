@@ -89,6 +89,9 @@ public static class CharacterReactionItemPatcher
             //PATCH: support for displaying custom resources on reaction popup
             __instance.remainingResourceImage.canvasRenderer.SetAlpha(1);
             __instance.resourceCostImage.canvasRenderer.SetAlpha(1);
+            // the resource labels get their own face back; SetupSpellPoints gives them the points face again
+            SpellPointsFont.Restore(__instance.remainingResourceValue);
+            SpellPointsFont.Restore(__instance.resourceCostValue);
             if (__instance.ReactionRequest is IReactionRequestWithResource attack)
             {
                 SetupResource(__instance, attack.Resource);
@@ -525,6 +528,9 @@ public static class CharacterReactionItemPatcher
                 item.resourceCostImage.canvasRenderer.SetAlpha(1);
             }
 
+            SpellPointsFont.Restore(item.remainingResourceValue);
+            SpellPointsFont.Restore(item.resourceCostValue);
+
             return;
         }
 
@@ -536,11 +542,13 @@ public static class CharacterReactionItemPatcher
         item.remainingResourceGroup.gameObject.SetActive(true);
         item.remainingResourceImage.canvasRenderer.SetAlpha(0); //hide resource sprite
         item.remainingResourceValue.Text = $"{hero.GetRemainingSpellPoints()}";
+        SpellPointsFont.Apply(item.remainingResourceValue);
 
         // what the selected level costs, where the game shows a power's cost
         item.resourceCostGroup.gameObject.SetActive(true);
         item.resourceCostImage.canvasRenderer.SetAlpha(0); //hide resource sprite
         item.resourceCostValue.Text = $"{SpellPointsContext.SpellCostByLevel[slotLevel]}";
+        SpellPointsFont.Apply(item.resourceCostValue);
     }
 
     [HarmonyPatch(typeof(CharacterReactionItem), nameof(CharacterReactionItem.SubitemSelected))]
