@@ -10,9 +10,8 @@ using UnityEngine.UI;
 
 namespace SolastaUnfinishedBusiness.Patches;
 
-// The location editor's gadget, prop and room palettes get the Dungeon Maker list bar (issue #42), in place of the
-// former "Enable assets sorting on Dungeon Maker editor" setting, which swapped the game's own comparison for one by
-// category title and name and only took effect at the next start of the game.
+// The location editor's gadget, prop and room palettes get the Dungeon Maker list bar: a sort, its direction and a
+// search, applied to the rows on screen without changing the game's own blueprint order.
 //
 // What the game does (from its IL): each palette sorts its blueprints once, when the game starts (RuntimeLoaded,
 // Array.Sort with the palette's Compare), and every Bind groups them by category in that order: one
