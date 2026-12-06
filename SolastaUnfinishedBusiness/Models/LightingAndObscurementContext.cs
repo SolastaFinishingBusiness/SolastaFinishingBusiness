@@ -473,7 +473,7 @@ internal static class LightingAndObscurementContext
                 sensorCharacter.SenseModes.Add(new SenseMode(SenseMode.Type.Truesight, 60, 1));
             // Monsters in MonstersThatShouldNotHaveTremorSense (Aksha) lose Tremorsense with this option
             // (SwitchMonstersOnObscurementRules), so this block doesn't add Tremorsense 60 to them on a perception
-            // check, which would undo that (#55).
+            // check, which would undo that.
         }
 
         if (target != null)
@@ -595,9 +595,10 @@ internal static class LightingAndObscurementContext
                 || sourceIsBlindNotFromDarkness) advantage = RuleDefinitions.AdvantageType.Disadvantage;
 
             // DC 10 plus the grid distance (10 to 12). The result is kept once per pair by PerceptionContext, so for
-            // a large target the first of its cells checked within range sets the DC and the outcome, even if a later
-            // cell is nearer. Shared checks are rolled at synchronized points in multiplayer; the host's AI planning
-            // can still roll locally when the sync is off or its wait runs out (see PerceptionContext.Resolve).
+            // a large target the first of its cells checked within range when the roll is made sets the DC and the
+            // outcome, even if a later cell is nearer. In multiplayer a check asked for by a preview is rolled later,
+            // at a synchronized point, from the creatures' positions at that moment; the host's AI planning can still
+            // roll locally when the sync is off or its wait runs out (see PerceptionContext.Resolve).
             var sensorOutcome = PerceptionContext.Resolve(sensor, target, gridDistance + 10, advantage);
 
             if (sensorOutcome == RuleDefinitions.RollOutcome.Success)
