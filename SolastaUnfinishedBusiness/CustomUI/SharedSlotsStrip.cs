@@ -35,6 +35,9 @@ internal static class SharedSlotsStrip
     private const float CellSpacing = 8f;
     private const float StripLineSpacing = 4f;
 
+    // the most rows of spells the game puts in a level's column on the character sheet
+    private const int MaxSpellRows = 4;
+
     // the points box: as tall as a strip cell, its caption and count side by side, its bar along the bottom
     private const float PointsBoxWidth = 300f;
     private const float PointsBoxInset = 14f;
@@ -361,7 +364,6 @@ internal static class SharedSlotsStrip
         row.anchorMin = row.anchorMax = new Vector2(0.5f, 0.5f);
         row.pivot = new Vector2(0f, 1f);
         Place();
-        FitColumnsUnderRow(panel);
 
         return;
 
@@ -377,22 +379,30 @@ internal static class SharedSlotsStrip
             LayoutRebuilder.ForceRebuildLayoutImmediate(row);
             row.localPosition = topLeft;
             scroll.offsetMax = new Vector2(offsetMax.x, offsetMax.y - row.rect.height - CellSpacing);
+            FitColumnsUnderRow(panel);
         }
     }
 
     // The game makes each spell level's column on the tab at most four spells tall (SpellsByLevelGroup.CommonBind
     // gives a level of n spells max(3, ceil(n / 4)) columns), which fills the tab's whole height, and the spells
-    // scroll only sideways. Under the row there is less height, so each column is made at most three spells tall
-    // and wider instead, and the level table as wide as SpellRepertoirePanel.Bind would make it for these widths:
-    // every spell stays in view or within reach of the sideways scroll. A level of one or two spells is already one
-    // row. The next bind of the tab sets the game's own columns again before the row is put back.
+    // scroll only sideways. Under the row there is less height, so each column is made only as many spells tall as
+    // fit in the height left (at most the game's four) and wider instead, and the level table is made wide enough
+    // for the sideways scroll to reach every column: every spell stays in view or within reach. Run whenever the row
+    // is placed, as a strip that wraps onto another line leaves less height. A level of one or two spells keeps the
+    // game's one row. The next bind of the tab sets the game's own columns again before the row is put back.
     private static void FitColumnsUnderRow(SpellRepertoirePanel panel)
     {
         var table = panel.spellsByLevelTable;
         var tableLayout = table.GetComponent<HorizontalLayoutGroup>();
         var spacing = tableLayout ? tableLayout.spacing : 0f;
+        var viewport = panel.spellsScrollRect.viewport
+            ? panel.spellsScrollRect.viewport
+            : (RectTransform)panel.spellsScrollRect.transform;
         var width = 0f;
         var lastWidth = 0f;
+
+        // the columns' tops are where the game's layout put them
+        LayoutRebuilder.ForceRebuildLayoutImmediate(table);
 
         foreach (Transform child in table)
         {
@@ -418,7 +428,9 @@ internal static class SharedSlotsStrip
 
             if (grid && count > 2)
             {
-                grid.constraintCount = Math.Max(3, (count + 2) / 3);
+                var rows = RowsThatFit(viewport, spells, grid);
+
+                grid.constraintCount = Math.Max(3, (count + rows - 1) / rows);
 
                 var columnsWidth = Math.Max(
                     group.minWidth,
@@ -432,10 +444,31 @@ internal static class SharedSlotsStrip
             width += lastWidth;
         }
 
-        // as the game does: room after the last column for it to scroll to the tab's left edge
-        width += ((RectTransform)panel.spellsScrollRect.transform).rect.width - lastWidth;
+        // As the game does, room after the last level for it to scroll to the tab's left edge; a last level wider
+        // than the tab keeps its own width, so the scroll also reaches its right edge.
+        var scrollWidth = ((RectTransform)panel.spellsScrollRect.transform).rect.width;
+
+        width += Math.Max(scrollWidth, lastWidth) - lastWidth;
         table.sizeDelta = new Vector2(width, table.sizeDelta.y);
         LayoutRebuilder.ForceRebuildLayoutImmediate(table);
+    }
+
+    // How many rows of spells fit between the top of a level's spell grid and the bottom of the tab's visible area:
+    // at least one, at most the game's four.
+    private static int RowsThatFit(RectTransform viewport, RectTransform spells, GridLayoutGroup grid)
+    {
+        var corners = new Vector3[4];
+
+        spells.GetWorldCorners(corners);
+
+        // the grid's top, and its cell height, in the visible area's units
+        var top = viewport.InverseTransformPoint(corners[1]).y;
+        var scale = viewport.lossyScale.y > 0 ? spells.lossyScale.y / viewport.lossyScale.y : 1f;
+        var height = top - viewport.rect.yMin;
+        var cell = (grid.cellSize.y + grid.spacing.y) * scale;
+        var rows = cell > 0 ? (int)((height + (grid.spacing.y * scale)) / cell) : MaxSpellRows;
+
+        return Math.Max(1, Math.Min(MaxSpellRows, rows));
     }
 
     // Takes a character sheet tab's row away and gives the spells their room back. Run before every bind of the
