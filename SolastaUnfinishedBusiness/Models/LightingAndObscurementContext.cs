@@ -572,26 +572,32 @@ internal static class LightingAndObscurementContext
         // Close-range Perception roll: a target no sense perceives can still be noticed within 10 ft (2 cells).
         // The range is counted in grid cells, as combat ranges are: from the sensor's occupied cell nearest to the
         // checked cell, with diagonal and vertical steps counting as one cell, so a large sensor measures from its
-        // edge. A large target reaches here once per occupied cell (useCellPos), so its nearest cell decides. The
-        // straight-line `distance` above stays the measure for the senses' own ranges.
-        var gridDistance = sensor != null && target != null && Main.Settings.EnableChanceToPerceiveCloseRange
-            ? (int)DistanceCalculation.GetDistanceFromCharacter(sensor, finalCellPosition)
-            : int.MaxValue;
-
+        // edge. The checked cell is `cellPosition`, the target's own cell as the caller gives it (its current or a
+        // projected position, or for a large target each occupied cell in turn, useCellPos), not the rounded centre
+        // in `finalCellPosition`. The straight-line `distance` above stays the measure for the senses' own ranges.
+        // The cheap eligibility checks come first, so the footprint search only runs for pairs that could roll.
         if (Main.Settings.EnableChanceToPerceiveCloseRange
-            && gridDistance <= CloseRangePerceptionCells
             && sensor != null
             && target != null
             && !targetIsInvisible
             && !sourceIsBlindFromDarkness)
         {
+            var gridDistance = (int)DistanceCalculation.GetDistanceFromCharacter(sensor, cellPosition);
+
+            if (gridDistance > CloseRangePerceptionCells)
+            {
+                return false;
+            }
+
             var advantage = RuleDefinitions.AdvantageType.None;
             if (targetLightingState is LightingState.Darkness
                 || targetLightingState is (LightingState)MyLightingState.HeavilyObscured
                 || sourceIsBlindNotFromDarkness) advantage = RuleDefinitions.AdvantageType.Disadvantage;
 
-            // DC 10 plus the grid distance (10 to 12). Rolled once per pair and kept by PerceptionContext, so the
-            // first cell of a large target to be checked sets the DC; in multiplayer only at synchronized points.
+            // DC 10 plus the grid distance (10 to 12). The result is kept once per pair by PerceptionContext, so for
+            // a large target the first of its cells checked within range sets the DC and the outcome, even if a later
+            // cell is nearer. Shared checks are rolled at synchronized points in multiplayer; the host's AI planning
+            // can still roll locally when the sync is off or its wait runs out (see PerceptionContext.Resolve).
             var sensorOutcome = PerceptionContext.Resolve(sensor, target, gridDistance + 10, advantage);
 
             if (sensorOutcome == RuleDefinitions.RollOutcome.Success)
