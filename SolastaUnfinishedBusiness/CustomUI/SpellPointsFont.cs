@@ -13,6 +13,9 @@ internal static class SpellPointsFont
 
     private static TMP_Text _source;
 
+    // Set once the lookup has found nothing, so later refreshes don't load the prefab again for every label.
+    private static bool _sourceMissing;
+
     // The title of a spell list's slot box ("SpellSlotsTitle" in SpellRepertoireLine's slot box), whose face the
     // points box's caption and count use too (SharedSlotsStrip.DrawBar).
     [CanBeNull]
@@ -26,6 +29,11 @@ internal static class SpellPointsFont
                 return _source;
             }
 
+            if (_sourceMissing)
+            {
+                return null;
+            }
+
             // A missing prefab or part leaves the labels in their own face instead of failing the screen's refresh.
             var prefab = Resources.Load<GameObject>(SharedSlotsStrip.LinePrefabPath);
             var line = prefab ? prefab.GetComponent<SpellRepertoireLine>() : null;
@@ -33,6 +41,7 @@ internal static class SpellPointsFont
             var title = group ? group.transform.Find(SourceName) : null;
 
             _source = title ? title.GetComponentInChildren<TMP_Text>(true) : null;
+            _sourceMissing = !_source;
 
             return _source;
         }
