@@ -34,7 +34,7 @@ public static class RecoveredFeatureItemPatcher
             if (reactionTitle != null)
             {
                 // the power's own tooltip would be headed by its placeholder title, so it shows the reaction's text
-                var description = reactionTitle.Replace("Title", "Description");
+                var description = $"Reaction/&UsePower{featureDefinition.Name}Description";
 
                 __instance.titleLabel.Text = reactionTitle;
                 __instance.tooltip.Clear();
