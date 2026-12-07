@@ -335,7 +335,8 @@ internal static class SpellPointsContext
 
     // After the room's level 1 spellcasting rules changed (an ordered command, run on every computer at the same
     // tick): every hero's spell lists are rebuilt from the switched definitions, and its casting mode is worked out
-    // again, as whether its classes give spell points may have changed.
+    // again, as whether its classes give spell points may have changed. A hero that keeps using points gets its slot
+    // table markers written again, since the rebuilt lists can unlock a level its pool can't pay for.
     internal static void RefreshAfterRuleChange()
     {
         if (Gui.Game == null)
@@ -349,8 +350,16 @@ internal static class SpellPointsContext
 
         foreach (var hero in heroes)
         {
+            var wasPoints = hero.IsSpellPointsEnabled();
+
             hero.RefreshSpellRepertoires();
             RecomputeMode(hero);
+
+            // a hero that just started using points had its markers written with its new pool
+            if (wasPoints && hero.IsSpellPointsEnabled())
+            {
+                RebuildMarkers(hero);
+            }
         }
     }
 
