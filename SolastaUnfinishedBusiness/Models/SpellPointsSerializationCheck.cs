@@ -19,6 +19,9 @@ namespace SolastaUnfinishedBusiness.Models;
 // lines.
 internal static class SpellPointsSerializationCheck
 {
+    // a RoundTrip result that marks a case as not run, with the reason after it
+    private const string NotRun = "not run: ";
+
     private const string SentinelElement = "FbSpellPointsCheckSentinel";
     private const int SentinelValue = 0x5EED;
 
@@ -26,6 +29,7 @@ internal static class SpellPointsSerializationCheck
     {
         var passed = 0;
         var failed = 0;
+        var notRun = 0;
 
         foreach (var network in new[] { true, false })
         {
@@ -55,6 +59,11 @@ internal static class SpellPointsSerializationCheck
                             passed++;
                             Main.Info($"[SpellPointsCheck] passed: {name}");
                         }
+                        else if (result.StartsWith(NotRun, StringComparison.Ordinal))
+                        {
+                            notRun++;
+                            Main.Info($"[SpellPointsCheck] {result}: {name}");
+                        }
                         else
                         {
                             failed++;
@@ -65,7 +74,7 @@ internal static class SpellPointsSerializationCheck
             }
         }
 
-        Main.Info($"[SpellPointsCheck] {passed} passed, {failed} failed");
+        Main.Info($"[SpellPointsCheck] {passed} passed, {failed} failed, {notRun} not run");
     }
 
     // null when the hero read back matches the one written, otherwise what differed
@@ -83,8 +92,15 @@ internal static class SpellPointsSerializationCheck
                 source.ActiveFeatures[PatientDefenseSaveContext.Tag] = [FixesContext.FeatureSetMonkPatientDefense];
             }
 
-            // the marker is written as true only on disk, and only for a grant that can be aliased
-            var expectMarker = !network && PatientDefenseSaveContext.CanAlias(source.ActiveFeatures);
+            // The marker is written as true only on disk. A disk case with the aliased grant must write it as true; if
+            // the grant can't be aliased with the current settings (the 2024 Monk Focus option changes the grant), the
+            // case can't show a true marker coming back and is reported as not run rather than passed.
+            var expectMarker = !network && withMarker;
+
+            if (expectMarker && !PatientDefenseSaveContext.CanAlias(source.ActiveFeatures))
+            {
+                return NotRun + "the Patient Defense grant can't be aliased with the current settings";
+            }
 
             byte[] bytes;
 
