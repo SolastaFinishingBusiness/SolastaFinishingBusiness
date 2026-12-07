@@ -1572,7 +1572,7 @@ public static class RulesetCharacterHeroPatcher
                 return;
             }
 
-            // an added invocation's power only gets a usable power from a rebuild
+            // an added invocation's power only gets a usable power from a rebuild; the refresh works out its save DC
             SpellPointsContext.GrantMissingPowers(
                 __instance, FeatureDefinitionGrantInvocations.RepairMissingGrantedInvocations(__instance));
             __instance.RefreshAll();

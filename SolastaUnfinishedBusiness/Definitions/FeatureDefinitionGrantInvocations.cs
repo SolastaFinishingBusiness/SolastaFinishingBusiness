@@ -62,16 +62,16 @@ internal class FeatureDefinitionGrantInvocations : FeatureDefinition
         }
     }
 
-    // Gives a loaded hero every invocation its trained feats grant but it doesn't have. Heroes that took such a feat at
-    // a multiplayer level-up before TrainGrantedInvocations existed kept the feat without them. Runs at load on every
-    // computer, which all load the same save, so they all add the same invocations. The new invocations are appended
-    // as the game's GrantInvocations would make them (the first repertoire with unique level slots), leaving the
-    // others and their used state alone. Each one is also recorded against the level that added its feat, so a level
-    // down takes it away with the feat. Returns whether any invocation was added; the caller then rebuilds the hero's
-    // powers, as an invocation's power only gets a usable power from GrantPowers.
+    // Gives a loaded hero every invocation its trained feats grant but it doesn't have, as a feat taken at a multiplayer
+    // level-up could be kept without them when the grant went through the network. Runs at load on every computer,
+    // which all load the same save, so they all add the same invocations. Each one is added with AddInvocation, leaving
+    // the hero's other invocations and their used state alone, and is recorded against the level that added its feat,
+    // so a level down takes it away with the feat. Returns whether an added invocation grants a power: that power only
+    // gets a usable power from a rebuild (GrantPowers), which the caller then runs. An invocation that grants a spell
+    // needs no rebuild.
     internal static bool RepairMissingGrantedInvocations(RulesetCharacterHero hero)
     {
-        var added = new List<RulesetInvocation>();
+        var powerAdded = false;
 
         foreach (var feat in hero.TrainedFeats.ToArray())
         {
@@ -79,36 +79,47 @@ internal class FeatureDefinitionGrantInvocations : FeatureDefinition
                          .OfType<FeatureDefinitionGrantInvocations>()
                          .SelectMany(f => f.Invocations))
             {
-                if (hero.TrainedInvocations.Contains(invocation))
+                if (!AddInvocation(hero, invocation))
                 {
                     continue;
                 }
 
-                hero.TrainedInvocations.Add(invocation);
-
-                var rulesetInvocation = new RulesetInvocation(invocation, GetUniqueSlotsRepertoire(hero));
-
-                hero.Invocations.Add(rulesetInvocation);
-                added.Add(rulesetInvocation);
                 LevelDownContext.RecordGrantedInvocation(hero, feat, invocation);
+                powerAdded |= invocation.GrantedFeature is FeatureDefinitionPower;
                 Main.Info($"Hero [{hero.Name}] was missing invocation {invocation.Name} granted by {feat.Name}, adding it");
             }
         }
 
-        if (added.Count == 0)
+        return powerAdded;
+    }
+
+    // Trains an invocation on a hero outside a level-up and adds its runtime invocation the way
+    // RulesetCharacterHero.GrantInvocations makes one (the first repertoire with unique level slots, IL_000b-004d, then
+    // the mod's repertoire matcher), without rebuilding the others: GrantInvocations would recreate every invocation
+    // as active and unused. Returns false when the hero already has it.
+    internal static bool AddInvocation(RulesetCharacterHero hero, InvocationDefinition invocation)
+    {
+        if (hero.TrainedInvocations.Contains(invocation))
         {
             return false;
         }
 
-        RulesetCharacterHeroPatcher.GrantInvocations_Patch.MatchRepertoires(hero, added);
+        hero.TrainedInvocations.Add(invocation);
+
+        var rulesetInvocation = new RulesetInvocation(
+            invocation, hero.SpellRepertoires.FirstOrDefault(x => x.SpellCastingFeature.UniqueLevelSlots));
+
+        hero.Invocations.Add(rulesetInvocation);
+        RulesetCharacterHeroPatcher.GrantInvocations_Patch.MatchRepertoires(hero, [rulesetInvocation]);
 
         return true;
     }
 
-    // the repertoire RulesetCharacterHero.GrantInvocations gives every invocation (IL_000b-004d)
-    private static RulesetSpellRepertoire GetUniqueSlotsRepertoire(RulesetCharacterHero hero)
+    // Takes an invocation off a hero outside a level-up, with its runtime invocation only.
+    internal static void RemoveInvocation(RulesetCharacterHero hero, InvocationDefinition invocation)
     {
-        return hero.SpellRepertoires.FirstOrDefault(x => x.SpellCastingFeature.UniqueLevelSlots);
+        hero.TrainedInvocations.Remove(invocation);
+        hero.Invocations.RemoveAll(x => x.InvocationDefinition == invocation);
     }
 
     internal static void RemoveInvocations(

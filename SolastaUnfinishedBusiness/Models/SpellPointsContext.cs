@@ -328,8 +328,10 @@ internal static class SpellPointsContext
         {
             if (InitializeMode(hero))
             {
-                // the same load-time repair as RulesetCharacterHeroPatcher.PostLoad_Patch
+                // the same load-time repair as RulesetCharacterHeroPatcher.PostLoad_Patch, refresh included: a rebuilt
+                // power's save DC is only worked out by the refresh
                 GrantMissingPowers(hero, FeatureDefinitionGrantInvocations.RepairMissingGrantedInvocations(hero));
+                hero.RefreshAll();
             }
         }
     }
