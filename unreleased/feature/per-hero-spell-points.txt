@@ -2,5 +2,5 @@
 - Spell points: "Enable variant spell points rules" (Gameplay > Rules) is now "Heroes use variant spell points rules by default". It sets the system a new hero starts with, and that of a hero from a save made before this change; it no longer switches heroes at a long rest, and changing it never switches a hero that has already chosen. In multiplayer the host's setting counts. A save needs the mod only while a hero casts with points, not because of a choice alone.
 - Multiplayer: a joining player loads the game only once the host's settings have arrived, so every hero is read with the host's rules; if they don't arrive within 30 seconds, the load stops with a message.
 - Rest screen: with more than four heroes in the party, the rest panels widen to cover every hero's column.
-- Rest screen: with "Allow more real estate on rest panel" on, the Close button of "Long Rest Complete" no longer ends up below the bottom of the screen.
+- Rest screen: with "Allow more real state on rest panel" (Gameplay > Campaigns) on, the Close button of "Long Rest Complete" no longer ends up below the bottom of the screen.
 - Not tested in game yet: multiplayer (the button for the hero's own player only, the choices and the autosave on two computers, the wait for the host's settings and its time limit), controller input, other languages, and the wider rest panels.
