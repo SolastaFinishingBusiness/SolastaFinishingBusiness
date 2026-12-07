@@ -23,6 +23,11 @@ public static class RestAfterPanelPatcher
                 // this is recovered features which we hide in Rest After Panel
                 __instance.restModules[1].gameObject.SetActive(false);
                 LayoutRebuilder.ForceRebuildLayoutImmediate(__instance.RestModulesTable);
+                // The game placed the Close button under the module table, from its height with this module still
+                // in it (RestAfterPanel.Refresh, run by OnBeginShow), so the button sits that module's height too low,
+                // below the screen with a tall table, until something refreshes the panel again. Refreshing now
+                // places it under the shorter table.
+                __instance.RefreshNow();
             }
 
             // the layout the player sees once the panel is shown (temporary diagnostics, see RestPanelLayout)
