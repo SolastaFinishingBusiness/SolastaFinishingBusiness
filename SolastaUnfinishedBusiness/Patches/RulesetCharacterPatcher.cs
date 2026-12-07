@@ -2163,7 +2163,7 @@ public static class RulesetCharacterPatcher
                 __instance.RecoveredFeatures.Add(SpellPointsContext.PowerSpellPoints);
             }
 
-            //PATCH: the list shows no hidden features, and one entry for all the spell slots the rest recovers
+            //PATCH: the list shows no untitled features, and one entry for all the spell slots the rest recovers
             RestRecoveryListContext.Tidy(__instance);
 
             //PATCH: support for invocations that recharge on short rest (like Fey Teleportation feat)
