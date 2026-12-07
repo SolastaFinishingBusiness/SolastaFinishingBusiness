@@ -23,7 +23,13 @@ namespace SolastaUnfinishedBusiness.Models;
 
 internal static class SpellPointsContext
 {
+    // Whether the hero casts with points (its effective mode). The save classifier reads it: a save holding a hero
+    // with this set needs the mod.
     private const string ModeElement = "FbUsesSpellPoints";
+
+    // The hero's own choice of system (SpellPointsRules.Choice), written after the Patient Defense marker. A hero
+    // whose classes give no pool yet carries a choice too, and it alone doesn't make a save need the mod.
+    private const string ChoiceElement = "FbSpellPointsChoice";
 
     // Saved right after the mode: the version of the slot table markers the hero's spell lists hold.
     private const string MarkersElement = "FbSpellPointsMarkers";
@@ -35,6 +41,11 @@ internal static class SpellPointsContext
 
     private sealed class HeroMode
     {
+        // What the hero chose. Waiting until the default system is known on this computer (see InitializeMode).
+        internal SpellPointsRules.Choice Choice;
+
+        // Whether the hero casts with points now: it chose points and its classes give a pool. Everything that
+        // asks for the hero's mode reads this.
         internal bool Points;
 
         // The markers version the hero was saved or received with; a hero made in this session starts at 0 and
@@ -183,9 +194,10 @@ internal static class SpellPointsContext
         return character is RulesetCharacterHero hero && Modes.TryGetValue(hero, out var mode) && mode.Points;
     }
 
-    // The stock object reader seeks to the end of the hero after reading its known elements.
-    // An absent disk field identifies a legacy hero. In multiplayer the host loads the saved party
-    // and resolves that choice before sharing it. Peers read the explicit mode from the network.
+    // The stock object reader seeks to the end of the hero after reading its known elements, so an element missing
+    // from an older save is found by peeking for its name (on disk only; the network always carries every element,
+    // read by position). The effective mode is read here and kept as saved; the choice is read after the Patient
+    // Defense marker (SerializeChoice), and InitializeMode works the hero out once it has finished loading.
     internal static void SerializeMode(RulesetCharacterHero hero, IElementsSerializer serializer)
     {
         if (serializer is not BinarySerializer binary)
@@ -196,13 +208,18 @@ internal static class SpellPointsContext
         var mode = Modes.GetOrCreateValue(hero);
         if (serializer.Mode == Serializer.SerializationMode.Read)
         {
-            mode.Points = binary.persistentContext && !LevelDownContext.IsNextElement(binary, ModeElement)
-                ? Main.Settings.UseAlternateSpellPointsSystem
-                : serializer.SerializeElement(ModeElement, false);
+            var hasMode = !binary.persistentContext || LevelDownContext.IsNextElement(binary, ModeElement);
 
-            // Only drop the pool here. A points-mode hero missing its pool gets one in PostLoad
-            // (InitializeMode), once the hero is complete enough to compute the pool's size.
-            if (!mode.Points)
+            mode.Points = hasMode && serializer.SerializeElement(ModeElement, false);
+            // kept for SerializeChoice: an older save takes its choice from this element
+            mode.Choice = hasMode
+                ? SpellPointsRules.ReadChoice(null, mode.Points)
+                : SpellPointsRules.Choice.Waiting;
+
+            // Only drop the pool here, and only once the host's rules are in place on this computer: a hero that
+            // still waits for them keeps everything it was saved with. A points-mode hero missing its pool gets one
+            // in PostLoad (InitializeMode), once the hero is complete enough to compute the pool's size.
+            if (hasMode && !mode.Points && MultiplayerSessionContext.HostSettingsApplied)
             {
                 ApplyMode(hero, false);
             }
@@ -221,6 +238,32 @@ internal static class SpellPointsContext
         }
     }
 
+    // The hero's choice, written after the Patient Defense marker and always written, a waiting choice included, so
+    // a hero saved before the default reached this computer still waits for it after a reload. On disk it is found
+    // by name; a save without it keeps the choice SerializeMode took from the older element. Over the network it is
+    // read by position, as the marker before it is.
+    internal static void SerializeChoice(RulesetCharacterHero hero, IElementsSerializer serializer)
+    {
+        if (serializer is not BinarySerializer binary)
+        {
+            return;
+        }
+
+        var mode = Modes.GetOrCreateValue(hero);
+
+        if (serializer.Mode == Serializer.SerializationMode.Write)
+        {
+            serializer.SerializeElement(ChoiceElement, (int)mode.Choice);
+
+            return;
+        }
+
+        if (!binary.persistentContext || LevelDownContext.IsNextElement(binary, ChoiceElement))
+        {
+            mode.Choice = SpellPointsRules.ReadChoice(serializer.SerializeElement(ChoiceElement, 0), null);
+        }
+    }
+
     // Brings a hero's spell points state in line with its mode. Called from RulesetCharacter.PostLoad for a
     // loaded or received hero and when a new hero is finished. PostLoad runs on every computer that loads a save
     // (each one loads the file itself), and everything here reads only the hero's saved state and the session's
@@ -230,8 +273,23 @@ internal static class SpellPointsContext
     // the form: the hero's own saved copies are repaired and migrated (the form's copy of the pool is repaired by
     // RepairFormPool from its own data), and the two are brought together by the next pool write or when the
     // form ends.
-    internal static void InitializeMode(RulesetCharacterHero hero)
+    //
+    // A hero with no choice takes the default system (MultiplayerSessionContext.WantedSpellPoints: the host's in a
+    // multiplayer room). On an online client the host's settings decide both that default and whether a hero's
+    // classes give a pool (the 2024 level 1 spellcasting options), so nothing is changed on a hero until they have
+    // been applied there: the hero is kept as loaded, recorded as pending, and worked out by ResolvePending once they
+    // arrive. Returns whether the hero was worked out now; the caller holds back its own load-time repair otherwise.
+    internal static bool InitializeMode(RulesetCharacterHero hero)
     {
+        if (!MultiplayerSessionContext.HostSettingsApplied)
+        {
+            PendingHeroes.Add(hero, PendingMarker);
+            Main.Info($"[SpellPoints] {hero.Name} waits for the host's settings before its casting system is set");
+
+            return false;
+        }
+
+        PendingHeroes.Remove(hero);
         _ownCopiesOnly = true;
 
         try
@@ -242,15 +300,122 @@ internal static class SpellPointsContext
         {
             _ownCopiesOnly = false;
         }
+
+        return true;
+    }
+
+    // Heroes loaded before the host's settings were applied here, each with nothing: a weak table, so a hero that is
+    // dropped before the settings arrive isn't kept alive.
+    private static readonly ConditionalWeakTable<RulesetCharacterHero, object> PendingHeroes = new();
+    private static readonly object PendingMarker = new();
+
+    // Works out every hero left pending by InitializeMode, once the host's settings (rules and default) are applied on
+    // this computer. Called whenever they are applied and when the room's default changes; does nothing until then,
+    // and each hero is worked out once. The load-time power repair InitializeMode's caller held back runs after it.
+    internal static void ResolvePending()
+    {
+        if (!MultiplayerSessionContext.HostSettingsApplied || Gui.Game == null)
+        {
+            return;
+        }
+
+        var heroes = new List<RulesetCharacterHero>();
+
+        ServiceRepository.GetService<IGameService>()?.EnumerateHeroes(heroes, true);
+
+        foreach (var hero in heroes.Where(x => PendingHeroes.TryGetValue(x, out _)))
+        {
+            if (InitializeMode(hero))
+            {
+                GrantMissingPowers(hero);
+            }
+        }
+    }
+
+    // Rebuilds a hero's usable powers when one of its power features has none (a power added to a class since the
+    // hero was saved), keeping the spell points state just set up.
+    internal static void GrantMissingPowers(RulesetCharacterHero hero)
+    {
+        var featureDefinitionPowers = hero.ActiveFeatures
+            .SelectMany(k => k.Value)
+            .OfType<FeatureDefinitionPower>()
+            .ToArray();
+
+        if (featureDefinitionPowers.All(x => hero.GetPowerFromDefinition(x) != null))
+        {
+            return;
+        }
+
+        Main.Info($"Hero [{hero.Name}] had missing powers, granting them");
+        // the rebuild recharges every power; the spell points state loaded above is kept
+        GrantPowersKeepingSpellPoints(hero, true);
+    }
+
+    // Whether the hero's classes give a pool of spell points now: the pool's size from its classes, worked out as for
+    // the pool itself (one spellcasting class, or the shared caster level of a multiclass caster). Warlock, racial
+    // and feat spell lists and a class list with no caster progression add nothing, so a lone Warlock never does, and
+    // a 2014 Paladin or Ranger does from its level 2.
+    internal static bool QualifiesForSpellPoints(RulesetCharacterHero hero)
+    {
+        return hero != null && ModifyPowerPoolAmountPowerSpellPoints.GetCasterLevel(hero) > 0;
+    }
+
+    // The choice a hero holds (Waiting for a hero not worked out yet).
+    internal static SpellPointsRules.Choice GetChoice(RulesetCharacterHero hero)
+    {
+        return Modes.TryGetValue(hero, out var mode) ? mode.Choice : SpellPointsRules.Choice.Waiting;
+    }
+
+    // Sets a hero's choice and works its mode out again. Runs on every computer at the same point of a rest (see
+    // SpellPointsRestChoiceContext).
+    internal static void SetChoice(RulesetCharacterHero hero, bool points)
+    {
+        var mode = Modes.GetOrCreateValue(hero);
+
+        mode.Choice = points ? SpellPointsRules.Choice.Points : SpellPointsRules.Choice.Slots;
+        Main.Info($"[SpellPoints] {hero.Name} chose spell {(points ? "points" : "slots")}");
+        RecomputeMode(hero);
+    }
+
+    // Works a hero's effective mode out again from its choice and its classes, after something that can change
+    // whether its classes give a pool (a finished level-up, a level down) or a new choice. Only a change of mode does
+    // anything: it adds the pool full (the variant's new pool) or removes it, the level VI to IX powers and the points
+    // capacity table with it, and turns the bonus slots the hero carries into points. A hero that stays in points mode
+    // keeps its pool as it is, points above its maximum and spent level VI to IX casts included.
+    internal static void RecomputeMode(RulesetCharacterHero hero)
+    {
+        if (!Modes.TryGetValue(hero, out var mode) || mode.Choice == SpellPointsRules.Choice.Waiting)
+        {
+            return;
+        }
+
+        var points = SpellPointsRules.UsesPoints(mode.Choice, QualifiesForSpellPoints(hero));
+
+        if (points == mode.Points)
+        {
+            return;
+        }
+
+        mode.Points = points;
+        // a hero that starts using points here has no old markers to migrate; one that stops has no use for them
+        mode.MarkersVersion = CurrentMarkersVersion;
+        ApplyMode(hero, points);
+
+        if (points)
+        {
+            ConvertBonusSlotsCarried(hero);
+        }
+
+        hero.RefreshSpellRepertoires();
+        Main.Info($"[SpellPoints] {hero.Name} now casts with spell {(points ? "points" : "slots")}");
     }
 
     private static void InitializeOwnCopies(RulesetCharacterHero hero)
     {
-        if (!Modes.TryGetValue(hero, out var mode))
-        {
-            mode = Modes.GetOrCreateValue(hero);
-            mode.Points = MultiplayerSessionContext.WantedSpellPoints;
-        }
+        var mode = Modes.GetOrCreateValue(hero);
+
+        mode.Choice = SpellPointsRules.Resolve(mode.Choice, MultiplayerSessionContext.WantedSpellPoints);
+        mode.Points = SpellPointsRules.UsesPoints(mode.Choice, QualifiesForSpellPoints(hero));
 
         // Read before anything below rewrites the slot table.
         var oldUses = mode.Points && mode.MarkersVersion < CurrentMarkersVersion
@@ -288,32 +453,6 @@ internal static class SpellPointsContext
 
         mode.MarkersVersion = CurrentMarkersVersion;
         RebuildMarkers(hero);
-    }
-
-    // The campaign and location rest wrappers call the real recovery, before RestCompleted can
-    // trigger an autosave. The character pool importer and the rest preview bypass both wrappers.
-    internal static void FinishRest(RulesetCharacter character, RestType restType)
-    {
-        if (restType != RestType.LongRest || character is not RulesetCharacterHero hero ||
-            hero.IsSpellPointsEnabled() == MultiplayerSessionContext.WantedSpellPoints)
-        {
-            return;
-        }
-
-        var mode = Modes.GetOrCreateValue(hero);
-        mode.Points = MultiplayerSessionContext.WantedSpellPoints;
-
-        // The long rest has just emptied the slot table, so a hero that starts using points here has no old
-        // markers to migrate.
-        mode.MarkersVersion = CurrentMarkersVersion;
-        ApplyMode(hero, mode.Points);
-
-        if (mode.Points)
-        {
-            ConvertBonusSlotsCarried(hero);
-        }
-
-        hero.RefreshSpellRepertoires();
     }
 
     internal static int GetMaxSpellPoints(this RulesetCharacter rulesetCharacter)
@@ -2081,7 +2220,7 @@ internal static class SpellPointsContext
             }
         }
 
-        private static int GetCasterLevel(RulesetCharacterHero hero)
+        internal static int GetCasterLevel(RulesetCharacterHero hero)
         {
             if (SharedSpellsContext.IsMulticaster(hero))
             {
@@ -2102,15 +2241,14 @@ internal static class SpellPointsContext
             var casterType = SharedSpellsContext.GetCasterTypeForClassOrSubclass(
                 spellRepertoire.SpellCastingClass?.Name, spellRepertoire.SpellCastingSubclass?.Name);
 
-            return casterType switch
+            return SpellPointsRules.SingleClassCasterLevel(casterType switch
             {
-                CasterProgression.Full => classLevel,
-                CasterProgression.Half when classLevel <= 1 => 0,
-                CasterProgression.Half => (classLevel + 1) / 2,
-                CasterProgression.HalfRoundUp => (classLevel + 1) / 2,
-                CasterProgression.OneThird => (classLevel + 2) / 3,
-                _ => 0
-            };
+                CasterProgression.Full => SpellPointsRules.Progression.Full,
+                CasterProgression.Half => SpellPointsRules.Progression.Half,
+                CasterProgression.HalfRoundUp => SpellPointsRules.Progression.HalfRoundUp,
+                CasterProgression.OneThird => SpellPointsRules.Progression.OneThird,
+                _ => SpellPointsRules.Progression.None
+            }, classLevel);
         }
 
         // The levels of the class the repertoire casts for. A class repertoire names its class; a subclass

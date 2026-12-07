@@ -2848,7 +2848,9 @@ public static class RulesetCharacterPatcher
             }
 
             // Reconcile the pool before missing-power repair enumerates the hero's active features.
-            SpellPointsContext.InitializeMode(hero);
+            // False on an online client that hasn't applied the host's settings yet: the hero then keeps every
+            // power as loaded until SpellPointsContext.ResolvePending works it out and runs the repair below.
+            var spellPointsResolved = SpellPointsContext.InitializeMode(hero);
 
             //PATCH: support for 2024 Smite spells
             Tabletop2024Context.UpdatePaladinSmite(hero);
@@ -2862,11 +2864,9 @@ public static class RulesetCharacterPatcher
                 .OfType<FeatureDefinitionPower>()
                 .ToArray();
 
-            if (featureDefinitionPowers.Any(x => hero.GetPowerFromDefinition(x) == null))
+            if (spellPointsResolved)
             {
-                Main.Info($"Hero [{hero.Name}] had missing powers, granting them");
-                // the rebuild recharges every power; the spell points state loaded above is kept
-                SpellPointsContext.GrantPowersKeepingSpellPoints(hero, true);
+                SpellPointsContext.GrantMissingPowers(hero);
             }
 
             //BUGFIX: fix Sorcerer Child of the Rift missing PowerSorcererChildRiftRiftwalkDamage at 14th

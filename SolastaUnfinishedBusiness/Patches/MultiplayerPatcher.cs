@@ -201,6 +201,20 @@ public static class MultiplayerPatcher
         }
     }
 
+    //PATCH: a client reports its files received only once the host's settings are applied, so heroes are read with
+    //the host's rules and default casting system (MULTIPLAYER)
+    [HarmonyPatch(typeof(NetworkSessionFileSyncHandler), nameof(NetworkSessionFileSyncHandler.DownloadAndWait))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class DownloadAndWait_Patch
+    {
+        [UsedImplicitly]
+        public static void Postfix(NetworkSessionFileSyncHandler __instance, ref IEnumerator __result)
+        {
+            __result = MultiplayerSessionContext.WaitForHostSettingsBeforeFilesReceived(__result, __instance);
+        }
+    }
+
     //PATCH: sends each game command as soon as it is issued instead of at the next tick (MULTIPLAYER)
     [HarmonyPatch]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
