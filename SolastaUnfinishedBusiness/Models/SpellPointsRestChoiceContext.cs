@@ -283,7 +283,14 @@ internal static class SpellPointsRestChoiceContext
             yield return null;
         }
 
+        // a game left during the wait: its rest screen and choices are gone, and a new game's are not this send's
+        if (Gui.Game != game)
+        {
+            yield break;
+        }
+
         var failed = !_restOpen;
+        var restNumber = _restNumber;
 
         if (failed)
         {
@@ -297,12 +304,18 @@ internal static class SpellPointsRestChoiceContext
                 break;
             }
 
+            // nothing is sent for a rest that is no longer the one this screen belongs to
+            if (Gui.Game != game || !_restOpen || _restNumber != restNumber)
+            {
+                yield break;
+            }
+
             var outcome = RestCommandContext.Outcome.Failed;
 
             Uncertain.Add(hero);
 
             yield return RestCommandContext.Send(
-                hero, ChoiceCommand, $"{_restNumber}:{(points ? 1 : 0)}", x => outcome = x);
+                hero, ChoiceCommand, $"{restNumber}:{(points ? 1 : 0)}", x => outcome = x);
 
             if (Gui.Game != game)
             {
@@ -317,12 +330,8 @@ internal static class SpellPointsRestChoiceContext
             }
             else
             {
-                // a timed-out choice may still run later; one that failed ran nowhere
-                if (outcome == RestCommandContext.Outcome.Failed)
-                {
-                    Uncertain.Remove(hero);
-                }
-
+                // The hero stays in flight: a timed-out choice may still run later, and even when this one failed,
+                // an earlier one that timed out may, so only a choice seen to run clears it.
                 failed = true;
             }
         }
