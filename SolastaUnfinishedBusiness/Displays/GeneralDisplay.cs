@@ -180,6 +180,10 @@ internal static class ToolsDisplay
                 UI.ActionButton(Gui.Localize("ModUi/&UpdateProgressPreview"), UpdateContext.StartProgressPreview,
                     UI.Width(220f));
             }
+
+            // development builds only: writes and reads back a hero's spell points elements, results in the log
+            UI.ActionButton(Gui.Localize("ModUi/&SpellPointsSerializationCheck"), SpellPointsSerializationCheck.Run,
+                UI.Width(220f));
 #endif
 
 #if DEBUG

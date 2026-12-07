@@ -161,6 +161,7 @@ ModUi/&ChangeDragonbornElementalBreathUsages=Ändere die Verwendung des Elementa
 ModUi/&ChangeSleetStormToCube=Ändern Sie <color=#D89555>Schneeregen</color>, um einen Würfel statt eines Zylinders zu verwenden.
 ModUi/&Changelog=<b><color=#D89555>Änderungsprotokoll</color></b>
 ModUi/&UpdateProgressPreview=Update-Fortschritt ansehen
+ModUi/&SpellPointsSerializationCheck=Speichern der Zauberpunkte prüfen
 ModUi/&Character=Charakter
 ModUi/&CharactersPool=Charaktere-Pool
 ModUi/&Classes=Klassen

@@ -161,6 +161,7 @@ ModUi/&ChangeDragonbornElementalBreathUsages=Cambiar los usos del aliento elemen
 ModUi/&ChangeSleetStormToCube=Cambie <color=#D89555>Tormenta de aguanieve</color> para utilizar un cubo en lugar de un cilindro
 ModUi/&Changelog=<b><color=#D89555>Registro de cambios</color></b>
 ModUi/&UpdateProgressPreview=Ver el progreso de actualización
+ModUi/&SpellPointsSerializationCheck=Comprobar el guardado de puntos de hechizo
 ModUi/&Character=Personaje
 ModUi/&CharactersPool=Grupo de personajes
 ModUi/&Classes=Clases

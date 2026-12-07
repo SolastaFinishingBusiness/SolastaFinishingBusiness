@@ -155,6 +155,7 @@ ModUi/&ChangeDragonbornElementalBreathUsages=Change <color=#D89555>Dragonborn</c
 ModUi/&ChangeSleetStormToCube=Change <color=#D89555>Sleet Storm</color> to use a cube instead of a cylinder
 ModUi/&Changelog=<b><color=#D89555>Change Log</color></b>
 ModUi/&UpdateProgressPreview=Preview the update progress
+ModUi/&SpellPointsSerializationCheck=Check spell points saving
 ModUi/&Character=Character
 ModUi/&CharactersPool=Characters Pool
 ModUi/&Classes=Classes

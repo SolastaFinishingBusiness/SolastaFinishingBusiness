@@ -161,6 +161,7 @@ ModUi/&ChangeDragonbornElementalBreathUsages=<color=#D89555>드래곤본</color>
 ModUi/&ChangeSleetStormToCube=<color=#D89555>눈보라 폭풍</color>을 실린더 대신 큐브를 사용하도록 변경합니다.
 ModUi/&Changelog=<b><color=#D89555>변경 로그</color></b>
 ModUi/&UpdateProgressPreview=업데이트 진행 미리 보기
+ModUi/&SpellPointsSerializationCheck=주문 포인트 저장 확인
 ModUi/&Character=성격
 ModUi/&CharactersPool=캐릭터 풀
 ModUi/&Classes=수업

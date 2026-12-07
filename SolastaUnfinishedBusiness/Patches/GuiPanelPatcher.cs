@@ -1,6 +1,7 @@
 ﻿using System.Diagnostics.CodeAnalysis;
 using HarmonyLib;
 using JetBrains.Annotations;
+using SolastaUnfinishedBusiness.CustomUI;
 using SolastaUnfinishedBusiness.Behaviors.Specific;
 
 namespace SolastaUnfinishedBusiness.Patches;
@@ -38,6 +39,22 @@ public static class GuiPanelPatcher
             if (__instance is PowerSelectionPanel or InvocationSelectionPanel)
             {
                 PowerBundle.CloseSubPowerSelectionModal(instant);
+            }
+        }
+    }
+
+    //PATCH: the rest screen's panels widen to fit a party of more than four heroes
+    [HarmonyPatch(typeof(GuiPanel), nameof(GuiPanel.Refresh))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class Refresh_Patch
+    {
+        [UsedImplicitly]
+        public static void Postfix(GuiPanel __instance)
+        {
+            if (__instance is RestSubPanel restPanel)
+            {
+                RestPanelLayout.FitPanelToRows(restPanel);
             }
         }
     }

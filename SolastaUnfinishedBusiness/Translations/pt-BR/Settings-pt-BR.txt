@@ -161,6 +161,7 @@ ModUi/&ChangeDragonbornElementalBreathUsages=Alterar usos de sopro elemental de 
 ModUi/&ChangeSleetStormToCube=Alterar <color=#D89555>Sleet Storm</color> para usar um cubo em vez de um cilindro
 ModUi/&Changelog=<b><color=#D89555>Registro de alterações</color></b>
 ModUi/&UpdateProgressPreview=Ver o progresso da atualização
+ModUi/&SpellPointsSerializationCheck=Verificar o salvamento dos pontos de magia
 ModUi/&Character=Personagem
 ModUi/&CharactersPool=Personagens Pool
 ModUi/&Classes=Aulas

@@ -1,6 +1,7 @@
 ﻿using System.Diagnostics.CodeAnalysis;
 using HarmonyLib;
 using JetBrains.Annotations;
+using SolastaUnfinishedBusiness.CustomUI;
 using UnityEngine.UI;
 
 namespace SolastaUnfinishedBusiness.Patches;
@@ -25,6 +26,19 @@ public static class RestAfterPanelPatcher
             // this is recovered features which we hide in Rest After Panel
             __instance.restModules[1].gameObject.SetActive(false);
             LayoutRebuilder.ForceRebuildLayoutImmediate(__instance.RestModulesTable);
+        }
+    }
+
+    //PATCH: logs where the Close button is placed (temporary diagnostics, see RestPanelLayout)
+    [HarmonyPatch(typeof(RestAfterPanel), nameof(RestAfterPanel.Refresh))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class Refresh_Patch
+    {
+        [UsedImplicitly]
+        public static void Postfix(RestAfterPanel __instance)
+        {
+            RestPanelLayout.LogAfterPanelLayout(__instance);
         }
     }
 }

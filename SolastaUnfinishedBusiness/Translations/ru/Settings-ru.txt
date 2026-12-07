@@ -161,6 +161,7 @@ ModUi/&ChangeDragonbornElementalBreathUsages=Изменить количеств
 ModUi/&ChangeSleetStormToCube=Использовать для <color=#D89555>Метели</color> куб вместо цилиндра
 ModUi/&Changelog=<b><color=#D89555>Список изменений</color></b>
 ModUi/&UpdateProgressPreview=Просмотр хода обновления
+ModUi/&SpellPointsSerializationCheck=Проверить сохранение очков заклинаний
 ModUi/&Character=Персонаж
 ModUi/&CharactersPool=Пул персонажей
 ModUi/&Classes=Классы

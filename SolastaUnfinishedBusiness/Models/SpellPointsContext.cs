@@ -361,6 +361,17 @@ internal static class SpellPointsContext
         return hero != null && ModifyPowerPoolAmountPowerSpellPoints.GetCasterLevel(hero) > 0;
     }
 
+#if FB_DEVELOPMENT
+    // Development builds only: sets a hero's choice and mode directly, for SpellPointsSerializationCheck.
+    internal static void SetModeForCheck(RulesetCharacterHero hero, SpellPointsRules.Choice choice, bool points)
+    {
+        var mode = Modes.GetOrCreateValue(hero);
+
+        mode.Choice = choice;
+        mode.Points = points;
+    }
+#endif
+
     // The choice a hero holds (Waiting for a hero not worked out yet).
     internal static SpellPointsRules.Choice GetChoice(RulesetCharacterHero hero)
     {
