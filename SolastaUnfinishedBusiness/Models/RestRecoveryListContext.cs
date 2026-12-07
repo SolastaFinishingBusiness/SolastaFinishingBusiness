@@ -27,8 +27,23 @@ internal static class RestRecoveryListContext
         return string.IsNullOrEmpty(title) || title == GuiPresentationBuilder.NoContent.Title;
     }
 
-    // The game lists features whatever their presentation. One with no title of its own is left out; the spell
-    // points pool, which the screen relabels, stays. Such an attribute modifier is the game's pick of the first
+    // The title an untitled power is known by in its reaction prompt (Reaction/&UsePower<name>Title, as the
+    // reaction screens name it), or null. RecoveredFeatureItem shows the power's entry under it.
+    internal static string ReactionTitle(FeatureDefinition feature)
+    {
+        if (feature is not FeatureDefinitionPower || !HasNoTitle(feature))
+        {
+            return null;
+        }
+
+        var term = $"Reaction/&UsePower{feature.Name}Title";
+
+        return TranslatorContext.HasTranslation(term) ? term : null;
+    }
+
+    // The game lists features whatever their presentation. One with no title of its own is left out, unless it is a
+    // power named by its reaction prompt (shown under that name); the spell points pool, which the screen relabels,
+    // stays. Such an attribute modifier is the game's pick of the first
     // modifier of a recovered attribute (ApplyRest lists one per attribute, e.g. a subclass helper that gives one
     // sorcery point), so it is replaced by a titled modifier of the same attribute when the character has one.
     private static void LeaveOutUntitledFeatures(RulesetCharacter character, List<FeatureDefinition> list)
@@ -39,7 +54,8 @@ internal static class RestRecoveryListContext
         {
             var feature = list[i];
 
-            if (feature == SpellPointsContext.PowerSpellPoints || !HasNoTitle(feature))
+            if (feature == SpellPointsContext.PowerSpellPoints || !HasNoTitle(feature) ||
+                ReactionTitle(feature) != null)
             {
                 continue;
             }

@@ -28,6 +28,14 @@ public static class RecoveredFeatureItemPatcher
                 __instance.titleLabel.Text = "Screen/&SpellSlotsRecoveredTitle";
             }
 
+            //PATCH: a power with no title of its own is shown under the name of its reaction prompt
+            var reactionTitle = RestRecoveryListContext.ReactionTitle(featureDefinition);
+
+            if (reactionTitle != null)
+            {
+                __instance.titleLabel.Text = reactionTitle;
+            }
+
             //PATCH: correctly report Spell Points
             if (featureDefinition == SpellPointsContext.PowerSpellPoints)
             {
