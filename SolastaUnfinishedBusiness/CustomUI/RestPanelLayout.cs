@@ -1,6 +1,5 @@
 using System.Linq;
 using System.Runtime.CompilerServices;
-using System.Text;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -19,12 +18,8 @@ internal static class RestPanelLayout
     // space kept on each side of the widest row
     private const float SideMargin = 24f;
 
-    private const int MaxLayoutLogLines = 60;
-
     // the width the game gave each panel, taken the first time the panel is seen; a panel that is destroyed drops out
     private static readonly ConditionalWeakTable<RestSubPanel, object> OriginalWidths = new();
-
-    private static int _layoutLogLines;
 
     // RestBeforePanel.OnBeginShow and GuiPanel.Refresh of a rest panel: its modules are bound and their rows built;
     // widen the panel to fit them.
@@ -104,46 +99,5 @@ internal static class RestPanelLayout
         LayoutRebuilder.ForceRebuildLayoutImmediate(row);
 
         return LayoutUtility.GetPreferredWidth(row);
-    }
-
-    // Temporary diagnostics. The after-rest panel places its Close button under its module table, from that table's
-    // height when the panel refreshes (RestAfterPanel.Refresh), and the button has been seen below the screen. Called
-    // after each refresh and at the end of the panel's show ("where" says which), it logs the table's and modules'
-    // heights and where the button is.
-    internal static void LogAfterPanelLayout(RestAfterPanel panel, string where)
-    {
-        if (!panel || _layoutLogLines >= MaxLayoutLogLines)
-        {
-            return;
-        }
-
-        _layoutLogLines++;
-
-        var table = panel.RestModulesTable;
-        var text = new StringBuilder();
-
-        text.Append($"[RestLayout] {where}: screen {Screen.width}x{Screen.height}, heroes {panel.Heroes.Count}");
-        text.Append($", panel width {panel.RectTransform.rect.width:0}");
-        text.Append($", module table y {table.anchoredPosition.y:0} height {table.rect.height:0}, modules");
-
-        foreach (var module in panel.RestModules.Where(x => x))
-        {
-            text.Append(
-                $" {module.name}:{(module.gameObject.activeSelf ? module.RectTransform.rect.height.ToString("0") : "off")}");
-        }
-
-        var close = panel.closeGroup;
-
-        if (close)
-        {
-            var corners = new Vector3[4];
-
-            close.GetWorldCorners(corners);
-
-            // screen space for an overlay canvas: y from the bottom of the screen
-            text.Append($", close y {close.anchoredPosition.y:0}, close bottom on screen {corners[0].y:0}");
-        }
-
-        Main.Info(text.ToString());
     }
 }
