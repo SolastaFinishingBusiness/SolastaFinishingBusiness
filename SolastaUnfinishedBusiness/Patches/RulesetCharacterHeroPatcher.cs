@@ -1536,6 +1536,30 @@ public static class RulesetCharacterHeroPatcher
         }
     }
 
+    //PATCH: works out a loaded hero's spell points mode, then repairs missing usable powers. Runs once the hero's own
+    //PostLoad has finished, since it still completes the spell lists that decide whether the hero's classes give
+    //spell points (FixRangerSpellCasting after the base PostLoad).
+    [HarmonyPatch(typeof(RulesetCharacterHero), nameof(RulesetCharacterHero.PostLoad))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class PostLoad_Patch
+    {
+        [UsedImplicitly]
+        public static void Postfix(RulesetCharacterHero __instance)
+        {
+            // Reconcile the pool before missing-power repair enumerates the hero's active features. False on an
+            // online client that hasn't applied the host's settings yet: the hero then keeps every power as loaded
+            // until SpellPointsContext.ResolvePending works it out and runs the repair.
+            if (!SpellPointsContext.InitializeMode(__instance))
+            {
+                return;
+            }
+
+            SpellPointsContext.GrantMissingPowers(__instance);
+            __instance.RefreshAll();
+        }
+    }
+
     //PATCH: saves, loads and shares the record of each level-up, used to level down
     [HarmonyPatch(typeof(RulesetCharacterHero), nameof(RulesetCharacterHero.SerializeElements))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]

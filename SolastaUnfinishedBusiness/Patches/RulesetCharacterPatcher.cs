@@ -2847,27 +2847,18 @@ public static class RulesetCharacterPatcher
                     .TryAdd(Tabletop2024Context.FeatureWeaponMasteryBehavior);
             }
 
-            // Reconcile the pool before missing-power repair enumerates the hero's active features.
-            // False on an online client that hasn't applied the host's settings yet: the hero then keeps every
-            // power as loaded until SpellPointsContext.ResolvePending works it out and runs the repair below.
-            var spellPointsResolved = SpellPointsContext.InitializeMode(hero);
-
             //PATCH: support for 2024 Smite spells
             Tabletop2024Context.UpdatePaladinSmite(hero);
 
             //PATCH: Artificers made before Active Infusions existed get the power
             InfusionTrackingContext.GrantActiveInfusionsIfMissing(hero);
 
-            //PATCH: fix scenarios where hero doesn't have an instance of a usable power
+            // The spell points mode and the repair of missing usable powers run after the hero's own PostLoad
+            // (RulesetCharacterHeroPatcher.PostLoad_Patch), which still completes the hero's spell lists.
             var featureDefinitionPowers = hero.ActiveFeatures
                 .SelectMany(k => k.Value)
                 .OfType<FeatureDefinitionPower>()
                 .ToArray();
-
-            if (spellPointsResolved)
-            {
-                SpellPointsContext.GrantMissingPowers(hero);
-            }
 
             //BUGFIX: fix Sorcerer Child of the Rift missing PowerSorcererChildRiftRiftwalkDamage at 14th
             if (hero.ClassesHistory.Count >= 14 &&

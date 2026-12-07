@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
@@ -17,8 +18,9 @@ namespace SolastaUnfinishedBusiness.Models;
 // which the host sends once every player is ready), checking again that each hero still gives spell points.
 //
 // A rest is identified by a number every computer raises when it runs the host's ordered long rest command
-// (LocalCommandManager.ExecuteLocationRest), so the number is the same everywhere and a choice from an earlier rest is
-// recognised and ignored. The long rest autosave, which each computer asks for on its own, waits until that rest's
+// (LocalCommandManager.ExecuteLocationRest), counted from 0 for each game object: every computer of a multiplayer
+// session loads the same game (a new launch, a saved game or a resync), so they count the same rests from the same
+// start, and a choice from an earlier rest is recognised and ignored. The long rest autosave, which each computer asks for on its own, waits until that rest's
 // choices are applied on that computer. A rest on the world map shows no button: its heroes keep their systems.
 internal static class SpellPointsRestChoiceContext
 {
@@ -49,6 +51,7 @@ internal static class SpellPointsRestChoiceContext
     // The number of the last long rest the ordered command ran for here, whether its choices have been applied, and
     // the choices received for it (hero guid to points), in the order they arrived.
     private static int _restNumber;
+    private static readonly WeakReference<Game> RestGame = new(null);
     private static bool _restOpen;
     private static readonly List<(ulong Guid, bool Points)> Received = [];
 
@@ -72,6 +75,8 @@ internal static class SpellPointsRestChoiceContext
     internal static void OnRestScreenShown(RestModal modal)
     {
         _locationRest = Gui.GameLocation;
+        // a screen that was hidden stopped any send running on it
+        _sending = false;
 
         if (!modal.KeepCurrentState)
         {
@@ -150,6 +155,13 @@ internal static class SpellPointsRestChoiceContext
     // screen is closed. Returns whether the game's own handling should run.
     internal static bool OnAfterRestItemClicked(AfterRestActionItem item)
     {
+        // No after-rest action starts while the choices are being sent: a level-up would hide the rest screen,
+        // whose close then has to run.
+        if (_sending)
+        {
+            return false;
+        }
+
         if (item.RestActivityDefinition != RestActivitySpellPointsMode)
         {
             return true;
@@ -157,7 +169,7 @@ internal static class SpellPointsRestChoiceContext
 
         var hero = item.Hero;
 
-        if (hero == null || _sending || !IsControlledHere(hero) || !IsChoiceOpen(hero))
+        if (hero == null || !IsControlledHere(hero) || !IsChoiceOpen(hero))
         {
             return false;
         }
@@ -208,10 +220,10 @@ internal static class SpellPointsRestChoiceContext
             .Select(x => (Hero: x.Key, Points: x.Value))
             .ToList();
 
-        Drafts.Clear();
-
         if (changes.Count == 0)
         {
+            Drafts.Clear();
+
             return true;
         }
 
@@ -221,6 +233,9 @@ internal static class SpellPointsRestChoiceContext
         return false;
     }
 
+    // Sends the changed choices one by one, waiting for each to have run here, then runs the game's close. A choice
+    // that couldn't be sent keeps its draft (and so do those after it), the screen stays open with a message, and
+    // closing again sends them again; one sent twice is applied once, as the last received choice for a hero counts.
     private static IEnumerator SendThenClose(RestModal modal, List<(RulesetCharacterHero Hero, bool Points)> changes)
     {
         // The choices belong to the rest the ordered command ran for here; the after-rest screen normally only shows
@@ -232,19 +247,46 @@ internal static class SpellPointsRestChoiceContext
             yield return null;
         }
 
-        if (_restOpen)
-        {
-            foreach (var (hero, points) in changes)
-            {
-                yield return RestCommandContext.Send(hero, ChoiceCommand, $"{_restNumber}:{(points ? 1 : 0)}", null);
-            }
-        }
-        else
+        var failed = !_restOpen;
+
+        if (failed)
         {
             Main.Error("[SpellPoints] the long rest wasn't recorded here; the casting system choices weren't sent");
         }
 
+        foreach (var (hero, points) in changes)
+        {
+            if (failed)
+            {
+                break;
+            }
+
+            var outcome = RestCommandContext.Outcome.Failed;
+
+            yield return RestCommandContext.Send(
+                hero, ChoiceCommand, $"{_restNumber}:{(points ? 1 : 0)}", x => outcome = x);
+
+            if (outcome == RestCommandContext.Outcome.Ran)
+            {
+                Drafts.Remove(hero);
+            }
+            else
+            {
+                failed = true;
+            }
+        }
+
         _sending = false;
+
+        if (failed)
+        {
+            Gui.GuiService.ShowMessage(MessageModal.Severity.Attention2,
+                "Message/&SpellPointsChoiceNotSentTitle", "Message/&SpellPointsChoiceNotSentDescription",
+                "Message/&MessageOkTitle", null, null, null);
+
+            yield break;
+        }
+
         _closing = true;
 
         try
@@ -271,6 +313,12 @@ internal static class SpellPointsRestChoiceContext
         if (restType != RestType.LongRest)
         {
             return;
+        }
+
+        if (!RestGame.TryGetTarget(out var game) || game != Gui.Game)
+        {
+            RestGame.SetTarget(Gui.Game);
+            _restNumber = 0;
         }
 
         _restNumber++;

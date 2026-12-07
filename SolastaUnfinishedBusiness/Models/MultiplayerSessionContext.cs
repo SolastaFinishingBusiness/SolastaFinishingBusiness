@@ -547,31 +547,43 @@ internal static class MultiplayerSessionContext
     // room's settings are applied here, so every hero it then reads is worked out with the host's rules and default
     // casting system. It waits for settings only, never for heroes.
     //
-    // If they don't arrive within HostSettingsWaitSeconds, the load is given up rather than played with other
-    // settings: the handler's sync error is set, which the loading states turn into leaving the load, and the
-    // original step is never resumed, so the load can't go on to read the save. A room left during the wait ends it
-    // too. The host and single player run the original step unchanged.
+    // If they don't arrive within HostSettingsWaitSeconds, or the room is left during the wait, the load is given up
+    // rather than played with other settings: the handler's sync error is set, which the loading states turn into
+    // leaving the load, and the original step is never resumed, so the load can't go on to read the save. A client
+    // that becomes the host meanwhile plays with its own settings and carries on. The host and single player run the
+    // original step unchanged.
     internal static IEnumerator WaitForHostSettingsBeforeFilesReceived(
         IEnumerator original, NetworkSessionFileSyncHandler handler)
     {
-        if (IsOnlineRoom && !PhotonNetwork.IsMasterClient && !_roomSettingsApplied)
+        if (!HostSettingsApplied)
         {
             Main.Info("[HostSettings] waiting for the host's settings before reading the game");
 
             var deadline = Time.realtimeSinceStartup + HostSettingsWaitSeconds;
 
-            while (IsOnlineRoom && !_roomSettingsApplied)
+            while (!HostSettingsApplied)
             {
-                if (Time.realtimeSinceStartup >= deadline)
-                {
-                    Main.Error($"[HostSettings] the host's settings didn't arrive within {HostSettingsWaitSeconds} s; " +
-                               "leaving the load");
-                    handler.ErrorThrownDuringSync = true;
-                    ShowMessage("Message/&MultiplayerHostSettingsTimeoutTitle",
-                        "Message/&MultiplayerHostSettingsTimeoutDescription");
+                var roomLeft = !IsOnlineRoom;
 
-                    // keeps the step suspended until the loading states end it
-                    while (IsOnlineRoom)
+                if (roomLeft || Time.realtimeSinceStartup >= deadline)
+                {
+                    Main.Error(roomLeft
+                        ? "[HostSettings] the room was left while waiting for the host's settings; leaving the load"
+                        : $"[HostSettings] the host's settings didn't arrive within {HostSettingsWaitSeconds} s; " +
+                          "leaving the load");
+                    handler.ErrorThrownDuringSync = true;
+
+                    if (!roomLeft)
+                    {
+                        ShowMessage("Message/&MultiplayerHostSettingsTimeoutTitle",
+                            "Message/&MultiplayerHostSettingsTimeoutDescription");
+                    }
+
+                    // Keeps the step suspended until the loading states, which check the sync error every frame,
+                    // stop it; bounded, so a step nobody stops doesn't run for ever.
+                    var stopBy = Time.realtimeSinceStartup + HostSettingsWaitSeconds;
+
+                    while (Time.realtimeSinceStartup < stopBy)
                     {
                         yield return null;
                     }
