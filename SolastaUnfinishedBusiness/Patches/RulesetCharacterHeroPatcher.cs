@@ -1544,9 +1544,21 @@ public static class RulesetCharacterHeroPatcher
     [UsedImplicitly]
     public static class PostLoad_Patch
     {
+        // The game's PostLoad returns at once for a hero already loaded (PostLoaded); this runs only on the first.
         [UsedImplicitly]
-        public static void Postfix(RulesetCharacterHero __instance)
+        public static void Prefix(RulesetCharacterHero __instance, out bool __state)
         {
+            __state = !__instance.PostLoaded;
+        }
+
+        [UsedImplicitly]
+        public static void Postfix(RulesetCharacterHero __instance, bool __state)
+        {
+            if (!__state)
+            {
+                return;
+            }
+
             // Reconcile the pool before missing-power repair enumerates the hero's active features. False on an
             // online client that hasn't applied the host's settings yet: the hero then keeps every power as loaded
             // until SpellPointsContext.ResolvePending works it out and runs the repair.

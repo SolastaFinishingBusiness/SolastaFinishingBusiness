@@ -283,6 +283,7 @@ internal static class SpellPointsContext
     {
         if (!MultiplayerSessionContext.HostSettingsApplied)
         {
+            PendingHeroes.Remove(hero);
             PendingHeroes.Add(hero, PendingMarker);
             Main.Info($"[SpellPoints] {hero.Name} waits for the host's settings before its casting system is set");
 

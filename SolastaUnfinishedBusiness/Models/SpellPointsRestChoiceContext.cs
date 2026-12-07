@@ -48,6 +48,10 @@ internal static class SpellPointsRestChoiceContext
     // This computer's unsent choices, per hero, while the rest screen is open.
     private static readonly Dictionary<RulesetCharacterHero, bool> Drafts = [];
 
+    // The choices this computer sent for the current rest and saw run, per hero: they apply when the rest is completed,
+    // so until then a hero's button and any further switch start from them rather than from the applied choice.
+    private static readonly Dictionary<RulesetCharacterHero, bool> Sent = [];
+
     // The number of the last long rest the ordered command ran for here, whether its choices have been applied, and
     // the choices received for it (hero guid to points), in the order they arrived.
     private static int _restNumber;
@@ -81,6 +85,7 @@ internal static class SpellPointsRestChoiceContext
         if (!modal.KeepCurrentState)
         {
             Drafts.Clear();
+            Sent.Clear();
         }
     }
 
@@ -108,10 +113,17 @@ internal static class SpellPointsRestChoiceContext
         return controller == null || controller.IsCharacterControlled(hero);
     }
 
-    // The system the button shows: this computer's draft, or the hero's applied choice.
+    // The system the button shows: this computer's draft, or else the choice it sent for this rest, or else the hero's
+    // applied choice.
     private static bool ShownPoints(RulesetCharacterHero hero)
     {
-        return Drafts.TryGetValue(hero, out var points)
+        return Drafts.TryGetValue(hero, out var points) ? points : CommittedPoints(hero);
+    }
+
+    // The choice that applies to the hero at the end of this rest without any further draft.
+    private static bool CommittedPoints(RulesetCharacterHero hero)
+    {
+        return Sent.TryGetValue(hero, out var points)
             ? points
             : SpellPointsContext.GetChoice(hero) == SpellPointsRules.Choice.Points;
     }
@@ -175,9 +187,8 @@ internal static class SpellPointsRestChoiceContext
         }
 
         var points = !ShownPoints(hero);
-        var applied = SpellPointsContext.GetChoice(hero) == SpellPointsRules.Choice.Points;
 
-        if (points == applied)
+        if (points == CommittedPoints(hero))
         {
             Drafts.Remove(hero);
         }
@@ -216,7 +227,7 @@ internal static class SpellPointsRestChoiceContext
 
         var changes = Drafts
             .Where(x => x.Key != null && IsControlledHere(x.Key) && IsChoiceOpen(x.Key) &&
-                        x.Value != (SpellPointsContext.GetChoice(x.Key) == SpellPointsRules.Choice.Points))
+                        x.Value != CommittedPoints(x.Key))
             .Select(x => (Hero: x.Key, Points: x.Value))
             .ToList();
 
@@ -269,6 +280,7 @@ internal static class SpellPointsRestChoiceContext
             if (outcome == RestCommandContext.Outcome.Ran)
             {
                 Drafts.Remove(hero);
+                Sent[hero] = points;
             }
             else
             {
@@ -324,6 +336,7 @@ internal static class SpellPointsRestChoiceContext
         _restNumber++;
         _restOpen = true;
         Received.Clear();
+        Sent.Clear();
         _saveHeld = false;
     }
 
@@ -382,6 +395,7 @@ internal static class SpellPointsRestChoiceContext
         }
 
         Received.Clear();
+        Sent.Clear();
 
         if (!_saveHeld)
         {
@@ -417,6 +431,7 @@ internal static class SpellPointsRestChoiceContext
         _sending = false;
         Received.Clear();
         Drafts.Clear();
+        Sent.Clear();
     }
 
     #endregion

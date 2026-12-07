@@ -561,9 +561,15 @@ internal static class MultiplayerSessionContext
 
             var deadline = Time.realtimeSinceStartup + HostSettingsWaitSeconds;
 
-            while (!HostSettingsApplied)
+            // The room is checked first: HostSettingsApplied is also true once the room is left.
+            while (true)
             {
                 var roomLeft = !IsOnlineRoom;
+
+                if (!roomLeft && HostSettingsApplied)
+                {
+                    break;
+                }
 
                 if (roomLeft || Time.realtimeSinceStartup >= deadline)
                 {
