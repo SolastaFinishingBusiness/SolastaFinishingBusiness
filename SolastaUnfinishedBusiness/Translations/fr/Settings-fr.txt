@@ -321,7 +321,7 @@ ModUi/&EnablePaladinRestoreLevel20Feature=Activez les pouvoirs de sous-classe de
 ModUi/&EnablePaladinRestoringTouch2024=Activez <color=#D89555>Restauration du toucher</color> pour remplacer <color=#D89555>Nettoyage du toucher</color> au niveau 14
 ModUi/&EnablePaladinSmite2024=Échanger <color=#D89555>Divine Smite</color> avec la version 5e 2024 <i><color=#F0DAA0>[action bonus]</color></i>
 ModUi/&EnablePaladinSpellCastingAtLevel1=Activer <color=#D89555>l'incantation</color> au niveau 1 au lieu de 2
-ModUi/&EnableSpellCastingAtLevel1Help=<i><color=#F0DAA0>[S'applique quand un héros obtient son premier niveau dans la classe. Un héros qui a déjà ce niveau gagne ou perd ces sorts en se reconstruisant (l'action Respec après un repos long).]</color></i>
+ModUi/&EnableSpellCastingAtLevel1Help=<i><color=#F0DAA0>[S'applique quand un héros obtient son premier niveau dans la classe. Un héros qui a déjà ce niveau gagne ou perd ces sorts avec l'action {0} après un repos long (à activer dans {1} ; pas pendant une session multijoueur).]</color></i>
 ModUi/&EnablePcgRandom=Activer un meilleur algorithme de générateur aléatoire <i><color=#F0DAA0>[https://www.pcg-random.org]</color></i>
 ModUi/&EnablePoisonsBonusAction2024=Activer l'application de <color=#D89555>Poisons</color> aux armes en tant qu'action bonus
 ModUi/&EnablePotionsBonusAction2024=Activer la consommation de <color=#D89555>potions</color> en tant qu'action bonus

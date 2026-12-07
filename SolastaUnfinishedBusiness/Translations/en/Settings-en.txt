@@ -321,7 +321,7 @@ ModUi/&EnablePaladinRestoringTouch2024=Enable <color=#D89555>Restoring Touch</co
 ModUi/&EnablePaladinSmite2024=Swap <color=#D89555>Divine Smite</color> with 5e 2024 version <i><color=#F0DAA0>[bonus action spell that triggers on hit]</color></i>
 ModUi/&EnableSmiteSpells2024=Swap Smite Spells with 5e 2024 version <i><color=#F0DAA0>[trigger on hit and not require concentration]</color></i>
 ModUi/&EnablePaladinSpellCastingAtLevel1=Enable <color=#D89555>spellcasting</color> at level 1 instead of 2
-ModUi/&EnableSpellCastingAtLevel1Help=<i><color=#F0DAA0>[Applies when a hero gains their first level in the class. A hero already at that level gains or loses this spellcasting by respeccing (the Respec action after a long rest).]</color></i>
+ModUi/&EnableSpellCastingAtLevel1Help=<i><color=#F0DAA0>[Applies when a hero gains their first level in the class. A hero already at that level gains or loses this spellcasting by respeccing with the {0} action after a long rest (turned on under {1}; not during a multiplayer session).]</color></i>
 ModUi/&EnablePaladinAnyFightingStyle2024=Enable <color=#D89555>Paladin</color> to choose any fighting style <i><color=#F0DAA0>[adds Archery and Two-Weapon Fighting]</color></i>
 ModUi/&EnablePcgRandom=Enable a better random generator algorithm <i><color=#F0DAA0>[https://www.pcg-random.org]</color></i>
 ModUi/&EnablePoisonsBonusAction2024=Enable applying <color=#D89555>Poisons</color> to weapons as a bonus action

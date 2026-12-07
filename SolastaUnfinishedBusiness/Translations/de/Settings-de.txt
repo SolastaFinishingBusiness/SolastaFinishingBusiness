@@ -321,7 +321,7 @@ ModUi/&EnablePaladinRestoreLevel20Feature=Aktiviere <color=#D89555>Level 20</col
 ModUi/&EnablePaladinRestoringTouch2024=Aktiviere <color=#D89555>Restoring Touch</color>, um <color=#D89555>Cleansing Touch</color> auf Level 14 zu ersetzen.
 ModUi/&EnablePaladinSmite2024=Tauschen Sie <color=#D89555>Divine Smite</color> gegen die 5e 2024-Version aus <i><color=#F0DAA0>[Bonusaktion]</color></i>
 ModUi/&EnablePaladinSpellCastingAtLevel1=Aktiviere <color=#D89555>Zauberwirken</color> auf Stufe 1 statt 2.
-ModUi/&EnableSpellCastingAtLevel1Help=<i><color=#F0DAA0>[Gilt, wenn ein Held seine erste Stufe in der Klasse erlangt. Ein Held, der diese Stufe schon hat, erhält oder verliert dieses Zaubern durch eine Neuverteilung (die Aktion Respec nach einer langen Rast).]</color></i>
+ModUi/&EnableSpellCastingAtLevel1Help=<i><color=#F0DAA0>[Gilt, wenn ein Held seine erste Stufe in der Klasse erlangt. Ein Held, der diese Stufe schon hat, erhält oder verliert dieses Zaubern durch die Aktion {0} nach einer langen Rast (einzuschalten unter {1}; nicht während einer Mehrspielersitzung).]</color></i>
 ModUi/&EnablePcgRandom=Aktivieren Sie einen besseren Zufallsgenerator-Algorithmus <i><color=#F0DAA0>[https://www.pcg-random.org]</color></i>
 ModUi/&EnablePoisonsBonusAction2024=Aktivieren Sie das Auftragen von <color=#D89555>Giften</color> auf Waffen als Bonusaktion.
 ModUi/&EnablePotionsBonusAction2024=Aktivieren Sie das Trinken von <color=#D89555>Tränken</color> als Bonusaktion

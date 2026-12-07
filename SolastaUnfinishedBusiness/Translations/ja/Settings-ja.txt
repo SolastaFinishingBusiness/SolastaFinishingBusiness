@@ -321,7 +321,7 @@ ModUi/&EnablePaladinRestoreLevel20Feature=<color=#D89555>レベル20</color>サ�
 ModUi/&EnablePaladinRestoringTouch2024=レベル14で<color=#D89555>浄化のタッチ</color>の代わりに<color=#D89555>回復のタッチ</color>を有効にする
 ModUi/&EnablePaladinSmite2024=<color=#D89555>Divine Smite</color>を5e 2024バージョンと交換 <i><color=#F0DAA0>[ボーナス アクション]</color></i>
 ModUi/&EnablePaladinSpellCastingAtLevel1=<color=#D89555>呪文発動</color>をレベル2ではなくレベル1で有効にする
-ModUi/&EnableSpellCastingAtLevel1Help=<i><color=#F0DAA0>[英雄がそのクラスの最初のレベルを得たときに適用されます。すでにそのレベルにある英雄は、再構築(大休憩後の Respec アクション)によってこの呪文発動を得るか失います。]</color></i>
+ModUi/&EnableSpellCastingAtLevel1Help=<i><color=#F0DAA0>[英雄がそのクラスの最初のレベルを得たときに適用されます。すでにそのレベルにある英雄は、大休憩後の {0} アクションでこの呪文発動を得るか失います({1}で有効化。マルチプレイヤーセッション中は不可)。]</color></i>
 ModUi/&EnablePcgRandom=より優れたランダム生成アルゴリズムを有効にする <i><color=#F0DAA0>[https://www.pcg-random.org]</color></i>
 ModUi/&EnablePoisonsBonusAction2024=ボーナスアクションとして武器に<color=#D89555>毒</color>を適用できるようにする
 ModUi/&EnablePotionsBonusAction2024=ボーナスアクションとして<color=#D89555>ポーション</color>を飲むことを可能にする
