@@ -321,6 +321,7 @@ ModUi/&EnablePaladinRestoreLevel20Feature=Включить возможност�
 ModUi/&EnablePaladinRestoringTouch2024=Включить <color=#D89555>Восстанавливающее касание</color> вместо <color=#D89555>Очищающего касания</color> на уровне 14
 ModUi/&EnablePaladinSmite2024=Заменить <color=#D89555>Божественную кару</color> на версию из 5e 2024 <i><color=#F0DAA0>[бонусным действием]</color></i>
 ModUi/&EnablePaladinSpellCastingAtLevel1=Включить возможность <color=#D89555>наложения заклинаний</color> на 1-м уровне вместо 2-го
+ModUi/&EnableSpellCastingAtLevel1Help=<i><color=#F0DAA0>[Действует, когда герой получает первый уровень класса. Герой, у которого этот уровень уже есть, получает или теряет это колдовство при перестройке (действие Respec после продолжительного отдыха).]</color></i>
 ModUi/&EnablePcgRandom=Включить улучшенный алгоритм генерации случайных чисел <i><color=#F0DAA0>[https://www.pcg-random.org]</color></i>
 ModUi/&EnablePoisonsBonusAction2024=Включить нанесение <color=#D89555>Ядов</color> на оружие бонусным действием
 ModUi/&EnablePotionsBonusAction2024=Включить использование <color=#D89555>Зелий</color> бонусным действием

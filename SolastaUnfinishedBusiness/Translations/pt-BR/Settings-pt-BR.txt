@@ -321,6 +321,7 @@ ModUi/&EnablePaladinRestoreLevel20Feature=Habilitar poderes de subclasse <color=
 ModUi/&EnablePaladinRestoringTouch2024=Habilite <color=#D89555>Restaurando o Toque</color> para substituir <color=#D89555>Toque de Limpeza</color> no nível 14
 ModUi/&EnablePaladinSmite2024=Trocar <color=#D89555>Divine Smite</color> pela versão 5e 2024 <i><color=#F0DAA0>[ação bônus]</color></i>
 ModUi/&EnablePaladinSpellCastingAtLevel1=Habilitar <color=#D89555>conjuração de feitiços</color> no nível 1 em vez de 2
+ModUi/&EnableSpellCastingAtLevel1Help=<i><color=#F0DAA0>[Vale quando um herói ganha o primeiro nível na classe. Um herói que já tem esse nível ganha ou perde essa conjuração ao refazer o personagem (a ação Respec após um descanso longo).]</color></i>
 ModUi/&EnablePcgRandom=Habilitar um algoritmo de gerador aleatório melhor <i><color=#F0DAA0>[https://www.pcg-random.org]</color></i>
 ModUi/&EnablePoisonsBonusAction2024=Habilitar a aplicação de <color=#D89555>Venenos</color> em armas como uma ação bônus
 ModUi/&EnablePotionsBonusAction2024=Habilitar beber <color=#D89555>Poções</color> como uma ação bônus

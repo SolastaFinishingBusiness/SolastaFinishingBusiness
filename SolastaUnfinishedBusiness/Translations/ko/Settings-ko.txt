@@ -321,6 +321,7 @@ ModUi/&EnablePaladinRestoreLevel20Feature=<color=#D89555>레벨 20</color> 하�
 ModUi/&EnablePaladinRestoringTouch2024=레벨 14에서 <color=#D89555>클렌징 터치</color>를 대체하기 위해 <color=#D89555>터치 복원</color>을 활성화합니다.
 ModUi/&EnablePaladinSmite2024=<color=#D89555>Divine Smite</color>를 5e 2024 버전으로 교체 <i><color=#F0DAA0>[보너스 액션]</color></i>
 ModUi/&EnablePaladinSpellCastingAtLevel1=레벨 2 대신 레벨 1에서 <color=#D89555>주문 시전</color>을 활성화합니다.
+ModUi/&EnableSpellCastingAtLevel1Help=<i><color=#F0DAA0>[영웅이 그 클래스의 첫 레벨을 얻을 때 적용됩니다. 이미 그 레벨인 영웅은 재구성(긴 휴식 후의 Respec 행동)을 통해 이 주문 시전을 얻거나 잃습니다.]</color></i>
 ModUi/&EnablePcgRandom=더 나은 난수 생성 알고리즘을 활성화하세요 <i><color=#F0DAA0>[https://www.pcg-random.org]</color></i>
 ModUi/&EnablePoisonsBonusAction2024=보너스 액션으로 무기에 <color=#D89555>독</color>을 적용하도록 활성화합니다.
 ModUi/&EnablePotionsBonusAction2024=보너스 액션으로 <color=#D89555>물약</color> 마시기를 활성화합니다.

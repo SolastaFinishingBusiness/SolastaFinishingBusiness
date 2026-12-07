@@ -4,4 +4,5 @@
 - Rest screen: with more than four heroes in the party, the rest panels widen to cover every hero's column.
 - Rest screen: with "Allow more real state on rest panel" (Gameplay > Campaigns) on, the Close button of "Long Rest Complete" no longer ends up below the bottom of the screen.
 - Multiplayer: the host's change to a Paladin's or Ranger's "Enable spellcasting at level 1 instead of 2" during a game now takes effect on every computer at the same moment, when the host saves the mod menu, instead of on each computer as the settings arrive.
+- The Paladin's and Ranger's "Enable spellcasting at level 1 instead of 2" now say under them that they apply when a hero gains their first level in the class, and that a hero already at that level gains or loses the spellcasting by respeccing.
 - Not tested in game yet: multiplayer (the button for the hero's own player only, the choices and the autosave on two computers, the wait for the host's settings and its time limit), controller input, other languages, and the wider rest panels.
