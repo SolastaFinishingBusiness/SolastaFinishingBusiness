@@ -5,6 +5,7 @@ using System.Linq;
 using SolastaUnfinishedBusiness.Api.Helpers;
 using SolastaUnfinishedBusiness.Api.LanguageExtensions;
 using SolastaUnfinishedBusiness.DataViewer;
+using SolastaUnfinishedBusiness.Feats;
 using SolastaUnfinishedBusiness.Patches;
 using UnityEngine;
 using static SolastaUnfinishedBusiness.Api.ModKit.UI;
@@ -401,7 +402,9 @@ public static class PartyEditor
 
                     if (ch == _selectedCharacter && _selectedToggle == ToggleChoice.Invocations)
                     {
-                        var available = BlueprintDisplay.GetBlueprints()?.OfType<InvocationDefinition>();
+                        // the retired Telekinetic invocations stay in the database only so older saves load
+                        var available = BlueprintDisplay.GetBlueprints()?.OfType<InvocationDefinition>()
+                            .Where(x => !CasterFeats.RetiredTelekineticInvocations.Contains(x));
                         //.Where(x => x is not InvocationDefinitionCustom);
 
                         if (available != null)

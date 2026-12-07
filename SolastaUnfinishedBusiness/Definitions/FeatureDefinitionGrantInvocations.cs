@@ -67,13 +67,14 @@ internal class FeatureDefinitionGrantInvocations : FeatureDefinition
     // level-up could be kept without them when the grant went through the network. Runs at load on every computer,
     // which all load the same save, so they all add the same invocations. Each one is added with AddInvocation, leaving
     // the hero's other invocations and their used state alone, and is recorded against the level that added its feat,
-    // so a level down takes it away with the feat. It also takes the retired Telekinetic invocations off the hero
-    // (RemoveRetiredInvocations). Returns whether the hero's powers need a rebuild (GrantPowers, which the caller then
-    // runs): an added invocation grants a power, a retired one was removed, or a power a trained feat grants directly has
-    // no usable power yet. An invocation that grants a spell needs no rebuild.
+    // so a level down takes it away with the feat. It also moves heroes off the retired Telekinetic invocations
+    // (MigrateTelekinesis). Returns whether an added invocation grants a power: that power only gets a usable power from
+    // a rebuild (GrantPowers), which the caller then runs. An invocation that grants a spell needs no rebuild.
     internal static bool RepairMissingGrantedInvocations(RulesetCharacterHero hero)
     {
-        var powerAdded = RemoveRetiredInvocations(hero);
+        MigrateTelekinesis(hero);
+
+        var powerAdded = false;
 
         foreach (var feat in hero.TrainedFeats.ToArray())
         {
@@ -92,24 +93,17 @@ internal class FeatureDefinitionGrantInvocations : FeatureDefinition
             }
         }
 
-        // a power a trained feat grants directly but the hero has no usable power for (a power added to the feat since
-        // the hero was saved, e.g. the Telekinetic push and pull): the game builds usable powers from the trained
-        // feats' current features, so a rebuild adds it
-        powerAdded |= hero.TrainedFeats
-            .SelectMany(feat => feat.Features)
-            .OfType<FeatureDefinitionPower>()
-            .Any(power => hero.GetPowerFromDefinition(power) == null);
-
         return powerAdded;
     }
 
-    // Takes the retired Telekinetic invocations off a loaded hero (trained list, runtime entries and level records),
-    // as their feats now grant the push and pull as powers; the other invocations keep their used state. Returns
-    // whether any was removed: the hero's powers then need a rebuild.
-    private static bool RemoveRetiredInvocations(RulesetCharacterHero hero)
+    // Moves a loaded hero from the retired Telekinetic invocations to the powers its Telekinetic feat now grants
+    // directly. The invocations are taken off (trained list, runtime entries, level records); each Telekinetic power gets
+    // a usable power if a trained feat grants it and the hero has none, and loses it if no trained feat grants it. Only
+    // those usable powers are touched, in name order, so the hero's other powers keep their remaining uses and every
+    // computer, loading the same save, ends with the same powers. A usable power added here gets its save DC from the
+    // RefreshAll the load runs afterwards.
+    private static void MigrateTelekinesis(RulesetCharacterHero hero)
     {
-        var removed = false;
-
         foreach (var invocation in CasterFeats.RetiredTelekineticInvocations
                      .Where(x => hero.TrainedInvocations.Contains(x) ||
                                  hero.Invocations.Any(i => i.InvocationDefinition == x))
@@ -118,11 +112,30 @@ internal class FeatureDefinitionGrantInvocations : FeatureDefinition
         {
             RemoveInvocation(hero, invocation);
             LevelDownContext.ForgetInvocation(hero, invocation);
-            removed = true;
             Main.Info($"Hero [{hero.Name}] had retired invocation {invocation.Name}, removing it");
         }
 
-        return removed;
+        foreach (var power in CasterFeats.RetiredTelekineticInvocations
+                     .Select(x => x.GrantedFeature)
+                     .OfType<FeatureDefinitionPower>()
+                     .OrderBy(x => x.Name))
+        {
+            var granted = hero.TrainedFeats.Any(feat => feat.Features.Contains(power));
+            var usablePower = hero.GetPowerFromDefinition(power);
+
+            if (granted && usablePower == null)
+            {
+                usablePower = new RulesetUsablePower(power, null, null);
+                usablePower.Recharge();
+                hero.UsablePowers.Add(usablePower);
+                Main.Info($"Hero [{hero.Name}] was missing power {power.Name}, adding it");
+            }
+            else if (!granted && usablePower != null)
+            {
+                hero.UsablePowers.Remove(usablePower);
+                Main.Info($"Hero [{hero.Name}] had power {power.Name} without its feat, removing it");
+            }
+        }
     }
 
     // Trains an invocation on a hero outside a level-up and adds its runtime invocation the way
