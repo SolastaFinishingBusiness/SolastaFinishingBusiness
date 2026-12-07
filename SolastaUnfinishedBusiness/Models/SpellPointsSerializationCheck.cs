@@ -1,16 +1,22 @@
 #if FB_DEVELOPMENT
 using System;
+using System.Collections.Generic;
 using System.IO;
 using SolastaUnfinishedBusiness.Patches;
+using static SolastaUnfinishedBusiness.Api.DatabaseHelper.FeatureDefinitionPowers;
 
 namespace SolastaUnfinishedBusiness.Models;
 
-// Development builds only: checks that a hero's spell points choice and mode survive the mod's own hero elements
-// being written and read back, both as the network sends a hero (elements read by position) and as a save holds it
-// (elements found by name). It runs the same element sequence a hero's SerializeElements postfix runs (level
-// history, mode and markers version, Patient Defense marker, choice) on two heroes made for the check, followed by
-// a sentinel element: reading the sentinel back with its value shows that every element before it was read at the
-// right position. Results go to the log as [SpellPointsCheck] lines.
+// Development builds only: checks that the mod's own hero elements survive being written and read back, both as the
+// network sends a hero (elements read by position) and as a save holds it (elements found by name). It runs the same
+// element sequence a hero's SerializeElements postfix runs (level history, mode and markers version, Patient Defense
+// marker, choice) from one hero made for the check to another, followed by a sentinel element, and compares:
+// - the spell points choice and mode read back;
+// - the Patient Defense marker, through its effect on the reading hero's Monk grants (on disk a hero with the
+//   aliased grant writes it as true; the network always writes false);
+// - the sentinel's value, which only comes back if every element before it was read at its own position.
+// The heroes are plain objects that are never registered with the game. Results go to the log as [SpellPointsCheck]
+// lines.
 internal static class SpellPointsSerializationCheck
 {
     private const string SentinelElement = "FbSpellPointsCheckSentinel";
@@ -18,44 +24,42 @@ internal static class SpellPointsSerializationCheck
 
     internal static void Run()
     {
-        // heroes made here take object ids, which every computer of a multiplayer game must allocate alike
-        if (Global.IsMultiplayer)
-        {
-            Main.Info("[SpellPointsCheck] not run in a multiplayer game");
-
-            return;
-        }
-
         var passed = 0;
         var failed = 0;
 
         foreach (var network in new[] { true, false })
         {
-            foreach (var choice in new[]
-                     {
-                         SpellPointsRules.Choice.Waiting, SpellPointsRules.Choice.Slots, SpellPointsRules.Choice.Points
-                     })
+            foreach (var withMarker in new[] { false, true })
             {
-                foreach (var points in new[] { false, true })
+                foreach (var choice in new[]
+                         {
+                             SpellPointsRules.Choice.Waiting, SpellPointsRules.Choice.Slots,
+                             SpellPointsRules.Choice.Points
+                         })
                 {
-                    // a hero casts with points only when it chose them
-                    if (points && choice != SpellPointsRules.Choice.Points)
+                    foreach (var points in new[] { false, true })
                     {
-                        continue;
-                    }
+                        // a hero casts with points only when it chose them
+                        if (points && choice != SpellPointsRules.Choice.Points)
+                        {
+                            continue;
+                        }
 
-                    var result = RoundTrip(network, choice, points);
-                    var name = $"{(network ? "network" : "disk")}, choice {choice}, points {points}";
+                        var result = RoundTrip(network, withMarker, choice, points);
+                        var name = $"{(network ? "network" : "disk")}, " +
+                                   $"{(withMarker ? "aliased Patient Defense" : "no Patient Defense")}, " +
+                                   $"choice {choice}, points {points}";
 
-                    if (result == null)
-                    {
-                        passed++;
-                        Main.Info($"[SpellPointsCheck] passed: {name}");
-                    }
-                    else
-                    {
-                        failed++;
-                        Main.Error($"[SpellPointsCheck] FAILED: {name}: {result}");
+                        if (result == null)
+                        {
+                            passed++;
+                            Main.Info($"[SpellPointsCheck] passed: {name}");
+                        }
+                        else
+                        {
+                            failed++;
+                            Main.Error($"[SpellPointsCheck] FAILED: {name}: {result}");
+                        }
                     }
                 }
             }
@@ -65,13 +69,22 @@ internal static class SpellPointsSerializationCheck
     }
 
     // null when the hero read back matches the one written, otherwise what differed
-    private static string RoundTrip(bool network, SpellPointsRules.Choice choice, bool points)
+    private static string RoundTrip(bool network, bool withMarker, SpellPointsRules.Choice choice, bool points)
     {
         try
         {
             var source = new RulesetCharacterHero();
 
             SpellPointsContext.SetModeForCheck(source, choice, points);
+
+            if (withMarker)
+            {
+                // the aliased grant the marker stands for
+                source.ActiveFeatures[PatientDefenseSaveContext.Tag] = [FixesContext.FeatureSetMonkPatientDefense];
+            }
+
+            // the marker is written as true only on disk, and only for a grant that can be aliased
+            var expectMarker = !network && PatientDefenseSaveContext.CanAlias(source.ActiveFeatures);
 
             byte[] bytes;
 
@@ -87,7 +100,12 @@ internal static class SpellPointsSerializationCheck
                 bytes = stream.ToArray();
             }
 
+            // a true marker turns the reading hero's stock grant into the aliased one
             var target = new RulesetCharacterHero();
+            var grants = new List<FeatureDefinition> { PowerMonkPatientDefense };
+
+            target.ActiveFeatures[PatientDefenseSaveContext.Tag] = grants;
+
             int sentinel;
 
             using (var stream = new MemoryStream(bytes))
@@ -102,6 +120,13 @@ internal static class SpellPointsSerializationCheck
             if (sentinel != SentinelValue)
             {
                 return $"the sentinel read back as {sentinel}: an element was read at the wrong position";
+            }
+
+            var readMarker = grants.Contains(FixesContext.FeatureSetMonkPatientDefense);
+
+            if (readMarker != expectMarker)
+            {
+                return $"the Patient Defense marker read back as {readMarker}, written as {expectMarker}";
             }
 
             var readChoice = SpellPointsContext.GetChoice(target);

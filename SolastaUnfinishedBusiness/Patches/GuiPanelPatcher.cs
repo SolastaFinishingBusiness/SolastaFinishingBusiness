@@ -58,4 +58,18 @@ public static class GuiPanelPatcher
             }
         }
     }
+
+    //PATCH: the rest screen's panel before the rest widens to fit a party of more than four heroes once its modules
+    //and hero plates are built (it isn't always refreshed when shown)
+    [HarmonyPatch(typeof(RestBeforePanel), nameof(RestBeforePanel.OnBeginShow))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class RestBeforePanelOnBeginShow_Patch
+    {
+        [UsedImplicitly]
+        public static void Postfix(RestBeforePanel __instance)
+        {
+            RestPanelLayout.FitPanelToRows(__instance);
+        }
+    }
 }

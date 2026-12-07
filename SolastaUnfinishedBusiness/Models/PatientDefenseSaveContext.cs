@@ -8,9 +8,9 @@ namespace SolastaUnfinishedBusiness.Models;
 internal static class PatientDefenseSaveContext
 {
     private const string Marker = "FbMonkPatientDefenseClassGrant";
-    private static string Tag => AttributeDefinitions.GetClassTag(Monk, 2);
+    internal static string Tag => AttributeDefinitions.GetClassTag(Monk, 2);
 
-    private static bool CanAlias(Dictionary<string, List<FeatureDefinition>> features)
+    internal static bool CanAlias(Dictionary<string, List<FeatureDefinition>> features)
     {
         var wrapper = FixesContext.FeatureSetMonkPatientDefense;
         return wrapper.FeatureSet.Count == 1 && wrapper.FeatureSet[0] == PowerMonkPatientDefense &&

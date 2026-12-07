@@ -18,14 +18,18 @@ public static class RestAfterPanelPatcher
         public static void Postfix([NotNull] RestSubPanel __instance)
         {
             //PATCH: Allow More Real State On Rest Panel
-            if (!Main.Settings.AllowMoreRealStateOnRestPanel)
+            if (Main.Settings.AllowMoreRealStateOnRestPanel)
             {
-                return;
+                // this is recovered features which we hide in Rest After Panel
+                __instance.restModules[1].gameObject.SetActive(false);
+                LayoutRebuilder.ForceRebuildLayoutImmediate(__instance.RestModulesTable);
             }
 
-            // this is recovered features which we hide in Rest After Panel
-            __instance.restModules[1].gameObject.SetActive(false);
-            LayoutRebuilder.ForceRebuildLayoutImmediate(__instance.RestModulesTable);
+            // the layout the player sees once the panel is shown (temporary diagnostics, see RestPanelLayout)
+            if (__instance is RestAfterPanel afterPanel)
+            {
+                RestPanelLayout.LogAfterPanelLayout(afterPanel, "shown");
+            }
         }
     }
 
@@ -38,7 +42,7 @@ public static class RestAfterPanelPatcher
         [UsedImplicitly]
         public static void Postfix(RestAfterPanel __instance)
         {
-            RestPanelLayout.LogAfterPanelLayout(__instance);
+            RestPanelLayout.LogAfterPanelLayout(__instance, "refreshed");
         }
     }
 }

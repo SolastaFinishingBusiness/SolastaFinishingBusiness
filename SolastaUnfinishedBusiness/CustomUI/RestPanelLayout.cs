@@ -1,5 +1,5 @@
-using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Text;
 using UnityEngine;
 using UnityEngine.UI;
@@ -10,13 +10,10 @@ namespace SolastaUnfinishedBusiness.CustomUI;
 //
 // The game's rest panels are a fixed width for four heroes; their modules (hit dice, recovered features, after-rest
 // actions) and the hero plates lay one column per hero out in a row centred on the panel, so with five or six heroes
-// the outer columns stand outside the panel's background. Each time the panel refreshes, before it lays its module
-// table out, the panel and its modules are widened to the widest of those rows (never narrower than the game made
-// them). The panel is anchored to the screen's right edge with its pivot there, so it grows to the left.
-//
-// Temporary diagnostics: the after-rest panel places its Close button under its module table, from that table's
-// height when the panel refreshes (RestAfterPanel.Refresh). Each refresh logs the table's and modules' heights and
-// where the button ends up, to find why it is sometimes placed below the screen.
+// the outer columns stand outside the panel's background. With more than four heroes, the panel and its modules are
+// widened to the widest of those rows when the panel is shown and each time it refreshes, before it lays its module
+// table out. The panel is anchored to the screen's right edge with its pivot there, so it grows to the left and the
+// rows, centred on it, stay inside it. A party of four or fewer keeps the game's layout.
 internal static class RestPanelLayout
 {
     // space kept on each side of the widest row
@@ -24,12 +21,13 @@ internal static class RestPanelLayout
 
     private const int MaxLayoutLogLines = 60;
 
-    // the width the game gave each panel, taken the first time the panel is seen
-    private static readonly Dictionary<RestSubPanel, float> OriginalWidths = [];
+    // the width the game gave each panel, taken the first time the panel is seen; a panel that is destroyed drops out
+    private static readonly ConditionalWeakTable<RestSubPanel, object> OriginalWidths = new();
 
     private static int _layoutLogLines;
 
-    // GuiPanel.Refresh of a rest panel: its modules are bound and their rows built; widen the panel to fit them.
+    // RestBeforePanel.OnBeginShow and GuiPanel.Refresh of a rest panel: its modules are bound and their rows built;
+    // widen the panel to fit them.
     internal static void FitPanelToRows(RestSubPanel panel)
     {
         if (!panel)
@@ -38,11 +36,23 @@ internal static class RestPanelLayout
         }
 
         var panelRect = panel.RectTransform;
+        float original;
 
-        if (!OriginalWidths.TryGetValue(panel, out var original))
+        if (OriginalWidths.TryGetValue(panel, out var stored))
+        {
+            original = (float)stored;
+        }
+        else
         {
             original = panelRect.sizeDelta.x;
-            OriginalWidths[panel] = original;
+            OriginalWidths.Add(panel, original);
+        }
+
+        if (panel.Heroes.Count <= 4)
+        {
+            SetWidth(panel, original);
+
+            return;
         }
 
         var widest = RowWidth(panel.characterPlatesTable);
@@ -58,21 +68,27 @@ internal static class RestPanelLayout
             }
         }
 
-        var width = Mathf.Max(original, widest + (2 * SideMargin));
+        SetWidth(panel, Mathf.Max(original, widest + (2 * SideMargin)));
+    }
 
-        if (Mathf.Approximately(panelRect.sizeDelta.x, width))
+    private static void SetWidth(RestSubPanel panel, float width)
+    {
+        var panelRect = panel.RectTransform;
+
+        if (!Mathf.Approximately(panelRect.sizeDelta.x, width))
         {
-            return;
+            panelRect.sizeDelta = new Vector2(width, panelRect.sizeDelta.y);
         }
-
-        panelRect.sizeDelta = new Vector2(width, panelRect.sizeDelta.y);
 
         // the modules have a fixed width of their own (the module table stacks them without resizing them)
         foreach (var restModule in panel.RestModules.Where(x => x))
         {
             var moduleRect = restModule.RectTransform;
 
-            moduleRect.sizeDelta = new Vector2(width, moduleRect.sizeDelta.y);
+            if (!Mathf.Approximately(moduleRect.sizeDelta.x, width))
+            {
+                moduleRect.sizeDelta = new Vector2(width, moduleRect.sizeDelta.y);
+            }
         }
     }
 
@@ -90,8 +106,11 @@ internal static class RestPanelLayout
         return LayoutUtility.GetPreferredWidth(row);
     }
 
-    // RestAfterPanel.Refresh (after the game placed the Close button): logs the layout the placement came from.
-    internal static void LogAfterPanelLayout(RestAfterPanel panel)
+    // Temporary diagnostics. The after-rest panel places its Close button under its module table, from that table's
+    // height when the panel refreshes (RestAfterPanel.Refresh), and the button has been seen below the screen. Called
+    // after each refresh and at the end of the panel's show ("where" says which), it logs the table's and modules'
+    // heights and where the button is.
+    internal static void LogAfterPanelLayout(RestAfterPanel panel, string where)
     {
         if (!panel || _layoutLogLines >= MaxLayoutLogLines)
         {
@@ -103,7 +122,8 @@ internal static class RestPanelLayout
         var table = panel.RestModulesTable;
         var text = new StringBuilder();
 
-        text.Append($"[RestLayout] screen {Screen.width}x{Screen.height}, panel width {panel.RectTransform.rect.width:0}");
+        text.Append($"[RestLayout] {where}: screen {Screen.width}x{Screen.height}, heroes {panel.Heroes.Count}");
+        text.Append($", panel width {panel.RectTransform.rect.width:0}");
         text.Append($", module table y {table.anchoredPosition.y:0} height {table.rect.height:0}, modules");
 
         foreach (var module in panel.RestModules.Where(x => x))
