@@ -148,6 +148,21 @@ internal static class LevelDownContext
         record.Invocations.Added.Add(invocation);
     }
 
+    // Drops a retired invocation from every level record of a loaded hero, so a level down neither adds nor removes it.
+    internal static void ForgetInvocation(RulesetCharacterHero hero, InvocationDefinition invocation)
+    {
+        if (!Histories.TryGetValue(hero, out var history))
+        {
+            return;
+        }
+
+        foreach (var record in history.Records)
+        {
+            record.Invocations.Added.Remove(invocation);
+            record.Invocations.Removed.Remove(invocation);
+        }
+    }
+
     private static LevelHistory GetOrCreateHistory(RulesetCharacterHero hero)
     {
         if (Histories.TryGetValue(hero, out var history))

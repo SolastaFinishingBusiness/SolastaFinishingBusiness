@@ -1,6 +1,7 @@
 ﻿using System.Collections.Generic;
 using System.Linq;
 using SolastaUnfinishedBusiness;
+using SolastaUnfinishedBusiness.Feats;
 using SolastaUnfinishedBusiness.Models;
 using SolastaUnfinishedBusiness.Patches;
 
@@ -66,12 +67,13 @@ internal class FeatureDefinitionGrantInvocations : FeatureDefinition
     // level-up could be kept without them when the grant went through the network. Runs at load on every computer,
     // which all load the same save, so they all add the same invocations. Each one is added with AddInvocation, leaving
     // the hero's other invocations and their used state alone, and is recorded against the level that added its feat,
-    // so a level down takes it away with the feat. Returns whether an added invocation grants a power: that power only
-    // gets a usable power from a rebuild (GrantPowers), which the caller then runs. An invocation that grants a spell
-    // needs no rebuild.
+    // so a level down takes it away with the feat. It also takes the retired Telekinetic invocations off the hero
+    // (RemoveRetiredInvocations). Returns whether the hero's powers need a rebuild (GrantPowers, which the caller then
+    // runs): an added invocation grants a power, a retired one was removed, or a power a trained feat grants directly has
+    // no usable power yet. An invocation that grants a spell needs no rebuild.
     internal static bool RepairMissingGrantedInvocations(RulesetCharacterHero hero)
     {
-        var powerAdded = false;
+        var powerAdded = RemoveRetiredInvocations(hero);
 
         foreach (var feat in hero.TrainedFeats.ToArray())
         {
@@ -90,7 +92,37 @@ internal class FeatureDefinitionGrantInvocations : FeatureDefinition
             }
         }
 
+        // a power a trained feat grants directly but the hero has no usable power for (a power added to the feat since
+        // the hero was saved, e.g. the Telekinetic push and pull): the game builds usable powers from the trained
+        // feats' current features, so a rebuild adds it
+        powerAdded |= hero.TrainedFeats
+            .SelectMany(feat => feat.Features)
+            .OfType<FeatureDefinitionPower>()
+            .Any(power => hero.GetPowerFromDefinition(power) == null);
+
         return powerAdded;
+    }
+
+    // Takes the retired Telekinetic invocations off a loaded hero (trained list, runtime entries and level records),
+    // as their feats now grant the push and pull as powers; the other invocations keep their used state. Returns
+    // whether any was removed: the hero's powers then need a rebuild.
+    private static bool RemoveRetiredInvocations(RulesetCharacterHero hero)
+    {
+        var removed = false;
+
+        foreach (var invocation in CasterFeats.RetiredTelekineticInvocations
+                     .Where(x => hero.TrainedInvocations.Contains(x) ||
+                                 hero.Invocations.Any(i => i.InvocationDefinition == x))
+                     .OrderBy(x => x.Name)
+                     .ToArray())
+        {
+            RemoveInvocation(hero, invocation);
+            LevelDownContext.ForgetInvocation(hero, invocation);
+            removed = true;
+            Main.Info($"Hero [{hero.Name}] had retired invocation {invocation.Name}, removing it");
+        }
+
+        return removed;
     }
 
     // Trains an invocation on a hero outside a level-up and adds its runtime invocation the way
