@@ -5,6 +5,7 @@ using System.Linq;
 using SolastaUnfinishedBusiness.Api.Helpers;
 using SolastaUnfinishedBusiness.Api.LanguageExtensions;
 using SolastaUnfinishedBusiness.DataViewer;
+using SolastaUnfinishedBusiness.Patches;
 using UnityEngine;
 using static SolastaUnfinishedBusiness.Api.ModKit.UI;
 
@@ -319,10 +320,17 @@ public static class PartyEditor
                                             chr.GrantSpellRepertoire(castSpell, null, null, null);
                                         }
 
-                                        foreach (var invocation in GetGrantedInvocations(feat))
+                                        var granted = GetGrantedInvocations(feat).ToList();
+
+                                        foreach (var invocation in granted)
                                         {
                                             FeatureDefinitionGrantInvocations.AddInvocation(chr, invocation);
                                         }
+
+                                        // one the hero already had is matched again too, so it casts from the
+                                        // feat's spell list just granted; its used state is kept
+                                        RulesetCharacterHeroPatcher.GrantInvocations_Patch.MatchRepertoires(
+                                            chr, chr.Invocations.Where(x => granted.Contains(x.InvocationDefinition)));
 
                                         foreach (var power in feat.Features.OfType<FeatureDefinitionPower>())
                                         {
@@ -347,6 +355,16 @@ public static class PartyEditor
                                                          .Contains(x)))
                                         {
                                             FeatureDefinitionGrantInvocations.RemoveInvocation(chr, invocation);
+                                        }
+
+                                        // so does its spell list, unless another trained feat gives the same one
+                                        foreach (var castSpell in feat.Features
+                                                     .OfType<FeatureDefinitionCastSpell>()
+                                                     .Where(x => !chr.TrainedFeats
+                                                         .SelectMany(f => f.Features)
+                                                         .Contains(x)))
+                                        {
+                                            chr.SpellRepertoires.RemoveAll(r => r.SpellCastingFeature == castSpell);
                                         }
 
                                         foreach (var power in feat.Features.OfType<FeatureDefinitionPower>())
