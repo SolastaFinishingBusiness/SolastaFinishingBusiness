@@ -891,16 +891,17 @@ internal static class LevelUpHelper
         })!;
     }
 
-    public static void GrantCustomFeaturesFromFeats(RulesetCharacterHero hero)
+    public static void GrantCustomFeaturesFromFeats(CharacterBuildingManager manager, RulesetCharacterHero hero)
     {
         var data = hero.GetOrCreateHeroBuildingData();
 
         foreach (var pair in data.levelupTrainedFeats)
         {
-            //Grant invocations from feat features
+            //Grant invocations from feat features, on this computer: this runs inside FinalizeCharacter, which every
+            //computer runs and which commits the pending invocations right after this prefix
             var features = pair.Value.SelectMany(f => f.Features).ToArray();
 
-            FeatureDefinitionGrantInvocations.GrantInvocations(hero, pair.Key, features);
+            FeatureDefinitionGrantInvocations.TrainGrantedInvocations(manager, data, hero, pair.Key, features);
 
             foreach (var castSpell in features.OfType<FeatureDefinitionCastSpell>())
             {

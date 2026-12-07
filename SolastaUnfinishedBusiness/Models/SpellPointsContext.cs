@@ -328,7 +328,8 @@ internal static class SpellPointsContext
         {
             if (InitializeMode(hero))
             {
-                GrantMissingPowers(hero);
+                // the same load-time repair as RulesetCharacterHeroPatcher.PostLoad_Patch
+                GrantMissingPowers(hero, FeatureDefinitionGrantInvocations.RepairMissingGrantedInvocations(hero));
             }
         }
     }
@@ -364,15 +365,16 @@ internal static class SpellPointsContext
     }
 
     // Rebuilds a hero's usable powers when one of its power features has none (a power added to a class since the
-    // hero was saved), keeping the spell points state just set up.
-    internal static void GrantMissingPowers(RulesetCharacterHero hero)
+    // hero was saved), or always when rebuild is set (invocations were just added to the hero), keeping the spell
+    // points state just set up.
+    internal static void GrantMissingPowers(RulesetCharacterHero hero, bool rebuild = false)
     {
         var featureDefinitionPowers = hero.ActiveFeatures
             .SelectMany(k => k.Value)
             .OfType<FeatureDefinitionPower>()
             .ToArray();
 
-        if (featureDefinitionPowers.All(x => hero.GetPowerFromDefinition(x) != null))
+        if (!rebuild && featureDefinitionPowers.All(x => hero.GetPowerFromDefinition(x) != null))
         {
             return;
         }

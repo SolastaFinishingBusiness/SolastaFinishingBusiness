@@ -1,4 +1,4 @@
-using System.Collections;
+﻿using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -125,6 +125,27 @@ internal static class LevelDownContext
 
         history.Records.RemoveAll(x => x.Level >= record.Level);
         history.Records.Add(record);
+    }
+
+    // Records an invocation added to a loaded hero for a feat it already had
+    // (FeatureDefinitionGrantInvocations.RepairMissingGrantedInvocations) as added by the level that added the feat, so
+    // undoing that level takes the invocation away with the feat. A hero with no record of that level is left as is.
+    internal static void RecordGrantedInvocation(
+        RulesetCharacterHero hero, FeatDefinition feat, InvocationDefinition invocation)
+    {
+        if (!Histories.TryGetValue(hero, out var history))
+        {
+            return;
+        }
+
+        var record = history.Records.LastOrDefault(x => x.Feats.Added.Contains(feat));
+
+        if (record == null || record.Invocations.Added.Contains(invocation))
+        {
+            return;
+        }
+
+        record.Invocations.Added.Add(invocation);
     }
 
     private static LevelHistory GetOrCreateHistory(RulesetCharacterHero hero)

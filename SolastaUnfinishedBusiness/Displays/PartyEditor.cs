@@ -306,6 +306,11 @@ public static class PartyEditor
                                     {
                                         chr.TrainFeats([feat]);
 
+                                        // a feat's granted invocations (Telekinetic, Fey Teleportation, Touched
+                                        // Magic) come with it, as at a level-up; their powers come from the
+                                        // GrantInvocations and GrantPowers calls below
+                                        chr.TrainInvocations(GetGrantedInvocations(feat).ToList());
+
                                         foreach (var power in feat.Features.OfType<FeatureDefinitionPower>())
                                         {
                                             var usablePower = new RulesetUsablePower(power, null, null);
@@ -321,6 +326,15 @@ public static class PartyEditor
                                     ? () =>
                                     {
                                         chr.TrainedFeats.Remove(feat);
+
+                                        // its granted invocations go too, unless another trained feat grants them
+                                        foreach (var invocation in GetGrantedInvocations(feat)
+                                                     .Where(x => !chr.TrainedFeats
+                                                         .SelectMany(GetGrantedInvocations)
+                                                         .Contains(x)))
+                                        {
+                                            chr.TrainedInvocations.Remove(invocation);
+                                        }
 
                                         foreach (var power in feat.Features.OfType<FeatureDefinitionPower>())
                                         {
@@ -342,6 +356,9 @@ public static class PartyEditor
 
                         if (changed)
                         {
+                            // invocations first, as an invocation's power is only granted for an invocation the
+                            // hero has
+                            hero.GrantInvocations();
                             hero.GrantPowers();
                         }
                     }
@@ -448,6 +465,14 @@ public static class PartyEditor
 #pragma warning restore IDE0031
 
         return chars;
+    }
+
+    // the invocations a feat grants through FeatureDefinitionGrantInvocations
+    private static IEnumerable<InvocationDefinition> GetGrantedInvocations(FeatDefinition feat)
+    {
+        return feat.Features
+            .OfType<FeatureDefinitionGrantInvocations>()
+            .SelectMany(x => x.Invocations);
     }
 
     private static RulesetCharacter GetSelectedCharacter()
