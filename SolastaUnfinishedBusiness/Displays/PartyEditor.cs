@@ -357,14 +357,22 @@ public static class PartyEditor
                                             FeatureDefinitionGrantInvocations.RemoveInvocation(chr, invocation);
                                         }
 
-                                        // so does its spell list, unless another trained feat gives the same one
-                                        foreach (var castSpell in feat.Features
-                                                     .OfType<FeatureDefinitionCastSpell>()
-                                                     .Where(x => !chr.TrainedFeats
-                                                         .SelectMany(f => f.Features)
-                                                         .Contains(x)))
+                                        // a feat granting invocations takes its spell list with it, unless another
+                                        // trained feat gives the same one or a spell still in effect was cast from
+                                        // it (the effect keeps a reference to the repertoire for its save DC). Other
+                                        // feats' spell lists hold the spells chosen at level-up, so they stay.
+                                        if (GetGrantedInvocations(feat).Any())
                                         {
-                                            chr.SpellRepertoires.RemoveAll(r => r.SpellCastingFeature == castSpell);
+                                            foreach (var castSpell in feat.Features
+                                                         .OfType<FeatureDefinitionCastSpell>()
+                                                         .Where(x => !chr.TrainedFeats
+                                                             .SelectMany(f => f.Features)
+                                                             .Contains(x)))
+                                            {
+                                                chr.SpellRepertoires.RemoveAll(r =>
+                                                    r.SpellCastingFeature == castSpell &&
+                                                    chr.SpellsCastByMe.All(e => e.SpellRepertoire != r));
+                                            }
                                         }
 
                                         foreach (var power in feat.Features.OfType<FeatureDefinitionPower>())
