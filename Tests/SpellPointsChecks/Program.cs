@@ -149,4 +149,35 @@ Check(SignatureFreeCastUse(0, 0) == 0 && SignatureFreeCastUse(1, 0) == 0, "no fr
 Check(SignatureFreeCastUse(-1, 3) == 0 && SignatureFreeCastUse(2, 3) == 0, "a spell that isn't a signature spell has none");
 Check(3 - SignatureFreeCastUse(0, 3) - SignatureFreeCastUse(1, 2) == 0, "using both in turn leaves nothing");
 
+// A hero's choice of casting system, read from a save or the network
+Check(ReadChoice(null, null) == Choice.Waiting, "a save with neither element: no choice, the default decides");
+Check(ReadChoice(null, false) == Choice.Slots, "an older save's explicit false is a choice of slots");
+Check(ReadChoice(null, true) == Choice.Points, "an older save's true is a choice of points");
+Check(ReadChoice(0, true) == Choice.Waiting, "a saved waiting choice stays waiting, whatever the older element says");
+Check(ReadChoice(1, true) == Choice.Slots && ReadChoice(2, false) == Choice.Points,
+    "the choice element wins over the older one");
+Check(ReadChoice(7, null) == Choice.Waiting && ReadChoice(-1, null) == Choice.Waiting,
+    "a number that isn't a choice reads as no choice");
+Check(Resolve(Choice.Waiting, true) == Choice.Points && Resolve(Choice.Waiting, false) == Choice.Slots,
+    "no choice takes the default");
+Check(Resolve(Choice.Slots, true) == Choice.Slots && Resolve(Choice.Points, false) == Choice.Points,
+    "a choice is never changed by the default");
+
+// Whether a hero casts with points: its choice and whether its classes give a pool
+Check(UsesPoints(Choice.Points, true), "points chosen and a pool: points");
+Check(!UsesPoints(Choice.Points, false), "points chosen, no pool yet (a Paladin 1): slots, the choice kept");
+Check(!UsesPoints(Choice.Slots, true) && !UsesPoints(Choice.Waiting, true), "slots or no choice: slots");
+
+// The caster level one spellcasting class gives (a pool exists from caster level 1)
+Check(SingleClassCasterLevel(Progression.Half, 1) == 0, "a 2014 Paladin or Ranger 1 gives no pool");
+Check(SingleClassCasterLevel(Progression.Half, 2) == 1, "a 2014 Paladin or Ranger 2 gives a pool");
+Check(SingleClassCasterLevel(Progression.HalfRoundUp, 1) == 1,
+    "a Paladin or Ranger casting from level 1, or an Inventor 1, gives a pool");
+Check(SingleClassCasterLevel(Progression.OneThird, 1) == 1 && SingleClassCasterLevel(Progression.OneThird, 3) == 1 &&
+      SingleClassCasterLevel(Progression.OneThird, 4) == 2, "a third caster from its first casting level");
+Check(SingleClassCasterLevel(Progression.Full, 1) == 1 && SingleClassCasterLevel(Progression.Full, 20) == 20,
+    "a full caster by its level");
+Check(SingleClassCasterLevel(Progression.None, 20) == 0, "a list with no caster progression (a lone Warlock) gives none");
+Check(SingleClassCasterLevel(Progression.Full, 0) == 0, "no levels give nothing");
+
 Console.WriteLine($"{count} checks passed");

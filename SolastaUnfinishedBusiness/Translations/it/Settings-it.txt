@@ -161,6 +161,7 @@ ModUi/&ChangeDragonbornElementalBreathUsages=Cambia l'uso del respiro elementale
 ModUi/&ChangeSleetStormToCube=Cambia <color=#D89555>Tempesta di nevischio</color> per usare un cubo invece di un cilindro
 ModUi/&Changelog=<b><color=#D89555>Registro delle modifiche</color></b>
 ModUi/&UpdateProgressPreview=Anteprima del progresso
+ModUi/&SpellPointsSerializationCheck=Verifica il salvataggio dei punti magia
 ModUi/&Character=Carattere
 ModUi/&CharactersPool=Pool di personaggi
 ModUi/&Classes=Lezioni
@@ -320,6 +321,7 @@ ModUi/&EnablePaladinRestoreLevel20Feature=Abilita i poteri della sottoclasse di 
 ModUi/&EnablePaladinRestoringTouch2024=Abilita <color=#D89555>Ripristino del tocco</color> per sostituire <color=#D89555>Tocco purificatore</color> al livello 14
 ModUi/&EnablePaladinSmite2024=Sostituisci <color=#D89555>Colpo divino</color> con la versione 5e 2024 <i><color=#F0DAA0>[azione bonus]</color></i>
 ModUi/&EnablePaladinSpellCastingAtLevel1=Abilita <color=#D89555>lancio di incantesimi</color> al livello 1 invece che 2
+ModUi/&EnableSpellCastingAtLevel1Help=<i><color=#F0DAA0>[Si applica quando un eroe ottiene il primo livello nella classe. Un eroe che ha già quel livello ottiene o perde questi incantesimi con l'azione {0} dopo un riposo lungo (da attivare in {1}; non durante una sessione multigiocatore).]</color></i>
 ModUi/&EnablePcgRandom=Abilita un algoritmo di generazione casuale migliore <i><color=#F0DAA0>[https://www.pcg-random.org]</color></i>
 ModUi/&EnablePoisonsBonusAction2024=Abilita l'applicazione di <color=#D89555>veleni</color> alle armi come azione bonus
 ModUi/&EnablePotionsBonusAction2024=Abilita bere <color=#D89555>Pozioni</color> come azione bonus
@@ -592,7 +594,8 @@ ModUi/&UpdateStatusVerifying=Verifica del download della versione {0}…
 ModUi/&UpdateStatusQueued=La versione {0} è scaricata e verificata; verrà installata quando esci dal gioco
 ModUi/&UpdateStatusInstalled=La versione {0} è installata; riavvia il gioco per usarla
 ModUi/&UpdateStatusFailed=L'aggiornamento non è riuscito: {0}
-ModUi/&UseAlternateSpellPointsSystem=Abilita le regole <color=#D89555>punti magia varianti</color> <i><color=#F0DAA0>[hai un pool di punti magia che aumenta con il livello dell'incantatore]</color></i>
+ModUi/&UseAlternateSpellPointsSystem=Gli eroi usano di base le regole dei <color=#D89555>punti magia varianti</color> <i><color=#F0DAA0>[una riserva di punti magia che aumenta con il livello dell'incantatore, al posto degli slot incantesimo]</color></i>
+ModUi/&UseAlternateSpellPointsSystemDefaultHelp=<i><color=#F0DAA0>[Ogni eroe può passare dagli slot incantesimo ai punti magia nella schermata del riposo lungo. Questa opzione stabilisce il sistema con cui inizia un eroe; cambiarla non cambia mai un eroe che ha già scelto.]</color></i>
 ModUi/&UseAlternateSpellPointsSystemHelp=<i><color=#F0DAA0>[L01: <color=white>04</color> L02: <color=white>06</color> L03: <color=white>14</color> L04: <color=white>17</color> L05: <color=white>27</color> L06: <color=white>32</color> L07: <color=white>38</color> L08: <color=white>44</color> L09: <color=white>57</color> L10: <color=white>64</color>\nL11: <color=white>73</color> L12: <color=white>73</color> L13: <color=white>83</color> L14: <color=white>83</color> L15: <color=white>94</color> L16: <color=white>94</color> L17: <color=white>107</color> L18: <color=white>114</color> L19: <color=white>123</color> L20: <color=white>133</color>\nIl costo per lanciare gli incantesimi è SL1: <color=white>2</color> SL2: <color=white>3</color> SL3: <color=white>5</color> SL4: <color=white>6</color> SL5: <color=white>7</color> SL6: <color=white>9</color> SL7: <color=white>10</color> SL8: <color=white>11</color> SL9: <color=white>13</color>\nLe funzionalità di recupero degli slot di riposo breve non verranno attivate con questo sistema]</color></i>
 ModUi/&UseElfFaceModelsOnTieflings=Usa modelli di volti <color=#D89555>Elfo</color> su <color=#D89555>Tiefling</color>
 ModUi/&UseHeightOneCylinderEffect=Usa un effetto cilindro di altezza 1 quando lanci <color=#D89555>Tentacoli neri, Intrappolamento, Grasso</color> <i><color=#F0DAA0>[quadrato]</color></i> o <color=#D89555>Crescita di punte</color> <i><color=#F0DAA0>[rotondo]</color></i>

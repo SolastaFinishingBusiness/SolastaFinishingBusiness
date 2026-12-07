@@ -2163,6 +2163,9 @@ public static class RulesetCharacterPatcher
                 __instance.RecoveredFeatures.Add(SpellPointsContext.PowerSpellPoints);
             }
 
+            //PATCH: the list shows no untitled features, and one entry for all the spell slots the rest recovers
+            RestRecoveryListContext.Tidy(__instance);
+
             //PATCH: support for invocations that recharge on short rest (like Fey Teleportation feat)
             if (!simulate)
             {
@@ -2847,27 +2850,18 @@ public static class RulesetCharacterPatcher
                     .TryAdd(Tabletop2024Context.FeatureWeaponMasteryBehavior);
             }
 
-            // Reconcile the pool before missing-power repair enumerates the hero's active features.
-            SpellPointsContext.InitializeMode(hero);
-
             //PATCH: support for 2024 Smite spells
             Tabletop2024Context.UpdatePaladinSmite(hero);
 
             //PATCH: Artificers made before Active Infusions existed get the power
             InfusionTrackingContext.GrantActiveInfusionsIfMissing(hero);
 
-            //PATCH: fix scenarios where hero doesn't have an instance of a usable power
+            // The spell points mode and the repair of missing usable powers run after the hero's own PostLoad
+            // (RulesetCharacterHeroPatcher.PostLoad_Patch), which still completes the hero's spell lists.
             var featureDefinitionPowers = hero.ActiveFeatures
                 .SelectMany(k => k.Value)
                 .OfType<FeatureDefinitionPower>()
                 .ToArray();
-
-            if (featureDefinitionPowers.Any(x => hero.GetPowerFromDefinition(x) == null))
-            {
-                Main.Info($"Hero [{hero.Name}] had missing powers, granting them");
-                // the rebuild recharges every power; the spell points state loaded above is kept
-                SpellPointsContext.GrantPowersKeepingSpellPoints(hero, true);
-            }
 
             //BUGFIX: fix Sorcerer Child of the Rift missing PowerSorcererChildRiftRiftwalkDamage at 14th
             if (hero.ClassesHistory.Count >= 14 &&

@@ -213,4 +213,77 @@ internal static class SpellPointsRules
 
         return canPay && chosen;
     }
+
+    // A hero's own choice of casting system. It is saved and sent with the hero as a number, so the values must
+    // never change. Waiting: the hero has no choice yet and takes the default once it is known on this computer.
+    internal enum Choice
+    {
+        Waiting = 0,
+        Slots = 1,
+        Points = 2
+    }
+
+    // The choice a hero read from a save or the network had. "choiceField" is the choice element, when it was there;
+    // "modeField" the older element that held whether the hero cast with points, when it was there. A save written
+    // before the choice element existed takes its choice from the older element, an explicit false included; a hero
+    // with neither has no choice yet. A number that isn't a choice reads as no choice.
+    internal static Choice ReadChoice(int? choiceField, bool? modeField)
+    {
+        if (choiceField.HasValue)
+        {
+            return choiceField.Value is (int)Choice.Slots or (int)Choice.Points
+                ? (Choice)choiceField.Value
+                : Choice.Waiting;
+        }
+
+        if (modeField.HasValue)
+        {
+            return modeField.Value ? Choice.Points : Choice.Slots;
+        }
+
+        return Choice.Waiting;
+    }
+
+    // The choice a hero with none takes: the default system ("defaultPoints").
+    internal static Choice Resolve(Choice choice, bool defaultPoints)
+    {
+        return choice != Choice.Waiting ? choice : defaultPoints ? Choice.Points : Choice.Slots;
+    }
+
+    // Whether a hero casts with points: it chose points and its classes give a pool ("qualifies"). A hero whose
+    // classes give no pool yet (a 2014 Paladin 1) keeps its choice and casts with slots until they do.
+    internal static bool UsesPoints(Choice choice, bool qualifies)
+    {
+        return choice == Choice.Points && qualifies;
+    }
+
+    // The ways a class's levels count towards the caster level that sizes the pool.
+    internal enum Progression
+    {
+        None,
+        Full,
+        Half,
+        HalfRoundUp,
+        OneThird
+    }
+
+    // The caster level a single spellcasting class gives: a half caster from its level 2 (or from level 1 when it
+    // follows the half-round-up progression), a third caster from its first level.
+    internal static int SingleClassCasterLevel(Progression progression, int classLevel)
+    {
+        if (classLevel <= 0)
+        {
+            return 0;
+        }
+
+        return progression switch
+        {
+            Progression.Full => classLevel,
+            Progression.Half when classLevel <= 1 => 0,
+            Progression.Half => (classLevel + 1) / 2,
+            Progression.HalfRoundUp => (classLevel + 1) / 2,
+            Progression.OneThird => (classLevel + 2) / 3,
+            _ => 0
+        };
+    }
 }

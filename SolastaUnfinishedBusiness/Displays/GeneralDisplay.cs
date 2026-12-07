@@ -180,6 +180,10 @@ internal static class ToolsDisplay
                 UI.ActionButton(Gui.Localize("ModUi/&UpdateProgressPreview"), UpdateContext.StartProgressPreview,
                     UI.Width(220f));
             }
+
+            // development builds only: writes and reads back a hero's spell points elements, results in the log
+            UI.ActionButton(Gui.Localize("ModUi/&SpellPointsSerializationCheck"), SpellPointsSerializationCheck.Run,
+                UI.Width(220f));
 #endif
 
 #if DEBUG
@@ -805,6 +809,9 @@ internal static class ToolsDisplay
             Tabletop2024Context.SwitchPaladinSpellCastingAtOne();
         }
 
+        UI.Label(Gui.Format("ModUi/&EnableSpellCastingAtLevel1Help", Gui.Localize("RestActivity/&RestActivityRespecTitle"),
+            $"{Gui.Localize("ModUi/&Gameplay")} > {Gui.Localize("ModUi/&Rules")}"));
+
         toggle = Main.Settings.EnablePaladinAnyFightingStyle2024;
         if (UI.Toggle(Gui.Localize("ModUi/&EnablePaladinAnyFightingStyle2024"), ref toggle, UI.AutoWidth()))
         {
@@ -910,6 +917,9 @@ internal static class ToolsDisplay
             Main.Settings.EnableRangerSpellCastingAtLevel1 = toggle;
             Tabletop2024Context.SwitchRangerSpellCastingAtOne();
         }
+
+        UI.Label(Gui.Format("ModUi/&EnableSpellCastingAtLevel1Help", Gui.Localize("RestActivity/&RestActivityRespecTitle"),
+            $"{Gui.Localize("ModUi/&Gameplay")} > {Gui.Localize("ModUi/&Rules")}"));
 
         toggle = Main.Settings.EnableRangerTireless2024;
         if (UI.Toggle(Gui.Localize("ModUi/&EnableRangerTireless2024"), ref toggle, UI.AutoWidth()))

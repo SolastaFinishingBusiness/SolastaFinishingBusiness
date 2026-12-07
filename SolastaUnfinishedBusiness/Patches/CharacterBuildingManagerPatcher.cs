@@ -297,7 +297,7 @@ public static class CharacterBuildingManagerPatcher
                         buildingData, AttributeDefinitions.TagBackground, featureDefinitionCastSpell);
                 }
 
-                // New and pregenerated heroes start with the selected casting mode.
+                // New and pregenerated heroes start with the default casting system as their choice.
                 SpellPointsContext.InitializeMode(hero);
             }
 
@@ -359,6 +359,11 @@ public static class CharacterBuildingManagerPatcher
 
             //PATCH: records what this level-up changed so it can be undone later (must stay last)
             LevelDownContext.RecordLevelUp(hero);
+
+            //PATCH: the finished build may make the hero's classes give spell points (a 2014 Paladin reaching
+            //level 2): its chosen system takes effect now. Kept out of the level record above, as a level down
+            //works the mode out again itself.
+            SpellPointsContext.RecomputeMode(hero);
         }
 
         private static void GrantCantripFromCustomAcquiredPool(RulesetCharacterHero hero, string name)

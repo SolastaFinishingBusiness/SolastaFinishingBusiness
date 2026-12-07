@@ -43,6 +43,16 @@ internal static class MultiplayerSessionContext
     private static bool? _roomCastingMode;
     private static bool? _publishedCastingMode;
 
+    // Set on a client once the current room's settings snapshot is applied and the definition switches have run
+    // again (ApplyHostSettingsIfChanged), cleared on joining or leaving a room.
+    private static bool _roomSettingsApplied;
+
+    // Whether this computer plays with the host's settings (rules and the default casting system): always in single
+    // player and on the host, on a client once the room's snapshot is applied. Heroes loaded before that keep their
+    // spell points state as loaded (SpellPointsContext.InitializeMode).
+    internal static bool HostSettingsApplied => !IsOnlineRoom || PhotonNetwork.IsMasterClient || _roomSettingsApplied;
+
+    // The default casting system a hero with no choice of its own takes: the host's in a multiplayer room.
     internal static bool WantedSpellPoints => IsOnlineRoom
         ? _roomCastingMode ?? Main.Settings.UseAlternateSpellPointsSystem
         : Main.Settings.UseAlternateSpellPointsSystem;
@@ -72,6 +82,106 @@ internal static class MultiplayerSessionContext
         _publishedCastingMode = points;
     }
 
+    // The Paladin's and Ranger's "spellcasting at level 1" options decide those classes' spell slot tables and
+    // whether their level 1 heroes give spell points. In an online room the values in force are the room's: taken from
+    // the host's snapshot outside a game, and during a game changed only by an ordered command that every computer,
+    // the host included, runs at the same tick (the host's menu changes the setting, which is sent when saved). So a
+    // change never applies to heroes on one computer before the others.
+    private const string LevelOneCastingCommand = "FbLevelOneCasting:";
+    private static bool? _roomPaladinLevelOne;
+    private static bool? _roomRangerLevelOne;
+    private static (bool Paladin, bool Ranger)? _publishedLevelOne;
+
+    internal static bool PaladinCastsAtLevelOne => IsOnlineRoom
+        ? _roomPaladinLevelOne ?? Main.Settings.EnablePaladinSpellCastingAtLevel1
+        : Main.Settings.EnablePaladinSpellCastingAtLevel1;
+
+    internal static bool RangerCastsAtLevelOne => IsOnlineRoom
+        ? _roomRangerLevelOne ?? Main.Settings.EnableRangerSpellCastingAtLevel1
+        : Main.Settings.EnableRangerSpellCastingAtLevel1;
+
+    // the host's: outside a game the room takes the values at once, during a game they go out as an ordered command
+    private static void PublishLevelOneCasting()
+    {
+        var values = (Main.Settings.EnablePaladinSpellCastingAtLevel1, Main.Settings.EnableRangerSpellCastingAtLevel1);
+
+        if (_publishedLevelOne == values)
+        {
+            return;
+        }
+
+        if (Gui.Game != null &&
+            ServiceRepository.GetService<INetworkingService>() is NetworkingManager { view: not null } networking)
+        {
+            networking.view.RPC(nameof(NetworkingManager.AssignClassLevelRPC), RpcTarget.AllViaServer,
+                networking.CommandTick, 0L,
+                $"{LevelOneCastingCommand}{(values.Item1 ? 1 : 0)}{(values.Item2 ? 1 : 0)}", false);
+        }
+        else
+        {
+            // no game to keep in step: the host's definitions switch to them now
+            ApplyLevelOneCasting(values.Item1, values.Item2);
+        }
+
+        _publishedLevelOne = values;
+    }
+
+    internal static bool TryHandleLevelOneCasting(string name, ref IEnumerator result)
+    {
+        if (name == null || !name.StartsWith(LevelOneCastingCommand) ||
+            name.Length != LevelOneCastingCommand.Length + 2)
+        {
+            return false;
+        }
+
+        var paladin = name[name.Length - 2] == '1';
+        var ranger = name[name.Length - 1] == '1';
+
+        result = Apply();
+        return true;
+
+        IEnumerator Apply()
+        {
+            ApplyLevelOneCasting(paladin, ranger);
+            yield break;
+        }
+    }
+
+    // Puts the room's values in force. When they change, the class definitions are switched and every hero's spell
+    // lists and casting mode are worked out again; run from the ordered command, every computer does this at the same
+    // tick with the same values.
+    private static void ApplyLevelOneCasting(bool paladin, bool ranger)
+    {
+        var unchanged = PaladinCastsAtLevelOne == paladin && RangerCastsAtLevelOne == ranger;
+
+        _roomPaladinLevelOne = paladin;
+        _roomRangerLevelOne = ranger;
+
+        if (unchanged)
+        {
+            return;
+        }
+
+        Main.Info($"[HostSettings] spellcasting at level 1: Paladin {paladin}, Ranger {ranger}");
+        Tabletop2024Context.SwitchPaladinSpellCastingAtOne();
+        Tabletop2024Context.SwitchRangerSpellCastingAtOne();
+        Tabletop2024Context.SwitchOneDndPreparedSpellsTables();
+        SpellPointsContext.RefreshAfterRuleChange();
+    }
+
+    // Outside a game a client takes the room's values from the host's snapshot; during a game only the ordered
+    // command changes them (the snapshot can arrive before or after that command).
+    private static void TakeRoomRules(Settings hostSettings)
+    {
+        if (Gui.Game != null && _roomPaladinLevelOne.HasValue && _roomRangerLevelOne.HasValue)
+        {
+            return;
+        }
+
+        _roomPaladinLevelOne = hostSettings.EnablePaladinSpellCastingAtLevel1;
+        _roomRangerLevelOne = hostSettings.EnableRangerSpellCastingAtLevel1;
+    }
+
     internal static bool TryHandleCastingMode(string name, ref IEnumerator result)
     {
         if (name != SlotsCommand && name != PointsCommand)
@@ -85,6 +195,7 @@ internal static class MultiplayerSessionContext
         IEnumerator ApplyMode()
         {
             _roomCastingMode = name == PointsCommand;
+            SpellPointsContext.ResolvePending();
             yield break;
         }
     }
@@ -116,6 +227,7 @@ internal static class MultiplayerSessionContext
         }
 
         PhotonNetwork.LocalPlayer.SetCustomProperties(new Hashtable { { VersionKey, BuildVersion } });
+        _roomSettingsApplied = false;
 
         if (PhotonNetwork.IsMasterClient)
         {
@@ -152,6 +264,10 @@ internal static class MultiplayerSessionContext
         if (newMasterClient is not { IsLocal: true })
         {
             RefreshHostVersion();
+            // The new host's settings count from now on: until its snapshot is applied here (it publishes it on
+            // taking over, which ApplyHostSettingsIfChanged picks up), a load waits for it rather than going on with
+            // the previous host's.
+            _roomSettingsApplied = false;
 
             return;
         }
@@ -161,16 +277,24 @@ internal static class MultiplayerSessionContext
         PublishVersion();
         PublishSettings();
         HostVersion = BuildVersion;
+        // as host its own settings count, so heroes that waited for the old host's are worked out with them
+        SpellPointsContext.ResolvePending();
     }
 
     internal static void OnLeftRoom()
     {
         _publishedCastingMode = null;
         _roomCastingMode = null;
+        _roomSettingsApplied = false;
+        _publishedLevelOne = null;
+        _roomPaladinLevelOne = null;
+        _roomRangerLevelOne = null;
         _publishedPing = -1;
         _nextPingPublishTime = 0;
         MultiplayerFpsContext.Reset();
         RestoreLocalSettings();
+        // the level 1 spellcasting values in force are this computer's own again
+        ReapplyDefinitionSwitches();
         HostVersion = null;
     }
 
@@ -455,6 +579,7 @@ internal static class MultiplayerSessionContext
             var data = Serialize(Main.Settings);
 
             PublishCastingMode();
+            PublishLevelOneCasting();
             room.SetCustomProperties(new Hashtable { { SettingsKey, data }, { SettingsHashKey, Hash(data) } });
         }
         catch (Exception ex)
@@ -476,11 +601,6 @@ internal static class MultiplayerSessionContext
 
         var hash = Hash(data);
 
-        if (hash == _appliedSettingsHash)
-        {
-            return;
-        }
-
         Settings hostSettings;
 
         try
@@ -494,6 +614,17 @@ internal static class MultiplayerSessionContext
             return;
         }
 
+        // A rejoin with the same settings: they are already in use here (and the definitions built from them), so
+        // only the room's default casting system is taken again and the room counts as applied.
+        if (hash == _appliedSettingsHash)
+        {
+            TakeRoomRules(hostSettings);
+            ReapplyDefinitionSwitches();
+            MarkRoomSettingsApplied(hostSettings);
+
+            return;
+        }
+
         var localSettings = _localSettings ?? Main.Settings;
         var restartOnlyDifferences = GetRestartOnlyDifferences(localSettings, hostSettings);
 
@@ -502,11 +633,9 @@ internal static class MultiplayerSessionContext
         _localSettings = localSettings;
         _appliedSettingsHash = hash;
         Main.UseSettings(hostSettings);
-        if (!_roomCastingMode.HasValue || Gui.Game == null)
-        {
-            _roomCastingMode = hostSettings.UseAlternateSpellPointsSystem;
-        }
+        TakeRoomRules(hostSettings);
         ReapplyDefinitionSwitches();
+        MarkRoomSettingsApplied(hostSettings);
         Main.Info($"using the host's settings ({hash}) while in this room");
 
         if (restartOnlyDifferences.Count == 0 || IsUsingHostSettingsForThisLaunch)
@@ -520,6 +649,88 @@ internal static class MultiplayerSessionContext
                 string.Join(", ", restartOnlyDifferences)),
             "Message/&MultiplayerHostSettingsRestartAccept", "Message/&MultiplayerHostSettingsRestartDecline",
             RequestHostSettingsOnNextLaunch, null);
+    }
+
+    // How long a client waits for the host's settings before it gives up loading.
+    private const float HostSettingsWaitSeconds = 30f;
+
+    // Wraps a client's NetworkSessionFileSyncHandler.DownloadAndWait, the step that reports "files received" and then
+    // waits for every player (the FilesReceived ready barrier, which comes before any save or campaign is read; a new
+    // launch, a saved game and the mod's resync all go through it). The client reports itself ready only once the
+    // room's settings are applied here, so every hero it then reads is worked out with the host's rules and default
+    // casting system. It waits for settings only, never for heroes.
+    //
+    // If they don't arrive within HostSettingsWaitSeconds, or the room is left during the wait, the load is given up
+    // rather than played with other settings: the handler's sync error is set, which the loading states turn into
+    // leaving the load, and the original step is never resumed, so the load can't go on to read the save. A client
+    // that becomes the host meanwhile plays with its own settings and carries on. The host and single player run the
+    // original step unchanged.
+    internal static IEnumerator WaitForHostSettingsBeforeFilesReceived(
+        IEnumerator original, NetworkSessionFileSyncHandler handler)
+    {
+        if (!HostSettingsApplied)
+        {
+            Main.Info("[HostSettings] waiting for the host's settings before reading the game");
+
+            var deadline = Time.realtimeSinceStartup + HostSettingsWaitSeconds;
+
+            // The room is checked first: HostSettingsApplied is also true once the room is left.
+            while (true)
+            {
+                var roomLeft = !IsOnlineRoom;
+
+                if (!roomLeft && HostSettingsApplied)
+                {
+                    break;
+                }
+
+                if (roomLeft || Time.realtimeSinceStartup >= deadline)
+                {
+                    Main.Error(roomLeft
+                        ? "[HostSettings] the room was left while waiting for the host's settings; leaving the load"
+                        : $"[HostSettings] the host's settings didn't arrive within {HostSettingsWaitSeconds} s; " +
+                          "leaving the load");
+                    handler.ErrorThrownDuringSync = true;
+
+                    if (!roomLeft)
+                    {
+                        ShowMessage("Message/&MultiplayerHostSettingsTimeoutTitle",
+                            "Message/&MultiplayerHostSettingsTimeoutDescription");
+                    }
+
+                    // Keeps the step suspended until the loading states, which check the sync error every frame,
+                    // stop it; bounded, so a step nobody stops doesn't run for ever.
+                    var stopBy = Time.realtimeSinceStartup + HostSettingsWaitSeconds;
+
+                    while (Time.realtimeSinceStartup < stopBy)
+                    {
+                        yield return null;
+                    }
+
+                    yield break;
+                }
+
+                yield return null;
+            }
+        }
+
+        while (original.MoveNext())
+        {
+            yield return original.Current;
+        }
+    }
+
+    // The room's settings are in use on this client: the default casting system comes from them unless the ordered
+    // casting-mode command already set it during a game, and heroes that waited for them are worked out.
+    private static void MarkRoomSettingsApplied(Settings hostSettings)
+    {
+        if (!_roomCastingMode.HasValue || Gui.Game == null)
+        {
+            _roomCastingMode = hostSettings.UseAlternateSpellPointsSystem;
+        }
+
+        _roomSettingsApplied = true;
+        SpellPointsContext.ResolvePending();
     }
 
     private static void RestoreLocalSettings()

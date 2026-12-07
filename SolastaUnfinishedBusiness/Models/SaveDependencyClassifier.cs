@@ -207,6 +207,9 @@ internal sealed partial class SaveDependencyClassifier(byte[] bytes, Action<stri
             // The version of the slot table markers a spell points hero holds: a 4-byte number the game skips on
             // load, so it is no dependency by itself.
             case ("RulesetCharacterHero", "E", "FbSpellPointsMarkers"): return "4";
+            // A hero's choice of casting system: a 4-byte number the game skips on load. Only FbUsesSpellPoints
+            // (the hero casting with points) makes a save need the mod; a choice alone doesn't.
+            case ("RulesetCharacterHero", "E", "FbSpellPointsChoice"): return "4";
             // Marks a Monk whose stock Patient Defense grant is saved under the game's own name; the game skips the
             // element on load, so it is no dependency either way.
             case ("RulesetCharacterHero", "E", "FbMonkPatientDefenseClassGrant"): return "bool";

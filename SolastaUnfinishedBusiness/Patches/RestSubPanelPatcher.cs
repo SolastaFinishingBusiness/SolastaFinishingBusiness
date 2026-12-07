@@ -20,24 +20,10 @@ public static class RestSubPanelPatcher
             var y1 = __instance.characterPlatesTable.anchoredPosition.y;
             var y2 = __instance.restModulesTable.anchoredPosition.y;
 
-            //PATCH: scales down the rest sub panel whenever the party size is bigger than 4 (PARTYSIZE)
-            switch (Gui.GameCampaign.Party.CharactersList.Count)
-            {
-                case 5:
-                    __instance.characterPlatesTable.anchoredPosition = new Vector2(-5f, y1);
-                    __instance.restModulesTable.anchoredPosition = new Vector2(-5f, y2);
-                    break;
-
-                case 6:
-                    __instance.characterPlatesTable.anchoredPosition = new Vector2(-125f, y1);
-                    __instance.restModulesTable.anchoredPosition = new Vector2(-125f, y2);
-                    break;
-
-                default:
-                    __instance.characterPlatesTable.anchoredPosition = new Vector2(0, y1);
-                    __instance.restModulesTable.anchoredPosition = new Vector2(0, y2);
-                    break;
-            }
+            //PATCH: keeps the hero plates and modules centred on the panel, which widens to the left for a party of
+            //more than four (RestPanelLayout), so every party size lines them up the same way (PARTYSIZE)
+            __instance.characterPlatesTable.anchoredPosition = new Vector2(0, y1);
+            __instance.restModulesTable.anchoredPosition = new Vector2(0, y2);
 
             //PATCH: Allow More Real State On Rest Panel
             if (!Main.Settings.AllowMoreRealStateOnRestPanel)

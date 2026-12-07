@@ -155,6 +155,7 @@ ModUi/&ChangeDragonbornElementalBreathUsages=Change <color=#D89555>Dragonborn</c
 ModUi/&ChangeSleetStormToCube=Change <color=#D89555>Sleet Storm</color> to use a cube instead of a cylinder
 ModUi/&Changelog=<b><color=#D89555>Change Log</color></b>
 ModUi/&UpdateProgressPreview=Preview the update progress
+ModUi/&SpellPointsSerializationCheck=Check spell points saving
 ModUi/&Character=Character
 ModUi/&CharactersPool=Characters Pool
 ModUi/&Classes=Classes
@@ -320,6 +321,7 @@ ModUi/&EnablePaladinRestoringTouch2024=Enable <color=#D89555>Restoring Touch</co
 ModUi/&EnablePaladinSmite2024=Swap <color=#D89555>Divine Smite</color> with 5e 2024 version <i><color=#F0DAA0>[bonus action spell that triggers on hit]</color></i>
 ModUi/&EnableSmiteSpells2024=Swap Smite Spells with 5e 2024 version <i><color=#F0DAA0>[trigger on hit and not require concentration]</color></i>
 ModUi/&EnablePaladinSpellCastingAtLevel1=Enable <color=#D89555>spellcasting</color> at level 1 instead of 2
+ModUi/&EnableSpellCastingAtLevel1Help=<i><color=#F0DAA0>[Applies when a hero gains their first level in the class. A hero already at that level gains or loses this spellcasting by respeccing with the {0} action after a long rest (turned on under {1}; not during a multiplayer session).]</color></i>
 ModUi/&EnablePaladinAnyFightingStyle2024=Enable <color=#D89555>Paladin</color> to choose any fighting style <i><color=#F0DAA0>[adds Archery and Two-Weapon Fighting]</color></i>
 ModUi/&EnablePcgRandom=Enable a better random generator algorithm <i><color=#F0DAA0>[https://www.pcg-random.org]</color></i>
 ModUi/&EnablePoisonsBonusAction2024=Enable applying <color=#D89555>Poisons</color> to weapons as a bonus action
@@ -595,7 +597,8 @@ ModUi/&UpdateStatusVerifying=Checking the download of version {0}…
 ModUi/&UpdateStatusQueued=Version {0} is downloaded and verified; it is installed when you quit the game
 ModUi/&UpdateStatusInstalled=Version {0} is installed; restart the game to use it
 ModUi/&UpdateStatusFailed=The update failed: {0}
-ModUi/&UseAlternateSpellPointsSystem=Enable <color=#D89555>variant spell points</color> rules <i><color=#F0DAA0>[you have a pool of spell points that increases with caster level]</color></i>
+ModUi/&UseAlternateSpellPointsSystem=Heroes use <color=#D89555>variant spell points</color> rules by default <i><color=#F0DAA0>[a pool of spell points that increases with caster level, in place of spell slots]</color></i>
+ModUi/&UseAlternateSpellPointsSystemDefaultHelp=<i><color=#F0DAA0>[Each hero can switch between spell slots and spell points on the long rest screen. This sets the system a hero starts with; changing it never switches a hero that has already chosen.]</color></i>
 ModUi/&UseAlternateSpellPointsSystemHelp=<i><color=#F0DAA0>[L01: <color=white>04</color> L02: <color=white>06</color> L03: <color=white>14</color> L04: <color=white>17</color> L05: <color=white>27</color> L06: <color=white>32</color> L07: <color=white>38</color> L08: <color=white>44</color> L09: <color=white>57</color> L10: <color=white>64</color>\nL11: <color=white>73</color> L12: <color=white>73</color> L13: <color=white>83</color> L14: <color=white>83</color> L15: <color=white>94</color> L16: <color=white>94</color> L17: <color=white>107</color> L18: <color=white>114</color> L19: <color=white>123</color> L20: <color=white>133</color>\nCost to cast spells is SL1: <color=white>2</color> SL2: <color=white>3</color> SL3: <color=white>5</color> SL4: <color=white>6</color> SL5: <color=white>7</color> SL6: <color=white>9</color> SL7: <color=white>10</color> SL8: <color=white>11</color> SL9: <color=white>13</color>\nShort rest slots recovery features won't be triggered under this system]</color></i>
 ModUi/&UseElfFaceModelsOnTieflings=Use <color=#D89555>Elf</color> face models on <color=#D89555>Tieflings</color>
 ModUi/&UseHeightOneCylinderEffect=Use a height 1 cylinder effect when casting <color=#D89555>Black Tentacles, Entangle, Grease</color> <i><color=#F0DAA0>[square]</color></i> or <color=#D89555>Spike Growth</color> <i><color=#F0DAA0>[round]</color></i>

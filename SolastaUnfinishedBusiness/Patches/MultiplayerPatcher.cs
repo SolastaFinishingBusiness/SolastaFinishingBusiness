@@ -193,11 +193,26 @@ public static class MultiplayerPatcher
             NetworkingManager __instance, long heroGuid, string classDefinitionName, ref IEnumerator __result)
         {
             return !MultiplayerSessionContext.TryHandleCastingMode(classDefinitionName, ref __result) &&
+                   !MultiplayerSessionContext.TryHandleLevelOneCasting(classDefinitionName, ref __result) &&
                    !LevelDownContext.TryHandleLevelDownCommand(__instance, heroGuid, classDefinitionName, ref __result) &&
                    !InfusionTrackingContext.TryHandleEndInfusionCommand(
                        __instance, heroGuid, classDefinitionName, ref __result) &&
                    !PerceptionContext.TryHandleCommand(classDefinitionName, ref __result) &&
                    !RestCommandContext.TryHandleCommand(__instance, heroGuid, classDefinitionName, ref __result);
+        }
+    }
+
+    //PATCH: a client reports its files received only once the host's settings are applied, so heroes are read with
+    //the host's rules and default casting system (MULTIPLAYER)
+    [HarmonyPatch(typeof(NetworkSessionFileSyncHandler), nameof(NetworkSessionFileSyncHandler.DownloadAndWait))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class DownloadAndWait_Patch
+    {
+        [UsedImplicitly]
+        public static void Postfix(NetworkSessionFileSyncHandler __instance, ref IEnumerator __result)
+        {
+            __result = MultiplayerSessionContext.WaitForHostSettingsBeforeFilesReceived(__result, __instance);
         }
     }
 

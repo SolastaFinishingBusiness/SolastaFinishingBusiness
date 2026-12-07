@@ -284,7 +284,7 @@ public static partial class Tabletop2024Context
 
     internal static void SwitchPaladinSpellCastingAtOne()
     {
-        var level = Main.Settings.EnablePaladinSpellCastingAtLevel1 ? 1 : 2;
+        var level = MultiplayerSessionContext.PaladinCastsAtLevelOne ? 1 : 2;
 
         foreach (var featureUnlock in Paladin.FeatureUnlocks
                      .Where(x => x.FeatureDefinition == FeatureDefinitionCastSpells.CastSpellPaladin))
@@ -301,7 +301,7 @@ public static partial class Tabletop2024Context
 
         Paladin.FeatureUnlocks.Sort(Sorting.CompareFeatureUnlock);
 
-        if (Main.Settings.EnablePaladinSpellCastingAtLevel1)
+        if (MultiplayerSessionContext.PaladinCastsAtLevelOne)
         {
             FeatureDefinitionCastSpells.CastSpellPaladin.slotsPerLevels = SharedSpellsContext.HalfRoundUpCastingSlots;
             SharedSpellsContext.ClassCasterType[PaladinClass] =

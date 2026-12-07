@@ -229,6 +229,9 @@ internal static class LevelDownContext
         hero.GrantInvocations();
         // rebuilds and recharges every power; spell points spent before the level down stay spent
         SpellPointsContext.GrantPowersKeepingSpellPoints(hero, false, oldMaxSpellPoints);
+        // the removed level may leave the hero's classes giving no spell points (a Paladin 2 back to 1): it then
+        // casts with slots again, loses its pool and keeps its choice for when they give points again
+        SpellPointsContext.RecomputeMode(hero);
         hero.RefreshAll();
 
         Main.Info($"Level down [{hero.Name}] from level {level} to {level - 1}");

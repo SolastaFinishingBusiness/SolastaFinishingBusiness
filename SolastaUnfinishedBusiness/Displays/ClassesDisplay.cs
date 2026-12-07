@@ -459,6 +459,9 @@ internal static class ClassesDisplay
             Tabletop2024Context.SwitchPaladinSpellCastingAtOne();
         }
 
+        UI.Label(Gui.Format("ModUi/&EnableSpellCastingAtLevel1Help", Gui.Localize("RestActivity/&RestActivityRespecTitle"),
+            $"{Gui.Localize("ModUi/&Gameplay")} > {Gui.Localize("ModUi/&Rules")}"));
+
         toggle = Main.Settings.EnablePaladinAnyFightingStyle2024;
         if (UI.Toggle(Gui.Localize("ModUi/&EnablePaladinAnyFightingStyle2024"), ref toggle, UI.AutoWidth()))
         {
@@ -577,6 +580,9 @@ internal static class ClassesDisplay
             Main.Settings.EnableRangerSpellCastingAtLevel1 = toggle;
             Tabletop2024Context.SwitchRangerSpellCastingAtOne();
         }
+
+        UI.Label(Gui.Format("ModUi/&EnableSpellCastingAtLevel1Help", Gui.Localize("RestActivity/&RestActivityRespecTitle"),
+            $"{Gui.Localize("ModUi/&Gameplay")} > {Gui.Localize("ModUi/&Rules")}"));
 
         toggle = Main.Settings.EnableRangerTireless2024;
         if (UI.Toggle(Gui.Localize("ModUi/&EnableRangerTireless2024"), ref toggle, UI.AutoWidth()))

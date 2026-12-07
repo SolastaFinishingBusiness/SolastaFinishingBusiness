@@ -111,4 +111,31 @@ public static class LocalCommandManagerPatcher
             return false;
         }
     }
+
+    //PATCH: every computer numbers each location long rest when the host's ordered rest command runs, for the spell
+    //points choices made on its screen
+    [HarmonyPatch(typeof(LocalCommandManager), nameof(LocalCommandManager.ExecuteLocationRest))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class ExecuteLocationRest_Patch
+    {
+        [UsedImplicitly]
+        public static void Prefix(RuleDefinitions.RestType restType)
+        {
+            SpellPointsRestChoiceContext.OnLocationRestExecuted(restType);
+        }
+    }
+
+    //PATCH: the spell points choices of a rest are applied on every computer when the rest is completed
+    [HarmonyPatch(typeof(LocalCommandManager), nameof(LocalCommandManager.SignalRestCompleted))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class SignalRestCompleted_Patch
+    {
+        [UsedImplicitly]
+        public static void Postfix()
+        {
+            SpellPointsRestChoiceContext.OnRestCompleted();
+        }
+    }
 }

@@ -17,14 +17,17 @@ public static class RestAfterPanelPatcher
         public static void Postfix([NotNull] RestSubPanel __instance)
         {
             //PATCH: Allow More Real State On Rest Panel
-            if (!Main.Settings.AllowMoreRealStateOnRestPanel)
+            if (Main.Settings.AllowMoreRealStateOnRestPanel)
             {
-                return;
+                // this is recovered features which we hide in Rest After Panel
+                __instance.restModules[1].gameObject.SetActive(false);
+                LayoutRebuilder.ForceRebuildLayoutImmediate(__instance.RestModulesTable);
+                // The game placed the Close button under the module table, from its height with this module still
+                // in it (RestAfterPanel.Refresh, run by OnBeginShow), so the button sits that module's height too low,
+                // below the screen with a tall table, until something refreshes the panel again. Refreshing now
+                // places it under the shorter table.
+                __instance.RefreshNow();
             }
-
-            // this is recovered features which we hide in Rest After Panel
-            __instance.restModules[1].gameObject.SetActive(false);
-            LayoutRebuilder.ForceRebuildLayoutImmediate(__instance.RestModulesTable);
         }
     }
 }
