@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.Linq;
 using SolastaUnfinishedBusiness;
 using SolastaUnfinishedBusiness.Feats;
@@ -104,21 +105,28 @@ internal class FeatureDefinitionGrantInvocations : FeatureDefinition
     // RefreshAll the load runs afterwards.
     private static void MigrateTelekinesis(RulesetCharacterHero hero)
     {
+        // ordinal order: usable powers are serialized and sent by list index, so the order must not depend on the
+        // computer's culture
         foreach (var invocation in CasterFeats.RetiredTelekineticInvocations
-                     .Where(x => hero.TrainedInvocations.Contains(x) ||
-                                 hero.Invocations.Any(i => i.InvocationDefinition == x))
-                     .OrderBy(x => x.Name)
-                     .ToArray())
+                     .OrderBy(x => x.Name, StringComparer.Ordinal))
         {
-            RemoveInvocation(hero, invocation);
+            // level records can hold one even when the hero no longer does (removed in the Party Editor)
             LevelDownContext.ForgetInvocation(hero, invocation);
+
+            if (!hero.TrainedInvocations.Contains(invocation) &&
+                hero.Invocations.All(i => i.InvocationDefinition != invocation))
+            {
+                continue;
+            }
+
+            RemoveInvocation(hero, invocation);
             Main.Info($"Hero [{hero.Name}] had retired invocation {invocation.Name}, removing it");
         }
 
         foreach (var power in CasterFeats.RetiredTelekineticInvocations
                      .Select(x => x.GrantedFeature)
                      .OfType<FeatureDefinitionPower>()
-                     .OrderBy(x => x.Name))
+                     .OrderBy(x => x.Name, StringComparer.Ordinal))
         {
             var granted = hero.TrainedFeats.Any(feat => feat.Features.Contains(power));
             var usablePower = hero.GetPowerFromDefinition(power);

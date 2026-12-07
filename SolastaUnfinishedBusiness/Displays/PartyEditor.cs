@@ -308,8 +308,8 @@ public static class PartyEditor
                                     {
                                         chr.TrainFeats([feat]);
 
-                                        // a feat's spell list and granted invocations (Telekinetic, Fey
-                                        // Teleportation, Touched Magic) come with it, as at a level-up
+                                        // a feat's spell list and granted invocations (Fey Teleportation, Touched
+                                        // Magic) come with it, as at a level-up
                                         // (LevelUpHelper.GrantCustomFeaturesFromFeats); the repertoire goes first,
                                         // as an invocation casting a feat spell is matched to it. Their powers come
                                         // from the GrantPowers call below.
