@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.Reflection.Emit;
 using HarmonyLib;
 using JetBrains.Annotations;
 using SolastaUnfinishedBusiness.Models;
@@ -132,9 +134,73 @@ public static class RestModalPatcher
     public static class OnBeginShow_Patch
     {
         [UsedImplicitly]
-        public static void Prefix()
+        public static void Prefix(RestModal __instance)
         {
             CampfireRestContext.OnRestScreenShown();
+            //PATCH: notes whether the rest is in a location, for the spell points choice (read before the game
+            //clears KeepCurrentState)
+            SpellPointsRestChoiceContext.OnRestScreenShown(__instance);
+        }
+    }
+
+    //PATCH: after a location long rest, each hero's changed casting system is sent before the player is reported ready
+    [HarmonyPatch(typeof(RestModal), nameof(RestModal.ConfirmClose))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class ConfirmClose_Patch
+    {
+        [UsedImplicitly]
+        public static bool Prefix(RestModal __instance)
+        {
+            return SpellPointsRestChoiceContext.BeforeConfirmClose(__instance);
+        }
+    }
+
+    //PATCH: the long rest autosave waits until the rest's casting system choices are applied on this computer
+    [HarmonyPatch(typeof(RestModal), nameof(RestModal.OnRestCompletedAndWaitOver))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class OnRestCompletedAndWaitOver_Patch
+    {
+        [UsedImplicitly]
+        public static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+        {
+            var createSave = AccessTools.Method(typeof(IGameSerializationService),
+                nameof(IGameSerializationService.CreateLongRestFinishedSaveGameWhenPossible));
+            var requestSave = AccessTools.Method(typeof(SpellPointsRestChoiceContext),
+                nameof(SpellPointsRestChoiceContext.RequestLongRestSave));
+            var replaced = 0;
+
+            foreach (var instruction in instructions)
+            {
+                if (instruction.Calls(createSave))
+                {
+                    // the service instance on the stack becomes the static method's argument
+                    replaced++;
+                    yield return new CodeInstruction(OpCodes.Call, requestSave).WithLabels(instruction.labels);
+                    continue;
+                }
+
+                yield return instruction;
+            }
+
+            if (replaced != 1)
+            {
+                Main.Error($"Harmony patch RestModal.OnRestCompletedAndWaitOver: {replaced} autosave calls replaced");
+            }
+        }
+    }
+
+    //PATCH: a game left or reloaded drops the spell points choices of a rest in progress
+    [HarmonyPatch(typeof(RestModal), nameof(RestModal.GameDestroying))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class GameDestroying_Patch
+    {
+        [UsedImplicitly]
+        public static void Postfix()
+        {
+            SpellPointsRestChoiceContext.Reset();
         }
     }
 

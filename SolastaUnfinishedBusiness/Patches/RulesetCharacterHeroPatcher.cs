@@ -1568,6 +1568,8 @@ public static class RulesetCharacterHeroPatcher
             LevelDownContext.SerializeHistory(__instance, serializer);
             SpellPointsContext.SerializeMode(__instance, serializer);
             PatientDefenseSaveContext.SerializeMarker(__instance, serializer);
+            // after the marker: a hero's choice of casting system, always written
+            SpellPointsContext.SerializeChoice(__instance, serializer);
         }
     }
 
@@ -1597,6 +1599,11 @@ public static class RulesetCharacterHeroPatcher
                 }
 
                 if (!LevelDownContext.IsRestActivityAvailable(activity, __instance))
+                {
+                    return true;
+                }
+
+                if (!SpellPointsRestChoiceContext.IsRestActivityAvailable(activity, __instance))
                 {
                     return true;
                 }

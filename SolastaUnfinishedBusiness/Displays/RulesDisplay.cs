@@ -185,10 +185,9 @@ internal static class RulesDisplay
             Main.Settings.UseAlternateSpellPointsSystem = toggle;
         }
 
-        if (Main.Settings.UseAlternateSpellPointsSystem)
-        {
-            UI.Label(Gui.Localize("ModUi/&UseAlternateSpellPointsSystemHelp"));
-        }
+        // the default applies whether it is on or off, so its explanation and the points table always show
+        UI.Label(Gui.Localize("ModUi/&UseAlternateSpellPointsSystemDefaultHelp"));
+        UI.Label(Gui.Localize("ModUi/&UseAlternateSpellPointsSystemHelp"));
 
         toggle = Main.Settings.UseWeaponMasterySystem;
         if (UI.Toggle(Gui.Localize("ModUi/&UseWeaponMasterySystem"), ref toggle, UI.AutoWidth()))

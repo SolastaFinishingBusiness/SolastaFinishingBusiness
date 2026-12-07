@@ -20,8 +20,10 @@ public static class AfterRestActionItemPatcher
         [UsedImplicitly]
         public static bool Prefix(AfterRestActionItem __instance)
         {
+            //PATCH: the spell points choice switches its draft instead of running a functor
             //PATCH: replaces callback execution for bundled powers to show sub-power selection
-            return PowerBundle.ExecuteAfterRestCb(__instance);
+            return SpellPointsRestChoiceContext.OnAfterRestItemClicked(__instance) &&
+                   PowerBundle.ExecuteAfterRestCb(__instance);
         }
     }
 
@@ -35,6 +37,8 @@ public static class AfterRestActionItemPatcher
         {
             //PATCH: level down is disabled with the reason in its tooltip when there is no recorded level to undo
             LevelDownContext.DecorateAfterRestItem(__instance);
+            //PATCH: the spell points choice names the system its hero will use
+            SpellPointsRestChoiceContext.DecorateAfterRestItem(__instance);
 
             var activity = __instance.RestActivityDefinition;
             var hero = __instance.Hero;

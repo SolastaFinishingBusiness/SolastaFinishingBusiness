@@ -1,0 +1,385 @@
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using SolastaUnfinishedBusiness.Builders;
+using UnityEngine;
+using static RuleDefinitions;
+
+namespace SolastaUnfinishedBusiness.Models;
+
+// Each hero's choice between spell slots and spell points, made on the long rest screen of a location rest.
+//
+// The screen shows one after-rest button per hero whose classes give spell points now, naming the system the hero will
+// use. Clicking it switches a draft kept on this computer only, so other players keep seeing the hero's last applied
+// choice. When the player closes the rest screen, the drafts that differ from their heroes' choices are sent as
+// ordered commands (RestCommandContext) before the game reports this player ready. Every computer keeps the received
+// choices for that rest and applies them together when the rest is completed (LocalCommandManager.SignalRestCompleted,
+// which the host sends once every player is ready), checking again that each hero still gives spell points.
+//
+// A rest is identified by a number every computer raises when it runs the host's ordered long rest command
+// (LocalCommandManager.ExecuteLocationRest), so the number is the same everywhere and a choice from an earlier rest is
+// recognised and ignored. The long rest autosave, which each computer asks for on its own, waits until that rest's
+// choices are applied on that computer. A rest on the world map shows no button: its heroes keep their systems.
+internal static class SpellPointsRestChoiceContext
+{
+    private const string ActivityName = "RestActivitySpellPointsMode";
+    private const string ChoiceCommand = "SpellPointsChoice";
+
+    // longest wait for the ordered long rest command to have run here before a choice is sent
+    private const float RestNumberWaitSeconds = 30f;
+
+    private static RestActivityDefinition RestActivitySpellPointsMode { get; } = RestActivityDefinitionBuilder
+        .Create(ActivityName)
+        .SetGuiPresentation(Category.RestActivity)
+        .SetRestData(
+            RestDefinitions.RestStage.AfterRest,
+            RestType.LongRest,
+            RestActivityDefinition.ActivityCondition.None,
+            ActivityName,
+            string.Empty)
+        .AddToDB();
+
+    // Whether the rest screen now open belongs to a rest in a location (taken when it opens, as the game itself tells
+    // a location rest from a world map one, by Gui.GameLocation).
+    private static bool _locationRest;
+
+    // This computer's unsent choices, per hero, while the rest screen is open.
+    private static readonly Dictionary<RulesetCharacterHero, bool> Drafts = [];
+
+    // The number of the last long rest the ordered command ran for here, whether its choices have been applied, and
+    // the choices received for it (hero guid to points), in the order they arrived.
+    private static int _restNumber;
+    private static bool _restOpen;
+    private static readonly List<(ulong Guid, bool Points)> Received = [];
+
+    // set while this computer sends its choices and while it then runs the game's close
+    private static bool _sending;
+    private static bool _closing;
+
+    // the game asked for the long rest autosave before this rest's choices were applied
+    private static bool _saveHeld;
+
+    internal static void Load()
+    {
+        ServiceRepository.GetService<IFunctorService>().RegisterFunctor(ActivityName, new FunctorNothing());
+        RestCommandContext.Register(ChoiceCommand, ReceiveChoice);
+    }
+
+    #region Rest screen
+
+    // RestModal.OnBeginShow: a screen opened afresh starts with no drafts; one reopened in its current state (after a
+    // level-up) keeps them.
+    internal static void OnRestScreenShown(RestModal modal)
+    {
+        _locationRest = Gui.GameLocation;
+
+        if (!modal.KeepCurrentState)
+        {
+            Drafts.Clear();
+        }
+    }
+
+    // Whether the hero gets the button: a location long rest, a hero whose classes give spell points now and whose
+    // choice is known. A hero that doesn't give points (a Paladin 1, a lone Warlock) never has it, and one that stops
+    // giving points during the rest (a level down) loses it; its draft is then not sent.
+    internal static bool IsRestActivityAvailable(RestActivityDefinition activity, RulesetCharacterHero hero)
+    {
+        return activity != RestActivitySpellPointsMode || IsChoiceOpen(hero);
+    }
+
+    private static bool IsChoiceOpen(RulesetCharacterHero hero)
+    {
+        return _locationRest &&
+               Gui.GuiService.GetScreen<RestModal>() is { Visible: true } &&
+               MultiplayerSessionContext.HostSettingsApplied &&
+               SpellPointsContext.GetChoice(hero) != SpellPointsRules.Choice.Waiting &&
+               SpellPointsContext.QualifiesForSpellPoints(hero);
+    }
+
+    private static bool IsControlledHere(RulesetCharacterHero hero)
+    {
+        var controller = ServiceRepository.GetService<IPlayerControllerService>()?.ActivePlayerController;
+
+        return controller == null || controller.IsCharacterControlled(hero);
+    }
+
+    // The system the button shows: this computer's draft, or the hero's applied choice.
+    private static bool ShownPoints(RulesetCharacterHero hero)
+    {
+        return Drafts.TryGetValue(hero, out var points)
+            ? points
+            : SpellPointsContext.GetChoice(hero) == SpellPointsRules.Choice.Points;
+    }
+
+    // AfterRestActionItem.Bind: the button names the system the hero will use. Only the hero's own player can switch it.
+    internal static void DecorateAfterRestItem(AfterRestActionItem item)
+    {
+        if (item.RestActivityDefinition != RestActivitySpellPointsMode || item.Hero == null)
+        {
+            return;
+        }
+
+        ShowState(item);
+
+        if (item.button)
+        {
+            item.button.interactable = IsControlledHere(item.Hero);
+        }
+    }
+
+    private static void ShowState(AfterRestActionItem item)
+    {
+        var points = ShownPoints(item.Hero);
+
+        if (item.titleLabel)
+        {
+            item.titleLabel.Text = Gui.Localize(points
+                ? "RestActivity/&RestActivitySpellPointsModePointsTitle"
+                : "RestActivity/&RestActivitySpellPointsModeSlotsTitle");
+        }
+
+        if (item.GuiTooltip)
+        {
+            item.GuiTooltip.Content = Gui.Localize(points
+                ? "RestActivity/&RestActivitySpellPointsModePointsDescription"
+                : "RestActivity/&RestActivitySpellPointsModeSlotsDescription");
+        }
+    }
+
+    // AfterRestActionItem.OnExecuteCb: a click switches the draft and the button's text; nothing is sent until the
+    // screen is closed. Returns whether the game's own handling should run.
+    internal static bool OnAfterRestItemClicked(AfterRestActionItem item)
+    {
+        if (item.RestActivityDefinition != RestActivitySpellPointsMode)
+        {
+            return true;
+        }
+
+        var hero = item.Hero;
+
+        if (hero == null || _sending || !IsControlledHere(hero) || !IsChoiceOpen(hero))
+        {
+            return false;
+        }
+
+        var points = !ShownPoints(hero);
+        var applied = SpellPointsContext.GetChoice(hero) == SpellPointsRules.Choice.Points;
+
+        if (points == applied)
+        {
+            Drafts.Remove(hero);
+        }
+        else
+        {
+            Drafts[hero] = points;
+        }
+
+        ShowState(item);
+
+        return false;
+    }
+
+    // RestModal.ConfirmClose: returns whether the game's close should run now. After a location long rest, the drafts
+    // that change a hero's choice are sent first, and the close (which reports this player ready) runs once they have
+    // run here. A short rest, or a long rest with no change, closes at once.
+    internal static bool BeforeConfirmClose(RestModal modal)
+    {
+        if (_closing)
+        {
+            return true;
+        }
+
+        if (_sending)
+        {
+            return false;
+        }
+
+        if (!_locationRest ||
+            modal.CurrentRestStage != RestDefinitions.RestStage.AfterRest ||
+            modal.restAfterPanel == null ||
+            modal.restAfterPanel.PerformedRestType != RestType.LongRest)
+        {
+            return true;
+        }
+
+        var changes = Drafts
+            .Where(x => x.Key != null && IsControlledHere(x.Key) && IsChoiceOpen(x.Key) &&
+                        x.Value != (SpellPointsContext.GetChoice(x.Key) == SpellPointsRules.Choice.Points))
+            .Select(x => (Hero: x.Key, Points: x.Value))
+            .ToList();
+
+        Drafts.Clear();
+
+        if (changes.Count == 0)
+        {
+            return true;
+        }
+
+        _sending = true;
+        modal.StartCoroutine(SendThenClose(modal, changes));
+
+        return false;
+    }
+
+    private static IEnumerator SendThenClose(RestModal modal, List<(RulesetCharacterHero Hero, bool Points)> changes)
+    {
+        // The choices belong to the rest the ordered command ran for here; the after-rest screen normally only shows
+        // once it has, so this is a safeguard.
+        var deadline = Time.realtimeSinceStartup + RestNumberWaitSeconds;
+
+        while (!_restOpen && Time.realtimeSinceStartup < deadline)
+        {
+            yield return null;
+        }
+
+        if (_restOpen)
+        {
+            foreach (var (hero, points) in changes)
+            {
+                yield return RestCommandContext.Send(hero, ChoiceCommand, $"{_restNumber}:{(points ? 1 : 0)}", null);
+            }
+        }
+        else
+        {
+            Main.Error("[SpellPoints] the long rest wasn't recorded here; the casting system choices weren't sent");
+        }
+
+        _sending = false;
+        _closing = true;
+
+        try
+        {
+            if (modal)
+            {
+                modal.ConfirmClose();
+            }
+        }
+        finally
+        {
+            _closing = false;
+        }
+    }
+
+    #endregion
+
+    #region Ordered commands
+
+    // LocalCommandManager.ExecuteLocationRest: runs on every computer in the same order, so every computer gives this
+    // long rest the same number. Choices received for an earlier rest are dropped.
+    internal static void OnLocationRestExecuted(RestType restType)
+    {
+        if (restType != RestType.LongRest)
+        {
+            return;
+        }
+
+        _restNumber++;
+        _restOpen = true;
+        Received.Clear();
+        _saveHeld = false;
+    }
+
+    // A choice command, on every computer at the same tick: kept for the rest it names until that rest is completed.
+    // One from another rest is ignored alike everywhere. It still counts as run, so its sender carries on.
+    private static bool ReceiveChoice(RulesetCharacterHero hero, string argument)
+    {
+        var parts = argument.Split(':');
+
+        if (parts.Length != 2 || !int.TryParse(parts[0], out var restNumber))
+        {
+            return false;
+        }
+
+        if (!_restOpen || restNumber != _restNumber)
+        {
+            Main.Info($"[SpellPoints] a casting system choice for {hero.Name} from another rest was ignored");
+
+            return true;
+        }
+
+        Received.Add((hero.Guid, parts[1] == "1"));
+
+        return true;
+    }
+
+    // LocalCommandManager.SignalRestCompleted: the rest is over on every computer at the same tick. The choices
+    // received for it are applied in the order they arrived, to heroes still in the party whose classes still give
+    // spell points; then a long rest autosave held back meanwhile is asked for.
+    internal static void OnRestCompleted()
+    {
+        if (!_restOpen)
+        {
+            return;
+        }
+
+        _restOpen = false;
+
+        var heroes = new List<RulesetCharacterHero>();
+
+        ServiceRepository.GetService<IGameService>()?.EnumerateHeroes(heroes, true);
+
+        foreach (var (guid, points) in Received)
+        {
+            var hero = heroes.FirstOrDefault(x => x.Guid == guid);
+
+            if (hero == null || !SpellPointsContext.QualifiesForSpellPoints(hero))
+            {
+                Main.Info($"[SpellPoints] a casting system choice for hero {guid} was skipped: " +
+                          "not in the party, or its classes give no spell points");
+
+                continue;
+            }
+
+            SpellPointsContext.SetChoice(hero, points);
+        }
+
+        Received.Clear();
+
+        if (!_saveHeld)
+        {
+            return;
+        }
+
+        _saveHeld = false;
+        ServiceRepository.GetService<IGameSerializationService>()?.CreateLongRestFinishedSaveGameWhenPossible();
+    }
+
+    // Replaces RestModal.OnRestCompletedAndWaitOver's request for the long rest autosave. The game sends the rest's
+    // completion just before asking, but as an ordered command that runs at a later tick (on the host and, in
+    // multiplayer, on each other computer when it arrives); until it has run here the request is kept and made once the
+    // choices are applied.
+    internal static void RequestLongRestSave(IGameSerializationService service)
+    {
+        if (_restOpen)
+        {
+            _saveHeld = true;
+            Main.Info("[SpellPoints] the long rest autosave waits until the casting system choices are applied");
+
+            return;
+        }
+
+        service.CreateLongRestFinishedSaveGameWhenPossible();
+    }
+
+    // RestModal.GameDestroying: a game left or reloaded drops the rest in progress and everything kept for it.
+    internal static void Reset()
+    {
+        _restOpen = false;
+        _saveHeld = false;
+        _sending = false;
+        Received.Clear();
+        Drafts.Clear();
+    }
+
+    #endregion
+
+    // The button's clicks are handled by OnAfterRestItemClicked; the game only needs a functor by this name to exist.
+    private sealed class FunctorNothing : Functor
+    {
+        public override IEnumerator Execute(FunctorParametersDescription functorParameters,
+            FunctorExecutionContext context)
+        {
+            yield break;
+        }
+    }
+}

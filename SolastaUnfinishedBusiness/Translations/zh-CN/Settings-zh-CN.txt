@@ -592,7 +592,8 @@ ModUi/&UpdateStatusVerifying=正在校验版本 {0} 的下载…
 ModUi/&UpdateStatusQueued=版本 {0} 已下载并校验；将在退出游戏时安装
 ModUi/&UpdateStatusInstalled=版本 {0} 已安装；重新启动游戏后生效
 ModUi/&UpdateStatusFailed=更新失败：{0}
-ModUi/&UseAlternateSpellPointsSystem=启用<color=#D89555>变体法术点</color>规则<i><color=#F0DAA0>[你拥有一个随施法者等级而增加的法术点池]</color></i>
+ModUi/&UseAlternateSpellPointsSystem=英雄默认使用<color=#D89555>变体法术点</color>规则<i><color=#F0DAA0>[用随施法者等级增加的法术点池代替法术位]</color></i>
+ModUi/&UseAlternateSpellPointsSystemDefaultHelp=<i><color=#F0DAA0>[每位英雄都可以在长休界面中在法术位和法术点之间切换。此设置决定英雄开始时使用的系统；更改它绝不会切换已经做出选择的英雄。]</color></i>
 ModUi/&UseAlternateSpellPointsSystemHelp=<i><color=#F0DAA0>[L01：<color=white>04</color> L02：<color=white>06</color> L03：<color=white>14</color> L04：<color=white>17</color> L05：<color=white>27</color> L06：<color=white>32</color> L07：<color=white>38</color> L08：<color=white>44</color> L09：<color=white>57</color> L10：<color=white>64</color>\nL11：<color=white>73</color> L12：<color=white>73</color> L13：<color=white>83</color> L14：<color=white>83</color> L15：<color=white>94</color> L16：<color=white>94</color> L17： <color=white>107</color> L18：<color=white>114</color> L19：<color=white>123</color> L20：<color=white>133</color>\n施放法术的费用为 SL1：<color=white>2</color> SL2：<color=white>3</color> SL3：<color=white>5</color> SL4：<color=white>6</color> SL5：<color=white>7</color> SL6：<color=white>9</color> SL7：<color=white>10</color> SL8：<color=white>11</color> SL9：<color=white>13</color>\n在此系统下不会触发短暂休息槽恢复功能]</color></i>
 ModUi/&UseElfFaceModelsOnTieflings=在 <color=#D89555>Tieflings</color> 上使用 <color=#D89555>Elf</color> 面部模型
 ModUi/&UseHeightOneCylinderEffect=施放<color=#D89555>黑色触手、缠绕、油脂</color> <i><color=#F0DAA0>[square]</color></i>或<color=#D89555>尖刺生长</color> <i><color=#F0DAA0>[round]</color></i>时使用高度为 1 的圆柱体效果
