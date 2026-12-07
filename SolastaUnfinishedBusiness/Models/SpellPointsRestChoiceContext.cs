@@ -52,6 +52,10 @@ internal static class SpellPointsRestChoiceContext
     // so until then a hero's button and any further switch start from them rather than from the applied choice.
     private static readonly Dictionary<RulesetCharacterHero, bool> Sent = [];
 
+    // Heroes whose last send timed out: that command may still run later, alike on every computer, so their final
+    // draft is always sent again before the player is reported ready, even when it equals the committed choice.
+    private static readonly HashSet<RulesetCharacterHero> Uncertain = [];
+
     // The number of the last long rest the ordered command ran for here, whether its choices have been applied, and
     // the choices received for it (hero guid to points), in the order they arrived.
     private static int _restNumber;
@@ -86,6 +90,7 @@ internal static class SpellPointsRestChoiceContext
         {
             Drafts.Clear();
             Sent.Clear();
+            Uncertain.Clear();
         }
     }
 
@@ -188,7 +193,7 @@ internal static class SpellPointsRestChoiceContext
 
         var points = !ShownPoints(hero);
 
-        if (points == CommittedPoints(hero))
+        if (points == CommittedPoints(hero) && !Uncertain.Contains(hero))
         {
             Drafts.Remove(hero);
         }
@@ -227,7 +232,7 @@ internal static class SpellPointsRestChoiceContext
 
         var changes = Drafts
             .Where(x => x.Key != null && IsControlledHere(x.Key) && IsChoiceOpen(x.Key) &&
-                        x.Value != CommittedPoints(x.Key))
+                        (x.Value != CommittedPoints(x.Key) || Uncertain.Contains(x.Key)))
             .Select(x => (Hero: x.Key, Points: x.Value))
             .ToList();
 
@@ -280,10 +285,16 @@ internal static class SpellPointsRestChoiceContext
             if (outcome == RestCommandContext.Outcome.Ran)
             {
                 Drafts.Remove(hero);
+                Uncertain.Remove(hero);
                 Sent[hero] = points;
             }
             else
             {
+                if (outcome == RestCommandContext.Outcome.TimedOut)
+                {
+                    Uncertain.Add(hero);
+                }
+
                 failed = true;
             }
         }
@@ -337,6 +348,7 @@ internal static class SpellPointsRestChoiceContext
         _restOpen = true;
         Received.Clear();
         Sent.Clear();
+        Uncertain.Clear();
         _saveHeld = false;
     }
 
@@ -396,6 +408,7 @@ internal static class SpellPointsRestChoiceContext
 
         Received.Clear();
         Sent.Clear();
+        Uncertain.Clear();
 
         if (!_saveHeld)
         {
@@ -432,6 +445,7 @@ internal static class SpellPointsRestChoiceContext
         Received.Clear();
         Drafts.Clear();
         Sent.Clear();
+        Uncertain.Clear();
     }
 
     #endregion
