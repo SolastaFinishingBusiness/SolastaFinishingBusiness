@@ -21,6 +21,13 @@ public static class RecoveredFeatureItemPatcher
             //PATCH: adds current character to recovered during rest feature's tooltip context, so it may properly update ts user-dependant stats
             Tooltips.AddContextToRecoveredFeature(__instance, character);
 
+            //PATCH: the one entry for every spell list's slots (RestRecoveryListContext) is called Spell Slots, even
+            //when the list kept for it is an ancestry one
+            if (featureDefinition is FeatureDefinitionCastSpell)
+            {
+                __instance.titleLabel.Text = "Screen/&SpellSlotsRecoveredTitle";
+            }
+
             //PATCH: correctly report Spell Points
             if (featureDefinition == SpellPointsContext.PowerSpellPoints)
             {
