@@ -83,8 +83,6 @@ internal static class SpellPointsRestChoiceContext
     internal static void OnRestScreenShown(RestModal modal)
     {
         _locationRest = Gui.GameLocation;
-        // a screen that was hidden stopped any send running on it
-        _sending = false;
 
         if (!modal.KeepCurrentState)
         {
@@ -115,7 +113,8 @@ internal static class SpellPointsRestChoiceContext
     {
         var controller = ServiceRepository.GetService<IPlayerControllerService>()?.ActivePlayerController;
 
-        return controller == null || controller.IsCharacterControlled(hero);
+        // in multiplayer only a positive ownership check counts: with no controller, nobody's hero is switched here
+        return controller == null ? !Global.IsMultiplayer : controller.IsCharacterControlled(hero);
     }
 
     // The system the button shows: this computer's draft, or else the choice it sent for this rest, or else the hero's
@@ -255,16 +254,26 @@ internal static class SpellPointsRestChoiceContext
         }
 
         _sending = true;
-        modal.StartCoroutine(SendThenClose(modal, changes));
+
+        // The send runs on the networking manager, which lives as long as the game, not on the rest screen: the game
+        // can hide the screen (a location state change), which would stop a coroutine on it between sending a choice
+        // and recording it.
+        var host = ServiceRepository.GetService<INetworkingService>() as MonoBehaviour;
+
+        (host ? host : modal).StartCoroutine(SendThenClose(modal, changes));
 
         return false;
     }
 
-    // Sends the changed choices one by one, waiting for each to have run here, then runs the game's close. A choice
-    // that couldn't be sent keeps its draft (and so do those after it), the screen stays open with a message, and
-    // closing again sends them again; one sent twice is applied once, as the last received choice for a hero counts.
+    // Sends the changed choices one by one, waiting for each to have run here, then runs the game's close if the screen
+    // is still shown. A choice is marked in flight before it is sent, so if it doesn't come back in time it is still
+    // treated as possibly applied and its final draft is sent again. A choice that couldn't be sent keeps its draft
+    // (and so do those after it), the screen stays open with a message, and closing again sends them again. Several
+    // choices for one hero apply only the last (OnRestCompleted). A send left over from a game that was left stops.
     private static IEnumerator SendThenClose(RestModal modal, List<(RulesetCharacterHero Hero, bool Points)> changes)
     {
+        var game = Gui.Game;
+
         // The choices belong to the rest the ordered command ran for here; the after-rest screen normally only shows
         // once it has, so this is a safeguard.
         var deadline = Time.realtimeSinceStartup + RestNumberWaitSeconds;
@@ -290,8 +299,15 @@ internal static class SpellPointsRestChoiceContext
 
             var outcome = RestCommandContext.Outcome.Failed;
 
+            Uncertain.Add(hero);
+
             yield return RestCommandContext.Send(
                 hero, ChoiceCommand, $"{_restNumber}:{(points ? 1 : 0)}", x => outcome = x);
+
+            if (Gui.Game != game)
+            {
+                yield break;
+            }
 
             if (outcome == RestCommandContext.Outcome.Ran)
             {
@@ -301,9 +317,10 @@ internal static class SpellPointsRestChoiceContext
             }
             else
             {
-                if (outcome == RestCommandContext.Outcome.TimedOut)
+                // a timed-out choice may still run later; one that failed ran nowhere
+                if (outcome == RestCommandContext.Outcome.Failed)
                 {
-                    Uncertain.Add(hero);
+                    Uncertain.Remove(hero);
                 }
 
                 failed = true;
@@ -325,7 +342,8 @@ internal static class SpellPointsRestChoiceContext
 
         try
         {
-            if (modal)
+            // a screen the game hid meanwhile is closed by the game's own flow
+            if (modal && modal.Visible)
             {
                 modal.ConfirmClose();
             }
@@ -402,19 +420,29 @@ internal static class SpellPointsRestChoiceContext
 
         ServiceRepository.GetService<IGameService>()?.EnumerateHeroes(heroes, true);
 
+        // Only each hero's last received choice applies, once: applying earlier ones in turn could turn its bonus slots
+        // into points and then drop them with the pool. The choice itself is stored whatever the hero's classes give,
+        // so every computer keeps the same choice even if their rules disagree for a moment (a host setting still on
+        // its way); whether the hero casts with points follows from it and the rules (SetChoice).
+        var last = new Dictionary<ulong, bool>();
+
         foreach (var (guid, points) in Received)
+        {
+            last[guid] = points;
+        }
+
+        foreach (var guid in Received.Select(x => x.Guid).Distinct())
         {
             var hero = heroes.FirstOrDefault(x => x.Guid == guid);
 
-            if (hero == null || !SpellPointsContext.QualifiesForSpellPoints(hero))
+            if (hero == null)
             {
-                Main.Info($"[SpellPoints] a casting system choice for hero {guid} was skipped: " +
-                          "not in the party, or its classes give no spell points");
+                Main.Info($"[SpellPoints] a casting system choice for hero {guid} was skipped: not in the party");
 
                 continue;
             }
 
-            SpellPointsContext.SetChoice(hero, points);
+            SpellPointsContext.SetChoice(hero, last[guid]);
         }
 
         Received.Clear();

@@ -164,6 +164,10 @@ internal static class MultiplayerSessionContext
         if (newMasterClient is not { IsLocal: true })
         {
             RefreshHostVersion();
+            // The new host's settings count from now on: until its snapshot is applied here (it publishes it on
+            // taking over, which ApplyHostSettingsIfChanged picks up), a load waits for it rather than going on with
+            // the previous host's.
+            _roomSettingsApplied = false;
 
             return;
         }
