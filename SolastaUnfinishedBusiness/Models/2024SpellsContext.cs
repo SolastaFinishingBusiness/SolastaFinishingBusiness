@@ -105,9 +105,9 @@ public static partial class Tabletop2024Context
         if (Main.Settings.EnableRitualOnAllCasters2024)
         {
             Paladin.FeatureUnlocks.Add(new FeatureUnlockByLevel(FeatureSetClericRitualCasting,
-                Main.Settings.EnablePaladinSpellCastingAtLevel1 ? 1 : 2));
+                MultiplayerSessionContext.PaladinCastsAtLevelOne ? 1 : 2));
             Ranger.FeatureUnlocks.Add(new FeatureUnlockByLevel(FeatureSetClericRitualCasting,
-                Main.Settings.EnableRangerSpellCastingAtLevel1 ? 1 : 2));
+                MultiplayerSessionContext.RangerCastsAtLevelOne ? 1 : 2));
             Sorcerer.FeatureUnlocks.Add(new FeatureUnlockByLevel(FeatureSetClericRitualCasting, 1));
         }
         else
@@ -391,7 +391,7 @@ public static partial class Tabletop2024Context
             FeatureDefinitionCastSpells.CastSpellBard.knownSpells =
                 [4, 5, 6, 7, 9, 10, 11, 12, 14, 15, 16, 16, 17, 17, 18, 18, 19, 20, 21, 22];
 
-            if (Main.Settings.EnableRangerSpellCastingAtLevel1)
+            if (MultiplayerSessionContext.RangerCastsAtLevelOne)
             {
                 FeatureDefinitionCastSpells.CastSpellRanger.knownSpells =
                     [2, 3, 4, 5, 6, 6, 7, 7, 9, 9, 10, 10, 11, 11, 12, 12, 14, 14, 15, 15];
@@ -410,7 +410,7 @@ public static partial class Tabletop2024Context
             FeatureDefinitionCastSpells.CastSpellBard.knownSpells =
                 [4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 15, 16, 18, 19, 19, 20, 22, 22, 22];
 
-            if (Main.Settings.EnableRangerSpellCastingAtLevel1)
+            if (MultiplayerSessionContext.RangerCastsAtLevelOne)
             {
                 FeatureDefinitionCastSpells.CastSpellRanger.knownSpells =
                     [2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11];

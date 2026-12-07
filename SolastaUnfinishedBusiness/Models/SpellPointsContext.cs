@@ -143,8 +143,8 @@ internal static class SpellPointsContext
     }
 
     private static bool UsesLevelOneProgression(string name) =>
-        (Main.Settings.EnablePaladinSpellCastingAtLevel1 && name == CastSpellPaladin.Name) ||
-        (Main.Settings.EnableRangerSpellCastingAtLevel1 && name == CastSpellRanger.Name);
+        (MultiplayerSessionContext.PaladinCastsAtLevelOne && name == CastSpellPaladin.Name) ||
+        (MultiplayerSessionContext.RangerCastsAtLevelOne && name == CastSpellRanger.Name);
 
     // ComputeSpellSlots writes capacity counts and GetMaxSlotsNumberOfAllLevels sums those counts.
     // AutoPrepareSpells also uses the numerical capacities when distributing prepared spells.
@@ -330,6 +330,27 @@ internal static class SpellPointsContext
             {
                 GrantMissingPowers(hero);
             }
+        }
+    }
+
+    // After the room's level 1 spellcasting rules changed (an ordered command, run on every computer at the same
+    // tick): every hero's spell lists are rebuilt from the switched definitions, and its casting mode is worked out
+    // again, as whether its classes give spell points may have changed.
+    internal static void RefreshAfterRuleChange()
+    {
+        if (Gui.Game == null)
+        {
+            return;
+        }
+
+        var heroes = new List<RulesetCharacterHero>();
+
+        ServiceRepository.GetService<IGameService>()?.EnumerateHeroes(heroes, true);
+
+        foreach (var hero in heroes)
+        {
+            hero.RefreshSpellRepertoires();
+            RecomputeMode(hero);
         }
     }
 

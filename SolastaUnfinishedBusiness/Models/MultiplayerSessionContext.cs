@@ -82,6 +82,106 @@ internal static class MultiplayerSessionContext
         _publishedCastingMode = points;
     }
 
+    // The Paladin's and Ranger's "spellcasting at level 1" options decide those classes' spell slot tables and
+    // whether their level 1 heroes give spell points. In an online room the values in force are the room's: taken from
+    // the host's snapshot outside a game, and during a game changed only by an ordered command that every computer,
+    // the host included, runs at the same tick (the host's menu changes the setting, which is sent when saved). So a
+    // change never applies to heroes on one computer before the others.
+    private const string LevelOneCastingCommand = "FbLevelOneCasting:";
+    private static bool? _roomPaladinLevelOne;
+    private static bool? _roomRangerLevelOne;
+    private static (bool Paladin, bool Ranger)? _publishedLevelOne;
+
+    internal static bool PaladinCastsAtLevelOne => IsOnlineRoom
+        ? _roomPaladinLevelOne ?? Main.Settings.EnablePaladinSpellCastingAtLevel1
+        : Main.Settings.EnablePaladinSpellCastingAtLevel1;
+
+    internal static bool RangerCastsAtLevelOne => IsOnlineRoom
+        ? _roomRangerLevelOne ?? Main.Settings.EnableRangerSpellCastingAtLevel1
+        : Main.Settings.EnableRangerSpellCastingAtLevel1;
+
+    // the host's: outside a game the room takes the values at once, during a game they go out as an ordered command
+    private static void PublishLevelOneCasting()
+    {
+        var values = (Main.Settings.EnablePaladinSpellCastingAtLevel1, Main.Settings.EnableRangerSpellCastingAtLevel1);
+
+        if (_publishedLevelOne == values)
+        {
+            return;
+        }
+
+        if (Gui.Game != null &&
+            ServiceRepository.GetService<INetworkingService>() is NetworkingManager { view: not null } networking)
+        {
+            networking.view.RPC(nameof(NetworkingManager.AssignClassLevelRPC), RpcTarget.AllViaServer,
+                networking.CommandTick, 0L,
+                $"{LevelOneCastingCommand}{(values.Item1 ? 1 : 0)}{(values.Item2 ? 1 : 0)}", false);
+        }
+        else
+        {
+            // no game to keep in step: the host's definitions switch to them now
+            ApplyLevelOneCasting(values.Item1, values.Item2);
+        }
+
+        _publishedLevelOne = values;
+    }
+
+    internal static bool TryHandleLevelOneCasting(string name, ref IEnumerator result)
+    {
+        if (name == null || !name.StartsWith(LevelOneCastingCommand) ||
+            name.Length != LevelOneCastingCommand.Length + 2)
+        {
+            return false;
+        }
+
+        var paladin = name[name.Length - 2] == '1';
+        var ranger = name[name.Length - 1] == '1';
+
+        result = Apply();
+        return true;
+
+        IEnumerator Apply()
+        {
+            ApplyLevelOneCasting(paladin, ranger);
+            yield break;
+        }
+    }
+
+    // Puts the room's values in force. When they change, the class definitions are switched and every hero's spell
+    // lists and casting mode are worked out again; run from the ordered command, every computer does this at the same
+    // tick with the same values.
+    private static void ApplyLevelOneCasting(bool paladin, bool ranger)
+    {
+        var unchanged = PaladinCastsAtLevelOne == paladin && RangerCastsAtLevelOne == ranger;
+
+        _roomPaladinLevelOne = paladin;
+        _roomRangerLevelOne = ranger;
+
+        if (unchanged)
+        {
+            return;
+        }
+
+        Main.Info($"[HostSettings] spellcasting at level 1: Paladin {paladin}, Ranger {ranger}");
+        Tabletop2024Context.SwitchPaladinSpellCastingAtOne();
+        Tabletop2024Context.SwitchRangerSpellCastingAtOne();
+        Tabletop2024Context.SwitchOneDndPreparedSpellsTables();
+        SpellPointsContext.RefreshAfterRuleChange();
+    }
+
+    // Outside a game a client takes the room's values from the host's snapshot; during a game only the ordered
+    // command changes them (the snapshot can arrive before or after that command).
+    private static void TakeRoomRules(Settings hostSettings)
+    {
+        if (Gui.Game != null && _roomPaladinLevelOne.HasValue && _roomRangerLevelOne.HasValue)
+        {
+            return;
+        }
+
+        _roomPaladinLevelOne = hostSettings.EnablePaladinSpellCastingAtLevel1;
+        _roomRangerLevelOne = hostSettings.EnableRangerSpellCastingAtLevel1;
+    }
+
     internal static bool TryHandleCastingMode(string name, ref IEnumerator result)
     {
         if (name != SlotsCommand && name != PointsCommand)
@@ -186,10 +286,15 @@ internal static class MultiplayerSessionContext
         _publishedCastingMode = null;
         _roomCastingMode = null;
         _roomSettingsApplied = false;
+        _publishedLevelOne = null;
+        _roomPaladinLevelOne = null;
+        _roomRangerLevelOne = null;
         _publishedPing = -1;
         _nextPingPublishTime = 0;
         MultiplayerFpsContext.Reset();
         RestoreLocalSettings();
+        // the level 1 spellcasting values in force are this computer's own again
+        ReapplyDefinitionSwitches();
         HostVersion = null;
     }
 
@@ -474,6 +579,7 @@ internal static class MultiplayerSessionContext
             var data = Serialize(Main.Settings);
 
             PublishCastingMode();
+            PublishLevelOneCasting();
             room.SetCustomProperties(new Hashtable { { SettingsKey, data }, { SettingsHashKey, Hash(data) } });
         }
         catch (Exception ex)
@@ -512,6 +618,8 @@ internal static class MultiplayerSessionContext
         // only the room's default casting system is taken again and the room counts as applied.
         if (hash == _appliedSettingsHash)
         {
+            TakeRoomRules(hostSettings);
+            ReapplyDefinitionSwitches();
             MarkRoomSettingsApplied(hostSettings);
 
             return;
@@ -525,6 +633,7 @@ internal static class MultiplayerSessionContext
         _localSettings = localSettings;
         _appliedSettingsHash = hash;
         Main.UseSettings(hostSettings);
+        TakeRoomRules(hostSettings);
         ReapplyDefinitionSwitches();
         MarkRoomSettingsApplied(hostSettings);
         Main.Info($"using the host's settings ({hash}) while in this room");

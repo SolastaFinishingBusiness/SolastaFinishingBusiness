@@ -122,7 +122,7 @@ public static partial class Tabletop2024Context
 
     internal static void SwitchRangerSpellCastingAtOne()
     {
-        var level = Main.Settings.EnableRangerSpellCastingAtLevel1 ? 1 : 2;
+        var level = MultiplayerSessionContext.RangerCastsAtLevelOne ? 1 : 2;
 
         foreach (var featureUnlock in Ranger.FeatureUnlocks
                      .Where(x => x.FeatureDefinition == FeatureDefinitionCastSpells.CastSpellRanger))
@@ -139,7 +139,7 @@ public static partial class Tabletop2024Context
 
         Ranger.FeatureUnlocks.Sort(Sorting.CompareFeatureUnlock);
 
-        if (Main.Settings.EnableRangerSpellCastingAtLevel1)
+        if (MultiplayerSessionContext.RangerCastsAtLevelOne)
         {
             FeatureDefinitionCastSpells.CastSpellRanger.slotsPerLevels = SharedSpellsContext.HalfRoundUpCastingSlots;
             SharedSpellsContext.ClassCasterType[RangerClass] =
