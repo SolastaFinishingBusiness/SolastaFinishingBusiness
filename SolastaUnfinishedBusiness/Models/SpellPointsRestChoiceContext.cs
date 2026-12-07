@@ -160,12 +160,20 @@ internal static class SpellPointsRestChoiceContext
                 : "RestActivity/&RestActivitySpellPointsModeSlotsTitle");
         }
 
+        // the tooltip names the system the hero will use after the rest and the one it casts with now, then explains
+        // both
         if (item.GuiTooltip)
         {
-            item.GuiTooltip.Content = Gui.Localize(points
-                ? "RestActivity/&RestActivitySpellPointsModePointsDescription"
-                : "RestActivity/&RestActivitySpellPointsModeSlotsDescription");
+            item.GuiTooltip.Content = Gui.Format("RestActivity/&RestActivitySpellPointsModeTooltip",
+                SystemName(points), SystemName(item.Hero.IsSpellPointsEnabled()));
         }
+    }
+
+    private static string SystemName(bool points)
+    {
+        return Gui.Localize(points
+            ? "RestActivity/&RestActivitySpellPointsModePointsTitle"
+            : "RestActivity/&RestActivitySpellPointsModeSlotsTitle");
     }
 
     // AfterRestActionItem.OnExecuteCb: a click switches the draft and the button's text; nothing is sent until the
@@ -203,6 +211,9 @@ internal static class SpellPointsRestChoiceContext
         }
 
         ShowState(item);
+        // An open tooltip keeps the text it was shown with; once hidden, the game shows the hovered one again on its
+        // next update, with the new text.
+        ServiceRepository.GetService<ITooltipService>()?.HideTooltip();
 
         return false;
     }
