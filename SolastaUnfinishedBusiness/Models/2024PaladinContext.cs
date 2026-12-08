@@ -333,8 +333,13 @@ public static partial class Tabletop2024Context
         Paladin.FeatureUnlocks.Sort(Sorting.CompareFeatureUnlock);
     }
 
+    // Safe to run any number of times with either value (it is run again whenever the settings object changes,
+    // MultiplayerSessionContext.ReapplyDefinitionSwitches): the level 11 unlock is taken out first, so the class
+    // never holds it twice, which would give a Paladin levelled to 11 two extra uses.
     internal static void SwitchPaladinChannelDivinity()
     {
+        Paladin.FeatureUnlocks.RemoveAll(x => x.FeatureDefinition == AttributeModifierPaladinChannelDivinity11);
+
         if (Main.Settings.EnablePaladinChannelDivinity2024)
         {
             AttributeModifierPaladinChannelDivinity.modifierValue = 2;
@@ -347,7 +352,6 @@ public static partial class Tabletop2024Context
             AttributeModifierPaladinChannelDivinity.modifierValue = 1;
             AttributeModifierPaladinChannelDivinity.GuiPresentation.description =
                 "Feature/&ClericChannelDivinityDescription";
-            Paladin.FeatureUnlocks.RemoveAll(x => x.FeatureDefinition == AttributeModifierPaladinChannelDivinity11);
         }
 
         Paladin.FeatureUnlocks.Sort(Sorting.CompareFeatureUnlock);
