@@ -299,6 +299,14 @@ public static class CursorLocationSelectPositionPatcher
             {
                 AirTeleportContext.RefreshHover(__instance, __state);
             }
+            else
+            {
+                // The drop line is only hidden by the mod's own hover and when the cursor closes. If the setting
+                // is switched off while a line is showing, neither runs for this cursor any more (the game's
+                // hover above has already set its own marker and valid flag for this frame), so the line and its
+                // label are hidden here. Does nothing when no line is showing.
+                AirTeleportDropLine.Hide();
+            }
         }
 
     }

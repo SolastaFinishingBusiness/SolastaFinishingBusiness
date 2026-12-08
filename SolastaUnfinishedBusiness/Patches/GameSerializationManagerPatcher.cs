@@ -82,6 +82,26 @@ public static class GameSerializationManagerPatcher
         }
     }
 
+    //PATCH: Misty Step and Dimension Door into the air (issue #159). The save made when a campaign ends is asked
+    // for with CreateCampaignEndSaveGameWhenPossible, which only notes the request (autosaveModeWhenPossible), and
+    // is written by Update once CanSaveIgnoreGameplayContext says yes (IL_0034-003c). That getter is patched above,
+    // but it is 20 bytes of IL with no branch into other code, small enough that the runtime may compile it into
+    // Update itself, and a patch on a method that was inlined into its caller is never reached. So the writer
+    // Update calls is guarded too. Skipping it leaves the request as it is: only the save itself clears it
+    // (EnsureRefreshFinishedThenSaveGame, IL_002c-0031), so Update asks again on every frame and the save is
+    // written once, on the first frame nothing is held any more.
+    [HarmonyPatch(typeof(GameSerializationManager), nameof(GameSerializationManager.CreateCampaignEndSaveGame))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class CreateCampaignEndSaveGame_Patch
+    {
+        [UsedImplicitly]
+        public static bool Prefix()
+        {
+            return !AirTeleportContext.BlocksSaving;
+        }
+    }
+
     [HarmonyPatch(typeof(GameSerializationManager), nameof(GameSerializationManager.RefreshAsync))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
     [UsedImplicitly]

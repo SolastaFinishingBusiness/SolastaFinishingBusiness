@@ -46,8 +46,13 @@ internal static partial class AirTeleportContext
     /// </summary>
     internal static bool Applies(RulesetEffect effect)
     {
-        return IsOn &&
-               effect is RulesetEffectSpell { SpellDefinition: { } spell } &&
+        return IsOn && IsOneOfTheSpells(effect);
+    }
+
+    // Whether the effect is a cast of Misty Step or Dimension Door, whatever the setting says.
+    private static bool IsOneOfTheSpells(RulesetEffect effect)
+    {
+        return effect is RulesetEffectSpell { SpellDefinition: { } spell } &&
                (spell == DatabaseHelper.SpellDefinitions.MistyStep ||
                 spell == DatabaseHelper.SpellDefinitions.DimensionDoor);
     }
@@ -84,7 +89,10 @@ internal static partial class AirTeleportContext
     ///             own hover makes when no visibility is required) and perceived without line of sight. Air cells
     ///             get no exception.
     ///         </item>
-    ///         <item>A ground cell: the rule ground destinations already had (room to stand, on real ground).</item>
+    ///         <item>
+    ///             A ground cell: the rules ground destinations already had (room to stand, on real ground, and
+    ///             the placement test of the game's own hover for a teleport).
+    ///         </item>
     ///         <item>
     ///             An air cell: the game's placement test in teleport mode, which checks that the cell exists, that
     ///             the creature's whole size box fits (so low ceilings count), that no creature is in the way, and
@@ -141,12 +149,58 @@ internal static partial class AirTeleportContext
 
         if (!isAir)
         {
-            // the ground rule, as the cursor's list of valid cells applies it
-            return positioningService.CanPlaceCharacter(caster, cell, CellHelpers.PlacementMode.Station);
+            // The ground rule, as the cursor's list of valid cells applies it, and the placement test the game's
+            // own hover makes for a teleport. Both were needed for a ground cell before air cells were allowed
+            // (the game's hover set the valid flag, the list was asked on top), and they don't refuse the same
+            // cells: see PassesGameHoverPlacement.
+            return positioningService.CanPlaceCharacter(caster, cell, CellHelpers.PlacementMode.Station) &&
+                   PassesGameHoverPlacement(cursor, positioningService, caster, cell);
         }
 
         return positioningService.CanPlaceCharacter(caster, cell, CellHelpers.PlacementMode.Teleport) ||
                Refused(note, cell, "placement refused (invalid cell, size box, occupant or flying height)");
+    }
+
+    // The placement test of the game's hover for a teleport destination, made the way the game makes it
+    // (CursorLocationSelectPosition.RefreshHover): for the location's dummy character, given the caster's size
+    // from its size definition for the length of the test, in teleport mode, with the cursor's marked cells.
+    //
+    // It refuses cells the standing-still test for the caster accepts. In teleport mode the map's flying height
+    // limit applies to every creature (GameLocationPositioningManager.CanPlaceCharacterImpl asks
+    // IsValidFlyAltitude when the creature can fly or the mode is Teleport), where the standing-still test only
+    // applies it to a flier: a platform above that limit can't be teleported to in the game, flier or not. And
+    // the dummy stands nowhere, so every creature in the cells counts, the caster where it stands now included.
+    private static bool PassesGameHoverPlacement(
+        CursorLocationSelectPosition cursor,
+        IGameLocationPositioningService positioningService,
+        GameLocationCharacter caster,
+        int3 cell)
+    {
+        if (ServiceRepository.GetService<IGameLocationCharacterService>()?.DummyCharacter
+                is not { RulesetCharacter: { } dummyRuleset } dummy ||
+            caster.RulesetCharacter is not { SizeDefinition: { } sizeDefinition })
+        {
+            return false;
+        }
+
+        var size = new RulesetActor.SizeParameters
+        {
+            minExtent = sizeDefinition.MinExtent, maxExtent = sizeDefinition.MaxExtent
+        };
+        var dummySize = dummyRuleset.SizeParams;
+
+        dummyRuleset.SizeParams = size;
+
+        try
+        {
+            return positioningService.CanPlaceCharacter_SpecificPerf(
+                dummy, size, cell, CellHelpers.PlacementMode.Teleport, cursor.markedPositions);
+        }
+        finally
+        {
+            // the dummy is shared by every cursor: it gets its own size back, as the game's hover gives it
+            dummyRuleset.SizeParams = dummySize;
+        }
     }
 
     // Always false. Notes why an air cell was refused, once per cell, for the first cells of a launch: on some maps

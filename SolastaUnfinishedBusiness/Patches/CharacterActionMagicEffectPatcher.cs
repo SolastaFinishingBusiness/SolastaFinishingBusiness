@@ -127,6 +127,16 @@ public static class CharacterActionMagicEffectPatcher
                 // its second position, and AirTeleportContext.BeforeApply checks it again when the effect is
                 // applied. (This search needs ground, and reads a list of destinations shared with any other
                 // search running now.)
+                //
+                // When the cast is not an air one after all (the destination has ground now, or the setting was
+                // switched off after aiming), the cell that was sent for the creature is taken out first: the
+                // search below adds one position per creature, and with the sent cell still in the list there
+                // would be one position more than creatures, which the loop applying the effect can't pair up.
+                if (!isAirTeleport)
+                {
+                    AirTeleportContext.DropSentAllyCells(actionMagicEffect, positions);
+                }
+
                 foreach (var target in isAirTeleport ? [] : actionMagicEffect.ActionParams.TargetCharacters)
                 {
                     var coroutine = new Coroutine();

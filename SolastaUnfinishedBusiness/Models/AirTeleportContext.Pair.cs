@@ -36,6 +36,13 @@ internal static partial class AirTeleportContext
     // pairs the cast left on one cell and that haven't been parted or found apart yet
     private static readonly List<Overlap> Overlaps = [];
 
+    // Filled and read within one call of AllyCellFits (the game's placement test doesn't keep it): the creatures
+    // of the cast that are about to leave the cells they stand on.
+    private static readonly List<GameLocationCharacter> Departing = [];
+
+    // for occupant tests that leave out nobody but the creature asking
+    private static readonly List<(GameLocationCharacter character, int3 cell)> NobodyPlaced = [];
+
     #region Aiming
 
     /// <summary>
@@ -232,6 +239,47 @@ internal static partial class AirTeleportContext
     }
 
     /// <summary>
+    ///     Called by a cast of one of the two spells that brings a creature along and is not an air cast when it
+    ///     starts, before the game's own search for the creature's place. Takes out every position after the
+    ///     caster's destination.
+    ///     <para>
+    ///         Why there can be one. The cursor adds the creature's cell as a second position when the destination
+    ///         is an air cell at the moment of aiming (<see cref="BeforeProcessAction" />). The cast decides again
+    ///         when it starts, and it is a ground cast if the destination has gained a floor in between or the
+    ///         setting has been switched off. The ground path's search adds one position per creature; with the
+    ///         sent cell still there the list would hold three positions for one creature, and the loop that
+    ///         applies the effect reads the creature for position 3 from a list that has only one.
+    ///     </para>
+    ///     <para>
+    ///         The game's own cursor sends a single position for these two spells (one destination, then the
+    ///         creature), so anything after it is this context's. The spell is recognised whatever the setting
+    ///         says now, since the setting going off is one of the two cases.
+    ///     </para>
+    /// </summary>
+    /// <param name="action">The cast.</param>
+    /// <param name="positions">The list the cast works on (the action's positions).</param>
+    internal static void DropSentAllyCells(CharacterActionMagicEffect action, List<int3> positions)
+    {
+        if (positions is not { Count: > 1 } || !IsOneOfTheSpells(action.ActionParams.RulesetEffect))
+        {
+            return;
+        }
+
+        Log($"{Name(action.ActingCharacter)}: not an air cast any more, " +
+            $"{positions.Count - 1} sent cell(s) dropped, the creature is placed by the ground search");
+
+        positions.RemoveRange(1, positions.Count - 1);
+
+        // the cast reads the action's own list when it applies the effect; normally that is the same list
+        var actionPositions = action.ActionParams.Positions;
+
+        if (!ReferenceEquals(actionPositions, positions) && actionPositions is { Count: > 1 })
+        {
+            actionPositions.RemoveRange(1, actionPositions.Count - 1);
+        }
+    }
+
+    /// <summary>
     ///     Called by an air cast right before it applies its effect to its positions (the teleports), on every
     ///     computer. Decides the pair from the state at this moment, writes the cells that will be used into the
     ///     action's positions and impact points (the hit events around each teleport read the points on their
@@ -380,13 +428,28 @@ internal static partial class AirTeleportContext
     // cell with the boxes of the creatures already given a cell (the caster, on its destination); and no other
     // creature's box is in the way. The last test is the mod's own on purpose: the game's occupant rule leaves out
     // a creature in the middle of a push animation, which would let the cell depend on an animation's timing.
+    //
+    // The creatures already given a cell are still standing where they were when this is asked (while aiming, and
+    // in the cast before anything has moved), and they will have left by the time this creature arrives. The
+    // game's occupant rule would count them where they stand: a cell under the caster's feet, which can be the only
+    // free cell beside a destination one step away, would be refused. So they are handed to the game's test as its
+    // group, the list of creatures its occupant rule leaves out (CellHelpers.CanPlaceCharacterRegardingOccupants).
+    // Where they are going is covered by the box test here.
     private static bool AllyCellFits(
         IGameLocationPositioningService positioningService,
         GameLocationCharacter ally,
         int3 cell,
         List<(GameLocationCharacter character, int3 cell)> taken)
     {
-        if (!positioningService.CanPlaceCharacter(ally, cell, CellHelpers.PlacementMode.Teleport))
+        Departing.Clear();
+
+        foreach (var (character, _) in taken)
+        {
+            Departing.Add(character);
+        }
+
+        if (!positioningService.CanPlaceCharacter(
+                ally, cell, CellHelpers.PlacementMode.Teleport, groupCharacters: Departing))
         {
             return false;
         }
@@ -483,7 +546,7 @@ internal static partial class AirTeleportContext
     //     its actions (the same point as the cast's release, for the same reasons), or in the manager's update
     //     when it has nothing running or queued.
     // Until then the two share the cell, as the game leaves stacked creatures. Whatever the caster or the creature
-    // does meanwhile is left alone; if that ends the overlap, nothing is moved.
+    // does meanwhile is left alone; if the two are found apart once both are settled, nothing is moved.
 
     /// <summary>
     ///     From the postfix of GameLocationActionManager.FinishActionExecution: an action of a brought-along
@@ -539,25 +602,26 @@ internal static partial class AirTeleportContext
         var caster = overlap.Caster;
         var ally = overlap.Ally;
 
-        // gone, dead or fallen off the map: nothing to part
-        if (!CanBeParted(caster) || !CanBeParted(ally))
+        // The order of these tests matters (AirTeleportGeometry.NextSeparationStep): whether the two still share a
+        // cell only counts once both are settled. While one of them still has its fall to come, being apart means
+        // nothing: the creature brought along can land first, and the caster, whose fall was put off, can then
+        // come down on top of it. The record has to be there for that.
+        var canBeParted = CanBeParted(caster) && CanBeParted(ally);
+
+        switch (AirTeleportGeometry.NextSeparationStep(
+                    canBeParted,
+                    canBeParted && IsSettled(manager, caster) && IsSettled(manager, ally),
+                    canBeParted && BoxesShareCell(caster.LocationBoundingBox, ally.LocationBoundingBox)))
         {
-            Overlaps.Remove(overlap);
+            case AirTeleportGeometry.SeparationStep.Retire:
+                // gone, dead or fallen off the map; or both have landed and something ended the overlap (one of
+                // them walked off, was pushed, landed elsewhere)
+                Overlaps.Remove(overlap);
 
-            return;
-        }
+                return;
 
-        // something else ended the overlap (one of them walked off, was pushed, landed elsewhere)
-        if (!BoxesShareCell(caster.LocationBoundingBox, ally.LocationBoundingBox))
-        {
-            Overlaps.Remove(overlap);
-
-            return;
-        }
-
-        if (!IsSettled(manager, caster) || !IsSettled(manager, ally))
-        {
-            return;
+            case AirTeleportGeometry.SeparationStep.Wait:
+                return;
         }
 
         if (ServiceRepository.GetService<IGameLocationPositioningService>() is not { } positioningService)
@@ -596,8 +660,18 @@ internal static partial class AirTeleportContext
     }
 
     // The first cell around the creature, nearest ring first in the fixed order of AirTeleportGeometry, where it
-    // has room (the game's placement test for a creature standing still, which counts every occupant) and wouldn't
-    // fall (the footing check's own rule, so a flier may be moved to another cell in the air).
+    // has room and wouldn't fall (the footing check's own rule, so a flier may be moved to another cell in the
+    // air). Room is two tests:
+    //   - the game's placement test for a creature standing still, for the cells themselves (they exist, the whole
+    //     size box fits, the flying height limit);
+    //   - the mod's own occupant test on the whole size box, against every living creature that takes up room,
+    //     the caster included.
+    // The game's occupant rule alone isn't enough here (CellHelpers.CanPlaceCharacterRegardingOccupants): it
+    // accepts any cell the creature itself is already in before looking at who else is there, so a creature more
+    // than one cell wide could be moved one cell over and still stand in the caster; and it leaves out a creature
+    // in the middle of a push animation, so the cell picked could differ between computers with the animation's
+    // timing, and with it the areas and gadgets the arrival sets off. Whatever the game's rule refuses, the mod's
+    // test refuses too, so the answer is the cells' own test and the mod's occupant test, both from the grid.
     private static bool TryFindSeparationCell(
         IGameLocationPositioningService positioningService, GameLocationCharacter ally, out int3 cell)
     {
@@ -621,6 +695,7 @@ internal static partial class AirTeleportContext
                     var candidate = from + new int3(x, y, z);
 
                     if (positioningService.CanPlaceCharacter(ally, candidate, CellHelpers.PlacementMode.Station) &&
+                        !IsOccupied(SizeBox(ally, candidate), ally, NobodyPlaced) &&
                         WouldFallOnArrival(positioningService, ally, candidate) == wantsFall)
                     {
                         found = candidate;

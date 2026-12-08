@@ -86,6 +86,39 @@ Check("straight above a one-cell-high box is free",
 Check("the test doesn't depend on the order of the boxes",
     AirTeleportGeometry.BoxesOverlap((3, 5, 2), (3, 5, 2), (2, 5, 2), (3, 6, 3)));
 
+// A Large creature (two cells each way) that shares its cell with a Medium one still stands in it after moving
+// one cell in any direction that keeps the shared cell inside its box, so a cell is only free for it when the whole
+// box is clear, not when the cell differs from the one it left.
+Check("a Large creature moved one cell back still covers the cell it shared",
+    AirTeleportGeometry.BoxesOverlap((1, 5, 1), (2, 6, 2), (2, 5, 2), (2, 5, 2)));
+Check("a Large creature moved one cell forward has left the cell it shared",
+    !AirTeleportGeometry.BoxesOverlap((3, 5, 2), (4, 6, 3), (2, 5, 2), (2, 5, 2)));
+
+// Two creatures left on one cell: what is done with the pair's record, for every combination of the three facts
+// (both can be parted, both settled, their boxes share a cell).
+Check("pair: a creature gone or dead ends it, whatever else holds",
+    new[] { false, true }.All(settled => new[] { false, true }.All(overlap =>
+        AirTeleportGeometry.NextSeparationStep(false, settled, overlap) == AirTeleportGeometry.SeparationStep.Retire)));
+Check("pair: one landed apart while the other's fall is still to come: the record is kept",
+    AirTeleportGeometry.NextSeparationStep(true, false, false) == AirTeleportGeometry.SeparationStep.Wait);
+Check("pair: sharing a cell but not both settled: nothing is moved yet",
+    AirTeleportGeometry.NextSeparationStep(true, false, true) == AirTeleportGeometry.SeparationStep.Wait);
+Check("pair: both settled on one cell: parted",
+    AirTeleportGeometry.NextSeparationStep(true, true, true) == AirTeleportGeometry.SeparationStep.Part);
+Check("pair: both settled apart: the record is dropped",
+    AirTeleportGeometry.NextSeparationStep(true, true, false) == AirTeleportGeometry.SeparationStep.Retire);
+
+// the case the order of the tests is for: the creature brought along lands first (apart, the caster's fall still
+// held back), then the caster comes down on the same cell
+var steps = new[]
+{
+    AirTeleportGeometry.NextSeparationStep(true, false, false),
+    AirTeleportGeometry.NextSeparationStep(true, true, true)
+};
+
+Check("pair: a caster landing later on the creature that landed first is still parted from it",
+    steps.SequenceEqual([AirTeleportGeometry.SeparationStep.Wait, AirTeleportGeometry.SeparationStep.Part]));
+
 Console.WriteLine(failures == 0 ? "all checks passed" : $"{failures} check(s) FAILED");
 
 return failures == 0 ? 0 : 1;

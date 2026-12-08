@@ -5,8 +5,9 @@ namespace SolastaUnfinishedBusiness.Models;
 
 /// <summary>
 ///     The grid arithmetic of teleports into the air (<c>AirTeleportContext</c>): the order in which the cells around a
-///     destination are tried for a second creature, and whether two creatures' size boxes overlap. Plain integers
-///     only and no game types, so the headless checks in Tests/AirTeleportChecks compile this file on its own.
+///     destination are tried for a second creature, whether two creatures' size boxes overlap, and the order of
+///     the tests made before two creatures left on one cell are parted. Plain values only and no game types, so
+///     the headless checks in Tests/AirTeleportChecks compile this file on its own.
 ///     <para>
 ///         The order matters for multiplayer: every computer walks the same candidates in the same order and takes
 ///         the first that passes, so all of them pick the same cell.
@@ -121,6 +122,47 @@ internal static class AirTeleportGeometry
         {
             yield return (x, k);
         }
+    }
+
+    /// <summary>What to do with the record of two creatures a cast left on one cell.</summary>
+    internal enum SeparationStep
+    {
+        /// <summary>Drop the record: there is nothing to part.</summary>
+        Retire,
+
+        /// <summary>Keep the record and ask again later.</summary>
+        Wait,
+
+        /// <summary>Move the creature that was brought along to a free cell.</summary>
+        Part
+    }
+
+    /// <summary>
+    ///     The decision for a pair left on one cell, from three facts read at the moment of asking.
+    ///     <list type="bullet">
+    ///         <item>A creature that is gone or dead ends it: nothing to part.</item>
+    ///         <item>
+    ///             Otherwise nothing is decided until both are settled (no fall of either still to come or
+    ///             running), whether or not they share a cell right now. One of them can land while the other's
+    ///             fall is still held back; they are apart then, and the other can still come down on the same
+    ///             cell.
+    ///         </item>
+    ///         <item>Both settled: parted if their boxes share a cell, and the record dropped if they don't.</item>
+    ///     </list>
+    /// </summary>
+    internal static SeparationStep NextSeparationStep(bool bothCanBeParted, bool bothSettled, bool boxesShareCell)
+    {
+        if (!bothCanBeParted)
+        {
+            return SeparationStep.Retire;
+        }
+
+        if (!bothSettled)
+        {
+            return SeparationStep.Wait;
+        }
+
+        return boxesShareCell ? SeparationStep.Part : SeparationStep.Retire;
     }
 
     /// <summary>Whether two boxes of cells, each given by its lowest and highest corner (inclusive), share a cell.</summary>
