@@ -1,4 +1,5 @@
 using SolastaUnfinishedBusiness.Api;
+using SolastaUnfinishedBusiness.CustomUI;
 using TA;
 using UnityEngine;
 
@@ -168,7 +169,7 @@ internal static partial class AirTeleportContext
     ///     applies first (not over the interface, a valid sector, no creature under the pointer), then
     ///     <see cref="IsValidDestination" />. Sets what the game's method sets for a valid cell (its valid flag, the
     ///     destination pointer, the marker under the cell) or clears it, so the game's click, which needs the valid
-    ///     flag, follows this decision.
+    ///     flag, follows this decision. Also shows or hides the drop line under the cell.
     /// </summary>
     /// <param name="cursor">The position cursor.</param>
     /// <param name="pointerBefore">
@@ -200,6 +201,8 @@ internal static partial class AirTeleportContext
                 marker.SetActive(false);
             }
 
+            AirTeleportDropLine.Hide();
+
             return;
         }
 
@@ -219,6 +222,16 @@ internal static partial class AirTeleportContext
         }
 
         cursor.hasValidPosition = true;
+
+        // Under an air cell the caster would fall from, show where the fall goes and how far it is.
+        if (isAir)
+        {
+            AirTeleportDropLine.Show(cursor.ActionParams.ActingCharacter, cell, marker ? marker.layer : 0);
+        }
+        else
+        {
+            AirTeleportDropLine.Hide();
+        }
     }
 
     // logging only: never changes what happens in the game

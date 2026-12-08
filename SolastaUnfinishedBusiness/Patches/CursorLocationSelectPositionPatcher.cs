@@ -6,6 +6,7 @@ using HarmonyLib;
 using JetBrains.Annotations;
 using SolastaUnfinishedBusiness.Api.GameExtensions;
 using SolastaUnfinishedBusiness.Api.Helpers;
+using SolastaUnfinishedBusiness.CustomUI;
 using SolastaUnfinishedBusiness.Interfaces;
 using SolastaUnfinishedBusiness.Models;
 using TA;
@@ -300,6 +301,20 @@ public static class CursorLocationSelectPositionPatcher
             }
         }
 
+    }
+
+    //PATCH: Misty Step and Dimension Door into the air (issue #159). The drop line under a hovered air cell is the
+    // mod's own object, so it is hidden here when the cursor closes; the game hides its own marker with the cursor.
+    [HarmonyPatch(typeof(CursorLocationSelectPosition), nameof(CursorLocationSelectPosition.Deactivate))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class Deactivate_Patch
+    {
+        [UsedImplicitly]
+        public static void Prefix()
+        {
+            AirTeleportDropLine.Hide();
+        }
     }
 
     //PATCH: supports `IFilterTargetingPosition`
