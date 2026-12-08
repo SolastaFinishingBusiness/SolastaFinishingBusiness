@@ -898,7 +898,42 @@ internal static class LevelDownContext
                 }
             }
 
+            record.AdoptReusedFeatRepertoires(before, after);
+
             return record;
+        }
+
+        // Makes this level the creator of a feat spell list that was on the hero before the level with nothing
+        // giving it, and that a feat taken at this level then took over instead of getting a new one
+        // (LevelUpHelper.GrantCustomFeaturesFromFeats reuses the list of a spellcasting feature that holds no player
+        // choice). Such a list is what a removal of the same feat outside a level-up left behind. The snapshots show
+        // it as unchanged, or as an existing list that only gained spells, so undoing the level would take the feat
+        // away and leave the list on the hero with no feat to cast from it; recorded as created, it is removed with
+        // the feat. A list counts as reused only when it existed before the level and neither a feat nor an active
+        // feature the hero had then carries its spellcasting feature. Any change recorded for the list is replaced:
+        // removing the list covers it.
+        private void AdoptReusedFeatRepertoires(HeroSnapshot before, HeroSnapshot after)
+        {
+            foreach (var feat in Feats.Added)
+            {
+                foreach (var castSpell in feat.Features
+                             .OfType<FeatureDefinitionCastSpell>()
+                             .Where(x => FeatureDefinitionGrantInvocations.IsAutomaticFeatSpellList(feat, x)))
+                {
+                    if (before.Feats.Any(x => x.Features.Contains(castSpell)) ||
+                        before.ActiveFeatures.Values.Any(x => x.Contains(castSpell)))
+                    {
+                        continue;
+                    }
+
+                    foreach (var repertoire in after.Repertoires
+                                 .Where(x => x.Value.Feature == castSpell && before.Repertoires.ContainsKey(x.Key)))
+                    {
+                        Repertoires.RemoveAll(x => x.Key == repertoire.Key);
+                        Repertoires.Add(RepertoireChange.Create(null, repertoire.Value));
+                    }
+                }
+            }
         }
 
         // undoes everything this level changed; the class level itself is removed by the caller
