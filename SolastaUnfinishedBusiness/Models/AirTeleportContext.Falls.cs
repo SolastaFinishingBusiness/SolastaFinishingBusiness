@@ -44,26 +44,6 @@ internal static partial class AirTeleportContext
     internal static bool BlocksSaving => Casts.Count > 0 || OwedElsewhere.Count > 0;
 
     /// <summary>
-    ///     Called by a cast on positions right before it applies its effect to them (the teleports). For one of
-    ///     the two spells aimed at an air cell, the caster is held from here on.
-    /// </summary>
-    internal static void BeforeApply(
-        CharacterActionMagicEffect action, IGameLocationPositioningService positioningService)
-    {
-        var actionParams = action.ActionParams;
-
-        if (!Applies(actionParams.RulesetEffect) ||
-            actionParams.Positions.Count == 0 ||
-            action.ActingCharacter is not { } caster ||
-            !IsAirCell(positioningService, caster, actionParams.Positions[0]))
-        {
-            return;
-        }
-
-        BeginCast(action, [caster]);
-    }
-
-    /// <summary>
     ///     Holds the creatures a cast is about to send to air cells. Called right before the cast applies its
     ///     effect, with the caster first: the order here is the order of the checks made at the end.
     /// </summary>
@@ -122,7 +102,8 @@ internal static partial class AirTeleportContext
     /// <summary>
     ///     Postfix of GameLocationActionManager.FinishActionExecution. For a held cast this is the release point:
     ///     the cast's whole Execute has run, the game has queued the cast's resulting actions and started (but not
-    ///     stepped) whatever comes next for the caster.
+    ///     stepped) whatever comes next for the caster. For any action of a creature that Dimension Door left on
+    ///     the caster's cell, it is also one of the two moments at which the pair may be parted.
     /// </summary>
     /// <param name="manager">The action manager.</param>
     /// <param name="action">The action the manager has just finished.</param>
@@ -145,6 +126,8 @@ internal static partial class AirTeleportContext
             Casts.Remove(cast);
             Release(cast, manager, action.ActingCharacter, ref newChainStarted);
         }
+
+        SeparateAfterAction(manager, action, ref newChainStarted);
     }
 
     /// <summary>
@@ -154,7 +137,7 @@ internal static partial class AirTeleportContext
     /// </summary>
     internal static void AfterActionUpdate(GameLocationActionManager manager)
     {
-        if (Casts.Count == 0 && OwedElsewhere.Count == 0)
+        if (Casts.Count == 0 && OwedElsewhere.Count == 0 && Overlaps.Count == 0)
         {
             return;
         }
@@ -171,6 +154,7 @@ internal static partial class AirTeleportContext
             // the location is going: its creatures are about to be destroyed, nothing is owed to them
             Casts.Clear();
             OwedElsewhere.Clear();
+            Overlaps.Clear();
 
             return;
         }
@@ -204,6 +188,8 @@ internal static partial class AirTeleportContext
         {
             OwedElsewhere.RemoveWhere(character => !ForcedMovementFallContext.HasAdoptedCheck(character));
         }
+
+        SeparateIdle(manager);
     }
 
     /// <summary>

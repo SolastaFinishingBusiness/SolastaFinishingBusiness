@@ -552,6 +552,17 @@ internal static class RulesDisplay
             Main.Settings.AllowMistyStepAndDimensionDoorIntoAir = toggle;
         }
 
+#if FB_DEVELOPMENT
+        // development builds only: when Dimension Door left two creatures on one cell, the cell the second one is
+        // moved to is one it falls from, if there is one, so that a fall starts inside that move (a test fixture)
+        toggle = AirTeleportContext.DevSeparationIgnoresFooting;
+        if (UI.Toggle("Dev: part creatures left on one cell by Dimension Door onto a cell with no footing",
+                ref toggle, UI.AutoWidth()))
+        {
+            AirTeleportContext.DevSeparationIgnoresFooting = toggle;
+        }
+#endif
+
         toggle = Main.Settings.FullyControlConjurations;
         if (UI.Toggle(Gui.Localize("ModUi/&FullyControlConjurations"), ref toggle, UI.AutoWidth()))
         {

@@ -59,6 +59,10 @@ public static class CharacterActionMagicEffectPatcher
             //BEGIN PATCH
             var source = rulesetActiveEffect.SourceDefinition;
             var modifyTeleportEffectBehavior = source.GetFirstSubFeatureOfType<IModifyTeleportEffectBehavior>();
+
+            //PATCH: Misty Step and Dimension Door into the air (issue #159, AirTeleportContext, a setting). Asked
+            // once, before any wait: the answer decides which code places a creature brought along.
+            var isAirTeleport = AirTeleportContext.IsAirCast(actionMagicEffect, positions, service);
             //END PATCH
 
             if (effectDescription.InviteOptionalAlly &&
@@ -119,7 +123,11 @@ public static class CharacterActionMagicEffectPatcher
                     }
                 }
 
-                foreach (var target in actionMagicEffect.ActionParams.TargetCharacters)
+                // For an air destination no place is looked for here: the creature's cell came with the action as
+                // its second position, and AirTeleportContext.BeforeApply checks it again when the effect is
+                // applied. (This search needs ground, and reads a list of destinations shared with any other
+                // search running now.)
+                foreach (var target in isAirTeleport ? [] : actionMagicEffect.ActionParams.TargetCharacters)
                 {
                     var coroutine = new Coroutine();
                     var locationPosition = target.LocationPosition;
@@ -271,16 +279,22 @@ public static class CharacterActionMagicEffectPatcher
 
             actionMagicEffect.ForceApplyConditionOrLightOnSelf();
 
-            //PATCH: Misty Step and Dimension Door into the air (issue #159, AirTeleportContext, a setting): the
-            // creatures about to arrive on air cells are held from falling until the cast is over
-            AirTeleportContext.BeforeApply(actionMagicEffect, service);
+            //PATCH: Misty Step and Dimension Door into the air (issue #159, AirTeleportContext, a setting). The
+            // cells are settled here from the current state (a creature brought along may get another cell), and
+            // the creatures about to arrive are held from falling until the cast is over. Spell immunity is judged
+            // there for the caster and the creature together, from where the caster stands before it moves; the
+            // game's own test below would judge the creature's cell from the caster's new cell and could move one
+            // of the two without the other.
+            var skipAirTeleport = isAirTeleport && AirTeleportContext.BeforeApply(actionMagicEffect, service);
 
             for (var index = 0; index < actionMagicEffect.ActionParams.Positions.Count; ++index)
             {
                 var position = actionMagicEffect.ActionParams.Positions[index];
 
-                if (actionMagicEffect.IsPositionAffectedBySpellImmunity(position,
-                        actionMagicEffect.ActingCharacter.LocationPosition))
+                if (isAirTeleport
+                        ? skipAirTeleport
+                        : actionMagicEffect.IsPositionAffectedBySpellImmunity(position,
+                            actionMagicEffect.ActingCharacter.LocationPosition))
                 {
                     continue;
                 }
