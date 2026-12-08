@@ -64,9 +64,10 @@ internal static class ObjectIdDiagnosticsContext
     private static readonly Record[] Ring = new Record[RingSize];
     private static readonly InventoryRecord[] InventoryRing = new InventoryRecord[InventoryRingSize];
 
-    // The fits and AddSubItem calls running now, innermost last: a slot registered meanwhile belongs to the innermost
-    // one's bag. A list because they nest (a reorder adds items and then fits).
-    private static readonly List<InventoryOperation> InventoryOperations = [];
+    // The fits and AddSubItem calls running now on this thread, innermost last: a slot registered meanwhile belongs to
+    // the innermost one's bag. A list because they nest (a reorder adds items and then fits); per thread, like
+    // _countersBefore, so registrations on another thread aren't taken for this one's.
+    [ThreadStatic] private static List<InventoryOperation> _inventoryOperations;
     private static readonly string LaunchStamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
     private static readonly object Lock = new();
 
@@ -114,6 +115,8 @@ internal static class ObjectIdDiagnosticsContext
     }
 
     private static bool InWindow => _windowStartSequence >= 0;
+
+    private static List<InventoryOperation> InventoryOperations => _inventoryOperations ??= [];
 
     private static ulong Counter => ServiceRepository.GetService<IRulesetEntityService>()?.CurrentGuid ?? 0;
 

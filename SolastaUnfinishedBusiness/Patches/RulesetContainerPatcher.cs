@@ -28,8 +28,8 @@ public static class RulesetContainerPatcher
     }
 
     // The game methods that fit a bag are marked while they run, so a fit knows where it came from
-    // (InventorySlotsContext.CurrentCaller). Each has a finalizer, not a postfix, so the mark is taken off when the
-    // method throws too.
+    // (InventorySlotsContext.CurrentCaller). PostLoad and Reorder have a finalizer, not a postfix, so the mark is
+    // taken off when the method throws too.
 
     //PATCH: a bag loaded from a save binds its saved slots, with their saved IDs, and then fits itself
     [HarmonyPatch(typeof(RulesetContainer), nameof(RulesetContainer.PostLoad))]
@@ -69,7 +69,9 @@ public static class RulesetContainerPatcher
         }
     }
 
-    //PATCH: a new bag registers itself (when asked to) and fits itself, which makes its first slots
+    //PATCH: a new bag registers itself (when asked to) and fits itself, which makes its first slots. A postfix here,
+    // not a finalizer: a finalizer would put the base constructor call inside an exception block. A mark left by a
+    // constructor that threw is taken off with the next enclosing mark, and only names fits in the records.
     [HarmonyPatch(typeof(RulesetContainer), MethodType.Constructor, typeof(string), typeof(int), typeof(bool))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
     [UsedImplicitly]
@@ -82,7 +84,7 @@ public static class RulesetContainerPatcher
         }
 
         [UsedImplicitly]
-        public static void Finalizer()
+        public static void Postfix()
         {
             InventorySlotsContext.ExitCaller(InventorySlotsContext.SourceConstructor);
         }

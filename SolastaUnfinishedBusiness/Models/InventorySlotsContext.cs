@@ -97,8 +97,11 @@ internal static class InventorySlotsContext
 #endif
 
     // The game methods a fit can be called from, innermost last. A list and not a single value because they nest:
-    // loading a bag loads its items, and reordering a bag runs inside a network command.
-    private static readonly List<string> Callers = [];
+    // loading a bag loads its items, and reordering a bag runs inside a network command. One list per thread, so a
+    // bag loaded off the main thread can't mark the main thread's fits as load fits (which may trim).
+    [ThreadStatic] private static List<string> _callers;
+
+    private static List<string> Callers => _callers ??= [];
 
     // Which game method the fit running now was called from. "other" means none of the patched callers: a caller the
     // mod doesn't know, whose record carries a call stack.
