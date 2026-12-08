@@ -703,6 +703,7 @@ Message/&InfusionNoneActive=Non ci sono infusioni attive.
 Message/&InfusionReplace=Sostituisci questa
 Message/&InfusionReplaceTitle=Tutti gli slot di infusione sono usati
 Message/&LevelDownConfirmDescription=Riportare {0} dal livello {1} al livello {2}?\n\nQuesto annulla tutto ciò che è stato scelto o ottenuto raggiungendo il livello {4} di {3}: privilegi, sottoclasse, incantesimi, talenti, suppliche, abilità e punteggi di caratteristica. L'esperienza viene mantenuta, quindi {0} può salire di nuovo di livello. Gli oggetti e l'oro ricevuti a quel livello vengono mantenuti.
+Message/&LevelDownSpellInEffectDescription={0} non può scendere di livello finché {1} è in effetto: scendere di livello rimuove la lista di incantesimi da cui {1} è stato lanciato, e l'incantesimo non può essere terminato ora. Riprova quando {1} sarà terminato.
 Message/&LevelDownTitle=Scendi di livello
 Message/&LevelDownUnavailableDescription={0} non può scendere di livello qui: il livello {1} è stato ottenuto prima che gli avanzamenti venissero registrati (Finishing Business 1.6.1.0 o successivo li registra). Solo una ridistribuzione può portare {0} più in basso, ricostruendo l'eroe dal livello 1.
 Message/&LongRestWaitDescription=Il gruppo ha già fatto un riposo lungo oggi. Attendere <b>{0}</b> finché non può riposare di nuovo e poi fare un riposo lungo?\n\nQuesto fa passare <b>{1}</b> di tempo di gioco in totale.

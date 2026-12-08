@@ -703,6 +703,7 @@ Message/&InfusionNoneActive=Es gibt keine aktiven Infusionen.
 Message/&InfusionReplace=Diese ersetzen
 Message/&InfusionReplaceTitle=Alle Infusionsplätze sind belegt
 Message/&LevelDownConfirmDescription={0} von Stufe {1} auf Stufe {2} zurücksetzen?\n\nDies macht alles rückgängig, was beim Erreichen von {3} Stufe {4} gewählt oder erhalten wurde: Merkmale, Unterklasse, Zauber, Talente, Anrufungen, Fertigkeiten und Attributswerte. Die Erfahrung bleibt erhalten, sodass {0} wieder aufsteigen kann. Auf dieser Stufe erhaltene Gegenstände und Gold bleiben erhalten.
+Message/&LevelDownSpellInEffectDescription={0} kann keine Stufe zurück, solange {1} wirkt: Dabei wird die Zauberliste entfernt, aus der {1} gewirkt wurde, und der Zauber lässt sich gerade nicht beenden. Versuche es erneut, sobald {1} beendet ist.
 Message/&LevelDownTitle=Stufe zurück
 Message/&LevelDownUnavailableDescription={0} kann hier keine Stufe zurück: Stufe {1} wurde erreicht, bevor Stufenaufstiege aufgezeichnet wurden (Finishing Business 1.6.1.0 oder neuer zeichnet sie auf). Nur ein Respec kann {0} weiter senken, indem der Held ab Stufe 1 neu aufgebaut wird.
 Message/&LongRestWaitDescription=Die Gruppe hatte heute bereits eine lange Rast. <b>{0}</b> warten, bis sie wieder rasten kann, und dann eine lange Rast einlegen?\n\nDabei vergehen insgesamt <b>{1}</b> Spielzeit.

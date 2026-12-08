@@ -702,6 +702,7 @@ Message/&InfusionNext=下一个
 Message/&InfusionNoneActive=没有生效中的灌注。
 Message/&InfusionReplace=替换这个
 Message/&InfusionReplaceTitle=所有灌注槽位均已使用
+Message/&LevelDownSpellInEffectDescription={1}生效期间，{0}无法降级：降级会移除施放{1}所用的法术列表，而该法术现在无法结束。请在{1}结束后再试。
 Message/&LevelDownTitle=降级
 Message/&LevelDownUnavailableDescription={0}无法在此降级：{1}级是在开始记录升级之前获得的（Finishing Business 1.6.1.0或更新版本会记录）。只能通过重新分配，从1级重建英雄，才能让{0}降得更低。
 Message/&LongRestWaitDescription=队伍今天已经进行过长休。等待<b>{0}</b>直到可以再次休息，然后进行长休？\n\n总共会经过<b>{1}</b>的游戏时间。

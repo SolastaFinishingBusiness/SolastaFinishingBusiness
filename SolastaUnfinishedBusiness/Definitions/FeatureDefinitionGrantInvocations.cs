@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using SolastaUnfinishedBusiness;
+using SolastaUnfinishedBusiness.Api.GameExtensions;
 using SolastaUnfinishedBusiness.Feats;
 using SolastaUnfinishedBusiness.Models;
 using SolastaUnfinishedBusiness.Patches;
@@ -174,20 +175,63 @@ internal class FeatureDefinitionGrantInvocations : FeatureDefinition
     // index in the hero's lists (RulesetEffectSpell.SerializeAttributes, SpellRepertoireIndex): removing the list
     // under a running spell would save that spell with index -1, and the spell would load without a repertoire.
     // Each spell is ended with the game's own TerminateSpell, which drops concentration on that spell, removes its
-    // conditions, light sources, item properties and proxies, and takes it out of SpellsCastByMe. It only changes
-    // state and rolls nothing, and the spells are taken in the order of SpellsCastByMe, so computers that hold the
-    // same hero and run this at the same tick end the same spells the same way.
-    // Unresolved: TerminateSpell can return without ending a spell, which then stays in SpellsCastByMe:
-    // - a spell that tracks an effect proxy which can trigger a power and hasn't been triggered yet: the game sets
-    //   the proxy's power off instead (IRulesetImplementationService.AutoTriggerProxy) and returns (IL_0063-008b);
-    // - while the hero is marked to keep concentration during a power use (TerminateSpell_Patch skips the call).
-    // Callers take the list off with RemoveRepertoireIfUnused, which leaves it on the hero in those cases.
+    // conditions, light sources, item properties and proxies, and takes it out of SpellsCastByMe.
+    // TerminateSpell does not end every spell (CanEndSpell lists the cases). For a spell that tracks an untriggered
+    // effect proxy it sets the proxy's power off instead (IRulesetImplementationService.AutoTriggerProxy), which
+    // starts an action on this computer through IGameLocationActionService.ExecuteInstantSingleAction; that action
+    // can roll dice (a Delayed Blast Fireball's detonation rolls its saving throws and damage). So this method is
+    // only the same on every computer of a multiplayer game when CanEndSpell holds for every spell it meets:
+    // - Level Down checks that before it calls this (LevelDownContext.FindSpellBlockingLevelDown) and refuses the
+    //   level down otherwise, so it never sets a proxy off;
+    // - the Party Editor's feat removal (RemoveFeatRepertoires) calls it unchecked. That path runs on one computer
+    //   only and sends nothing over the network, so it is out of step with the other computers in any case; a spell
+    //   it can't end stays in SpellsCastByMe, and RemoveRepertoireIfUnused then leaves the list on the hero.
     internal static void EndSpellsCastFrom(RulesetCharacterHero hero, RulesetSpellRepertoire repertoire)
     {
         foreach (var spell in hero.SpellsCastByMe.Where(x => x.SpellRepertoire == repertoire).ToArray())
         {
             hero.TerminateSpell(spell, true);
         }
+    }
+
+    // Returns the first spell, in the order of SpellsCastByMe, that the hero cast from the given spell list, that is
+    // still in effect and that TerminateSpell would not end (CanEndSpell), or null when every such spell can be
+    // ended. Reads state only.
+    internal static RulesetEffectSpell FindSpellThatCannotEnd(
+        RulesetCharacterHero hero, RulesetSpellRepertoire repertoire)
+    {
+        return hero.SpellsCastByMe.FirstOrDefault(x => x.SpellRepertoire == repertoire && !CanEndSpell(hero, x));
+    }
+
+    // Whether RulesetCharacter.TerminateSpell would end the given spell of the caster right now, worked out from the
+    // same conditions without changing anything. It would not in two cases:
+    // - the caster is marked to keep concentration during a power use: the mod's prefix on TerminateSpell
+    //   (RulesetCharacterPatcher.TerminateSpell_Patch) then skips the call for every spell of that caster;
+    // - the spell tracks an effect proxy whose definition can trigger a power and that hasn't been triggered yet:
+    //   the game sets the proxy's power off and returns before it ends the spell (TerminateSpell IL_0035-008b,
+    //   which walks TrackedEffectProxyGuids and looks each one up with RulesetEntity.TryGetEntity).
+    // Both read state every computer of a multiplayer game holds alike (the acting character's action marker, the
+    // spell's tracked proxies and their triggered flag), so computers that ask at the same tick get the same answer.
+    private static bool CanEndSpell(RulesetCharacter caster, RulesetEffectSpell spell)
+    {
+        if (CharacterActionExtensions.ShouldKeepConcentrationOnPowerUseOrSpend(caster))
+        {
+            return false;
+        }
+
+        foreach (var proxyGuid in spell.TrackedEffectProxyGuids)
+        {
+            if (RulesetEntity.TryGetEntity<RulesetCharacter>(proxyGuid, out var entity) &&
+                entity is RulesetCharacterEffectProxy
+                {
+                    EffectProxyDefinition.CanTriggerPower: true, HasBeenTriggered: false
+                })
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     // Takes a spell list off a hero unless a spell the hero cast from it is still in effect, and returns whether the
