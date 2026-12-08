@@ -414,9 +414,12 @@ public static partial class Tabletop2024Context
     // here). What the form holds itself is taken into the hero's counts now that both objects exist: a shared count
     // the game put on the form, and for a save from before the saved counts the form's old pool conditions. This
     // runs before the loaded game can be saved again, so the next save holds the form's uses in the hero's counts.
-    // Whether the hero's own PostLoad ran before or after this makes no difference: a save can hold something on a
-    // form only if it was made before the counts were saved with the hero, and such a hero is seeded under the
-    // rules in force without a conversion. Waits for the host's settings on an online client, like the hero's.
+    // For saves from released builds, whether the hero's own PostLoad ran before or after this makes no difference:
+    // such a save holds something on a form only if it was made before the counts were saved with the hero, and that
+    // hero is seeded under the rules in force without a conversion. A save from a development build that wrote the
+    // hero's counts while a 2014 use was still on the form is the exception: if the hero loads first under changed
+    // rules, it converts before the form's use is added, so a 2024 pool can show one use more than it should.
+    // Waits for the host's settings on an online client, like the hero's.
     internal static void LoadChannelDivinityForm(RulesetCharacterMonster form)
     {
         if (form.OriginalFormCharacter is RulesetCharacterHero hero && MultiplayerSessionContext.HostSettingsApplied)
@@ -754,7 +757,9 @@ public static partial class Tabletop2024Context
     // The 2024 counts are the prefix's projection: on a real rest those are the committed ones, on a simulated rest
     // what the hero would have, and nothing is written.
     // For a form standing in for a hero, the counts recovered are the hero's (the form's field is already back to
-    // what it held before the call), and the rows go in the form's list, the one the rest screen shows.
+    // what it held before the call), and the rows go in the form's own list. The rest screen's preview
+    // (RestModuleRecoverFeatures.Bind) simulates the rest on the heroes, not on their forms, so that list is not
+    // what the screen shows.
     internal static void RestChannelDivinityPools(
         RulesetCharacter character, RestType restType, bool simulate, ChannelDivinityRules.RestScope scope)
     {
