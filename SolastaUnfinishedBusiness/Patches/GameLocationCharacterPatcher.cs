@@ -51,15 +51,46 @@ public static class GameLocationCharacterPatcher
     // setting). CheckCharacterFooting is the one place the game decides a creature falls. While more of the pushes and
     // pulls of the action that moved a creature can still come, the check is put off, so it falls from where the last
     // of them leaves it. For any other creature, and with the setting off, the game's method runs as always.
+    //
+    //PATCH: Misty Step and Dimension Door into the air (issue #159, AirTeleportContext, a setting). A creature such a
+    // cast sends to an air cell is held until the cast is over: its check is asked first and, while held, skipped
+    // and remembered. When that remembered check was handed to the push deferral (a push of another action was
+    // still to come), the check that finally runs here is given what the remembered one was asked with: Feather
+    // Fall through the argument, and Pushed raised for the length of the game's method. The finalizer runs when the
+    // game's method has returned or thrown: it puts Pushed back and only then lets saving go on.
     [HarmonyPatch(typeof(GameLocationCharacter), nameof(GameLocationCharacter.CheckCharacterFooting))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
     [UsedImplicitly]
     public static class CheckCharacterFooting_Patch
     {
         [UsedImplicitly]
-        public static bool Prefix(GameLocationCharacter __instance, bool forceFeatherFall)
+        public static bool Prefix(GameLocationCharacter __instance, ref bool forceFeatherFall, out object __state)
         {
-            return ForcedMovementFallContext.BeforeFootingCheck(__instance, forceFeatherFall);
+            __state = null;
+
+            if (!AirTeleportContext.BeforeFootingCheck(__instance, forceFeatherFall))
+            {
+                return false;
+            }
+
+            var runs = ForcedMovementFallContext.BeforeFootingCheck(__instance, ref forceFeatherFall, out var adopted);
+
+            // boxed only in the rare case there is something to undo
+            if (adopted.Character != null)
+            {
+                __state = adopted;
+            }
+
+            return runs;
+        }
+
+        [UsedImplicitly]
+        public static void Finalizer(object __state)
+        {
+            if (__state is ForcedMovementFallContext.AdoptedCheck adopted)
+            {
+                ForcedMovementFallContext.AfterAdoptedFootingCheck(adopted);
+            }
         }
     }
 

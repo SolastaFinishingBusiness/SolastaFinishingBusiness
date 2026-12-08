@@ -181,6 +181,20 @@ public static class GameLocationActionManagerPatcher
         {
             ForcedMovementFallContext.ResultingActionsQueued(__instance, action);
         }
+
+        //PATCH: Misty Step and Dimension Door into the air (issue #159, AirTeleportContext, a setting). The creatures
+        // such a cast sent to air cells are held from falling until here: the cast's whole Execute has run, and the
+        // game's method has done its bookkeeping (the cast's resulting actions queued, the caster's next action
+        // announced but not stepped; UpdateImpl only runs it when its loop goes back, which it does when
+        // newChainStarted is set). The footing checks that were skipped are made now, caster first. A fall that
+        // starts here stops the creature's actions as any fall does, and newChainStarted is set if that put another
+        // chain in the place of the caster's, so the loop advances the chain now running once.
+        [UsedImplicitly]
+        public static void Postfix(
+            GameLocationActionManager __instance, CharacterAction action, ref bool newChainStarted)
+        {
+            AirTeleportContext.AfterActionFinished(__instance, action, ref newChainStarted);
+        }
     }
 
     //PATCH: falls put off until an action's last push or pull (issue #39, ForcedMovementFallContext). The game stops
@@ -222,6 +236,10 @@ public static class GameLocationActionManagerPatcher
         public static void Postfix(GameLocationActionManager __instance)
         {
             ForcedMovementFallContext.AfterActionUpdate(__instance);
+
+            //PATCH: Misty Step and Dimension Door into the air (issue #159): lets go the arrivals of a cast that
+            // was dropped without being finished, after the push deferral has made the checks it took over
+            AirTeleportContext.AfterActionUpdate(__instance);
         }
     }
 

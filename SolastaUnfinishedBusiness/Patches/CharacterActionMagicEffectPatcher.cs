@@ -271,6 +271,10 @@ public static class CharacterActionMagicEffectPatcher
 
             actionMagicEffect.ForceApplyConditionOrLightOnSelf();
 
+            //PATCH: Misty Step and Dimension Door into the air (issue #159, AirTeleportContext, a setting): the
+            // creatures about to arrive on air cells are held from falling until the cast is over
+            AirTeleportContext.BeforeApply(actionMagicEffect, service);
+
             for (var index = 0; index < actionMagicEffect.ActionParams.Positions.Count; ++index)
             {
                 var position = actionMagicEffect.ActionParams.Positions[index];
