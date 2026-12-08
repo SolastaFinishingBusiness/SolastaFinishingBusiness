@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace SolastaUnfinishedBusiness.Models;
@@ -24,6 +25,16 @@ namespace SolastaUnfinishedBusiness.Models;
 // the item into a slot that is in no bag: gone from the bag and from the next save. A bag that never shrinks during
 // play can't do that. The cost is that a bag may show extra empty rows until the next load.
 // Single player keeps the game's behaviour: every fit sets the exact count.
+//
+// When the fit after an item change runs (multiplayer): the game queues a bag on every equip, release and stack change
+// (RulesetItemFactoryManager.DeferredFitSlotsToContent) and fits the queued bags from its own fixed update
+// (UpdateImpl). Item changes themselves run in network commands, from NetworkingManager's fixed update, a separate
+// callback, and nothing ties the two together across computers. One computer could fit between two commands that
+// another fits after both: the counts end equal, but the new slots' IDs could go to different bags or in another order.
+// So in multiplayer the bags an item command queued are fitted when that command ends (EnterCommand / ExitCommand
+// around the command's network coroutine), in the order they were queued, on every computer at the same point of the
+// same command. Item changes made outside those commands (rules effects, rests, summons) are still fitted by the game's
+// deferred fit; their records say "deferred".
 internal static class InventorySlotsContext
 {
     // Fit sources, as written to the [ObjectIds] inventory records.
@@ -32,6 +43,41 @@ internal static class InventorySlotsContext
     internal const string SourceConstructor = "ctor";
     internal const string SourceDeferred = "deferred";
     internal const string SourceOther = "other";
+    internal const string SourceCommandPrefix = "command:";
+
+    // The network commands that can change a bag, by the name of their NetworkingManager coroutine without "Async"
+    // (NetworkingManager.<name>Async is what runs on every computer when the command's message arrives). None of
+    // these coroutines yields: each runs whole in one MoveNext call, so "the end of MoveNext" is the end of the
+    // command. AssignClassLevel is here for the mod's own class equipment grant at a level-up
+    // (LevelUpHelper.GrantItemsIfRequired); ScribeScroll, LearnRitual and SwitchWeaponConfiguration only spend, destroy
+    // or move wielded items, and are listed so that every item command fits at the same point.
+    internal static readonly string[] ItemCommands =
+    [
+        "EquipItem", "EquipItemInContainer", "UnequipItem", "UnequipItemInContainer", "ReleaseItem", "StoreItem",
+        "AddContainerSubItem", "AddGroundContainerSubItem", "LootItemFromContainer", "LootAllFromContainer",
+        "LootItemAtPosition", "LootItemAtPositionByCharacter", "GrantItem", "GrantScavengerItem",
+        "GrantDraggedItemOnHeroIFN", "SplitItemAndHandleStacks", "ChangeItemStackCount", "DropItem", "DestroyItem",
+        "ItemSelected", "CancelSaleOrder", "ClearMerchantSaleOrders", "ExecuteMerchantTransaction", "AttuneItem",
+        "DefineWieldedItemsConfiguration", "ReorderContainer", "RedeemItem", "AssignClassLevel", "ScribeScroll",
+        "LearnRitual", "SwitchWeaponConfiguration"
+    ];
+
+    // The bags queued for a fit by the item command running now, in the order they were first queued.
+    private static readonly List<RulesetContainer> CommandBags = [];
+
+    // How many item commands are running inside each other (0: none). Only the outermost one's end fits the bags.
+    private static int _commandDepth;
+
+    // the outermost running command's name, for the records
+    private static string _commandName;
+
+#if FB_DEVELOPMENT
+    // Development builds only, set from the mod menu's Logging tab and never saved: the next item command that queues
+    // a bag throws right after queuing it. For checking that a command that throws leaves nothing open: the bag is
+    // still fitted, and the next command starts clean. It breaks that command on this computer, so it desyncs a
+    // multiplayer game on purpose.
+    internal static bool DevThrowInNextItemCommand;
+#endif
 
     // The game methods a fit can be called from, innermost last. A list and not a single value because they nest:
     // loading a bag loads its items, and reordering a bag runs inside a network command.
@@ -89,6 +135,128 @@ internal static class InventorySlotsContext
         }
 
         container.ContainerContentModified?.Invoke();
+    }
+
+    // An item command's network coroutine starts running (the prefix of its MoveNext).
+    internal static void EnterCommand(string name)
+    {
+        if (_commandDepth == 0)
+        {
+            _commandName = name;
+        }
+
+        _commandDepth++;
+    }
+
+    // The item command's coroutine returned or threw (the finalizer of its MoveNext, which runs in both cases). When
+    // the outermost command ends, the bags it queued are fitted, in the order they were queued.
+    // The command is marked as over before any fit runs: a fit tells the bag's listeners (open panels and whatever they
+    // do), and nothing they trigger may be taken for part of this command.
+    internal static void ExitCommand()
+    {
+        // 0: NetworkingManager.ResetTick discarded the command while it ran (DiscardCommand)
+        if (_commandDepth == 0)
+        {
+            return;
+        }
+
+        _commandDepth--;
+
+        if (_commandDepth > 0)
+        {
+            return;
+        }
+
+        var name = _commandName;
+
+        _commandName = null;
+
+        if (CommandBags.Count == 0)
+        {
+            return;
+        }
+
+        var bags = CommandBags.ToArray();
+
+        CommandBags.Clear();
+
+        foreach (var bag in bags)
+        {
+            try
+            {
+                FitAfterCommand(bag, name);
+            }
+            catch (Exception e)
+            {
+                // one bag's fit failing mustn't keep the others from being fitted, nor hide the command's own exception
+                Main.Error($"inventory fit after {name} failed for bag {bag?.Guid}: {e}");
+            }
+        }
+    }
+
+    // The game queues a bag for its deferred fit (the prefix of RulesetItemFactoryManager.DeferredFitSlotsToContent).
+    // Inside an item command in multiplayer the bag is also noted for the command's own fit. It is noted before the
+    // game checks its own list, so a bag some earlier rules effect had already queued there is still fitted when the
+    // command ends.
+    internal static void NoteDeferredFit(RulesetContainer container)
+    {
+        if (_commandDepth == 0 || container == null || !Global.IsMultiplayer)
+        {
+            return;
+        }
+
+        if (!CommandBags.Contains(container))
+        {
+            CommandBags.Add(container);
+        }
+
+#if FB_DEVELOPMENT
+        if (!DevThrowInNextItemCommand)
+        {
+            return;
+        }
+
+        DevThrowInNextItemCommand = false;
+
+        throw new InvalidOperationException(
+            $"development test: forced failure in item command {_commandName} after it queued bag {container.Guid}");
+#endif
+    }
+
+    // NetworkingManager.ResetTick clears its list of pending command coroutines without running them to their end, so
+    // a command could be dropped; whatever was noted for it is dropped with it.
+    internal static void DiscardCommand()
+    {
+        _commandDepth = 0;
+        _commandName = null;
+        CommandBags.Clear();
+    }
+
+    // Fits one bag an item command queued, then takes it off the game's own list.
+    private static void FitAfterCommand(RulesetContainer container, string command)
+    {
+        var entities = ServiceRepository.GetService<IRulesetEntityService>();
+
+        // Only a bag whose ID is still registered. The game's deferred fit also fits bags without an ID; those never
+        // give their slots IDs, so they are left on the game's list for its own fit. A bag unregistered meanwhile
+        // (its owner or chest is gone) is skipped by the game too.
+        if (container.Guid == 0 || entities == null || !entities.RulesetEntities.ContainsKey(container.Guid))
+        {
+            return;
+        }
+
+        Fit(container, SourceCommandPrefix + command);
+
+        // Off the game's list, so its deferred fit doesn't fit this bag again at the place the bag had in that list:
+        // a rules-side change to the bag between now and then could raise the target, and the fit would then happen
+        // at a point that may differ between computers. A later change queues the bag again, at the list's end, like
+        // any other. Not while the game is walking that list (a command run from inside its deferred fit): the game
+        // clears the list itself right after.
+        if (!Callers.Contains(SourceDeferred) &&
+            ServiceRepository.GetService<IRulesetItemFactoryService>() is RulesetItemFactoryManager factory)
+        {
+            factory.dirtyContainers.Remove(container);
+        }
     }
 
     // Called by the prefix of each patched caller.

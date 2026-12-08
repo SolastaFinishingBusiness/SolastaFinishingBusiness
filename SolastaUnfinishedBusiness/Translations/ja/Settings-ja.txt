@@ -130,6 +130,7 @@ ModUi/&DungeonMakerUninstallWarning=• <b><color=#C04040E0>警告:</color></b> 
 ModUi/&AllowAllPlayersOnNarrativeSequences=<i>+ ナラティブ シーケンスですべてのプレイヤーを許可する</i>
 ModUi/&DisableCutsceneHeightOrderSmallParties=カットシーンで4人以下のパーティーはゲーム本来の並び順を維持する <i><color=#F0DAA0>[オフの場合、すべてのパーティーが身長順に並び、最も背の低いキャラクターが前列中央に立ちます]</color></i>
 ModUi/&DevCutsceneHeroLimit=開発版: カットシーンの英雄 <i><color=#F0DAA0>[パーティーの最初のN人だけが参加します。0 = 全員。保存されません]</color></i>
+ModUi/&DevThrowInNextItemCommand=開発版: 次のアイテムコマンドを失敗させる <i><color=#F0DAA0>[バッグを変更する次のインベントリコマンドが、バッグを登録した直後にエラーを発生させます（何も開いたまま残らないことの確認用）。マルチプレイでは同期がずれます。保存されません]</color></i>
 ModUi/&AllowAlliesToPerceiveRangerGloomStalkerInNaturalDarkness=自然の暗闇にいるときに味方が<b>GloomStalker</b>を感知できるようにする
 ModUi/&AllowAnyClassToWearSylvanArmor=どのクラスでも <color=#D89555>シルヴァンアーマー</color> または <color=#D89555>ライトブリンガー服</color> を着用できるようにします
 ModUi/&AllowBladeCantripsToUseReach=<color=#D89555>ブレード・カントリップ</color>が5フィートではなくリーチを使用できるようにする

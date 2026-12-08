@@ -130,6 +130,7 @@ ModUi/&DungeonMakerUninstallWarning=• <b><color=#C04040E0>AVERTISSEMENT :</col
 ModUi/&AllowAllPlayersOnNarrativeSequences=<i>+ Autoriser tous les joueurs sur les séquences narratives</i>
 ModUi/&DisableCutsceneHeightOrderSmallParties=Conserver l'ordre du jeu pour les groupes de 4 ou moins dans les cinématiques <i><color=#F0DAA0>[sinon, chaque groupe se place par taille, les plus petits au centre du premier rang]</color></i>
 ModUi/&DevCutsceneHeroLimit=Version de développement : héros des cinématiques <i><color=#F0DAA0>[seuls les N premiers membres du groupe y participent ; 0 = tous ; non enregistré]</color></i>
+ModUi/&DevThrowInNextItemCommand=Version de développement : faire échouer la prochaine commande d'objet <i><color=#F0DAA0>[la prochaine commande d'inventaire qui modifie un sac déclenche une erreur après l'avoir mis en file, pour vérifier que rien ne reste ouvert ; désynchronise une partie multijoueur ; non enregistré]</color></i>
 ModUi/&AllowAlliesToPerceiveRangerGloomStalkerInNaturalDarkness=Permettre aux alliés de percevoir <b>GloomStalker</b> lorsqu'ils sont dans l'obscurité naturelle
 ModUi/&AllowAnyClassToWearSylvanArmor=Autoriser n'importe quelle classe à porter une <color=#D89555>armure sylvestre</color> ou des <color=#D89555>vêtements de porteur de lumière</color>
 ModUi/&AllowBladeCantripsToUseReach=Autoriser les <color=#D89555>sorties de lame</color> à utiliser la portée au lieu de 1,50 m
