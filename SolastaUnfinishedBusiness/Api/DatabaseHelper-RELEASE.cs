@@ -858,6 +858,9 @@ internal static partial class DatabaseHelper
         internal static EffectProxyDefinition ProxyDaylight { get; } =
             GetDefinition<EffectProxyDefinition>("ProxyDaylight");
 
+        internal static EffectProxyDefinition ProxySpiritualWeapon { get; } =
+            GetDefinition<EffectProxyDefinition>("ProxySpiritualWeapon");
+
         internal static EffectProxyDefinition ProxyEntangle { get; } =
             GetDefinition<EffectProxyDefinition>("ProxyEntangle");
 

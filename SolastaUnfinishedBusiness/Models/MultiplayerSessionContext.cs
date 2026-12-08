@@ -763,6 +763,8 @@ internal static class MultiplayerSessionContext
         Tabletop2024Context.SwitchRangerSpellCastingAtOne();
         // sets the Paladin's caster progression, which sizes spell slots and the spell points pool
         Tabletop2024Context.SwitchPaladinSpellCastingAtOne();
+        // rebuilds the move modes of spectral weapons on the map if "move through walls" differs (issue #163)
+        SpectralWeaponContext.SyncSetting();
     }
 
     // what to save when the mod menu closes: never the host's copy

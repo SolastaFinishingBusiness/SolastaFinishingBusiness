@@ -59,6 +59,7 @@ internal static class BootContext
         CharacterExportContext.Load();
         DungeonMakerContext.Load();
         CampaignsContext.Load();
+        SpectralWeaponContext.Load();
         InputContext.Load();
         MultiplayerTurnSpeedContext.Load();
 

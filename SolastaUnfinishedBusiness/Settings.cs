@@ -164,6 +164,11 @@ public class Settings : UnityModManager.ModSettings
     // Eldritch Blast beam). Off: as the game does it, where only the first push of a cast moves the creature. On by
     // default.
     public bool PushOrPullOncePerHit { get; set; } = true;
+
+    // Issue #163: Spiritual Weapon, Arcane Sword and Soul Blade's pact weapon move through walls and solid
+    // obstacles, and may stop inside them (SpectralWeaponContext). Off: the game's own movement, except that a weapon
+    // already inside solid may still move out. On by default.
+    public bool SpectralWeaponsMoveThroughWalls { get; set; } = true;
     public bool CombineConcentrationChecks { get; set; } = true;
     public bool NoConcentrationChecksFromWildShapeDamage { get; set; }
     public bool NoConcentrationChecksFromTemporaryHitPoints { get; set; }

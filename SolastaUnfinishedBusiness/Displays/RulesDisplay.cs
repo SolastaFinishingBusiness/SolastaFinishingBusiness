@@ -508,6 +508,14 @@ internal static class RulesDisplay
             Main.Settings.PushOrPullOncePerHit = toggle;
         }
 
+        // spectral weapons through walls (issue #163): applies at once, to the weapons already on the map too
+        toggle = Main.Settings.SpectralWeaponsMoveThroughWalls;
+        if (UI.Toggle(Gui.Localize("ModUi/&SpectralWeaponsMoveThroughWalls"), ref toggle, UI.AutoWidth()))
+        {
+            Main.Settings.SpectralWeaponsMoveThroughWalls = toggle;
+            SpectralWeaponContext.SyncSetting();
+        }
+
         // read while damage is applied (ConcentrationDamageContext): no restart, no switch function
         toggle = Main.Settings.CombineConcentrationChecks;
         if (UI.Toggle(Gui.Localize("ModUi/&CombineConcentrationChecks"), ref toggle, UI.AutoWidth()))
