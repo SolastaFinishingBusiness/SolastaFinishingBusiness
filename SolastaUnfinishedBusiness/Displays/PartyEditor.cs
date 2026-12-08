@@ -308,14 +308,17 @@ public static class PartyEditor
                                     {
                                         chr.TrainFeats([feat]);
 
-                                        // a feat that grants invocations (Fey Teleportation, Touched Magic)
-                                        // brings them and the spell list they cast from, as at a level-up
-                                        // (LevelUpHelper.GrantCustomFeaturesFromFeats); the list goes first, as an
-                                        // invocation casting a feat spell is matched to it. Their powers come
-                                        // from the GrantPowers call below. Any other feat's spell list is left to
-                                        // the level-up that picks its spells: one made here would stay on the
-                                        // hero after the feat is removed, and a later level-up would add a second.
+                                        // TrainFeats only records the feat, so what a level-up adds for it is
+                                        // added here. First its spell lists that hold no player choice: the one
+                                        // the invocations of Fey Teleportation or Touched Magic cast from, which
+                                        // goes before them as an invocation casting a feat spell is matched to
+                                        // it, and a fixed-list one (Dark Elf Magic) with all its spells. A list
+                                        // the hero already has is reused. A spell list whose spells are picked
+                                        // at a level-up (Magic Initiate) is not made: the feat's spells then need
+                                        // that level-up. The invocations' powers come from the GrantPowers call
+                                        // below.
                                         FeatureDefinitionGrantInvocations.EnsureFeatRepertoires(chr, feat);
+                                        FeatureDefinitionGrantInvocations.GrantFixedFeatSpells(chr, feat);
 
                                         var granted = FeatureDefinitionGrantInvocations
                                             .GetGrantedInvocations(feat).ToList();
@@ -357,23 +360,11 @@ public static class PartyEditor
                                             FeatureDefinitionGrantInvocations.RemoveInvocation(chr, invocation);
                                         }
 
-                                        // a feat granting invocations takes its spell list with it, unless another
-                                        // trained feat gives the same one or a spell still in effect was cast from
-                                        // it (the effect keeps a reference to the repertoire for its save DC). Other
+                                        // the spell lists made with the feat (the invocations' one, a fixed
+                                        // list) go with it, unless another trained feat gives the same one;
+                                        // spells still in effect that the hero cast from such a list end. Other
                                         // feats' spell lists hold the spells chosen at level-up, so they stay.
-                                        if (FeatureDefinitionGrantInvocations.GetGrantedInvocations(feat).Any())
-                                        {
-                                            foreach (var castSpell in feat.Features
-                                                         .OfType<FeatureDefinitionCastSpell>()
-                                                         .Where(x => !chr.TrainedFeats
-                                                             .SelectMany(f => f.Features)
-                                                             .Contains(x)))
-                                            {
-                                                chr.SpellRepertoires.RemoveAll(r =>
-                                                    r.SpellCastingFeature == castSpell &&
-                                                    chr.SpellsCastByMe.All(e => e.SpellRepertoire != r));
-                                            }
-                                        }
+                                        FeatureDefinitionGrantInvocations.RemoveFeatRepertoires(chr, feat);
 
                                         foreach (var power in feat.Features.OfType<FeatureDefinitionPower>())
                                         {

@@ -905,17 +905,16 @@ internal static class LevelUpHelper
 
             foreach (var feat in pair.Value)
             {
-                // a feat that grants invocations gets its spell list only if the hero has none for it yet: one can
-                // be left from the Party Editor, which keeps the list of a removed feat while a spell cast from it
-                // is still in effect. GrantSpellRepertoire would append a second list for the same feature.
-                if (FeatureDefinitionGrantInvocations.GetGrantedInvocations(feat).Any())
-                {
-                    FeatureDefinitionGrantInvocations.EnsureFeatRepertoires(hero, feat);
+                // a spell list that holds no player choice (a feat granting invocations, a fixed-list feat) is made
+                // only if the hero has none for that feature yet: a hero can have one without the feat (the Party
+                // Editor keeps it in one case, see FeatureDefinitionGrantInvocations.RemoveFeatRepertoires), and
+                // GrantSpellRepertoire would append a second list for the same feature. A fixed-list one, new or
+                // reused, is filled by GrantSpellsOrCantripsFromFeatCastSpell later in this level-up.
+                FeatureDefinitionGrantInvocations.EnsureFeatRepertoires(hero, feat);
 
-                    continue;
-                }
-
-                foreach (var castSpell in feat.Features.OfType<FeatureDefinitionCastSpell>())
+                foreach (var castSpell in feat.Features
+                             .OfType<FeatureDefinitionCastSpell>()
+                             .Where(x => !FeatureDefinitionGrantInvocations.IsAutomaticFeatSpellList(feat, x)))
                 {
                     hero.GrantSpellRepertoire(castSpell, null, null, null);
                 }

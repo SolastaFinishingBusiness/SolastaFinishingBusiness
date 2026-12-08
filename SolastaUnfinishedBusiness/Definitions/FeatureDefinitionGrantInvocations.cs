@@ -72,23 +72,32 @@ internal class FeatureDefinitionGrantInvocations : FeatureDefinition
             .SelectMany(x => x.Invocations);
     }
 
-    // Gives a hero the spell list (repertoire) of each spellcasting feature carried by a feat that grants invocations,
-    // unless the hero already has one for that feature, and returns the ones it made. Those feats' invocations cast
-    // their spells from that list (Fey Teleportation, Touched Magic: ValidateRepertoireForAutoprepared
-    // .HasSpellCastingFeature), which is empty and holds no player choices, so it can be made at any time. A feat that
-    // grants no invocations is left alone: its list holds the spells picked when the feat was taken at a level-up.
-    // RulesetCharacter.GrantSpellRepertoire has no check of its own and appends a new list on every call, so the check
-    // here is what keeps a hero from getting a second list for the same feature.
+    // Whether a feat's spellcasting feature has a spell list (repertoire) that holds no player choice, so that it can be
+    // made and removed outside a level-up:
+    // - the feature of a feat that grants invocations (Fey Teleportation, Touched Magic): the invocations cast their
+    //   spells from that list (ValidateRepertoireForAutoprepared.HasSpellCastingFeature), which itself stays empty;
+    // - a fixed-list feature (Dark Elf Magic): its cantrips and spells are all the entries of its spell list.
+    // Any other feat feature (Magic Initiate, Wood Elf Magic's cantrip) holds spells picked when the feat is taken at
+    // a level-up, and is left to that level-up.
+    internal static bool IsAutomaticFeatSpellList(FeatDefinition feat, FeatureDefinitionCastSpell castSpell)
+    {
+        return castSpell.SpellKnowledge == RuleDefinitions.SpellKnowledge.FixedList ||
+               GetGrantedInvocations(feat).Any();
+    }
+
+    // Gives a hero the spell list of each automatic spellcasting feature of a feat (IsAutomaticFeatSpellList), unless
+    // the hero already has one for that feature, and returns the ones it made. RulesetCharacter.GrantSpellRepertoire
+    // has no check of its own and appends a new list on every call, so the check here is what keeps a hero from
+    // getting a second list for the same feature. A new list is empty: a fixed-list one gets its spells from
+    // GrantFixedFeatSpells, or from the level-up that takes the feat
+    // (LevelUpHelper.GrantSpellsOrCantripsFromFeatCastSpell).
     internal static List<RulesetSpellRepertoire> EnsureFeatRepertoires(RulesetCharacterHero hero, FeatDefinition feat)
     {
         var added = new List<RulesetSpellRepertoire>();
 
-        if (!GetGrantedInvocations(feat).Any())
-        {
-            return added;
-        }
-
-        foreach (var castSpell in feat.Features.OfType<FeatureDefinitionCastSpell>())
+        foreach (var castSpell in feat.Features
+                     .OfType<FeatureDefinitionCastSpell>()
+                     .Where(x => IsAutomaticFeatSpellList(feat, x)))
         {
             if (hero.SpellRepertoires.Any(x => x.SpellCastingFeature == castSpell))
             {
@@ -106,6 +115,70 @@ internal class FeatureDefinitionGrantInvocations : FeatureDefinition
         }
 
         return added;
+    }
+
+    // Teaches the hero's spell lists of a feat's fixed-list features every cantrip and spell of the feature's spell
+    // list, as the level-up that takes the feat does (LevelUpHelper.GrantSpellsOrCantripsFromFeatCastSpell). Nothing
+    // else fills such a list: the repertoire's constructor leaves its known cantrips and spells empty, and a
+    // fixed-list repertoire only offers what it knows (RulesetSpellRepertoire.HasKnowledgeOfSpell). An entry the list
+    // already knows is skipped, as RulesetSpellRepertoire.GrantCantrip and GrantSpell add without looking.
+    internal static void GrantFixedFeatSpells(RulesetCharacterHero hero, FeatDefinition feat)
+    {
+        foreach (var castSpell in feat.Features
+                     .OfType<FeatureDefinitionCastSpell>()
+                     .Where(x => x.SpellKnowledge == RuleDefinitions.SpellKnowledge.FixedList))
+        {
+            foreach (var repertoire in hero.SpellRepertoires.Where(x => x.SpellCastingFeature == castSpell))
+            {
+                foreach (var spell in castSpell.SpellListDefinition.SpellsByLevel.SelectMany(x => x.Spells))
+                {
+                    if (spell.SpellLevel == 0)
+                    {
+                        if (!repertoire.KnownCantrips.Contains(spell))
+                        {
+                            repertoire.GrantCantrip(spell);
+                        }
+                    }
+                    else if (!repertoire.KnownSpells.Contains(spell))
+                    {
+                        repertoire.GrantSpell(spell);
+                    }
+                }
+            }
+        }
+    }
+
+    // Takes the spell lists of a feat's automatic spellcasting features (IsAutomaticFeatSpellList) off a hero that no
+    // longer has the feat, for a removal outside a level-up. A feature another trained feat also carries keeps its
+    // list. Spells the hero cast from a list and that are still in effect are ended first, with the game's own
+    // TerminateSpell (it drops concentration on that spell, removes its conditions and takes it out of SpellsCastByMe):
+    // an active spell holds its repertoire for its save DC and is saved with the repertoire's index in the hero's
+    // lists (RulesetEffectSpell.SerializeAttributes, SpellRepertoireIndex), so the list could not go while the spell
+    // runs, and a list kept for it would stay on the hero after the spell ends, with nothing left to remove it.
+    // Unresolved: TerminateSpell returns without ending a spell that tracks an effect proxy which can trigger a power
+    // and hasn't been triggered yet (IL_0063-008b). A list such a spell was cast from is kept, and then stays.
+    internal static void RemoveFeatRepertoires(RulesetCharacterHero hero, FeatDefinition feat)
+    {
+        foreach (var castSpell in feat.Features
+                     .OfType<FeatureDefinitionCastSpell>()
+                     .Where(x => IsAutomaticFeatSpellList(feat, x) &&
+                                 !hero.TrainedFeats.SelectMany(f => f.Features).Contains(x)))
+        {
+            foreach (var repertoire in hero.SpellRepertoires
+                         .Where(x => x.SpellCastingFeature == castSpell)
+                         .ToArray())
+            {
+                foreach (var spell in hero.SpellsCastByMe.Where(x => x.SpellRepertoire == repertoire).ToArray())
+                {
+                    hero.TerminateSpell(spell, true);
+                }
+
+                if (hero.SpellsCastByMe.All(x => x.SpellRepertoire != repertoire))
+                {
+                    hero.SpellRepertoires.Remove(repertoire);
+                }
+            }
+        }
     }
 
     // Gives a loaded hero every invocation its trained feats grant but it doesn't have, as a feat taken at a multiplayer
