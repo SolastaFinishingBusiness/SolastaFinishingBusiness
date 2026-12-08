@@ -9,7 +9,11 @@ namespace SolastaUnfinishedBusiness.Models;
 // checks (Tests/AreaTurnLimitChecks) can compile this file alone against the game's assembly.
 //
 // A combat turn is identified by the battle's round and the turn owner's guid (0 when the battle has no active
-// contender). Both are part of the battle's saved state and identical on every computer.
+// contender). Both are part of the battle's saved state and identical on every computer. That key alone can't tell
+// two turns apart when a creature has more than one turn in a round (extra initiative entries, as Thief's Reflexes
+// and Time Stop add): both have the same round and owner. So the allowances also end when a turn starts, which
+// the record's holder does by clearing it (AreaTurnLimitContext.TurnStarting); the key covers what lies between
+// turns, where the battle has no turn owner.
 internal sealed class AreaTurnLimitRecord
 {
     // Element names. On disk each is looked up by name, so a save written without the record still loads; over the
@@ -35,7 +39,8 @@ internal sealed class AreaTurnLimitRecord
 
     // Whether the target's allowance for this turn is still free. A free allowance is taken by this call, before
     // anything is rolled, so a successful save, an immunity or zero damage uses it like a failed save does.
-    // A new turn (another round or another owner) frees every allowance first.
+    // Another round or another owner than the recorded one frees every allowance first. A new turn of the same
+    // owner in the same round is not seen here: the record must have been cleared when that turn started.
     internal bool TryUse(int round, ulong owner, ulong target, bool entryOnly)
     {
         if (round != Round || owner != Owner)

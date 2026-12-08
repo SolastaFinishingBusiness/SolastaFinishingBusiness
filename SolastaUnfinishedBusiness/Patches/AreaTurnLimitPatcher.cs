@@ -295,6 +295,22 @@ public static class AreaTurnLimitPatcher
         }
     }
 
+    [HarmonyPatch(typeof(GameLocationCharacter), nameof(GameLocationCharacter.StartBattleTurn))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class StartBattleTurn_Patch
+    {
+        //PATCH: once per turn for area effects: a turn that starts frees every allowance. A prefix, as the method
+        // itself applies the areas the creature stands in; first, so that anything another prefix on this method
+        // sets off already belongs to the new turn.
+        [HarmonyPriority(Priority.First)]
+        [UsedImplicitly]
+        public static void Prefix(GameLocationCharacter __instance)
+        {
+            AreaTurnLimitContext.TurnStarting(__instance);
+        }
+    }
+
     [HarmonyPatch(typeof(GameLocationBattle), nameof(GameLocationBattle.IntroduceNewContender))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
     [UsedImplicitly]

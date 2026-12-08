@@ -322,6 +322,38 @@ internal static class AreaTurnLimitContext
 
     #region The turn key's upkeep
 
+    // A combat turn starts: GameLocationCharacter.StartBattleTurn, called before that method applies the areas the
+    // creature stands in (its RefreshEffectsForBattleTurnStart). Every allowance ends here, so the turn's first
+    // application is never refused because of an earlier turn.
+    //
+    // The records' own turn key (round and owner) can't do this alone. A creature with a second initiative entry
+    // in the round (Thief's Reflexes, Time Stop) starts a turn with the same round and owner as its previous one,
+    // and unless some application in between happened to move the key, the earlier turn's allowances would still
+    // count; whether one did would also differ after a reload, as a save holds only the current turn's records.
+    //
+    // The game starts a turn in two places, GameLocationBattle.NextTurn and StartFirstTurnOfRound, both through
+    // this method on the battle's active contender. What must not end the allowances doesn't come through here:
+    // - loading a save made in the middle of a turn resumes it with ResumeBattleTurn (GameLocationBattle.Resume);
+    // - a shape change swaps the active contender in IntroduceNewContender (ContenderReplaced);
+    // - a legendary action runs between two turns without starting one.
+    // The method also calls itself for each effect proxy the creature controls, after the creature's own areas
+    // were applied; those calls aren't for the turn's owner and are left out, or they would free the allowance
+    // the owner has just used.
+    internal static void TurnStarting(GameLocationCharacter character)
+    {
+        if (character == null || !ReferenceEquals(Gui.Battle?.ActiveContenderIgnoringLegendary, character))
+        {
+            return;
+        }
+
+        Records.Clear();
+
+        if (IsLogOn)
+        {
+            Log($"turn of {character.Name}[{character.Guid}] starts: allowances cleared");
+        }
+    }
+
     // A contender replaced another one (a shape change): GameLocationBattle.IntroduceNewContender, which also makes
     // the replacement the active contender when the replaced one was, without starting a turn. The replaced
     // creature's allowances, and the turn if it owned it, pass to the replacement on every record.
@@ -370,7 +402,8 @@ internal static class AreaTurnLimitContext
     // After a Spell/Power effect's own elements: writes or reads the effect's record (AreaTurnLimitRecord.Serialize
     // has the format). A save made in the middle of a turn so keeps the allowances already used in that turn, on
     // disk for a reload and for a player who rejoins, and over the network wherever the game sends an effect.
-    // Only a record of the battle's current turn is written: any other one is reset by its next use anyway.
+    // Only a record of the battle's current turn is written. Records are cleared when a turn starts, so another
+    // key can only be left from before the battle lost its turn owner, and such a record is reset by its next use.
     internal static void SerializeRecord(RulesetEffect effect, IElementsSerializer serializer)
     {
         if (serializer is not BinarySerializer binary)
