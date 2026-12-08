@@ -22,7 +22,7 @@ internal static class PerceptionContext
 {
     private const string CommandMarker = "FBPerception:";
     private const int PairsPerCommand = 64;
-    private const int DiagnosticLimit = 512;
+    private const int DiagnosticLimit = 128;
     private const int AiMaxDecisions = 3; // decisions that may ask for new checks, before a last one that uses them
     private const float AiMaxWaitSeconds = 3f; // then the host rolls what is still missing itself
     private const ulong AiBatchTicks = 2; // network ticks of 50 ms: the AI's requests go out in windows of about 100 ms
@@ -104,11 +104,9 @@ internal static class PerceptionContext
         Ledger.TryResolve(sensor.Guid, target.Guid, CurrentPhase, () => (int)RollOutcome.Success, out _);
     }
 
-    // the close-range roll, called by MyIsCellPerceivedByCharacter once ordinary senses failed and the pair is eligible;
-    // detail, when given, adds the caller's view of the check (cell, lighting, conditions) to the roll's log line
+    // the close-range roll, called by MyIsCellPerceivedByCharacter once ordinary senses failed and the pair is eligible
     internal static RollOutcome Resolve(
-        GameLocationCharacter sensor, GameLocationCharacter target, int dc, AdvantageType advantage,
-        Func<string> detail = null)
+        GameLocationCharacter sensor, GameLocationCharacter target, int dc, AdvantageType advantage)
     {
         var key = (sensor.Guid, target.Guid);
 
@@ -120,7 +118,7 @@ internal static class PerceptionContext
         if (!Global.IsMultiplayer)
         {
             return Ledger.TryResolve(key.Item1, key.Item2, CurrentPhase,
-                () => Roll(sensor, target, dc, advantage, "single player", false, detail), out var local)
+                () => Roll(sensor, target, dc, advantage, "single player", false), out var local)
                 ? (RollOutcome)local
                 : RollOutcome.Failure;
         }
@@ -140,7 +138,7 @@ internal static class PerceptionContext
 
                 if (!LegacyAiCache.TryGetValue(key, out var legacy))
                 {
-                    legacy = (RollOutcome)Roll(sensor, target, dc, advantage, "legacy AI planning", false, detail);
+                    legacy = (RollOutcome)Roll(sensor, target, dc, advantage, "legacy AI planning", false);
                     LegacyAiCache[key] = legacy;
                 }
 
@@ -158,7 +156,7 @@ internal static class PerceptionContext
         if (_syncDepth > 0)
         {
             return Ledger.TryResolve(key.Item1, key.Item2, CurrentPhase,
-                () => Roll(sensor, target, dc, advantage, _syncContext, true, detail), out var shared)
+                () => Roll(sensor, target, dc, advantage, _syncContext, true), out var shared)
                 ? (RollOutcome)shared
                 : RollOutcome.Failure;
         }
@@ -180,7 +178,7 @@ internal static class PerceptionContext
     #region Rolling
 
     private static int Roll(GameLocationCharacter sensor, GameLocationCharacter target,
-        int dc, AdvantageType advantage, string context, bool synchronized, Func<string> detail = null)
+        int dc, AdvantageType advantage, string context, bool synchronized)
     {
         // the AI holds a deterministic lock across frames on the host only; a synchronized roll must use the saved
         // random state on every computer, so the lock is lifted for this roll alone
@@ -201,12 +199,9 @@ internal static class PerceptionContext
             var remaining = new HashSet<ulong>(sensor.RulesetActor.AllConditions.Select(x => x.Guid));
             var removed = string.Join(",", conditions.Where(x => !remaining.Contains(x)));
 
-            // the names and the caller frames make a roll readable without matching GUIDs; the outcome includes the
-            // sensor's own advantage trends (e.g. Keen Hearing), which `advantage` doesn't
-            Trace($"roll context={context} sensor={sensor.Guid}:{sensor.Name}@{sensor.LocationPosition} " +
-                  $"target={target.Guid}:{target.Name}@{target.LocationPosition} dc={dc} advantage={advantage} " +
-                  $"outcome={outcome} rng={before}/{RandomHash()} liftedLocks={locks?.Count ?? 0} " +
-                  $"removedConditions=[{removed}] {TraceDetail(detail)} callers=[{Callers()}]");
+            Trace($"roll context={context} sensor={sensor.Guid}@{sensor.LocationPosition} " +
+                  $"target={target.Guid}@{target.LocationPosition} dc={dc} advantage={advantage} outcome={outcome} " +
+                  $"rng={before}/{RandomHash()} liftedLocks={locks?.Count ?? 0} removedConditions=[{removed}]");
 
             return (int)outcome;
         }
@@ -690,37 +685,6 @@ internal static class PerceptionContext
         {
             Main.Info(line);
         }
-    }
-
-    // the caller's detail only when the line will be written, so the string is never built otherwise
-    private static string TraceDetail(Func<string> detail)
-    {
-        return detail != null && Main.Settings is { EnableAdditionalLogging: true, LogPerception: true }
-            ? detail()
-            : string.Empty;
-    }
-
-    // the first game or mod methods outside the perception code that led to this roll (cursor hover, an AI
-    // consideration, an attack of opportunity check, an action step), for the Perception log only
-    private static string Callers()
-    {
-        if (Main.Settings is not { EnableAdditionalLogging: true, LogPerception: true })
-        {
-            return string.Empty;
-        }
-
-        var skipped = new[]
-        {
-            nameof(PerceptionContext), nameof(LightingAndObscurementContext), "PerceptionLedger",
-            "GameLocationCharacterExtensions"
-        };
-        var frames = new System.Diagnostics.StackTrace(false).GetFrames() ?? [];
-
-        return string.Join(" < ", frames
-            .Select(f => f.GetMethod())
-            .Where(m => m != null && !skipped.Any(s => (m.DeclaringType?.FullName ?? m.Name).Contains(s)))
-            .Take(5)
-            .Select(m => $"{m.DeclaringType?.Name}.{m.Name}"));
     }
 
     internal static string[] RecentDiagnostics()

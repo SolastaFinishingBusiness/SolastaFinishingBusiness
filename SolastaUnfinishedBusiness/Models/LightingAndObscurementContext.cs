@@ -603,19 +603,7 @@ internal static class LightingAndObscurementContext
             // outcome, even if a later cell is nearer. In multiplayer a check asked for by a preview is rolled later,
             // at a synchronized point, from the creatures' positions at that moment; the host's AI planning can still
             // roll locally when the sync is off or its wait runs out (see PerceptionContext.Resolve).
-            // The detail is only built when a roll is made and Logging > Perception is on. It records the checked cell
-            // (which can differ from the target's current cell), the lighting state worked out for that cell, the
-            // advantage passed before the sensor's own trends, the darkness and blindness conditions of both sides and
-            // the game methods that asked, so a roll can be traced back to its query.
-            var sensorOutcome = PerceptionContext.Resolve(sensor, target, gridDistance + 10, advantage, () =>
-                $"cell={cellPosition} grid={gridDistance} cellLight={DescribeLightingState(targetLightingState)} " +
-                $"passedAdvantage={advantage} sensorLight={DescribeLightingState(sensor.LightingState)} " +
-                $"targetLight={DescribeLightingState(target.LightingState)} " +
-                $"sensorBlindDark={sourceIsBlindFromDarkness} sensorBlindOther={sourceIsBlindNotFromDarkness} " +
-                $"sensorInMagicalDarkness={sensorCharacter.HasConditionOfType(ConditionInMagicalDarknessName)} " +
-                $"targetBlindDark={IsBlindFromDarkness(target.RulesetActor)} " +
-                $"targetInMagicalDarkness={target.RulesetActor.HasConditionOfType(ConditionInMagicalDarknessName)} " +
-                $"targetInMagicalDarknessForSensor={targetIsInMagicalDarkness} invisible={targetIsInvisible}");
+            var sensorOutcome = PerceptionContext.Resolve(sensor, target, gridDistance + 10, advantage);
 
             if (sensorOutcome == RuleDefinitions.RollOutcome.Success)
             {
@@ -864,17 +852,6 @@ internal static class LightingAndObscurementContext
     {
         HeavilyObscured = 9000,
         Invalid = 9001
-    }
-
-    // Names a lighting state for the Perception log, including the two values this file adds to the game's enum.
-    private static string DescribeLightingState(LightingState state)
-    {
-        return (int)state switch
-        {
-            (int)MyLightingState.HeavilyObscured => nameof(MyLightingState.HeavilyObscured),
-            (int)MyLightingState.Invalid => nameof(MyLightingState.Invalid),
-            _ => state.ToString()
-        };
     }
 
     #region conditions
