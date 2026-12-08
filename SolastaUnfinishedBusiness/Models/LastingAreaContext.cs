@@ -193,9 +193,15 @@ internal static class LastingAreaContext
             foreach (var entry in entries)
             {
                 var band = entry.Border3D != null && entry.Border3D.Contains(cell);
-                var index = hits.FindIndex(x => x.Entry == entry);
+                // Several occupied cells can share an effect. Reuse its first hit without allocating a predicate
+                // for every overlap; a later cell can still upgrade the hit to the damaging side.
+                var index = 0;
+                while (index < hits.Count && hits[index].Entry != entry)
+                {
+                    index++;
+                }
 
-                if (index < 0)
+                if (index == hits.Count)
                 {
                     hits.Add(new Hit(entry, band));
                 }
@@ -255,13 +261,17 @@ internal static class LastingAreaContext
             SideProbe.Add(party[0]);
             SideProbeResult.Clear();
 
-            var reached = CellHelpers.FindOccupantsMatchingSide(
-                observingSide, description.TargetSide, SideProbe, SideProbeResult);
-
-            SideProbe.Clear();
-            SideProbeResult.Clear();
-
-            return reached;
+            try
+            {
+                return CellHelpers.FindOccupantsMatchingSide(
+                    observingSide, description.TargetSide, SideProbe, SideProbeResult);
+            }
+            finally
+            {
+                // Both reusable lists can hold party members even if the game's side check throws.
+                SideProbe.Clear();
+                SideProbeResult.Clear();
+            }
         }
 
         // no party member to ask about: the same three cases of that method, for a creature of side Ally
