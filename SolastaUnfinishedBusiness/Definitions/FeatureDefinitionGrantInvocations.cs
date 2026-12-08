@@ -150,13 +150,8 @@ internal class FeatureDefinitionGrantInvocations : FeatureDefinition
 
     // Takes the spell lists of a feat's automatic spellcasting features (IsAutomaticFeatSpellList) off a hero that no
     // longer has the feat, for a removal outside a level-up. A feature another trained feat also carries keeps its
-    // list. Spells the hero cast from a list and that are still in effect are ended first, with the game's own
-    // TerminateSpell (it drops concentration on that spell, removes its conditions and takes it out of SpellsCastByMe):
-    // an active spell holds its repertoire for its save DC and is saved with the repertoire's index in the hero's
-    // lists (RulesetEffectSpell.SerializeAttributes, SpellRepertoireIndex), so the list could not go while the spell
-    // runs, and a list kept for it would stay on the hero after the spell ends, with nothing left to remove it.
-    // Unresolved: TerminateSpell returns without ending a spell that tracks an effect proxy which can trigger a power
-    // and hasn't been triggered yet (IL_0063-008b). A list such a spell was cast from is kept, and then stays.
+    // list. Spells the hero cast from a list and that are still in effect are ended first (EndSpellsCastFrom), and a
+    // list one of them still holds afterwards is kept (RemoveRepertoireIfUnused).
     internal static void RemoveFeatRepertoires(RulesetCharacterHero hero, FeatDefinition feat)
     {
         foreach (var castSpell in feat.Features
@@ -168,17 +163,46 @@ internal class FeatureDefinitionGrantInvocations : FeatureDefinition
                          .Where(x => x.SpellCastingFeature == castSpell)
                          .ToArray())
             {
-                foreach (var spell in hero.SpellsCastByMe.Where(x => x.SpellRepertoire == repertoire).ToArray())
-                {
-                    hero.TerminateSpell(spell, true);
-                }
-
-                if (hero.SpellsCastByMe.All(x => x.SpellRepertoire != repertoire))
-                {
-                    hero.SpellRepertoires.Remove(repertoire);
-                }
+                EndSpellsCastFrom(hero, repertoire);
+                RemoveRepertoireIfUnused(hero, repertoire);
             }
         }
+    }
+
+    // Ends the spells a hero cast from one of its spell lists and that are still in effect, so that the list can be
+    // taken off the hero. An active spell holds its repertoire for its save DC and is saved with the repertoire's
+    // index in the hero's lists (RulesetEffectSpell.SerializeAttributes, SpellRepertoireIndex): removing the list
+    // under a running spell would save that spell with index -1, and the spell would load without a repertoire.
+    // Each spell is ended with the game's own TerminateSpell, which drops concentration on that spell, removes its
+    // conditions, light sources, item properties and proxies, and takes it out of SpellsCastByMe. It only changes
+    // state and rolls nothing, and the spells are taken in the order of SpellsCastByMe, so computers that hold the
+    // same hero and run this at the same tick end the same spells the same way.
+    // Unresolved: TerminateSpell can return without ending a spell, which then stays in SpellsCastByMe:
+    // - a spell that tracks an effect proxy which can trigger a power and hasn't been triggered yet: the game sets
+    //   the proxy's power off instead (IRulesetImplementationService.AutoTriggerProxy) and returns (IL_0063-008b);
+    // - while the hero is marked to keep concentration during a power use (TerminateSpell_Patch skips the call).
+    // Callers take the list off with RemoveRepertoireIfUnused, which leaves it on the hero in those cases.
+    internal static void EndSpellsCastFrom(RulesetCharacterHero hero, RulesetSpellRepertoire repertoire)
+    {
+        foreach (var spell in hero.SpellsCastByMe.Where(x => x.SpellRepertoire == repertoire).ToArray())
+        {
+            hero.TerminateSpell(spell, true);
+        }
+    }
+
+    // Takes a spell list off a hero unless a spell the hero cast from it is still in effect, and returns whether the
+    // list is gone. A list with a running spell (one EndSpellsCastFrom could not end) is kept, so that the spell
+    // keeps a repertoire it can be saved with. Unresolved: nothing removes a list kept this way once its spell ends.
+    internal static bool RemoveRepertoireIfUnused(RulesetCharacterHero hero, RulesetSpellRepertoire repertoire)
+    {
+        if (hero.SpellsCastByMe.Any(x => x.SpellRepertoire == repertoire))
+        {
+            return false;
+        }
+
+        hero.SpellRepertoires.Remove(repertoire);
+
+        return true;
     }
 
     // Gives a loaded hero every invocation its trained feats grant but it doesn't have, as a feat taken at a multiplayer

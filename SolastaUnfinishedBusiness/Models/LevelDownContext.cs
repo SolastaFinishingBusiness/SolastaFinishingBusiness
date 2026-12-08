@@ -737,6 +737,24 @@ internal static class LevelDownContext
             return change;
         }
 
+        // Ends the spells the hero cast from a spell list this level created and that are still in effect, ahead of
+        // the list's removal in Revert (FeatureDefinitionGrantInvocations.EndSpellsCastFrom has the reason and what
+        // ending a spell does). A list the level only changed stays on the hero, so its spells keep running.
+        internal void EndSpellsOfCreatedRepertoire(RulesetCharacterHero hero)
+        {
+            if (!Created)
+            {
+                return;
+            }
+
+            var repertoire = hero.SpellRepertoires.FirstOrDefault(x => RepertoireKey(x) == Key);
+
+            if (repertoire != null)
+            {
+                FeatureDefinitionGrantInvocations.EndSpellsCastFrom(hero, repertoire);
+            }
+        }
+
         internal void Revert(RulesetCharacterHero hero)
         {
             var repertoire = hero.SpellRepertoires.FirstOrDefault(x => RepertoireKey(x) == Key);
@@ -748,7 +766,13 @@ internal static class LevelDownContext
 
             if (Created)
             {
-                hero.SpellRepertoires.Remove(repertoire);
+                // A spell list this level created goes with the level, whether the level made it or took over one
+                // left on the hero (AdoptReusedFeatRepertoires). Its running spells were ended at the start of the
+                // level's revert (EndSpellsOfCreatedRepertoire). Unresolved: a spell the game refused to end still
+                // holds the list, which is then kept on the hero, as taking it away would leave that spell without
+                // a repertoire to be saved with; this also keeps a class's list after the class's only level is
+                // undone.
+                FeatureDefinitionGrantInvocations.RemoveRepertoireIfUnused(hero, repertoire);
 
                 return;
             }
@@ -939,6 +963,16 @@ internal static class LevelDownContext
         // undoes everything this level changed; the class level itself is removed by the caller
         internal void Revert(RulesetCharacterHero hero)
         {
+            // Spells still running from a spell list this level created are ended before anything is undone, while
+            // the hero still has the level's class, feats and features: ending a spell refreshes the hero
+            // (RulesetCharacter.TerminateSpell ends with RefreshAll), and the lists themselves are removed further
+            // down. Level Down runs on every computer at the same tick (AssignClassLevelRPC), on heroes with the
+            // same running spells, so each computer ends the same spells here.
+            foreach (var repertoire in Repertoires)
+            {
+                repertoire.EndSpellsOfCreatedRepertoire(hero);
+            }
+
             // targets are computed first, so whatever custom logic changes in these lists is overwritten below
             var fightingStyles = FightingStyles.Revert(hero.trainedFightingStyles);
             var skills = Skills.Revert(hero.trainedSkills);
