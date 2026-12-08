@@ -130,8 +130,8 @@ public static class SpectralWeaponPlacementPatcher
         }
     }
 
-    //PATCH: a spectral weapon in Exit mode crosses the sides of the solid cell it is in (a push being solved, and a
-    // weapon walking out). Also tells a push solve which cell its current step starts from. The private method is
+    //PATCH: a spectral weapon in Exit mode crosses the sides of the solid cell it is in (including
+    // nested shorter solves). Also tells a push solve which cell its current step starts from. The private method is
     // patched for the same reason as above.
     [HarmonyPatch(typeof(GameLocationPositioningManager),
         nameof(GameLocationPositioningManager.CanMoveThroughSide))]
@@ -280,6 +280,85 @@ public static class SpectralWeaponPlacementPatcher
             read.operand = checkMethod;
 
             return code;
+        }
+    }
+
+    [HarmonyPatch(typeof(CharacterAction), nameof(CharacterAction.Abort))]
+    internal static class InterruptExit_Patch
+    {
+        internal static void Prefix(CharacterAction __instance)
+        {
+            if (__instance is CharacterActionMove or CharacterActionMoveStepWalk)
+            {
+                SpectralWeaponContext.InterruptExit(__instance);
+            }
+        }
+    }
+
+    [HarmonyPatch(typeof(CharacterActionMove), nameof(CharacterActionMove.BuildNewMoveStep))]
+    internal static class BindWalk_Patch
+    {
+        internal static void Postfix(CharacterActionMove __instance) => SpectralWeaponContext.BindWalk(__instance);
+    }
+
+    // Harmony wraps the returned coroutine, including its nested placement wait. No permission is active
+    // while either iterator is suspended. The outer iterator owns removal of the child's permit.
+    [HarmonyPatch(typeof(CharacterActionMoveStepWalk), nameof(CharacterActionMoveStepWalk.ExecuteImpl))]
+    internal static class WalkScope_Patch
+    {
+        internal static void Postfix(CharacterActionMoveStepWalk __instance, ref System.Collections.IEnumerator __result)
+        {
+            if (SpectralWeaponContext.HasWalkPermit(__instance))
+            {
+                __result = SpectralWeaponContext.ScopeWalk(__instance, __result, true);
+            }
+        }
+    }
+
+    [HarmonyPatch(typeof(CharacterActionMoveStepBase), nameof(CharacterActionMoveStepBase.WaitForCanMove))]
+    internal static class WaitScope_Patch
+    {
+        internal static void Postfix(CharacterActionMoveStepBase __instance, ref System.Collections.IEnumerator __result)
+        {
+            if (__instance is CharacterActionMoveStepWalk walk && SpectralWeaponContext.HasWalkPermit(walk))
+            {
+                __result = SpectralWeaponContext.ScopeWalk(walk, __result, false);
+            }
+        }
+    }
+
+    // Extend only the through-walls argument of the walk's own side call. The action and its exact destination
+    // come from the same iterator that supplies the stock call, so nested queries cannot borrow the exception.
+    [HarmonyPatch]
+    internal static class WalkSide_Patch
+    {
+        private static readonly Type Iterator = typeof(CharacterActionMoveStepWalk)
+            .GetNestedTypes(BindingFlags.NonPublic).Single(type => type.Name.StartsWith("<ExecuteImpl>"));
+
+        internal static MethodBase TargetMethod() => AccessTools.Method(Iterator, "MoveNext");
+
+        internal static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+        {
+            var owner = AccessTools.Field(Iterator, "<>4__this");
+            var step = Iterator.GetFields(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)
+                .Single(field => field.Name.StartsWith("<moveStep>"));
+            var position = AccessTools.Field(step.FieldType, "position");
+            var side = AccessTools.Method(typeof(IGameLocationPositioningService), "CanCharacterMoveThroughSide");
+            foreach (var instruction in instructions)
+            {
+                if (instruction.Calls(side))
+                {
+                    yield return new CodeInstruction(OpCodes.Ldarg_0);
+                    yield return new CodeInstruction(OpCodes.Ldfld, owner);
+                    yield return new CodeInstruction(OpCodes.Ldarg_0);
+                    yield return new CodeInstruction(OpCodes.Ldflda, step);
+                    yield return new CodeInstruction(OpCodes.Ldfld, position);
+                    yield return new CodeInstruction(OpCodes.Call,
+                        AccessTools.Method(typeof(SpectralWeaponContext), nameof(SpectralWeaponContext.WalkThroughSide)));
+                }
+
+                yield return instruction;
+            }
         }
     }
 

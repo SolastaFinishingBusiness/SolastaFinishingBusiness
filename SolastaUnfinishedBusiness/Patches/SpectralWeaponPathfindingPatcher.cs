@@ -159,6 +159,39 @@ public static class SpectralWeaponPathfindingPatcher
     [UsedImplicitly]
     public static class GetNeighbours_Patch
     {
+        // Stock neighbour tests take the move modes and flags as arguments. Replace the caller's list only
+        // for this call, preserving native modes and the original list used by other searches.
+        internal static void Prefix(PathfindingGridNode __instance, ref List<int> moveModes,
+            ref RulesetCharacter.MotionRange motionRangeFlags)
+        {
+            if (SpectralWeaponContext.Ambient is not { NativeView: true } rule ||
+                rule.Proxy != __instance.Grid?.Character)
+            {
+                return;
+            }
+
+            if (SpectralWeaponContext.HasModEntry(rule.Proxy.RulesetCharacter) &&
+                moveModes.Contains((int)RuleDefinitions.MoveMode.Incorporeal))
+            {
+                var native = rule.NativeMoveModes ??= [];
+                native.Clear();
+                foreach (var mode in moveModes)
+                {
+                    if (mode != (int)RuleDefinitions.MoveMode.Incorporeal)
+                    {
+                        native.Add(mode);
+                    }
+                }
+
+                moveModes = native;
+            }
+
+            if (SpectralWeaponContext.NativeThroughWalls(rule.Proxy))
+            {
+                motionRangeFlags &= ~RulesetCharacter.MotionRange.ThroughWalls;
+            }
+        }
+
         [UsedImplicitly]
         public static void Postfix(PathfindingGridNode __instance, List<PathfindingNeighbour> neighbours)
         {
@@ -171,6 +204,31 @@ public static class SpectralWeaponPathfindingPatcher
 
             SpectralWeaponContext.AfterNeighbours(rule, __instance, neighbours);
         }
+    }
+
+    // InitNode caches which sides can be crossed before GetNeighbours runs. Read the same native
+    // through-walls flag at construction that will be supplied to the neighbour search.
+    [HarmonyPatch(typeof(PathfindingSector.PathfindingGridNodeArray), "InitNode")]
+    internal static class InitNode_Patch
+    {
+        internal static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+        {
+            var original = AccessTools.Method(typeof(GameLocationCharacter), nameof(GameLocationCharacter.CanMoveInSituation));
+            return instructions.ReplaceCalls(original, "PathfindingGridNodeArray.InitNode",
+                new CodeInstruction(OpCodes.Call, AccessTools.Method(typeof(InitNode_Patch), nameof(CanMove))));
+        }
+
+        private static bool CanMove(GameLocationCharacter actor, RulesetCharacter.MotionRange flag)
+        {
+            return (flag != RulesetCharacter.MotionRange.ThroughWalls || !SpectralWeaponContext.NativeThroughWalls(actor)) &&
+                   actor.CanMoveInSituation(flag);
+        }
+    }
+
+    [HarmonyPatch(typeof(GameLocationManager), nameof(GameLocationManager.UnloadLocationAsync))]
+    internal static class UnloadLocation_Patch
+    {
+        internal static void Prefix() => SpectralWeaponContext.ClearLocation();
     }
 
     //PATCH: a failed grid search of a spectral weapon ends as a failure. After a grid search that found no path,

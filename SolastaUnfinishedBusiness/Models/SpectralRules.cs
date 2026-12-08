@@ -44,15 +44,10 @@ internal static class SpectralRules
 
     // The class of a cell from the map's integer grid data alone (never physics or what is drawn), so that every
     // computer classifies a cell the same way.
-    // - Not inside any sector: Void.
-    // - Passes the game's own "can move through" mask: Legal, whatever else is set. The game itself lets creatures
-    //   onto such a cell, and nothing here ever takes a cell away from a weapon that the game allows it.
-    // - Otherwise (a cell the game lets no creature onto): Void when flagged unreachable or as the navigation border
-    //   around the map; Solid when the level's generation marked the cell as filled; and any other combination is
-    //   left unexplained and counts as Void, so the weapon never enters a cell this can't account for.
+    // Navigation boundaries override all movement and geometry flags, including on mixed-flag seam cells.
     internal static SpectralCell Classify(bool inSector, byte generationFlags, byte gameplayFlags)
     {
-        if (!inSector)
+        if (!inSector || (generationFlags & (GenerationUnreachable | GenerationNavigationBorder)) != 0)
         {
             return SpectralCell.Void;
         }
@@ -62,12 +57,20 @@ internal static class SpectralRules
             return SpectralCell.Legal;
         }
 
-        if ((generationFlags & (GenerationUnreachable | GenerationNavigationBorder)) != 0)
+        return (generationFlags & GenerationFilled) != 0 ? SpectralCell.Solid : SpectralCell.Void;
+    }
+
+    // Exploration orders can cover one speed. A battle preview may model a dash, a caller-supplied cap,
+    // and the cost to stand up. All inputs are current order or character state.
+    internal static int MovementBudget(bool inBattle, int speed, int remaining, int movementCap, int dash, int standUp)
+    {
+        if (!inBattle)
         {
-            return SpectralCell.Void;
+            return speed;
         }
 
-        return (generationFlags & GenerationFilled) != 0 ? SpectralCell.Solid : SpectralCell.Void;
+        var available = movementCap > 0 ? movementCap : remaining;
+        return Math.Max(0, available + dash - standUp);
     }
 
     // The mode of a weapon from the setting and the class of the cell it stands on.

@@ -28,6 +28,16 @@ internal static class SpectralWeaponDiagnostics
 #endif
 
     [Conditional("FB_DEVELOPMENT")]
+    internal static void ClearLocation()
+    {
+#if FB_DEVELOPMENT
+        _interruptNow = null;
+        _interruptArmed = false;
+        _switchOffArmed = false;
+#endif
+    }
+
+    [Conditional("FB_DEVELOPMENT")]
     internal static void Modes(GameLocationCharacter character, string when)
     {
 #if FB_DEVELOPMENT

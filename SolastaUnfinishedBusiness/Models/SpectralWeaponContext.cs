@@ -64,6 +64,10 @@ internal static class SpectralWeaponContext
         // the game's rules alone: nothing of this file applies while it is the ambient rule
         internal bool NativeView;
 
+        // A native search may visit thousands of nodes with the same modes. Refill this private list for
+        // each call so input changes are respected without allocating a list per node or editing the caller's.
+        internal List<int> NativeMoveModes;
+
         // a check of single steps (CheckMoveRoute): no budget filter, and the nodes are the private ones
         internal bool Validation;
 
@@ -90,6 +94,7 @@ internal static class SpectralWeaponContext
 
         // what the modes were built for
         internal SpectralMode Mode;
+        internal bool AddedThroughWalls;
     }
 
     private sealed class QueuedMode
@@ -97,11 +102,16 @@ internal static class SpectralWeaponContext
         internal SpectralMode Mode;
     }
 
-    private sealed class PreviewBudget
+    // Only the validated move and the walk children built by that move can use these directed edges.
+    // Weak keys let cancellation abandon an unstarted child without retaining the action or its actor.
+    private sealed class ExitRoute
     {
-        internal int Budget;
         internal int Epoch;
+        internal readonly HashSet<(int3 From, int3 To)> Edges = [];
     }
+
+    private static readonly ConditionalWeakTable<CharacterAction, ExitRoute> ExitRoutes = new();
+    private static CharacterActionMoveStepWalk _walking;
 
     private static readonly SpectralRegistry<EffectProxyDefinition> Definitions = new();
 
@@ -114,15 +124,6 @@ internal static class SpectralWeaponContext
 
     // the mode in force when a move or push of a spectral weapon was queued
     private static readonly ConditionalWeakTable<CharacterActionParams, QueuedMode> Queued = new();
-
-    private static readonly ConditionalWeakTable<GameLocationCharacter, PreviewBudget> PreviewBudgets = new();
-
-    // The Solid cells of the way out a weapon in Exit mode was last allowed to take. With the setting off the
-    // placement test only accepts these for it, so the walk can commit them one by one.
-    private static readonly ConditionalWeakTable<GameLocationCharacter, HashSet<int3>> ExitPermits = new();
-
-    // weapons that hold an exit permit; looked at by SideTested, so kept as a plain list that is usually empty
-    private static readonly List<GameLocationCharacter> Exiting = [];
 
     // lists for the mod's own GetNeighbours calls: one pair for a step check, one for the game's-rules lookup that
     // can run inside it
@@ -138,8 +139,8 @@ internal static class SpectralWeaponContext
 
     private static SearchRule _ambient;
 
-    // counts the changes of the setting; a search result or budget from an earlier count is out of date
-    internal static int Epoch { get; private set; }
+    // An exit route expires when either the setting or location changes.
+    private static int _epoch;
 
     private static bool SettingOn => Main.Settings.SpectralWeaponsMoveThroughWalls;
 
@@ -260,20 +261,25 @@ internal static class SpectralWeaponContext
         }
 
         // setting off, outside any search: only the cells of the way out it was allowed to take
-        return ExitPermits.TryGetValue(character, out var cells) && cells.Contains(cell);
+        return AllowsWalkStep(_walking, character, cell) && Classify(cell) == SpectralCell.Solid;
     }
 
     // The "can move through" mask test of both placement implementations goes through here: "masked" is the cell's
     // gameplay flags and-ed with the mask, which the game takes as "may be placed here" when it isn't zero. A cell
-    // the game accepts is never refused here; a cell it refuses is accepted for a spectral weapon when Admits says
-    // so. Everything the placement test checks after the mask (the placement mode, crawl cells, occupants) is
-    // unchanged, so an occupied solid cell is refused like any occupied cell.
+    // marked unreachable or on a navigation border is refused even when the gameplay mask is nonzero.
+    // All subsequent occupancy and stance checks still run for permitted cells.
     public static int PlacementMask(int masked, GameLocationCharacter character, int3 cell)
     {
-        // the two tests every other character pays
-        if (masked != 0 || character?.RulesetActor is not RulesetCharacterEffectProxy)
+        if (!IsSpectral(character))
         {
             return masked;
+        }
+
+        if (masked != 0)
+        {
+            var governed = SettingOn || (_ambient?.Proxy == character && _ambient.Mode != SpectralMode.None) ||
+                           (_walking != null && _walking.ActingCharacter == character);
+            return governed && Classify(cell) == SpectralCell.Void ? 0 : masked;
         }
 
         return Admits(character, cell) ? 1 : 0;
@@ -302,7 +308,7 @@ internal static class SpectralWeaponContext
 
     // After the game's "can a creature cross this side of this cell" test (false: a wall or closed door there).
     // In Full mode the game's own ThroughWalls flag already passes it. This is for Exit mode, where the weapon has no
-    // such flag: a step that starts inside solid passes, for a push being solved and for a weapon walking out.
+    // such flag: a push being solved can cross the sides of the solid cell its step starts from.
     internal static void SideTested(ref bool result, int3 cell)
     {
         var rule = _ambient;
@@ -315,23 +321,6 @@ internal static class SpectralWeaponContext
             if (!result && rule.Mode == SpectralMode.Exit && Classify(cell) == SpectralCell.Solid)
             {
                 result = true;
-            }
-
-            return;
-        }
-
-        if (result || Exiting.Count == 0 || SettingOn)
-        {
-            return;
-        }
-
-        foreach (var character in Exiting)
-        {
-            if (character.LocationPosition == cell && Classify(cell) == SpectralCell.Solid)
-            {
-                result = true;
-
-                return;
             }
         }
     }
@@ -361,6 +350,7 @@ internal static class SpectralWeaponContext
 
         state.Mode = mode;
         state.HasModEntry = false;
+        state.AddedThroughWalls = false;
 
         if (mode == SpectralMode.None || moveModes.Count == 0 || moveModes.ContainsKey((int)MoveMode.Incorporeal))
         {
@@ -377,6 +367,7 @@ internal static class SpectralWeaponContext
 
         if (mode == SpectralMode.Full)
         {
+            state.AddedThroughWalls = (rulesetCharacter.MotionRangeFlags & RulesetCharacter.MotionRange.ThroughWalls) == 0;
             rulesetCharacter.motionRangeFlags |= RulesetCharacter.MotionRange.ThroughWalls;
         }
 
@@ -444,12 +435,6 @@ internal static class SpectralWeaponContext
 
         var mode = CurrentMode(character);
 
-        if (mode != SpectralMode.Exit)
-        {
-            // out of the solid: the way out is used up
-            ClearExitPermit(character);
-        }
-
         if (!Modes.TryGetValue(rulesetCharacter, out var state) || state.Mode != mode)
         {
             rulesetCharacter.RefreshMoveModes();
@@ -490,7 +475,7 @@ internal static class SpectralWeaponContext
         }
 
         _appliedSetting = value;
-        Epoch++;
+        _epoch++;
 
         // every live weapon's move modes are rebuilt for the new value
         var characterService = ServiceRepository.GetService<IGameLocationCharacterService>();
@@ -576,29 +561,11 @@ internal static class SpectralWeaponContext
     // character can't go on moving at all. Outside battle nothing is spent, so this is the weapon's speed.
     internal static int MoveBudget(GameLocationCharacter character, bool simulateDash, int movementCap)
     {
-        var budget = movementCap > 0 ? movementCap : character.RemainingTacticalMoves;
-
-        if (simulateDash)
-        {
-            budget += character.BaseTacticalMoves;
-        }
-
-        if (character.Prone)
-        {
-            budget = Mathf.Max(0, budget - character.StandUpMovementCost);
-        }
-
-        if (budget <= 0)
-        {
-            return budget;
-        }
-
-        var battleService = ServiceRepository.GetService<IGameLocationBattleService>();
-        var actionId = battleService is { IsBattleInProgress: true }
-            ? ActionDefinitions.Id.TacticalMove
-            : ActionDefinitions.Id.ExplorationMove;
-
-        return character.CanContinueMoving(actionId) ? budget : 0;
+        var battle = ServiceRepository.GetService<IGameLocationBattleService>() is { IsBattleInProgress: true };
+        var budget = SpectralRules.MovementBudget(battle, character.MaxTacticalMoves, character.RemainingTacticalMoves,
+            movementCap, simulateDash ? character.BaseTacticalMoves : 0, character.Prone ? character.StandUpMovementCost : 0);
+        var action = battle ? ActionDefinitions.Id.TacticalMove : ActionDefinitions.Id.ExplorationMove;
+        return budget > 0 && character.CanContinueMoving(action) ? budget : 0;
     }
 
     // After the constructor of a path search job: what its caller asked for is kept, as the job's own "local
@@ -634,15 +601,9 @@ internal static class SpectralWeaponContext
 
         if (mode != SpectralMode.None)
         {
-            // never below a budget the move preview used at this value of the setting, so that every cell the
-            // preview offered is found at the cost it was offered for; this only bounds the search, what the move
-            // may really spend is the walk's own business
+            // A job carries no cursor history. Peers derive the same search bound from battle state and
+            // movement statistics. In battle the bound includes a potential dash; execution checks actual points.
             var budget = MoveBudget(character, true, 0);
-
-            if (PreviewBudgets.TryGetValue(character, out var preview) && preview.Epoch == Epoch)
-            {
-                budget = Mathf.Max(budget, preview.Budget);
-            }
 
             var offset = job.Destination - job.Origin;
             var distance = Mathf.Max(Mathf.Abs(offset.x), Mathf.Abs(offset.y), Mathf.Abs(offset.z));
@@ -706,12 +667,6 @@ internal static class SpectralWeaponContext
             return;
         }
 
-        // remembered for the path search that follows a click on one of the offered cells (JobStarting)
-        var preview = PreviewBudgets.GetOrCreateValue(character);
-
-        preview.Budget = preview.Epoch == Epoch ? Mathf.Max(preview.Budget, maxMoves) : maxMoves;
-        preview.Epoch = Epoch;
-
         SpectralWeaponDiagnostics.Preview(character, mode, maxMoves);
     }
 
@@ -746,6 +701,14 @@ internal static class SpectralWeaponContext
     internal static void AfterNeighbours(
         SearchRule rule, PathfindingGridNode node, List<PathfindingNeighbour> neighbours)
     {
+        // Even special native neighbours (such as a drop) must stay inside the navigation boundary.
+        if (Classify(node.AbsolutePosition) == SpectralCell.Void)
+        {
+            neighbours.Clear();
+            return;
+        }
+
+        neighbours.RemoveAll(neighbour => Classify(neighbour.node.AbsolutePosition) == SpectralCell.Void);
         if (rule.Mode == SpectralMode.Exit && Classify(node.AbsolutePosition) == SpectralCell.Legal)
         {
             var legal = ExitLegalNeighbours(rule, node.AbsolutePosition);
@@ -786,7 +749,7 @@ internal static class SpectralWeaponContext
     {
         var character = rule.Proxy;
         var result = new List<PathfindingNeighbour>();
-        var view = new SearchRule { Proxy = character, Mode = SpectralMode.None, NativeView = true };
+        var view = new SearchRule { Proxy = character, Mode = rule.Mode, NativeView = true };
         var previous = Enter(view);
 
         try
@@ -801,15 +764,8 @@ internal static class SpectralWeaponContext
 
             NativeModes.Clear();
 
-            foreach (var moveMode in character.RulesetCharacter.MoveModes.Keys)
-            {
-                if (moveMode != (int)MoveMode.Incorporeal)
-                {
-                    NativeModes.Add(moveMode);
-                }
-            }
-
-            var flags = character.RulesetCharacter.MotionRangeFlags & ~RulesetCharacter.MotionRange.ThroughWalls;
+            NativeModes.AddRange(character.RulesetCharacter.MoveModes.Keys);
+            var flags = character.RulesetCharacter.MotionRangeFlags;
 
             node.GetNeighbours(NativeScratch, NativeModes, flags, true);
 
@@ -893,6 +849,7 @@ internal static class SpectralWeaponContext
     // reached, from where the rest of the route is still a valid way out.
     public static List<PathStep> CheckMoveRoute(CharacterActionMove action)
     {
+        ExitRoutes.Remove(action);
         var path = action.movePath;
         var character = action.ActingCharacter;
 
@@ -901,7 +858,6 @@ internal static class SpectralWeaponContext
             return path;
         }
 
-        ClearExitPermit(character);
         EnsureModes(character);
 
         var start = character.LocationPosition;
@@ -930,7 +886,15 @@ internal static class SpectralWeaponContext
         {
             if (mode == SpectralMode.Exit)
             {
-                GrantExitPermit(character, cells);
+                var route = new ExitRoute { Epoch = _epoch };
+                var from = start;
+                foreach (var to in cells)
+                {
+                    route.Edges.Add((from, to));
+                    from = to;
+                }
+
+                ExitRoutes.Add(action, route);
             }
 
             return path;
@@ -1014,24 +978,102 @@ internal static class SpectralWeaponContext
         }
     }
 
-    private static void GrantExitPermit(GameLocationCharacter character, List<int3> cells)
+    // BuildNewMoveStep appends one child. Only children of the particular validated exit inherit its edges.
+    internal static void BindWalk(CharacterActionMove parent)
     {
-        var solid = new HashSet<int3>(cells.Where(cell => Classify(cell) == SpectralCell.Solid));
-
-        ExitPermits.Remove(character);
-        ExitPermits.Add(character, solid);
-
-        if (!Exiting.Contains(character))
+        if (ExitRoutes.TryGetValue(parent, out var route) &&
+            parent.ResultingActions.LastOrDefault() is CharacterActionMoveStepWalk walk)
         {
-            Exiting.Add(character);
+            ExitRoutes.Remove(walk);
+            ExitRoutes.Add(walk, route);
         }
     }
 
-    private static void ClearExitPermit(GameLocationCharacter character)
+    private static bool AllowsWalkStep(CharacterActionMoveStepWalk walk, GameLocationCharacter actor, int3 to)
     {
-        ExitPermits.Remove(character);
-        Exiting.Remove(character);
-        Exiting.RemoveAll(other => !GameLocationCharacter.IsValidCharacter(other));
+        return walk != null && !SettingOn && walk.ActingCharacter == actor &&
+               ExitRoutes.TryGetValue(walk, out var route) && route.Epoch == _epoch &&
+               route.Edges.Contains((actor.LocationPosition, to));
+    }
+
+    // Only the walk's own side probe receives this override. Other probes at the same coordinate use stock flags.
+    internal static bool WalkThroughSide(bool native, CharacterActionMoveStepWalk walk, int3 to)
+    {
+        var actor = walk.ActingCharacter;
+        return native || (AllowsWalkStep(walk, actor, to) && Classify(actor.LocationPosition) == SpectralCell.Solid);
+    }
+
+    // Both the walk and its nested wait coroutine perform placement queries. Scope each synchronous MoveNext
+    // separately so other actions between yields have no permit, including when the scheduler drops the iterator.
+    internal static System.Collections.IEnumerator ScopeWalk(CharacterActionMoveStepWalk walk,
+        System.Collections.IEnumerator inner, bool ownsPermit)
+    {
+        try
+        {
+            while (true)
+            {
+                var previous = _walking;
+                _walking = walk;
+                bool more;
+                try
+                {
+                    more = inner.MoveNext();
+                }
+                finally
+                {
+                    _walking = previous;
+                }
+
+                if (!more)
+                {
+                    yield break;
+                }
+
+                yield return inner.Current;
+            }
+        }
+        finally
+        {
+            if (ownsPermit)
+            {
+                ExitRoutes.Remove(walk);
+            }
+
+            (inner as System.IDisposable)?.Dispose();
+        }
+    }
+
+    // Abort marks the action interrupted even when native animation cleanup continues. Its siblings share
+    // the directed-edge set, so clearing it revokes the remainder of that order immediately.
+    internal static void InterruptExit(CharacterAction action)
+    {
+        if (ExitRoutes.TryGetValue(action, out var route))
+        {
+            route.Edges.Clear();
+            ExitRoutes.Remove(action);
+        }
+    }
+
+    internal static bool HasWalkPermit(CharacterActionMoveStepWalk walk) => ExitRoutes.TryGetValue(walk, out _);
+
+    // Restore only flags and modes this feature supplied. The live actor remains unchanged across search yields.
+    internal static bool NativeThroughWalls(GameLocationCharacter actor)
+    {
+        return _ambient is { NativeView: true } rule && rule.Proxy == actor &&
+               Modes.TryGetValue(actor.RulesetCharacter, out var modes) && modes.AddedThroughWalls;
+    }
+
+    internal static void ClearLocation()
+    {
+        _epoch++;
+        _walking = null;
+        _ambient = null;
+        Scratch.Clear();
+        NativeScratch.Clear();
+        ScratchModes.Clear();
+        NativeModes.Clear();
+        SpectralGrid.Clear();
+        SpectralWeaponDiagnostics.ClearLocation();
     }
 
     #endregion
@@ -1093,15 +1135,7 @@ internal static class SpectralWeaponContext
     // For a push that is starting (ForcedMovementContext.PushStarting): whether its cells have to be checked.
     internal static bool PushNeedsCheck(CharacterActionParams action, GameLocationCharacter character)
     {
-        if (!NeedsCheck(action, character, out _))
-        {
-            return false;
-        }
-
-        // a push carries the weapon wherever it lands: a permit for an earlier way out no longer describes it
-        ClearExitPermit(character);
-
-        return true;
+        return NeedsCheck(action, character, out _);
     }
 
     // How many of a starting push's entries (the cells in between, then the destination) the weapon may be moved
@@ -1194,6 +1228,17 @@ internal static class SpectralGrid
 
     private static GameLocation _location;
 
+    internal static void Clear()
+    {
+        _location = null;
+        foreach (var view in Views)
+        {
+            view.Arrays.Clear();
+            view.Owner = null;
+            view.Character = null;
+        }
+    }
+
     // The node of a cell in a view, built for "character". "owner" says whose nodes these are: a new owner or
     // another character empties the view first, so that nothing built under an earlier rule, or before a door
     // opened, is read again.
@@ -1209,14 +1254,8 @@ internal static class SpectralGrid
         if (location != _location)
         {
             // another map: its sectors are other objects
+            Clear();
             _location = location;
-
-            foreach (var other in Views)
-            {
-                other.Arrays.Clear();
-                other.Owner = null;
-                other.Character = null;
-            }
         }
 
         var entry = Views[view];

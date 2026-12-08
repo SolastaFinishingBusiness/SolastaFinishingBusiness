@@ -74,12 +74,22 @@ static class Program
             "unreachable is void although filled");
         Check(SpectralRules.Classify(true, (byte)(filled | border), 0) == SpectralCell.Void,
             "the navigation border is void although filled");
-        Check(SpectralRules.Classify(true, unreachable, normalMove) == SpectralCell.Legal &&
-              SpectralRules.Classify(true, border, normalMove) == SpectralCell.Legal,
-            "a cell the game lets creatures onto stays legal whatever its generation flags say");
+        Check(SpectralRules.Classify(true, unreachable, normalMove) == SpectralCell.Void &&
+              SpectralRules.Classify(true, border, normalMove) == SpectralCell.Void,
+            "unreachable and navigation border override normal movement");
         Check(SpectralRules.Classify(true, unreachable, 0) == SpectralCell.Void &&
               SpectralRules.Classify(true, border, 0) == SpectralCell.Void,
             "closed unreachable and border cells are void without the filled flag too");
+
+        Check(SpectralRules.Classify(true, (byte)(border | filled), crawlMove) == SpectralCell.Void,
+            "a filled border with crawl movement stays outside the playable map");
+
+        Check(SpectralRules.MovementBudget(false, 4, 4, 0, 4, 0) == 4,
+            "a speed-four exploration order cannot reach a target six cells from solid");
+        Check(SpectralRules.MovementBudget(false, 4, 1, 20, 4, 2) == 4,
+            "exploration uses speed regardless of tactical modifiers");
+        Check(SpectralRules.MovementBudget(true, 4, 1, 0, 4, 2) == 3,
+            "battle search includes simulated dash and standing cost");
 
         // modes
         Check(SpectralRules.ModeFor(true, SpectralCell.Legal) == SpectralMode.Full &&
