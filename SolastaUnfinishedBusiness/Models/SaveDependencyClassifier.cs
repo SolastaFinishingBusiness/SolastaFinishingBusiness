@@ -213,6 +213,12 @@ internal sealed partial class SaveDependencyClassifier(byte[] bytes, Action<stri
             // Marks a Monk whose stock Patient Defense grant is saved under the game's own name; the game skips the
             // element on load, so it is no dependency either way.
             case ("RulesetCharacterHero", "E", "FbMonkPatientDefenseClassGrant"): return "bool";
+            // The rules a hero's Channel Divinity counts follow and the spent counts of its 2024 pools: four 4-byte
+            // numbers the game skips on load, so they are no dependency.
+            case ("RulesetCharacterHero", "E", "FbChannelDivinityRulesPaladin"): return "4";
+            case ("RulesetCharacterHero", "E", "FbChannelDivinityRulesCleric"): return "4";
+            case ("RulesetCharacterHero", "E", "FbChannelDivinityUsedPaladin"): return "4";
+            case ("RulesetCharacterHero", "E", "FbChannelDivinityUsedCleric"): return "4";
             case ("$", "E", "GameLocation"): return "GameLocation";
             case ("$", "E", "Session"): case ("$", "E", "Game"): case ("$", "E", "GameSaveDescriptor"): return field;
             case ("GameLocationManager", "A", "GameLocationsData"): return "cache";

@@ -191,6 +191,7 @@ internal static class ClassesDisplay
         {
             Main.Settings.EnableClericChannelDivinity2024 = toggle;
             Tabletop2024Context.SwitchClericChannelDivinity();
+            Tabletop2024Context.ApplyChannelDivinityRuleChange();
         }
 
 #if false
@@ -480,6 +481,7 @@ internal static class ClassesDisplay
         {
             Main.Settings.EnablePaladinChannelDivinity2024 = toggle;
             Tabletop2024Context.SwitchPaladinChannelDivinity();
+            Tabletop2024Context.ApplyChannelDivinityRuleChange();
         }
 
         toggle = Main.Settings.EnablePaladinSmite2024;

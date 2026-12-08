@@ -279,6 +279,15 @@ internal static class MultiplayerDisplay
 
 #if FB_DEVELOPMENT
         DisplayVotePreview();
+
+        // development builds only: the host's next settings publish counts as refused, to test what a refused
+        // publish leaves behind (MultiplayerSessionContext.PublishSettingsSnapshot)
+        UI.Label();
+        toggle = MultiplayerSessionContext.FailNextSettingsPublish;
+        if (UI.Toggle(Gui.Localize("ModUi/&MultiplayerFailNextSettingsPublish"), ref toggle, UI.AutoWidth()))
+        {
+            MultiplayerSessionContext.FailNextSettingsPublish = toggle;
+        }
 #endif
 
         UI.Label();

@@ -299,6 +299,9 @@ public static class CharacterBuildingManagerPatcher
 
                 // New and pregenerated heroes start with the default casting system as their choice.
                 SpellPointsContext.InitializeMode(hero);
+
+                // A new hero's Channel Divinity counts start recorded under the rules in force, with nothing spent.
+                Tabletop2024Context.CommitChannelDivinityRules(hero);
             }
 
             //PATCH: grants repertoire and selected cantrips from Blessed Warrior if not there yet
