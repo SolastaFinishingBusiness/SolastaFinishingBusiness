@@ -939,6 +939,9 @@ internal static class MultiplayerSessionContext
         // Spark) follow the 2024 options of the settings now in use
         Tabletop2024Context.SwitchPaladinChannelDivinity();
         Tabletop2024Context.SwitchClericChannelDivinity();
+        // Redraws the selected hero's panel: its portrait counters (Channel Divinity among them) are worked out
+        // from the settings, which have just changed without the game knowing
+        CampaignsContext.GameHud.RefreshCharacterControlPanel();
     }
 
     // what to save when the mod menu closes: never the host's copy
