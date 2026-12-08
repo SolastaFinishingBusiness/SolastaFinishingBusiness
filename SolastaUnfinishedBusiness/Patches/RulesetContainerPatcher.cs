@@ -3,7 +3,6 @@ using System.Diagnostics.CodeAnalysis;
 using HarmonyLib;
 using JetBrains.Annotations;
 using SolastaUnfinishedBusiness.Models;
-using UnityEngine;
 
 namespace SolastaUnfinishedBusiness.Patches;
 
@@ -16,33 +15,14 @@ public static class RulesetContainerPatcher
     [UsedImplicitly]
     public static class FitSlotsToContent_Patch
     {
+        // Replaces the game's method for every caller: the bag's size comes from the mod's rule (an empty row once the
+        // last row fills up, which the filtered and sorted inventory needs), and in multiplayer a bag with an ID is
+        // only ever grown during play (InventorySlotsContext.Fit).
         [UsedImplicitly]
         internal static bool Prefix(RulesetContainer __instance)
         {
-            var before = __instance.inventorySlots.Count;
-            var lastItem = __instance.inventorySlots.FindLastIndex(x => x.EquipedItem != null);
-            var count = (((lastItem + 1) / RulesetContainer.SlotsPerRow) + 1) * RulesetContainer.SlotsPerRow;
-            var target = Mathf.Max(__instance.minSlotsNumber, count);
+            InventorySlotsContext.Fit(__instance, InventorySlotsContext.CurrentCaller);
 
-            // [ObjectIds] diagnostics: the slots registered by ReserveSlots are recorded as this bag's, and the fit
-            // itself as one "resize" record naming the game method that asked for it
-            var recording = ObjectIdDiagnosticsContext.BeginFit(__instance, InventorySlotsContext.CurrentCaller);
-
-            try
-            {
-                __instance.ReserveSlots(target);
-            }
-            finally
-            {
-                if (recording)
-                {
-                    ObjectIdDiagnosticsContext.EndFit(__instance, false, before, lastItem,
-                        __instance.minSlotsNumber, target, __instance.inventorySlots.Count);
-                }
-            }
-
-            var containerContentModified = __instance.ContainerContentModified;
-            containerContentModified?.Invoke();
             return false;
         }
     }
