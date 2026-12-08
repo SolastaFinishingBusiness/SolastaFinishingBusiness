@@ -626,6 +626,7 @@ ModUi/&WideScreenBattleUI=启用宽屏战斗 UI<i><color=#F0DAA0>（适用于宽
 ModUi/&WildSurgeDieRollThreshold=<color=white>设置<color=#D89555>术士狂野魔法</color>几率骰子阈值：</color>\n<i><color=#F0DAA0>[如果掷出的骰子小于或等于阈值，则触发狂野魔法浪涌]</color></i>
 ModUi/&AddOriginFeatsToAutoLearn= + 将起源专长加入自动学习
 ModUi/&AllMagicThrownReturn=所有魔法投掷武器都会回到投掷者手中 <b><i><color=#C04040E0>[关闭需要重启]</color></i></b>
+ModUi/&AllowMistyStepAndDimensionDoorIntoAir=允许<color=#D89555>%Spell/&MistyStepTitle%</color>和<color=#D89555>%Spell/&DimensionDoorTitle%</color>传送到空中 <i><color=#F0DAA0>[使用游戏的高度瞄准进行选择；无法飞行或悬浮的生物会在法术结束后坠落，可能受到坠落伤害，若下方没有地面则会死亡；用%Spell/&DimensionDoorTitle%带上的生物会出现在你身旁]</color></i>
 ModUi/&AllowShortRestWithPartySpreadOut=允许在队伍分散时进行短休 <i><color=#F0DAA0>[改变队伍必须在10格内的游戏规则；不能在战斗、对话或过场动画中，其他休息规则（附近有敌人、不安全区域、食物）仍然适用。也位于 游戏玩法 > 多人游戏 和 游戏玩法 > 战役]</color></i>
 ModUi/&CombineWaitWithLongRest=队伍今天已长休过时，长休按钮会等待到可以再次休息，然后休息 <i><color=#F0DAA0>[一次显示总时长的确认，多人游戏中一次批准，营火处也是；其他休息规则仍然适用]</color></i>
 ModUi/&GatherPartyForCampfireRest=在营火处，过于分散而无法长休的队伍会先快速旅行过去：若有人（包括倒地的角色）在长休范围之外，全队快速旅行到营火旁 <i><color=#F0DAA0>[游戏要求所有队员都在10格内；队伍使用营火5格内的快速旅行点，或一个临时点；无法旅行则不休息；多人游戏中集合和休息一起批准。也位于 游戏玩法 > 多人游戏 和 游戏玩法 > 战役]</color></i>

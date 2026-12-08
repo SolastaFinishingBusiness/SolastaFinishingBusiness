@@ -626,6 +626,7 @@ ModUi/&WideScreenBattleUI=ワイド スクリーン バトル UI を有効にす
 ModUi/&WildSurgeDieRollThreshold=<color=white><color=#D89555>ソーサラー ワイルド マジック</color> の確率ダイスしきい値を設定します:</color>\n<i><color=#F0DAA0>[ロールがしきい値以下であればワイルド サージが発動します]</color></i>
 ModUi/&AddOriginFeatsToAutoLearn= + 出自特技を自動習得に追加
 ModUi/&AllMagicThrownReturn=すべての魔法の投擲武器が投げた者の手に戻る <b><i><color=#C04040E0>[解除には再起動が必要]</color></i></b>
+ModUi/&AllowMistyStepAndDimensionDoorIntoAir=<color=#D89555>%Spell/&MistyStepTitle%</color>と<color=#D89555>%Spell/&DimensionDoorTitle%</color>で空中へ瞬間移動できるようにする <i><color=#F0DAA0>[ゲームの高さ指定で狙う。飛行も浮遊もできないクリーチャーは呪文の終了後に落下し、落下ダメージを受けることがあり、下に地面がなければ死亡する。%Spell/&DimensionDoorTitle%で連れていくクリーチャーは術者の隣に現れる]</color></i>
 ModUi/&AllowShortRestWithPartySpreadOut=パーティーが散らばっていても小休憩を許可 <i><color=#F0DAA0>[パーティーが10マス以内にいなければならないゲームのルールを変更。戦闘中、会話中、カットシーン中は不可で、その他の休憩ルール（近くの敵、危険な場所、食料）は引き続き適用。ゲームプレイ > マルチプレイ と ゲームプレイ > キャンペーン にもあり]</color></i>
 ModUi/&CombineWaitWithLongRest=パーティーが今日すでに大休憩を取っている場合、大休憩ボタンは再び休憩できるまで待ってから休憩する <i><color=#F0DAA0>[合計時間を示す確認が1回、マルチプレイでは承認が1回、キャンプファイアでも同様。その他の休憩ルールは引き続き適用]</color></i>
 ModUi/&GatherPartyForCampfireRest=キャンプファイアでは、大休憩には散らばりすぎたパーティーがまずそこへファストトラベルする：倒れたキャラクターを含め誰かが大休憩の範囲外にいれば、パーティー全員がキャンプファイアへファストトラベルする <i><color=#F0DAA0>[ゲームはパーティー全員が10マス以内にいることを求める。キャンプファイアから5マス以内のファストトラベル地点、または一時的な地点を使う。移動できなければ休憩しない。マルチプレイでは集合と休憩をまとめて承認する。ゲームプレイ > マルチプレイ と ゲームプレイ > キャンペーン にもあり]</color></i>

@@ -136,6 +136,7 @@ ModUi/&AllowFlightSuspend=Allow temporarily suspending flight from items and spe
 ModUi/&AllowGadgetsAndPropsToBePlacedAnywhere=Enable <color=#1E81B0>CTRL</color> click to bypass any check when placing gadgets or props
 ModUi/&AllowHasteCasting=Allow casting spells with extra action from being Hasted <i><color=#F0DAA0>[you are still limited to 1 main action spell per round]</color></i>
 ModUi/&AllowHornsOnAllRaces=Allow horns on all races <i><color=#F0DAA0>[results might look terrible depending on race, head and horn]</color></i>
+ModUi/&AllowMistyStepAndDimensionDoorIntoAir=Allow <color=#D89555>%Spell/&MistyStepTitle%</color> and <color=#D89555>%Spell/&DimensionDoorTitle%</color> to teleport into the air <i><color=#F0DAA0>[aim with the game's height targeting; a creature that can't fly or levitate falls once the spell has finished and can take falling damage, or die if there is no ground below; a creature brought along by Dimension Door appears next to you]</color></i>
 ModUi/&AllowMoreRealStateOnRestPanel=Allow more real state on rest panel <i><color=#F0DAA0>[hide after rest actions on before panel and recovery features on after panel]</color></i>
 ModUi/&AllowStackedMaterialComponent=Allow stacked material component <i><color=#F0DAA0>[e.g. 2x500gp diamond is equivalent to 1000gp diamond]</color></i>
 ModUi/&AllowTargetingSelectionWhenCastingChainLightningSpell=Allow target selection when casting the <color=#D89555>Chain Lightning</color> spell

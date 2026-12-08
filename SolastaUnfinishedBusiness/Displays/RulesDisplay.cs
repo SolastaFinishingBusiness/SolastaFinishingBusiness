@@ -544,6 +544,13 @@ internal static class RulesDisplay
         {
             Main.Settings.DeferFallDuringEldritchBlastMoves = toggle;
         }
+        // Misty Step and Dimension Door may pick cells in the air (issue #159). Read live by the aiming cursors and
+        // by the cast (AirTeleportContext): no restart, no switch function.
+        toggle = Main.Settings.AllowMistyStepAndDimensionDoorIntoAir;
+        if (UI.Toggle(Gui.Localize("ModUi/&AllowMistyStepAndDimensionDoorIntoAir"), ref toggle, UI.AutoWidth()))
+        {
+            Main.Settings.AllowMistyStepAndDimensionDoorIntoAir = toggle;
+        }
 
         toggle = Main.Settings.FullyControlConjurations;
         if (UI.Toggle(Gui.Localize("ModUi/&FullyControlConjurations"), ref toggle, UI.AutoWidth()))

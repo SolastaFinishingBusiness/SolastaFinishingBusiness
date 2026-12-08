@@ -4,6 +4,9 @@ Tutorial/&TutorialActionSwitchingDescription=Cuando tienes más de una acción p
 Tutorial/&TutorialActionSwitchingTitle=Acciones múltiples
 UI/&Add=Add
 UI/&AdditionalActionSource=Concedido por: {0}
+UI/&AirTeleportBlockedBelow=Bloqueado debajo tras {0}
+UI/&AirTeleportDropHeight=Caída: {0}
+UI/&AirTeleportNoFloor=Sin suelo debajo
 UI/&Current Party=Partido actual
 UI/&DistanceFormat=Distancia: {0}
 UI/&Experimental Preview:=Vista previa experimental <i><color=Yellow>[guardar copia de seguridad antes de usar]</color></i>:
