@@ -55,27 +55,39 @@ internal static class LastingAreaFill
 
     internal static int LiveInstances { get; private set; }
 
-    /// <summary>Destroys every fill object and forgets the particle source (its asset is kept only per location).</summary>
+    /// <summary>
+    ///     Destroys every fill object and forgets the particle source (its asset is kept only per location). Everything
+    ///     this class holds is let go even when destroying an object throws: the areas, the scratch lists (which can
+    ///     still name ended areas' entries, and through them their effects, after a <see cref="Tick" /> that threw) and
+    ///     the root, whose destruction also takes every fill object still under it.
+    /// </summary>
     internal static void Clear()
     {
-        foreach (var fill in Fills.Values)
+        try
         {
-            DestroyAll(fill);
+            foreach (var fill in Fills.Values)
+            {
+                DestroyAll(fill);
+            }
         }
-
-        Fills.Clear();
-
-        if (_root)
+        finally
         {
-            Object.Destroy(_root.gameObject);
-        }
+            Fills.Clear();
+            Gone.Clear();
+            Leaving.Clear();
 
-        _root = null;
-        _staging = null;
-        _prefab = null;
-        _prefabSearched = false;
-        Candidates.Clear();
-        LiveInstances = 0;
+            if (_root)
+            {
+                Object.Destroy(_root.gameObject);
+            }
+
+            _root = null;
+            _staging = null;
+            _prefab = null;
+            _prefabSearched = false;
+            Candidates.Clear();
+            LiveInstances = 0;
+        }
     }
 
     /// <summary>
@@ -121,21 +133,29 @@ internal static class LastingAreaFill
         // areas that ended
         Gone.Clear();
 
-        foreach (var pair in Fills)
+        // The scratch list is emptied even when finding the ended areas or destroying their objects throws, so it
+        // never keeps an ended effect's entry past this call. An area whose removal threw stays in Fills and is tried
+        // again on the next call.
+        try
         {
-            if (!ReferenceEquals(FindEntry(pair.Key.Effect), pair.Key))
+            foreach (var pair in Fills)
             {
-                Gone.Add(pair.Key);
+                if (!ReferenceEquals(FindEntry(pair.Key.Effect), pair.Key))
+                {
+                    Gone.Add(pair.Key);
+                }
+            }
+
+            foreach (var entry in Gone)
+            {
+                DestroyAll(Fills[entry]);
+                Fills.Remove(entry);
             }
         }
-
-        foreach (var entry in Gone)
+        finally
         {
-            DestroyAll(Fills[entry]);
-            Fills.Remove(entry);
+            Gone.Clear();
         }
-
-        Gone.Clear();
 
         var budget = SpawnsPerFrame;
 
