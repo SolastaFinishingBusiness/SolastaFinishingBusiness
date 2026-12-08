@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
 
 namespace SolastaUnfinishedBusiness.Models;
 
@@ -35,6 +37,13 @@ namespace SolastaUnfinishedBusiness.Models;
 // around the command's network coroutine), in the order they were queued, on every computer at the same point of the
 // same command. Item changes made outside those commands (rules effects, rests, summons) are still fitted by the game's
 // deferred fit; their records say "deferred".
+//
+// Screens only show (multiplayer): ContainerPanel.Bind fits the bag it is about to show, on the one computer whose
+// player opened or refreshed that screen (the inventory, a merchant, a chest, and every filter or sort change of the
+// mod's inventory tools). In multiplayer a bag with an ID is no longer resized there (FitOnScreen): the panel draws one
+// box per slot the bag really has. The fits above leave the free row as real slots on every computer, so there is
+// still a place to drop onto. An open panel hooks its handler to the slots the bag had when it was bound, so when a
+// shared fit grows the bag under an open panel, the panel is bound again (PanelContentModified).
 internal static class InventorySlotsContext
 {
     // Fit sources, as written to the [ObjectIds] inventory records.
@@ -43,6 +52,7 @@ internal static class InventorySlotsContext
     internal const string SourceConstructor = "ctor";
     internal const string SourceDeferred = "deferred";
     internal const string SourceOther = "other";
+    internal const string SourceScreen = "screen";
     internal const string SourceCommandPrefix = "command:";
 
     // The network commands that can change a bag, by the name of their NetworkingManager coroutine without "Async"
@@ -61,6 +71,13 @@ internal static class InventorySlotsContext
         "DefineWieldedItemsConfiguration", "ReorderContainer", "RedeemItem", "AssignClassLevel", "ScribeScroll",
         "LearnRitual", "SwitchWeaponConfiguration"
     ];
+
+    // What the mod knows of each container panel it has seen bound in multiplayer. Panels are few and live as long as
+    // their screens; entries of destroyed panels are dropped by the driver.
+    private static readonly Dictionary<ContainerPanel, PanelState> Panels = [];
+
+    // runs the pending panel rebinds once a frame (kept across scene loads); made when the first one is asked for
+    private static GameObject _panelDriver;
 
     // The bags queued for a fit by the item command running now, in the order they were first queued.
     private static readonly List<RulesetContainer> CommandBags = [];
@@ -129,12 +146,166 @@ internal static class InventorySlotsContext
         {
             if (recording)
             {
-                ObjectIdDiagnosticsContext.EndFit(container, false, before, lastFilled, container.minSlotsNumber,
+                ObjectIdDiagnosticsContext.EndFit(container, source == SourceScreen, before, lastFilled, container.minSlotsNumber,
                     target, container.inventorySlots.Count);
             }
         }
 
         container.ContainerContentModified?.Invoke();
+    }
+
+    // Replaces the fit ContainerPanel.Bind makes of the bag it is about to show (Patches/ContainerPanelPatcher.cs).
+    // Single player, or a bag without an ID: the game's call as it was, the bag fitted exactly. Multiplayer with an ID:
+    // nothing is resized; the bag is shown as it is. Either way the bag's listeners are told, as the fit would have
+    // done: the panel being bound relies on it to be marked for a redraw.
+    internal static void FitOnScreen(RulesetContainer container, ContainerPanel panel)
+    {
+        if (!IsShared(container))
+        {
+            EnterCaller(SourceScreen);
+
+            try
+            {
+                container.FitSlotsToContent();
+            }
+            finally
+            {
+                ExitCaller(SourceScreen);
+            }
+
+            return;
+        }
+
+        var has = container.inventorySlots.Count;
+        var lastFilled = LastFilledIndex(container);
+
+        // What the rule would ask for is only recorded. Fewer wanted than the bag has is normal (rows emptied since the
+        // last load); more wanted means some shared change didn't fit the bag.
+        ObjectIdDiagnosticsContext.ScreenShown(container, lastFilled, container.minSlotsNumber,
+            InventorySlotsRules.TargetSlotCount(lastFilled, container.minSlotsNumber), has);
+
+        // Bind has just hooked the panel's handler to these slots: remember how many, to notice the bag growing later.
+        // A rebind asked for before this bind is settled by it.
+        if (!Panels.TryGetValue(panel, out var state))
+        {
+            Panels[panel] = state = new PanelState();
+        }
+
+        state.Container = container;
+        state.BoundSlots = has;
+        state.PendingFor = null;
+
+        container.ContainerContentModified?.Invoke();
+    }
+
+    // A bound panel was told its bag changed (the postfix of ContainerPanel.ContainerContentModified, which itself only
+    // marks the panel for a redraw). In multiplayer, when the bag no longer has the number of slots the panel was bound
+    // to, the panel is asked to bind again, so that its handler is on the new slots too. The rebind isn't done here:
+    // this runs in the middle of whatever changed the bag. Requests for one panel are merged, and each remembers the
+    // bag it was made for.
+    internal static void PanelContentModified(ContainerPanel panel)
+    {
+        var container = panel.Container;
+
+        if (container == null || !IsShared(container) ||
+            !Panels.TryGetValue(panel, out var state) || state.Container != container ||
+            state.PendingFor == container || container.inventorySlots.Count == state.BoundSlots)
+        {
+            return;
+        }
+
+        state.PendingFor = container;
+        state.PendingSince = Time.frameCount;
+
+        if (_panelDriver)
+        {
+            return;
+        }
+
+        _panelDriver = new GameObject("FbInventoryPanelRebinds");
+        UnityEngine.Object.DontDestroyOnLoad(_panelDriver);
+        _panelDriver.AddComponent<PanelDriver>();
+    }
+
+    // Once a frame: runs the rebinds that are due. A rebind runs on a later frame than its request, and only while the
+    // panel is still shown and still bound to the bag the request was made for; a panel closed or bound to another
+    // bag since has had its handlers taken off or put on the current slots already, so its request is dropped. While
+    // an item is being dragged the request is kept and tried again every frame: a rebind recreates the slot boxes, the
+    // drag's among them, but the new slots must get the panel's handler once the drag is over.
+    private static void RunPanelRebinds()
+    {
+        foreach (var entry in Panels.ToArray())
+        {
+            var panel = entry.Key;
+            var state = entry.Value;
+
+            // a destroyed panel (its screen was unloaded)
+            if (!panel)
+            {
+                Panels.Remove(panel);
+
+                continue;
+            }
+
+            if (panel.Container != state.Container)
+            {
+                // unbound, or bound to another bag without going through FitOnScreen's shared path
+                state.Container = null;
+                state.PendingFor = null;
+
+                continue;
+            }
+
+            if (state.PendingFor == null || Time.frameCount <= state.PendingSince)
+            {
+                continue;
+            }
+
+            if (!panel.gameObject.activeInHierarchy)
+            {
+                state.PendingFor = null;
+
+                continue;
+            }
+
+            if (IsDragging(panel))
+            {
+                continue;
+            }
+
+            var container = state.PendingFor;
+            var boundSlots = state.BoundSlots;
+
+            state.PendingFor = null;
+
+            // Bind puts the list back at its top; the player was looking somewhere, usually at the row that just filled
+            var scroll = panel.SlotsTableSW ? panel.SlotsTableSW.verticalNormalizedPosition : 1f;
+
+            // unbinds and binds the panel with the arguments it was bound with, as the mod's filter and sort changes do
+            InventoryManagementContext.Refresh(panel);
+
+            if (panel.SlotsTableSW)
+            {
+                panel.SlotsTableSW.verticalNormalizedPosition = scroll;
+                panel.currentVerticalPosition = scroll;
+            }
+
+            ObjectIdDiagnosticsContext.PanelRebound(container, boundSlots, container.inventorySlots.Count);
+        }
+    }
+
+    // Whether the player is dragging an item on the screen this panel belongs to (the inventory panel that owns it),
+    // or the inspected hero has an item in hand.
+    private static bool IsDragging(ContainerPanel panel)
+    {
+        var inventoryPanel = panel.GetComponentInParent<InventoryPanel>();
+
+        if (inventoryPanel && (inventoryPanel.DragInProgress || inventoryPanel.DraggedItem != null))
+        {
+            return true;
+        }
+
+        return panel.InspectedCharacter?.RulesetCharacterHero?.DraggedItem != null;
     }
 
     // An item command's network coroutine starts running (the prefix of its MoveNext).
@@ -274,6 +445,27 @@ internal static class InventorySlotsContext
         if (index >= 0)
         {
             Callers.RemoveRange(index, Callers.Count - index);
+        }
+    }
+
+    private sealed class PanelState
+    {
+        // how many slots the bag had when the panel was last bound to it
+        internal int BoundSlots;
+
+        // the bag the panel was last bound to through FitOnScreen's shared path
+        internal RulesetContainer Container;
+
+        // the bag a rebind is asked for (null: none), and the frame it was asked in
+        internal RulesetContainer PendingFor;
+        internal int PendingSince;
+    }
+
+    private sealed class PanelDriver : MonoBehaviour
+    {
+        private void Update()
+        {
+            RunPanelRebinds();
         }
     }
 }

@@ -536,6 +536,51 @@ internal static class ObjectIdDiagnosticsContext
         });
     }
 
+    // A screen showed a bag without resizing it (multiplayer): what the rule would have asked for against what the bag
+    // has. wanted > has means no shared fit gave the bag the room the rule asks for.
+    internal static void ScreenShown(RulesetContainer container, int lastFilled, int minimum, int wanted, int has)
+    {
+        if (!Active)
+        {
+            return;
+        }
+
+        AddInventory(new InventoryRecord
+        {
+            Kind = "resize",
+            Scope = ScopeLocal,
+            Source = InventorySlotsContext.SourceScreen,
+            Container = container,
+            Before = has,
+            LastFilled = lastFilled,
+            Minimum = minimum,
+            Target = wanted,
+            After = has,
+            CounterBefore = Counter,
+            Note = wanted > has ? "wanted more slots than the bag has" : null
+        });
+    }
+
+    // The mod bound an open panel again because its bag's slot count changed under it (local to this computer).
+    internal static void PanelRebound(RulesetContainer container, int boundBefore, int slotsNow)
+    {
+        if (!Active)
+        {
+            return;
+        }
+
+        AddInventory(new InventoryRecord
+        {
+            Kind = "rebind",
+            Scope = ScopeLocal,
+            Source = InventorySlotsContext.SourceScreen,
+            Container = container,
+            Before = boundBefore,
+            After = slotsNow,
+            CounterBefore = Counter
+        });
+    }
+
     // RulesetContainer.AddSubItem (the eight-argument one, which the others call) starts. Slots registered until
     // EndAddSubItem belong to this bag. Returns the bag's slot count, or -1 when no record is being taken.
     internal static int BeginAddSubItem(RulesetContainer container)
