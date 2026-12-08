@@ -124,7 +124,11 @@ internal static class LastingAreaContext
         _runner.AddComponent<Runner>();
     }
 
-    /// <summary>The location is ready: start from nothing, the first tick finds the effects the save brought.</summary>
+    /// <summary>
+    ///     The location is ready: start from nothing, the first tick finds the effects the save brought. Like
+    ///     <see cref="OnLocationUnloading" />, this runs inside a patch of the game's location handling and lets no
+    ///     exception out into it (see <see cref="Clear" />).
+    /// </summary>
     internal static void OnLocationReady()
     {
         Clear();
@@ -132,7 +136,11 @@ internal static class LastingAreaContext
         _ready = true;
     }
 
-    /// <summary>The location starts unloading: drop everything, including the fill's particle objects.</summary>
+    /// <summary>
+    ///     The location starts unloading: drop everything, including the fill's particle objects. Runs in the prefix
+    ///     of the game's unload, so it must not throw: an exception here would stop the unload from being started.
+    ///     Reading stops first, then <see cref="Clear" />, which contains its own failures.
+    /// </summary>
     internal static void OnLocationUnloading()
     {
         _ready = false;
@@ -149,6 +157,13 @@ internal static class LastingAreaContext
         _allDirty = true;
     }
 
+    /// <summary>
+    ///     Empties the coverage cache and resets its two views. Never throws: the cache's own state is plain
+    ///     collections and counters, and each view is reset as a step of its own, so a failure in one is reported
+    ///     and the other is still reset. Without that, an exception from the fill's teardown would leave the tooltip
+    ///     holding the areas it last showed, and through them their effects, and would reach the callers: the
+    ///     location load and unload patches and the frame update.
+    /// </summary>
     private static void Clear()
     {
         Entries.Clear();
@@ -159,8 +174,13 @@ internal static class LastingAreaContext
         _immunityProxiesStamp = 0;
         GameTargetingDepth = 0;
         CoverageVersion++;
-        LastingAreaFill.Clear();
-        LastingAreaTooltip.Reset();
+        LastingAreaCleanup.Run("the area fill", LastingAreaFill.Clear, ReportCleanupFailure);
+        LastingAreaCleanup.Run("the area tooltip", LastingAreaTooltip.Reset, ReportCleanupFailure);
+    }
+
+    private static void ReportCleanupFailure(string view, Exception exception)
+    {
+        Main.Error($"LastingAreas: resetting {view} failed; the rest of the display was still reset: {exception}");
     }
 
     /// <summary>The areas covering this exact cell: among the cells a creature can stand on, or among all cells.</summary>
@@ -1056,18 +1076,11 @@ internal static class LastingAreaContext
             catch (Exception exception)
             {
                 // a display helper must never break the game's frame, nor fill the log every frame: report once,
-                // drop what is drawn and stay off until the next location
+                // drop what is drawn and stay off until the next location. Clear reports its own failures and
+                // lets none out.
                 _failed = true;
                 Main.Error(exception);
-
-                try
-                {
-                    Clear();
-                }
-                catch (Exception clearException)
-                {
-                    Main.Error(clearException);
-                }
+                Clear();
             }
         }
     }

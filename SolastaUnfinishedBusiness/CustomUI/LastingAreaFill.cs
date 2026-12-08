@@ -1,7 +1,9 @@
+using System;
 using System.Collections.Generic;
 using SolastaUnfinishedBusiness.Models;
 using TA;
 using UnityEngine;
+using Object = UnityEngine.Object;
 
 namespace SolastaUnfinishedBusiness.CustomUI;
 
@@ -31,6 +33,9 @@ internal static class LastingAreaFill
     private const float AlphaFactor = 0.35f;
     private const float EmissionFactor = 0.5f;
 
+    // how many times the destruction of one root object is tried before it is given up
+    private const int RootDestroyAttempts = 3;
+
     // one tint for every filled area, whatever the borrowed particle's own colour
     private static readonly Color Tint = new(0.80f, 0.86f, 1f, 1f);
 
@@ -41,6 +46,11 @@ internal static class LastingAreaFill
     private static readonly List<LastingAreaContext.Entry> Gone = [];
     private static readonly List<int3> Leaving = [];
     private static readonly List<Candidate> Candidates = [];
+
+    // Destroys the roots Clear hands over. A root whose destruction threw is the only thing kept from a cleared
+    // fill: it waits here for the next Clear, RootDestroyAttempts tries at most, and is then let go.
+    private static readonly RetriedDisposal<Transform> RootDisposal =
+        new(RootDestroyAttempts, DestroyRoot, ReportRootFailure);
 
     private static GameObject _prefab;
     private static bool _prefabSearched;
@@ -56,38 +66,38 @@ internal static class LastingAreaFill
     internal static int LiveInstances { get; private set; }
 
     /// <summary>
-    ///     Destroys every fill object and forgets the particle source (its asset is kept only per location). Everything
-    ///     this class holds is let go even when destroying an object throws: the areas, the scratch lists (which can
-    ///     still name ended areas' entries, and through them their effects, after a <see cref="Tick" /> that threw) and
-    ///     the root, whose destruction also takes every fill object still under it.
+    ///     Removes everything the fill draws and forgets the particle source (its asset is kept only per location).
+    ///     Never throws, so it can run from the game's location unload.
+    ///     <para>
+    ///         Everything this class holds is let go first, by statements that cannot fail: the areas, the scratch
+    ///         lists (which can still name ended areas' entries, and through them their effects, after a
+    ///         <see cref="Tick" /> that threw), the particle source with its candidate list, and the object count.
+    ///         Only then is the root destroyed, the one engine call here. Every fill object is a child of the root
+    ///         (<see cref="Spawn" /> makes each copy under it), so destroying the root removes them all and no
+    ///         object is destroyed on its own.
+    ///     </para>
+    ///     <para>
+    ///         A root whose destruction throws is hidden, reported and kept by <see cref="RootDisposal" /> alone,
+    ///         which tries it again on later calls. This class no longer refers to it, and the next
+    ///         <see cref="Spawn" /> makes a new root.
+    ///     </para>
     /// </summary>
     internal static void Clear()
     {
-        try
-        {
-            foreach (var fill in Fills.Values)
-            {
-                DestroyAll(fill);
-            }
-        }
-        finally
-        {
-            Fills.Clear();
-            Gone.Clear();
-            Leaving.Clear();
+        var root = _root;
 
-            if (_root)
-            {
-                Object.Destroy(_root.gameObject);
-            }
+        Fills.Clear();
+        Gone.Clear();
+        Leaving.Clear();
+        Candidates.Clear();
+        _root = null;
+        _staging = null;
+        _prefab = null;
+        _prefabSearched = false;
+        LiveInstances = 0;
 
-            _root = null;
-            _staging = null;
-            _prefab = null;
-            _prefabSearched = false;
-            Candidates.Clear();
-            LiveInstances = 0;
-        }
+        // also tries again the roots an earlier call could not destroy
+        RootDisposal.Run(root);
     }
 
     /// <summary>
@@ -116,7 +126,8 @@ internal static class LastingAreaFill
     {
         if (!Main.Settings.ShowLastingAreaFill || !LastingAreaContext.Ready)
         {
-            if (Fills.Count > 0 || _root)
+            // a root that could not be destroyed is tried again here too, until its attempts run out
+            if (Fills.Count > 0 || _root || RootDisposal.PendingCount > 0)
             {
                 Clear();
             }
@@ -134,8 +145,10 @@ internal static class LastingAreaFill
         Gone.Clear();
 
         // The scratch list is emptied even when finding the ended areas or destroying their objects throws, so it
-        // never keeps an ended effect's entry past this call. An area whose removal threw stays in Fills and is tried
-        // again on the next call.
+        // never keeps an ended effect's entry past this call. Such an exception leaves this method with the area
+        // still in Fills, and nothing here tries it again: the display's frame update (LastingAreaContext's runner)
+        // reports it, tears the whole display down at once, which ends in Clear, and stays off until the next
+        // location.
         try
         {
             foreach (var pair in Fills)
@@ -298,6 +311,40 @@ internal static class LastingAreaFill
 
         fill.Shown.Clear();
         fill.Pending.Clear();
+    }
+
+    // Destroys one root with every fill object under it. A root the engine already destroyed needs nothing. When the
+    // destruction throws, the root is switched off before the exception goes on to RootDisposal, so the particles
+    // left under it are not drawn while it waits for another attempt.
+    private static void DestroyRoot(Transform root)
+    {
+        if (!root)
+        {
+            return;
+        }
+
+        var rootObject = root.gameObject;
+
+        try
+        {
+            Object.Destroy(rootObject);
+        }
+        catch
+        {
+            rootObject.SetActive(false);
+
+            throw;
+        }
+    }
+
+    private static void ReportRootFailure(Exception exception, int attempt, bool givenUp)
+    {
+        Main.Error(
+            $"LastingAreaFill: destroying the fill's root object failed (attempt {attempt} of {RootDestroyAttempts}; " +
+            (givenUp
+                ? "given up, its particle objects are no longer tracked"
+                : "it is tried again when the fill is next cleared") +
+            $"): {exception}");
     }
 
     private static void DestroyInstance(GameObject instance)
