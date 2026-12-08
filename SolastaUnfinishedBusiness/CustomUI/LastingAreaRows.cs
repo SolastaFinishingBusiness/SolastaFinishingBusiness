@@ -287,26 +287,14 @@ internal static class LastingAreaRows
         return Builder.ToString();
     }
 
-    // "Cast by": the caster's name when the party knows who and where they are, "???" otherwise; for a trap or
-    // gadget effect the name shown on the gadget's own tooltip. A gadget with no such name (or one that could not be
-    // found) returns null, so the row is left out rather than showing "???".
+    // "Cast by": the caster's name when the party knows who and where they are, "???" otherwise. An effect from a
+    // trap or other gadget (RulesetEffectEnvironment) has no caster to name, so it returns null and the row is left
+    // out.
     private static string FormatCastBy(
         LastingAreaContext.Entry entry, RulesetActor casterActor, GameLocationCharacter caster)
     {
-        if (entry.Effect is RulesetEffectEnvironment environmentEffect)
+        if (entry.Effect is RulesetEffectEnvironment)
         {
-            var gadget = LastingAreaContext.FindSourceGadget(entry, environmentEffect);
-
-            if (gadget != null &&
-                ServiceRepository.GetService<IWorldLocationEntityFactoryService>() is { } factory &&
-                factory.TryFindWorldGadget(gadget, out var worldGadget) &&
-                worldGadget &&
-                worldGadget.GraphicsTooltip &&
-                !string.IsNullOrEmpty(worldGadget.GraphicsTooltip.Content))
-            {
-                return Gui.Localize(worldGadget.GraphicsTooltip.Content);
-            }
-
             return null;
         }
 
