@@ -1,4 +1,4 @@
-ModUI/&EnableChanceToPerceiveCloseRange=<i>+ Rola Percepção para notar alvos não percebidos a até 10 casas</i>
+ModUI/&EnableChanceToPerceiveCloseRange=<i>+ Rola Percepção para notar alvos não percebidos a até 2 casas (3 m)</i>
 ModUi/&DungeonMakerCategories=Categorias
 ModUi/&DungeonMakerCategoryArmorClass=Classe de armadura
 ModUi/&DungeonMakerCategoryAuthor=Autor

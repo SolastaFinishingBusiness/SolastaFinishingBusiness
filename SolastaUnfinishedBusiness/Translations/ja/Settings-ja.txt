@@ -1,4 +1,4 @@
-ModUI/&EnableChanceToPerceiveCloseRange=<i>+ 知覚されていない10マス以内の対象に気付くため、知覚判定を行う</i>
+ModUI/&EnableChanceToPerceiveCloseRange=<i>+ 知覚されていない2マス（10フィート）以内の対象に気付くため、知覚判定を行う</i>
 ModUi/&DungeonMakerCategories=カテゴリー
 ModUi/&DungeonMakerCategoryArmorClass=アーマークラス
 ModUi/&DungeonMakerCategoryAuthor=作者

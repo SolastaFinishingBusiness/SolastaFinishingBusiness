@@ -1,4 +1,4 @@
-ModUI/&EnableChanceToPerceiveCloseRange=<i>+ Tira Percezione per notare i bersagli non percepiti entro 10 caselle</i>
+ModUI/&EnableChanceToPerceiveCloseRange=<i>+ Tira Percezione per notare i bersagli non percepiti entro 2 caselle (3 m)</i>
 ModUi/&DungeonMakerCategories=Categorie
 ModUi/&DungeonMakerCategoryArmorClass=Classe armatura
 ModUi/&DungeonMakerCategoryAuthor=Autore

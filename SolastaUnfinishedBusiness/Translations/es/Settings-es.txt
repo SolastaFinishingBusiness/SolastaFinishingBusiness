@@ -1,4 +1,4 @@
-ModUI/&EnableChanceToPerceiveCloseRange=<i>+ Tira Percepción para advertir objetivos no percibidos a 10 casillas o menos</i>
+ModUI/&EnableChanceToPerceiveCloseRange=<i>+ Tira Percepción para advertir objetivos no percibidos a 2 casillas (3 m) o menos</i>
 ModUi/&DungeonMakerCategories=Categorías
 ModUi/&DungeonMakerCategoryArmorClass=Clase de armadura
 ModUi/&DungeonMakerCategoryAuthor=Autor
