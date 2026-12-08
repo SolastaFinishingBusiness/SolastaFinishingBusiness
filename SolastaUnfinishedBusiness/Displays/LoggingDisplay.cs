@@ -66,5 +66,13 @@ internal static class LoggingDisplay
         {
             Main.Settings.LogForcedMovement = toggle;
         }
+
+        // each application of a once-per-turn area effect in battle, allowed or suppressed (issue #154,
+        // AreaTurnLimitContext)
+        toggle = Main.Settings.LogAreaTurnLimit;
+        if (UI.Toggle(Gui.Localize("ModUi/&LogAreaTurnLimit"), ref toggle, UI.AutoWidth()))
+        {
+            Main.Settings.LogAreaTurnLimit = toggle;
+        }
     }
 }
