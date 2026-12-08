@@ -344,8 +344,14 @@ public class CursorMotionHelper : MonoBehaviour
     // so its line shows where a full pull from there would bring it: the same as one pull from where it stands
     // now, shortened by the cells the push took it away (exact for the game's solver, whose pushes never bend).
     // However many beams are aimed at the creature, one beam's push and pull are shown.
+    //
+    // Falls follow the same rule as with the mod's solver (PushPreviewPlanner.PushThenPull), fed with these two end
+    // cells: with falls put off until the cast's moves are over, a push that ends over a gap shows no fall there
+    // and the pull is drawn; footing is tested once, on the cell the pull is predicted to end on, and a drop is
+    // drawn from that cell. With falls not put off, a push that ends without footing shows its fall and no pull.
     private void UpdatePushThenPullHelper(ActionChainHelper helper, GameLocationCharacter target)
     {
+        var startCell = target.LocationPosition;
         var start = _positioningService.ComputeGravityCenterPosition(target);
         var pushShift = int3.zero;
 
@@ -368,6 +374,18 @@ public class CursorMotionHelper : MonoBehaviour
 
         if (pushShift == int3.zero && pullShift == int3.zero) { return; }
 
+        var pushedCell = startCell + pushShift;
+        var pulledCell = startCell + pullShift;
+
+        // The planner decides what falls and whether the pull is shown. Its two questions, the push from where the
+        // creature stands and the pull from where the push ends, are answered with the two end cells worked out
+        // above; each move is one straight line, so it has one cell. A move that ends where it starts didn't happen.
+        var plan = PushPreviewPlanner.PushThenPull(
+            startCell.ToPushCell(),
+            Main.Settings.DeferFallDuringEldritchBlastMoves,
+            EndCells,
+            cell => WouldFall(target, cell.ToInt3()));
+
         var pushEnd = start + pushShift.ToVector3();
         var pullEnd = start + pullShift.ToVector3();
 
@@ -377,37 +395,43 @@ public class CursorMotionHelper : MonoBehaviour
 
         side = side.sqrMagnitude > 0.0001f ? side.normalized * 0.18f : new Vector3(0.18f, 0f, 0f);
 
-        if (pushShift != int3.zero)
+        // with no pull drawn, a fall is from where the push leaves the creature
+        var fallsAtPushEnd = plan.Falls && plan.PullCells.Count == 0;
+
+        if (plan.Cells.Count > 0)
         {
-            // as in the single preview: a push that ends over a drop shows the fall, and the ghost is marked as
-            // not standing there
-            var pushedCell = target.LocationPosition + pushShift;
-            var fall = GetFallShift(target, pushedCell);
-            var willFall = fall != int3.zero;
-
-            helper.PlaceGhostWithoutPath(target, pushedCell, !willFall);
+            // the ghost stands where the push ends, marked as not staying there when it falls from that cell
+            helper.PlaceGhostWithoutPath(target, pushedCell, !fallsAtPushEnd);
             helper.PlaceDropLine(start + side, pushEnd + side, true);
-
-            if (willFall)
-            {
-                // where the pull would then start from isn't known, so no pull line is drawn
-                helper.PlaceDropLine(pushEnd + side, pushEnd + side + fall.ToVector3(), false);
-
-                return;
-            }
         }
 
         // back from where the push ends to where the pull would leave the creature
-        if (pushEnd != pullEnd)
+        if (plan.PullCells.Count > 0)
         {
             helper.PlaceDropLine(pushEnd - side, pullEnd - side, true);
         }
-    }
 
-    // How far a creature falls from "pos" after a push, as a shift straight down; zero when it doesn't fall.
-    private int3 GetFallShift(GameLocationCharacter target, int3 pos)
-    {
-        return WouldFall(target, pos) ? GetDropShift(target, pos) : int3.zero;
+        if (plan.Falls)
+        {
+            // the drop hangs from the end of the line it follows
+            DrawFall(helper, target, start, startCell, plan.FallFrom.ToInt3(), fallsAtPushEnd ? side : -side);
+        }
+
+        return;
+
+        bool EndCells(PushCell from, bool reverse, List<PushCell> cells, out PushCell end)
+        {
+            end = (reverse ? pulledCell : pushedCell).ToPushCell();
+
+            if (end == from)
+            {
+                return false;
+            }
+
+            cells.Add(end);
+
+            return true;
+        }
     }
 
     // From "pos" straight down to the first cell that holds the creature up, or to the bottom of the map.
