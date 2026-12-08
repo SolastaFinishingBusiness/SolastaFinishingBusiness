@@ -290,6 +290,8 @@ public class Settings : UnityModManager.ModSettings
     public int OutlineGridWidthSpeed { get; set; } = 100;
     [Tag(Type = TagType.QoL)] public bool EnableDistanceOnTooltip { get; set; }
     [Tag(Type = TagType.QoL)] public bool ShowMotionFormPreview { get; set; }
+    [Tag(Type = TagType.QoL)] public bool ShowLastingAreaNotice { get; set; } = true;
+    [Tag(Type = TagType.QoL)] public bool ShowLastingAreaFill { get; set; } = true;
     public int HighContrastTargetingAoeSelectedColor { get; set; }
     public int HighContrastTargetingSingleSelectedColor { get; set; }
 

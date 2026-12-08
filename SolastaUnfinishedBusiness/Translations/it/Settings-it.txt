@@ -532,6 +532,8 @@ ModUi/&ShowCraftedItemOnRecipeIcon=Mostra l'icona dell'oggetto creato vicino all
 ModUi/&ShowCraftingRecipeInDetailedTooltips=Mostra la ricetta di creazione in tooltip dettagliati
 ModUi/&ShowDescriptions=Mostra descrizioni
 ModUi/&ShowMotionFormPreview=Mostra l'anteprima degli effetti <b>Push</b> e <b>Pull</b>
+ModUi/&ShowLastingAreaNotice=Mostra gli effetti ad area persistenti sulla casella sotto il puntatore o sotto una creatura: chi colpiscono, quando si attivano, i loro danni, condizioni e tiro salvezza
+ModUi/&ShowLastingAreaFill=Mostra l'area reale degli incantesimi persistenti il cui effetto non la segna sul terreno
 ModUi/&ShowTranslationPreview=Mostra Traduzioni Recenti
 ModUi/&SpeechScale=<color=white>Modificatore velocità narrazione</color> <i><color=#F0DAA0>[più basso è più veloce]</color></i>
 ModUi/&SpeechVolume=<color=white>Volume narrazione</color>

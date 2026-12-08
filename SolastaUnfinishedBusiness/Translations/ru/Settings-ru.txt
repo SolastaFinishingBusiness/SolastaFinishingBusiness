@@ -532,6 +532,8 @@ ModUi/&ShowCraftedItemOnRecipeIcon=Показывать иконку созда�
 ModUi/&ShowCraftingRecipeInDetailedTooltips=Показывать рецепт создания в подробных подсказках
 ModUi/&ShowDescriptions=Показывать описания
 ModUi/&ShowMotionFormPreview=Показывать предпросмотр эффектов <b>Толкания</b> и <b>Притяжения</b>
+ModUi/&ShowLastingAreaNotice=Показывать длительные эффекты области на клетке под указателем или под существом: на кого действуют, когда срабатывают, их урон, состояния и спасбросок
+ModUi/&ShowLastingAreaFill=Показывать настоящую область длительных заклинаний, чей собственный эффект не отмечает её на земле
 ModUi/&ShowTranslationPreview=Показать последние переводы
 ModUi/&SpeechScale=<color=white>Модификатор скорости повествования</color> <i><color=#F0DAA0>[чем ниже, тем быстрее]</color></i>
 ModUi/&SpeechVolume=<color=white>Громкость повествования</color>

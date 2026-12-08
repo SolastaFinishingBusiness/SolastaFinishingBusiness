@@ -159,4 +159,97 @@ public static class GameLocationEnvironmentManagerPatcher
                 __result, sourceCenter, target, distance, reverse, positioningService, destination);
         }
     }
+
+    /// <summary>
+    ///     Tells the lasting area display that the game's areas may have changed. These run inside the game's own
+    ///     updates, so they only set a flag; the cells are worked out again at the end of the frame
+    ///     (LastingAreaContext.Tick).
+    /// </summary>
+    [HarmonyPatch]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class LastingAreaInvalidation_Patch
+    {
+        // an effect joined or left the global list; terrain changes were applied to the grid (which can change
+        // where a creature can stand, and so an area's floor cells)
+        [UsedImplicitly]
+        public static IEnumerable<MethodBase> TargetMethods()
+        {
+            yield return AccessTools.Method(typeof(GameLocationEnvironmentManager),
+                nameof(GameLocationEnvironmentManager.RegisterGlobalActiveEffect));
+            yield return AccessTools.Method(typeof(GameLocationEnvironmentManager),
+                nameof(GameLocationEnvironmentManager.UnregisterGlobalActiveEffect));
+            yield return AccessTools.Method(typeof(GameLocationEnvironmentManager),
+                nameof(GameLocationEnvironmentManager.FinishTopologyChange));
+        }
+
+        [UsedImplicitly]
+        public static void Postfix()
+        {
+            LastingAreaContext.MarkAllDirty();
+        }
+    }
+
+    [HarmonyPatch(typeof(GameLocationEnvironmentManager),
+        nameof(GameLocationEnvironmentManager.UpdateTopologyChangesOfGlobalEffects))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class UpdateTopologyChangesOfGlobalEffects_Patch
+    {
+        //PATCH: lasting area display: true means terrain changes were started (false: no tracker had anything to do)
+        [UsedImplicitly]
+        public static void Postfix(bool __result)
+        {
+            if (__result)
+            {
+                LastingAreaContext.MarkAllDirty();
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Counts how deep the game is inside its recurring applications of global effects. Both methods clear and
+    ///     fill the manager's affectedCharacters list through the targeting service and then read it
+    ///     (ApplyEffectToCharacterList); the lasting area display makes no targeting query of its own while the count
+    ///     is above zero, as the service's working fields are shared (see the patch of the same name in
+    ///     GameLocationTargetingManagerPatcher).
+    /// </summary>
+    [HarmonyPatch]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class LastingAreaTargetingDepth_Patch
+    {
+        // bound by exact parameter types: (context, exclusiveCharacter) and (effect, context, exclusiveCharacter,
+        // applyEffect)
+        [UsedImplicitly]
+        public static IEnumerable<MethodBase> TargetMethods()
+        {
+            yield return AccessTools.Method(typeof(GameLocationEnvironmentManager),
+                nameof(GameLocationEnvironmentManager.UpdateAffectedCharactersOfGlobalEffects),
+                [typeof(RecurrentEffect), typeof(GameLocationCharacter)]);
+            yield return AccessTools.Method(typeof(GameLocationEnvironmentManager),
+                nameof(GameLocationEnvironmentManager.UpdateAffectedCharactersOfGlobalEffect),
+                [typeof(RulesetEffect), typeof(RecurrentEffect), typeof(GameLocationCharacter), typeof(bool)]);
+        }
+
+        // __state tells the finalizer that this prefix really ran, so the count can't go down without having gone up
+        [UsedImplicitly]
+        public static void Prefix(out bool __state)
+        {
+            LastingAreaContext.GameTargetingDepth++;
+            __state = true;
+        }
+
+        // a finalizer rather than a postfix, so a call that throws still lowers the count
+        [UsedImplicitly]
+        public static Exception Finalizer(Exception __exception, bool __state)
+        {
+            if (__state && LastingAreaContext.GameTargetingDepth > 0)
+            {
+                LastingAreaContext.GameTargetingDepth--;
+            }
+
+            return __exception;
+        }
+    }
 }

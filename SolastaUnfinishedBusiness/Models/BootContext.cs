@@ -154,6 +154,8 @@ internal static class BootContext
 
             //TODO: find a better place to implement these
             AddExtraTooltipDefinitions();
+            // lasting area effects: the hover tooltip's class, the creature tooltip section and the frame runner
+            LastingAreaContext.Load();
             LogMissingReferencesInUserCampaigns();
 
             // Enable mod

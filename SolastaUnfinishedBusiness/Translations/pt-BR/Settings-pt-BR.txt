@@ -532,6 +532,8 @@ ModUi/&ShowCraftedItemOnRecipeIcon=Mostrar ícone de item criado próximo ao ite
 ModUi/&ShowCraftingRecipeInDetailedTooltips=Mostrar receita de criação em dicas de ferramentas detalhadas
 ModUi/&ShowDescriptions=Mostrar descrições
 ModUi/&ShowMotionFormPreview=Mostrar pré-visualização dos efeitos <b>Push</b> e <b>Pull</b>
+ModUi/&ShowLastingAreaNotice=Mostrar os efeitos de área duradouros na casa sob o ponteiro ou sob uma criatura: quem afetam, quando são ativados, seu dano, condições e teste de resistência
+ModUi/&ShowLastingAreaFill=Mostrar a área real das magias duradouras cujo próprio efeito não a marca no chão
 ModUi/&ShowTranslationPreview=Mostrar Traduções Recentes
 ModUi/&SpeechScale=<color=white>Modificador de velocidade de narração</color> <i><color=#F0DAA0>[menor é mais rápido]</color></i>
 ModUi/&SpeechVolume=<color=white>Volume da narração</color>
