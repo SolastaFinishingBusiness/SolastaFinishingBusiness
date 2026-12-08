@@ -131,8 +131,15 @@ internal static class LastingAreaTooltip
         }
     }
 
+    /// <summary>
+    ///     Forgets what the panels showed and empties the two lists of areas under the pointer: they hold the
+    ///     coverage cache's entries, and through them the effects of a location that may be unloading.
+    /// </summary>
     internal static void Reset()
     {
+        CellHits.Clear();
+        CreatureHits.Clear();
+        Tooltip.Content = string.Empty;
         _cellShownKey = 0;
         _cellForcedFrame = -1;
         _cellHiddenFrames = 0;

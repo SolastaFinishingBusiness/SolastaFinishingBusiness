@@ -2,6 +2,7 @@
 using System.Diagnostics.CodeAnalysis;
 using HarmonyLib;
 using JetBrains.Annotations;
+using SolastaUnfinishedBusiness.CustomUI;
 using UnityEngine;
 using static SolastaUnfinishedBusiness.Api.DatabaseHelper.MonsterAttackDefinitions;
 
@@ -10,6 +11,22 @@ namespace SolastaUnfinishedBusiness.Patches;
 [UsedImplicitly]
 public static class WorldLocationSpecialEffectsManagerPatcher
 {
+    [HarmonyPatch(typeof(WorldLocationSpecialEffectsManager),
+        nameof(WorldLocationSpecialEffectsManager.ActiveEffectUpdated))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class ActiveEffectUpdated_Patch
+    {
+        //PATCH: lasting area fill (ShowLastingAreaFill): this method stops the per-cell particles on the cells an
+        // effect left and starts them on the cells it gained, so the cells the game marks itself may have changed;
+        // the fill compares its own cells with them again at the end of the frame
+        [UsedImplicitly]
+        public static void Postfix()
+        {
+            LastingAreaFill.OnNativeCellsUpdated();
+        }
+    }
+
     [HarmonyPatch(typeof(WorldLocationSpecialEffectsManager), nameof(WorldLocationSpecialEffectsManager.ChargeStarted))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
     [UsedImplicitly]

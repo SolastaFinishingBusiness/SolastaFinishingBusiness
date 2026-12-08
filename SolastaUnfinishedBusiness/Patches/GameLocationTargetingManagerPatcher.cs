@@ -168,12 +168,22 @@ public static class GameLocationTargetingManagerPatcher
     /// <summary>
     ///     Counts how deep the game is inside its area targeting calls, for the lasting area display
     ///     (LastingAreaContext.GameTargetingDepth). The two overloads that reach ComputeTargetsInBox work on fields of
-    ///     the manager that any other targeting call overwrites: origin, direction, extremity, the geometric
-    ///     parameters, shape, range and target type, the emissive border, magnetic targeting, target size, bounds,
-    ///     the preFiltered list and compareCenter; RuleDefinitions.IsPositionImmuneToSpell, used right after them,
-    ///     has static proxy caches of its own. The display's queries run from LateUpdate, outside these calls; the
-    ///     count makes that a checked condition instead of an assumption. The third overload (occupants of a box)
-    ///     touches none of those fields and is not counted.
+    ///     the manager, not on locals: origin, direction, extremity, the geometric parameters, shape, range and
+    ///     target type, the emissive border and its parameter, magnetic targeting, target size, bounds, the
+    ///     preFiltered list and compareCenter; RuleDefinitions.IsPositionImmuneToSpell, used right after them, has
+    ///     static proxy lists of its own.
+    ///     <para>
+    ///         Those values also outlast a call, and the box overload reads two of them without writing them first:
+    ///         it passes on the origin and direction fields, and ComputeTargetsInBox sorts the creatures it found by
+    ///         their distance from the origin field. The display therefore puts every one of these values back after
+    ///         each of its queries (LastingAreaContext.TargetingState), so a completed query leaves the manager as the
+    ///         game's own last call left it. Putting values back is only right when no game call is under way, as it
+    ///         would otherwise undo what that call wrote: the display's queries run from LateUpdate, outside these
+    ///         calls, and this count makes that a checked condition instead of an assumption.
+    ///     </para>
+    ///     <para>
+    ///         The third overload (occupants of a box) touches none of those fields and is not counted.
+    ///     </para>
     /// </summary>
     [HarmonyPatch]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]

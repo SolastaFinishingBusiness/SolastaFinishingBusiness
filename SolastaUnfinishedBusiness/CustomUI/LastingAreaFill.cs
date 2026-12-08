@@ -50,6 +50,9 @@ internal static class LastingAreaFill
     // which candidate is used; -1 picks by PreferredSources. Development builds can step through the list.
     private static int _candidateIndex = -1;
 
+    // goes up whenever the game changed which cells it marks itself (OnNativeCellsUpdated)
+    private static int _nativeCellsSerial;
+
     internal static int LiveInstances { get; private set; }
 
     /// <summary>Destroys every fill object and forgets the particle source (its asset is kept only per location).</summary>
@@ -76,10 +79,26 @@ internal static class LastingAreaFill
     }
 
     /// <summary>
+    ///     Called after the game updated its own per-cell particles for an effect
+    ///     (WorldLocationSpecialEffectsManager.ActiveEffectUpdated, the only place that adds cells to or takes cells
+    ///     out of an effect's entry in activeEffectOnCellsDictionary while the effect lasts). Such an update can
+    ///     swap marked cells without changing how many there are, so the number of marked cells alone does not show
+    ///     it; the next <see cref="Tick" /> compares every area's cells again. Runs inside the game's update, so it
+    ///     only counts.
+    /// </summary>
+    internal static void OnNativeCellsUpdated()
+    {
+        unchecked
+        {
+            _nativeCellsSerial++;
+        }
+    }
+
+    /// <summary>
     ///     Once per frame, after the coverage cache: brings every area's objects in line with the cells it should
     ///     mark now. An area is compared again only when its cells were worked out again, when its source was found
-    ///     (or lost), or when the game's own marked cells for it changed in number; otherwise only queued additions
-    ///     are worked off.
+    ///     (or lost), or when the game changed its own marked cells (any update of them, or another number of them
+    ///     for this area); otherwise only queued additions are worked off.
     /// </summary>
     internal static void Tick()
     {
@@ -135,11 +154,15 @@ internal static class LastingAreaFill
             var revealed = LastingAreaContext.IsRevealed(entry);
             var markedCount = marked?.Count ?? 0;
 
-            if (fill.Version != entry.Version || fill.Revealed != revealed || fill.MarkedCount != markedCount)
+            if (fill.Version != entry.Version ||
+                fill.Revealed != revealed ||
+                fill.MarkedCount != markedCount ||
+                fill.NativeCellsSerial != _nativeCellsSerial)
             {
                 fill.Version = entry.Version;
                 fill.Revealed = revealed;
                 fill.MarkedCount = markedCount;
+                fill.NativeCellsSerial = _nativeCellsSerial;
                 Reconcile(entry, fill, revealed ? marked : null, revealed);
             }
 
@@ -446,6 +469,9 @@ internal static class LastingAreaFill
         internal readonly List<int3> Pending = [];
         internal readonly Dictionary<int3, GameObject> Shown = [];
         internal int MarkedCount = -1;
+
+        // _nativeCellsSerial when this area's cells were last compared with the game's marked cells
+        internal int NativeCellsSerial;
         internal bool Revealed;
         internal int Version = -1;
     }

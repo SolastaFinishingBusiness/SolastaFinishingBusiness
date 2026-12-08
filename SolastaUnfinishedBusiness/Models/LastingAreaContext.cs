@@ -19,6 +19,12 @@ namespace SolastaUnfinishedBusiness.Models;
 ///         this class owns. The manager's own methods are never called from here: they fill its affectedCharacters
 ///         list, which a recurring application that is running would then read.
 ///     </para>
+///     <para>
+///         The targeting service keeps working values between calls (see <see cref="TargetingState" />), and one of
+///         its own calls reads a value an earlier call left behind. So every query here saves those values first and
+///         puts them back when it is done: for the game's next call the service is exactly as its own last call
+///         left it.
+///     </para>
 /// </summary>
 internal static class LastingAreaContext
 {
@@ -32,12 +38,20 @@ internal static class LastingAreaContext
     // an area's size parameters are read again this often; its positions are compared every frame
     private const float ParameterCheckSeconds = 0.25f;
 
+    // a trap or gadget area whose source gadget was not found is looked up again this often
+    private const float SourceGadgetRetrySeconds = 0.5f;
+
     private static readonly Dictionary<RulesetEffect, Entry> Entries = [];
     private static readonly List<RulesetEffect> Gone = [];
 
-    // exact cell to the areas covering it: the cells a creature can stand on, and every cell of the shapes
+    // exact cell to the areas covering it: the cells a creature can stand on, and every cell of the shapes. Each
+    // area is in the lists of exactly the cells in its own sets (Entry.CoveredFloor, Entry.Covered3D): Recompute takes
+    // it out before changing the sets and puts it back after.
     private static readonly Dictionary<int3, List<Entry>> ByFloorCell = [];
     private static readonly Dictionary<int3, List<Entry>> By3DCell = [];
+
+    // lists of cells no area covers any more, kept for the next cell that needs one
+    private static readonly Stack<List<Entry>> SpareCellLists = [];
 
     // output lists of the targeting calls; the service clears and fills them
     private static readonly List<GameLocationCharacter> ScratchCharacters = [];
@@ -48,9 +62,13 @@ internal static class LastingAreaContext
     private static readonly List<GameLocationCharacter> SideProbe = [];
     private static readonly List<GameLocationCharacter> SideProbeResult = [];
 
+    // what the targeting service's and the immunity check's working lists held before a query (TargetingState)
+    private static readonly List<GameLocationCharacter> SavedPreFiltered = [];
+    private static readonly List<RulesetCharacterEffectProxy> SavedSourceProxies = [];
+    private static readonly List<RulesetCharacterEffectProxy> SavedTargetProxies = [];
+
     private static bool _ready;
     private static bool _allDirty;
-    private static bool _lookupsDirty;
     private static int _immunityProxiesStamp;
     private static float _nextParameterCheck;
     private static GameObject _runner;
@@ -66,7 +84,8 @@ internal static class LastingAreaContext
     /// <summary>
     ///     Above zero while one of the game's own area targeting calls or recurring applications is running (counted by
     ///     the patches in GameLocationTargetingManagerPatcher and GameLocationEnvironmentManagerPatcher). A query made
-    ///     then would overwrite what that call is using, so <see cref="Tick" /> waits a frame instead.
+    ///     then would change the service's working values under that call, and putting them back afterwards would
+    ///     undo what the call had written since; so <see cref="Tick" /> waits a frame instead.
     /// </summary>
     internal static int GameTargetingDepth;
 
@@ -135,8 +154,8 @@ internal static class LastingAreaContext
         Entries.Clear();
         ByFloorCell.Clear();
         By3DCell.Clear();
+        SpareCellLists.Clear();
         _allDirty = false;
-        _lookupsDirty = false;
         _immunityProxiesStamp = 0;
         GameTargetingDepth = 0;
         CoverageVersion++;
@@ -257,8 +276,9 @@ internal static class LastingAreaContext
     /// <summary>
     ///     A lasting area left by a trap or another gadget is shown only once the party has found its source: a trap
     ///     must be detected (the gadget condition the map's trap markers read, GameGadget.CheckHasActiveDetectedTrap),
-    ///     any other gadget revealed (GameGadget.Revealed). Effects of spells and powers, and environment effects
-    ///     with no source gadget, are always shown.
+    ///     any other gadget revealed (GameGadget.Revealed). An effect that names a source gadget which is not among
+    ///     the location's gadgets (yet) stays hidden: without the gadget nothing says the party has found it.
+    ///     Effects of spells and powers, and environment effects that name no source gadget, are always shown.
     /// </summary>
     internal static bool IsRevealed(Entry entry)
     {
@@ -272,7 +292,7 @@ internal static class LastingAreaContext
 
         if (gadget == null)
         {
-            return true;
+            return false;
         }
 
         return gadget.CheckConditionName("Param_IsTrap", true, false)
@@ -280,15 +300,33 @@ internal static class LastingAreaContext
             : gadget.Revealed;
     }
 
-    /// <summary>The gadget a trap or gadget effect came from, found once by its unique name among the location's gadgets.</summary>
+    /// <summary>
+    ///     The gadget a trap or gadget effect came from, looked up by its unique name among the location's gadgets
+    ///     (the name the game itself compares, GameLocationEnvironmentManager.RemoveEnvironmentEffectsOfGadget). Once
+    ///     found it is kept. While it is not found (null), the lookup is made again a couple of times a second, not
+    ///     on every call: the callers ask every frame, and a lookup walks every gadget of the location.
+    /// </summary>
     internal static GameGadget FindSourceGadget(Entry entry, RulesetEffectEnvironment environmentEffect)
     {
-        if (entry.SourceGadgetSearched)
+        if (entry.SourceGadget != null)
         {
             return entry.SourceGadget;
         }
 
-        entry.SourceGadgetSearched = true;
+        // an effect that names no gadget has none; an empty name must not match a gadget that has no name either
+        if (string.IsNullOrEmpty(environmentEffect.SourceGadgetUniqueNameId))
+        {
+            return null;
+        }
+
+        var now = Time.unscaledTime;
+
+        if (now < entry.NextSourceGadgetSearch)
+        {
+            return null;
+        }
+
+        entry.NextSourceGadgetSearch = now + SourceGadgetRetrySeconds;
 
         if (ServiceRepository.GetService<IGameLocationGadgetService>() is not GameLocationGadgetManager manager)
         {
@@ -330,9 +368,10 @@ internal static class LastingAreaContext
     }
 
     /// <summary>
-    ///     Once per frame, after the game's own updates: finds new and ended areas, works out again the ones whose
-    ///     position, size or caster cell changed (a few per frame), and rebuilds the per-cell lookups when anything
-    ///     changed. Does nothing with both settings off, and waits while the game itself is inside a targeting call.
+    ///     Once per frame, after the game's own updates: finds new and ended areas and works out again the ones whose
+    ///     position, size or caster cell changed (a few per frame), each time moving that one area to its new cells
+    ///     in the per-cell lookups. Does nothing with both settings off, and waits while the game itself is inside a
+    ///     targeting call.
     /// </summary>
     private static void Tick()
     {
@@ -368,7 +407,7 @@ internal static class LastingAreaContext
         }
 
         // the game's debug drawing of area cells would draw this class's queries too; and a query inside one of the
-        // game's own targeting calls would overwrite its working fields (see the patches that count the depth)
+        // game's own targeting calls would change its working fields under it (see the patches that count the depth)
         if (GameTargetingDepth == 0 && !targetingManager.debugAoeCells)
         {
             var budget = RecomputesPerFrame;
@@ -399,17 +438,10 @@ internal static class LastingAreaContext
                 entry.Dirty = false;
                 Recompute(entry, targetingManager, positioningService);
                 entry.Version = ++CoverageVersion;
-                _lookupsDirty = true;
 #if FB_DEVELOPMENT
                 _recomputes++;
 #endif
             }
-        }
-
-        if (_lookupsDirty)
-        {
-            _lookupsDirty = false;
-            RebuildLookups();
         }
 
 #if FB_DEVELOPMENT
@@ -459,9 +491,9 @@ internal static class LastingAreaContext
 
         foreach (var effect in Gone)
         {
+            Unindex(Entries[effect]);
             Entries.Remove(effect);
             CoverageVersion++;
-            _lookupsDirty = true;
         }
 
         Gone.Clear();
@@ -569,6 +601,37 @@ internal static class LastingAreaContext
     }
 
     /// <summary>
+    ///     Works out one area's cells again and moves the area to them in the per-cell lookups. Only this area's
+    ///     own cells are touched there (taken out of the lists of the cells it had, added to the lists of the cells it
+    ///     has now), so the cost does not grow with the number or size of the other areas.
+    ///     <para>
+    ///         The targeting service's working values are saved before the queries and put back after them, also when
+    ///         a query throws (see <see cref="TargetingState" />).
+    ///     </para>
+    /// </summary>
+    private static void Recompute(
+        Entry entry,
+        GameLocationTargetingManager targetingManager,
+        IGameLocationPositioningService positioning)
+    {
+        Unindex(entry);
+
+        var saved = TargetingState.Save(targetingManager);
+
+        try
+        {
+            Query(entry, targetingManager, positioning);
+        }
+        finally
+        {
+            saved.Restore(targetingManager);
+            ClearScratch();
+        }
+
+        Index(entry);
+    }
+
+    /// <summary>
     ///     Works out the cells of one area with the targeting service, as ComputeCoveredCells does:
     ///     <list type="bullet">
     ///         <item>
@@ -592,7 +655,7 @@ internal static class LastingAreaContext
     ///     One call gives both sets: every cell of the shape, and the cells a creature can stand on (at their own
     ///     height). With the effect's ground-only flag the service leaves cells without footing out of both.
     /// </summary>
-    private static void Recompute(
+    private static void Query(
         Entry entry,
         IGameLocationTargetingService targeting,
         IGameLocationPositioningService positioning)
@@ -631,7 +694,6 @@ internal static class LastingAreaContext
 
             entry.Covered3D.UnionWith(ScratchCells);
             entry.CoveredFloor.UnionWith(ScratchFloorCells);
-            ClearScratch();
 
             return;
         }
@@ -685,8 +747,6 @@ internal static class LastingAreaContext
             entry.Border3D.ExceptWith(ScratchCells);
             entry.BorderFloor.ExceptWith(ScratchFloorCells);
         }
-
-        ClearScratch();
     }
 
     private static void AddUnlessImmune(HashSet<int3> cells, List<int3> found, int3 casterCell, int spellLevel)
@@ -707,16 +767,18 @@ internal static class LastingAreaContext
         ScratchFloorCells.Clear();
     }
 
-    private static void RebuildLookups()
+    // adds the area to the lists of the cells in its sets; called with the area in none of them
+    private static void Index(Entry entry)
     {
-        ByFloorCell.Clear();
-        By3DCell.Clear();
+        AddTo(ByFloorCell, entry.CoveredFloor, entry);
+        AddTo(By3DCell, entry.Covered3D, entry);
+    }
 
-        foreach (var entry in Entries.Values)
-        {
-            AddTo(ByFloorCell, entry.CoveredFloor, entry);
-            AddTo(By3DCell, entry.Covered3D, entry);
-        }
+    // takes the area out of the lists of the cells in its sets; called before the sets change or the area is dropped
+    private static void Unindex(Entry entry)
+    {
+        RemoveFrom(ByFloorCell, entry.CoveredFloor, entry);
+        RemoveFrom(By3DCell, entry.Covered3D, entry);
     }
 
     private static void AddTo(Dictionary<int3, List<Entry>> lookup, HashSet<int3> cells, Entry entry)
@@ -725,11 +787,160 @@ internal static class LastingAreaContext
         {
             if (!lookup.TryGetValue(cell, out var entries))
             {
-                entries = new List<Entry>(1);
+                // a list a cell gave up earlier, when there is one: an area that moves needs no new lists
+                entries = SpareCellLists.Count > 0 ? SpareCellLists.Pop() : new List<Entry>(1);
                 lookup.Add(cell, entries);
             }
 
             entries.Add(entry);
+        }
+    }
+
+    private static void RemoveFrom(Dictionary<int3, List<Entry>> lookup, HashSet<int3> cells, Entry entry)
+    {
+        foreach (var cell in cells)
+        {
+            if (!lookup.TryGetValue(cell, out var entries))
+            {
+                continue;
+            }
+
+            entries.Remove(entry);
+
+            if (entries.Count > 0)
+            {
+                continue;
+            }
+
+            // no area covers the cell any more: a cell without areas has no list, as the readers expect
+            lookup.Remove(cell);
+            SpareCellLists.Push(entries);
+        }
+    }
+
+    /// <summary>
+    ///     Everything a query of this class changes in the game's area targeting that outlasts the call, saved before
+    ///     the query and put back after it.
+    ///     <para>
+    ///         GameLocationTargetingManager works on fields, not locals. The overload that takes a shape (origin and
+    ///         direction) writes origin, direction, extremity, both geometric parameters, magnetic targeting, range,
+    ///         shape and target type, target size, the emissive border and its parameter, and (BuildAABB) bounds. The
+    ///         overload that takes a box writes only the two geometric parameters and passes on the origin and
+    ///         direction fields as an earlier call left them. ComputeTargetsInBox, which both end in, sets
+    ///         compareCenter from the origin field and sorts the creatures it found by their distance from it, and
+    ///         uses the preFiltered list as working space. So the origin a query leaves behind would decide the
+    ///         order in which a later box query, such as a trap's, returns its creatures, and the game rolls their
+    ///         saving throws in that order.
+    ///     </para>
+    ///     <para>
+    ///         RuleDefinitions.IsPositionImmuneToSpell fills two static lists of Globe of Invulnerability proxies. It
+    ///         empties each before using it, so their contents never reach a later call; they are put back all the
+    ///         same, so that nothing a query touched is left changed.
+    ///     </para>
+    ///     <para>
+    ///         Not covered, because a query cannot change them in a way a later call could see: the output lists
+    ///         (this class's own), the debug shapes (no query is made while the game's debug drawing is on), and the
+    ///         character service's placeholder character, which ComputeTargetsInBox only reads and which the first
+    ///         call that needs it creates, whoever makes it.
+    ///     </para>
+    /// </summary>
+    private struct TargetingState
+    {
+        private Bounds _bounds;
+        private int3 _compareCenter;
+        private Vector3 _direction;
+        private EmissiveBorder _emissiveBorder;
+        private int _emissiveParameter;
+        private Vector3 _extremity;
+        private float _geometricParameter;
+        private float _geometricParameter2;
+        private bool _hasMagneticTargeting;
+        private Vector3 _origin;
+        private RangeType _rangeType;
+        private MetricsDefinitions.GeometricShapeType _shapeType;
+        private int _targetSize;
+        private TargetType _targetType;
+
+        internal static TargetingState Save(GameLocationTargetingManager manager)
+        {
+            SavedPreFiltered.Clear();
+            SavedSourceProxies.Clear();
+            SavedTargetProxies.Clear();
+
+            if (manager.preFiltered != null)
+            {
+                SavedPreFiltered.AddRange(manager.preFiltered);
+            }
+
+            if (sourceProxiesCache != null)
+            {
+                SavedSourceProxies.AddRange(sourceProxiesCache);
+            }
+
+            if (targetProxiesCache != null)
+            {
+                SavedTargetProxies.AddRange(targetProxiesCache);
+            }
+
+            return new TargetingState
+            {
+                _bounds = manager.bounds,
+                _compareCenter = manager.compareCenter,
+                _direction = manager.direction,
+                _emissiveBorder = manager.emissiveBorder,
+                _emissiveParameter = manager.emissiveParameter,
+                _extremity = manager.extremity,
+                _geometricParameter = manager.geometricParameter,
+                _geometricParameter2 = manager.geometricParameter2,
+                _hasMagneticTargeting = manager.hasMagneticTargeting,
+                _origin = manager.origin,
+                _rangeType = manager.rangeType,
+                _shapeType = manager.shapeType,
+                _targetSize = manager.targetSize,
+                _targetType = manager.targetType
+            };
+        }
+
+        internal readonly void Restore(GameLocationTargetingManager manager)
+        {
+            manager.bounds = _bounds;
+            manager.compareCenter = _compareCenter;
+            manager.direction = _direction;
+            manager.emissiveBorder = _emissiveBorder;
+            manager.emissiveParameter = _emissiveParameter;
+            manager.extremity = _extremity;
+            manager.geometricParameter = _geometricParameter;
+            manager.geometricParameter2 = _geometricParameter2;
+            manager.hasMagneticTargeting = _hasMagneticTargeting;
+            manager.origin = _origin;
+            manager.rangeType = _rangeType;
+            manager.shapeType = _shapeType;
+            manager.targetSize = _targetSize;
+            manager.targetType = _targetType;
+
+            // the lists keep their objects (the game holds on to them); only their contents are put back. A query
+            // that threw part-way may have left its own creatures in preFiltered.
+            if (manager.preFiltered != null)
+            {
+                manager.preFiltered.Clear();
+                manager.preFiltered.AddRange(SavedPreFiltered);
+            }
+
+            if (sourceProxiesCache != null)
+            {
+                sourceProxiesCache.Clear();
+                sourceProxiesCache.AddRange(SavedSourceProxies);
+            }
+
+            if (targetProxiesCache != null)
+            {
+                targetProxiesCache.Clear();
+                targetProxiesCache.AddRange(SavedTargetProxies);
+            }
+
+            SavedPreFiltered.Clear();
+            SavedSourceProxies.Clear();
+            SavedTargetProxies.Clear();
         }
     }
 
@@ -797,8 +1008,9 @@ internal static class LastingAreaContext
         internal RulesetEffect Effect;
         internal Key Key;
         internal GameLocationEffect LocationEffect;
+        // the gadget a trap or gadget effect came from; null until found, and the time of the next lookup until then
         internal GameGadget SourceGadget;
-        internal bool SourceGadgetSearched;
+        internal float NextSourceGadgetSearch;
 
         // an area that only carries terrain: its other forms happened at the cast and are not shown
         internal bool TopologyOnly;
