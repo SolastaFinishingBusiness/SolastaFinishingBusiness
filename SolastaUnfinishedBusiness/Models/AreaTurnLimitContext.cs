@@ -365,6 +365,49 @@ internal static class AreaTurnLimitContext
 
     #endregion
 
+    #region Saving and loading
+
+    // After a Spell/Power effect's own elements: writes or reads the effect's record (AreaTurnLimitRecord.Serialize
+    // has the format). A save made in the middle of a turn so keeps the allowances already used in that turn, on
+    // disk for a reload and for a player who rejoins, and over the network wherever the game sends an effect.
+    // Only a record of the battle's current turn is written: any other one is reset by its next use anyway.
+    internal static void SerializeRecord(RulesetEffect effect, IElementsSerializer serializer)
+    {
+        if (serializer is not BinarySerializer binary)
+        {
+            return;
+        }
+
+        if (binary.Mode == Serializer.SerializationMode.Write)
+        {
+            var battle = Gui.Battle;
+
+            if (battle == null || !Records.TryGetValue(effect, out var record) ||
+                record.Round != battle.CurrentRound ||
+                record.Owner != (battle.ActiveContenderIgnoringLegendary?.Guid ?? 0))
+            {
+                record = null;
+            }
+
+            AreaTurnLimitRecord.Serialize(binary, null, record);
+
+            return;
+        }
+
+        var read = AreaTurnLimitRecord.Serialize(binary, binary.binaryReader?.BaseStream, null);
+
+        if (read != null)
+        {
+            Records.Add(effect, read);
+        }
+        else
+        {
+            Records.Remove(effect);
+        }
+    }
+
+    #endregion
+
     #region Cast-time state for areas without an activation trigger
 
     // Wraps the result of IsPositionAffectedBySpellImmunity where the cast's zone step asks it (and nowhere else:

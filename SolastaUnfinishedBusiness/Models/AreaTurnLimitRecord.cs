@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.IO;
 using System.Text;
 
 namespace SolastaUnfinishedBusiness.Models;
@@ -98,20 +99,21 @@ internal sealed class AreaTurnLimitRecord
     }
 
     // Writes the record as trailing elements of its effect, or reads it back; returns the record read, null for
-    // none. Must be called where the effect's own elements end.
+    // none. Must be called where the effect's own elements end. The stream is the one the serializer reads from
+    // (only used when reading on disk, to look at the next element's name).
     //
     // On disk (persistent context) an empty record writes nothing, and a reader finds a record by the name of its
     // first element; the game's object reader seeks past elements it doesn't know, so the game without the mod
     // loads such a save. Over the network (non-persistent context) element names aren't written or checked, so a
     // missing element would make the reader consume whatever follows: there a presence flag is always written, and
     // the fields follow only when it is true.
-    internal static AreaTurnLimitRecord Serialize(BinarySerializer binary, AreaTurnLimitRecord record)
+    internal static AreaTurnLimitRecord Serialize(BinarySerializer binary, Stream stream, AreaTurnLimitRecord record)
     {
         if (binary.Mode == Serializer.SerializationMode.Write)
         {
             var filled = record is { IsEmpty: false };
 
-            if (!binary.persistentContext)
+            if (!binary.PersistentContext)
             {
                 binary.SerializeElement(FlagElement, filled);
             }
@@ -129,8 +131,8 @@ internal sealed class AreaTurnLimitRecord
             return record;
         }
 
-        var present = binary.persistentContext
-            ? IsNextElement(binary, RoundElement)
+        var present = binary.PersistentContext
+            ? IsNextElement(stream, RoundElement)
             : binary.SerializeElement(FlagElement, false);
 
         if (!present)
@@ -153,10 +155,8 @@ internal sealed class AreaTurnLimitRecord
     // a length-prefixed (7-bit encoded) UTF-8 string. The bytes are compared one by one rather than read with
     // BinaryReader.ReadString, which throws on bytes that aren't a string: at the end of an effect the next bytes
     // belong to whatever follows it.
-    private static bool IsNextElement(BinarySerializer binary, string elementName)
+    private static bool IsNextElement(Stream stream, string elementName)
     {
-        var stream = binary.binaryReader?.BaseStream;
-
         if (stream is not { CanSeek: true })
         {
             return false;

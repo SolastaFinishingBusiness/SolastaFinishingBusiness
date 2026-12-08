@@ -252,6 +252,33 @@ public static class AreaTurnLimitPatcher
         }
     }
 
+    [HarmonyPatch(typeof(RulesetEffectSpell), nameof(RulesetEffectSpell.SerializeElements))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class RulesetEffectSpell_SerializeElements_Patch
+    {
+        //PATCH: once per turn for area effects: the allowances used in the current turn are saved with the effect,
+        // after its own elements (the method calls its base first and ends with its own, so this stays last)
+        [UsedImplicitly]
+        public static void Postfix(RulesetEffectSpell __instance, IElementsSerializer serializer)
+        {
+            AreaTurnLimitContext.SerializeRecord(__instance, serializer);
+        }
+    }
+
+    [HarmonyPatch(typeof(RulesetEffectPower), nameof(RulesetEffectPower.SerializeElements))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class RulesetEffectPower_SerializeElements_Patch
+    {
+        //PATCH: once per turn for area effects: as for spells above
+        [UsedImplicitly]
+        public static void Postfix(RulesetEffectPower __instance, IElementsSerializer serializer)
+        {
+            AreaTurnLimitContext.SerializeRecord(__instance, serializer);
+        }
+    }
+
     [HarmonyPatch(typeof(WorldLocationSpecialEffectsManager),
         nameof(WorldLocationSpecialEffectsManager.ActiveEffectApplied))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
