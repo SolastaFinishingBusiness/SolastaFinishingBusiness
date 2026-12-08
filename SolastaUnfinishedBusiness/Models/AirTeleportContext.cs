@@ -1,0 +1,237 @@
+using SolastaUnfinishedBusiness.Api;
+using TA;
+using UnityEngine;
+
+namespace SolastaUnfinishedBusiness.Models;
+
+/// <summary>
+///     Misty Step and Dimension Door into the air (issue #159). Gameplay &gt; Rules,
+///     <see cref="Settings.AllowMistyStepAndDimensionDoorIntoAir" />, on by default; read live everywhere, so in
+///     multiplayer the host's value applies like every setting.
+///     <para>
+///         What the game does. Its position cursor only accepts a teleport destination on real ground: the mod's
+///         list of valid cells keeps cells with a floor, and a click needs a cell of that list. The teleport itself
+///         has no such rule: GameLocationPositioningManager.TeleportCharacter places the creature on any cell, and
+///         the move's end (FinalizeNewPosition) runs the footing check, which starts a fall for a creature that
+///         can't stay there.
+///     </para>
+///     <para>
+///         What this changes. For the spells Misty Step and Dimension Door (however they are cast: a slot, a
+///         scroll, a feat's free cast) the cursor also accepts cells in the air, reached with the game's height
+///         targeting (planar mode and the camera's elevation). Ground cells keep the rule they had. Other
+///         teleports and the AI are untouched.
+///     </para>
+///     <para>
+///         Bottomless drops are allowed: no landing is looked for and no cell is refused for what lies below it.
+///         The game's own fall decides what happens, including its kill of a creature that leaves the map.
+///     </para>
+/// </summary>
+internal static partial class AirTeleportContext
+{
+    // "[AirTeleport]" lines per launch
+    private const int MaxLines = 60;
+
+    private static int _lines;
+
+    // the last cell whose refusal was logged, so a cell hovered for many frames is logged once
+    private static int3 _lastLoggedCell = new(int.MinValue, int.MinValue, int.MinValue);
+
+    private static bool IsOn => Main.Settings.AllowMistyStepAndDimensionDoorIntoAir;
+
+    /// <summary>
+    ///     Whether this effect is one of the two spells, with the setting on. Scroll and feat casts make the same
+    ///     kind of effect from the same spell definitions, so they count. Powers that only look like these spells
+    ///     (their particles, their names) are other definitions and don't.
+    /// </summary>
+    internal static bool Applies(RulesetEffect effect)
+    {
+        return IsOn &&
+               effect is RulesetEffectSpell { SpellDefinition: { } spell } &&
+               (spell == DatabaseHelper.SpellDefinitions.MistyStep ||
+                spell == DatabaseHelper.SpellDefinitions.DimensionDoor);
+    }
+
+    /// <summary>Whether the position cursor is aiming one of the two spells' teleport.</summary>
+    internal static bool Applies(CursorLocationSelectPosition cursor)
+    {
+        return cursor is { isTeleportingSpell: true, ActionParams: { ActingCharacter: not null } actionParams } &&
+               Applies(actionParams.RulesetEffect);
+    }
+
+    /// <summary>
+    ///     Whether a cell is "in the air" for this creature: it has no real ground to stand on there. This is the
+    ///     floor test the cursor's list of ground destinations uses (real ground only), so every cell is either a
+    ///     ground destination or an air one, never both.
+    /// </summary>
+    internal static bool IsAirCell(
+        IGameLocationPositioningService positioningService, GameLocationCharacter character, int3 cell)
+    {
+        return !positioningService.CanCharacterStayAtPosition_Floor(
+            character, cell, onlyCheckCellsWithRealGround: true);
+    }
+
+    /// <summary>
+    ///     The one rule for a destination of these two spells, used by the hover and by the click so that they
+    ///     always agree. Everything is read from the game's current state for the one cell asked about: nothing is
+    ///     remembered between calls, so a light going out, the caster being blinded or a creature stepping into the
+    ///     cell changes the answer at once.
+    ///     <list type="number">
+    ///         <item>Within the spell's range, by the game's 3D distance from the cell the cursor started on.</item>
+    ///         <item>
+    ///             Seen or explored as the game asks per spell: Misty Step needs the cell perceived with line of
+    ///             sight; Dimension Door needs the cell itself explored (GridAccessor.Visited, the test the game's
+    ///             own hover makes when no visibility is required) and perceived without line of sight. Air cells
+    ///             get no exception.
+    ///         </item>
+    ///         <item>A ground cell: the rule ground destinations already had (room to stand, on real ground).</item>
+    ///         <item>
+    ///             An air cell: the game's placement test in teleport mode, which checks that the cell exists, that
+    ///             the creature's whole size box fits (so low ceilings count), that no creature is in the way, and
+    ///             the map's flying height limit.
+    ///         </item>
+    ///     </list>
+    /// </summary>
+    /// <param name="cursor">The position cursor aiming the spell.</param>
+    /// <param name="cell">The cell asked about.</param>
+    /// <param name="isAir">Whether the cell is an air cell for the caster (meaningful when the result is true).</param>
+    internal static bool IsValidDestination(CursorLocationSelectPosition cursor, int3 cell, out bool isAir)
+    {
+        isAir = false;
+
+        var caster = cursor.ActionParams.ActingCharacter;
+        var positioningService = ServiceRepository.GetService<IGameLocationPositioningService>();
+        var visibilityService = ServiceRepository.GetService<IGameLocationVisibilityService>();
+
+        if (positioningService == null || visibilityService == null)
+        {
+            return false;
+        }
+
+        // the game's own distance (CursorLocationSelectPosition.RefreshHover)
+        if (int3.Distance(cursor.centerPosition, cell) > cursor.maxDistance)
+        {
+            return false;
+        }
+
+        isAir = IsAirCell(positioningService, caster, cell);
+
+        // refusals are only noted for air cells aimed at with the height targeting on: the new cases
+        var note = isAir && cursor.PlanarTargettingMode;
+
+        if (cursor.requiresVisibilityForPosition)
+        {
+            if (!visibilityService.MyIsCellPerceivedByCharacter(cell, caster, requireLineOfSight: true))
+            {
+                return Refused(note, cell, "not perceived with line of sight");
+            }
+        }
+        else
+        {
+            if (!GridAccessor.Default.Visited(cell))
+            {
+                return Refused(note, cell, "cell not explored");
+            }
+
+            if (!visibilityService.MyIsCellPerceivedByCharacter(cell, caster, requireLineOfSight: false))
+            {
+                return Refused(note, cell, "not perceived");
+            }
+        }
+
+        if (!isAir)
+        {
+            // the ground rule, as the cursor's list of valid cells applies it
+            return positioningService.CanPlaceCharacter(caster, cell, CellHelpers.PlacementMode.Station);
+        }
+
+        return positioningService.CanPlaceCharacter(caster, cell, CellHelpers.PlacementMode.Teleport) ||
+               Refused(note, cell, "placement refused (invalid cell, size box, occupant or flying height)");
+    }
+
+    // Always false. Notes why an air cell was refused, once per cell, for the first cells of a launch: on some maps
+    // air cells may lack the flags the tests above rely on, and the log then says which test turned them down.
+    private static bool Refused(bool note, int3 cell, string reason)
+    {
+        if (!note || _lines >= MaxLines || cell == _lastLoggedCell)
+        {
+            return false;
+        }
+
+        _lastLoggedCell = cell;
+        Log($"air cell ({cell.x},{cell.y},{cell.z}) refused: {reason}");
+
+        return false;
+    }
+
+    /// <summary>
+    ///     Decides the hover again for the two spells, after the game's own RefreshHover: the same gates the game
+    ///     applies first (not over the interface, a valid sector, no creature under the pointer), then
+    ///     <see cref="IsValidDestination" />. Sets what the game's method sets for a valid cell (its valid flag, the
+    ///     destination pointer, the marker under the cell) or clears it, so the game's click, which needs the valid
+    ///     flag, follows this decision.
+    /// </summary>
+    /// <param name="cursor">The position cursor.</param>
+    /// <param name="pointerBefore">
+    ///     The pointer shape requested before the game's RefreshHover ran, put back when this turns down a cell the
+    ///     game's method accepted.
+    /// </param>
+    internal static void RefreshHover(CursorLocationSelectPosition cursor, CursorDefinitions.CursorType pointerBefore)
+    {
+        var cell = cursor.HoveredLocation;
+        var isAir = false;
+        var valid = !cursor.HoveredGUI &&
+                    cursor.HoveredLocationSectorID.IsValid &&
+                    cursor.SelectionService.HoveredCharacters.Count == 0 &&
+                    IsValidDestination(cursor, cell, out isAir);
+
+        var marker = cursor.surfacePositionHelper;
+
+        if (!valid)
+        {
+            if (cursor.hasValidPosition)
+            {
+                cursor.SetMousePointerBitmap(pointerBefore);
+            }
+
+            cursor.hasValidPosition = false;
+
+            if (marker && marker.activeSelf)
+            {
+                marker.SetActive(false);
+            }
+
+            return;
+        }
+
+        var positioningService = ServiceRepository.GetService<IGameLocationPositioningService>();
+        var markerPosition = positioningService.GetWorldPositionFromGridPosition(cell) - new Vector3(0f, 0.4f, 0f);
+
+        cursor.SetMousePointerBitmap(CursorDefinitions.CursorType.Destination);
+
+        if (marker)
+        {
+            if (!marker.activeSelf)
+            {
+                marker.SetActive(true);
+            }
+
+            marker.transform.position = markerPosition;
+        }
+
+        cursor.hasValidPosition = true;
+    }
+
+    // logging only: never changes what happens in the game
+    private static void Log(string message)
+    {
+        if (_lines >= MaxLines)
+        {
+            return;
+        }
+
+        _lines++;
+        Main.Info(_lines == MaxLines
+            ? $"[AirTeleport] {message} ({MaxLines} lines this launch; no more)"
+            : $"[AirTeleport] {message}");
+    }
+}
