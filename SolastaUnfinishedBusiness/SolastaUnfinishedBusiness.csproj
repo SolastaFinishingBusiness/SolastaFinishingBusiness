@@ -8,7 +8,7 @@
          "-dev" nor the commit); without this the SDK wrote "1.0.0+<commit>". Development builds add the commit below. -->
     <InformationalVersion>$(AssemblyVersion)</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
-    <RepositoryUrl>https://github.com/SolastaMods/SolastaUnfinishedBusiness</RepositoryUrl>
+    <RepositoryUrl>https://github.com/SolastaFinishingBusiness/SolastaFinishingBusiness</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <Configurations>Debug Install;Release Install;Release Workflow</Configurations>
     <EnforceCodeStyleInBuild>True</EnforceCodeStyleInBuild>
