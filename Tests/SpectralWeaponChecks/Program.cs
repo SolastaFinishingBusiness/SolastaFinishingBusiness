@@ -39,6 +39,33 @@ static class Program
             SpectralRules.AllowedSteps(mode, start, route, Cost(mode), Classify, free ?? (_ => true), budget);
     }
 
+    // Two corridors join only at 0 and 6. A door on the short corridor can close between
+    // preview and order execution. Both peers then see exactly the same passable edges.
+    static void CheckCommittedExplorationPath()
+    {
+        int[][] corridors = [[1, 2, 3, 4, 5, 6], [10, 11, 12, 13, 14, 15, 16, 6]];
+        var edges = corridors.SelectMany(route => route.Prepend(0).Zip(route)).ToHashSet();
+        bool Passable(int[] route) => route.Prepend(0).Zip(route).All(edges.Contains);
+        int[] FindPath() => corridors.Where(Passable).OrderBy(route => route.Length).First();
+
+        int[] Commit(int[] preview, bool multiplayer) =>
+            !SpectralRules.RequiresFreshPath(multiplayer, inBattle: false) && preview != null
+                ? preview
+                : FindPath();
+
+        var warmed = FindPath();
+        Check(warmed.SequenceEqual(corridors[0]), "open door: the preview takes the short corridor");
+        edges.Remove((2, 3));
+        Check(!Passable(warmed) && ReferenceEquals(Commit(warmed, false), warmed),
+            "single-player retains the warmed route for execution-time validation");
+
+        var warmPeer = Commit(warmed, true);
+        var freshPeer = Commit(null, true);
+        Check(warmPeer.SequenceEqual(freshPeer) && warmPeer.SequenceEqual(corridors[1]) &&
+              Passable(warmPeer) && warmPeer.Last() == 6,
+            "door closed before commitment: both multiplayer peers select the entire open detour");
+    }
+
     static void Main()
     {
         const byte filled = 1, unreachable = 2, cameraBlocker = 4, border = 0x80;
@@ -183,8 +210,10 @@ static class Program
         Check(walled.Allowed(SpectralMode.Exit, 3, [2, 1]) == 0,
             "Exit: once out, a wall between legal cells stops it, so the route is refused whole");
 
-        // The host can have a warmed route and the guest a fresh result. Both carry the decision
-        // made for 0 -> 9, including when the portal action later asks for a two-cell local leg.
+        CheckCommittedExplorationPath();
+
+        // Warmed and freshly searched lists both retain the original order's native routing
+        // when a portal action later asks for a two-cell local leg.
         var nativeOrder = SpectralRules.NativeRoute(SpectralMode.Full, SpectralCell.Legal, 9, 4, false);
         var nativeLeg = SpectralRules.NativeRoute(SpectralMode.Full, SpectralCell.Legal, 2, 4, nativeOrder);
         Check(nativeLeg && !SpectralRules.NativeRoute(SpectralMode.Full, SpectralCell.Legal, 2, 4, false),

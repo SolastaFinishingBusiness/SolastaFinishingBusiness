@@ -623,17 +623,26 @@ internal static class SpectralWeaponContext
         return Mathf.Max(Mathf.Abs(delta.x), Mathf.Abs(delta.y), Mathf.Abs(delta.z));
     }
 
-    // A peer with a warmed result may reuse it only if a fresh job for this order would choose the same
-    // routing. A portal continuation can require native search even when its next destination is nearby.
+    // This is the committed move's cache lookup. Returning false sends the coroutine through TryFindPath,
+    // including for a portal continuation whose short local leg inherits its parent's native search.
     internal static bool TryWarmedPath(IGameLocationActionService service, GameLocationCharacter actor,
         out List<PathStep> path, out int3 from, CharacterActionMove move)
     {
+        var spectral = IsSpectral(actor);
+        if (spectral && SpectralRules.RequiresFreshPath(Global.IsMultiplayer,
+                ServiceRepository.GetService<IGameLocationBattleService>() is { IsBattleInProgress: true }))
+        {
+            path = null;
+            from = default;
+            return false;
+        }
+
         if (!service.IsMovementWarmedUp(actor, out path, out from))
         {
             return false;
         }
 
-        return !IsSpectral(actor) || NativeRoutes.Contains(path) == UseNativeRoute(ModeAt(from), from,
+        return !spectral || NativeRoutes.Contains(path) == UseNativeRoute(ModeAt(from), from,
             actor.DestinationPosition, MoveBudget(actor, true, 0), move);
     }
 

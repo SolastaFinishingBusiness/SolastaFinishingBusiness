@@ -94,6 +94,10 @@ internal static class SpectralRules
     internal static SpectralMode ExecutionMode(SpectralMode current, bool plannedNative) =>
         current == SpectralMode.Full && plannedNative ? SpectralMode.None : current;
 
+    // Exploration orders transmit the destination. A spectral weapon's local preview can predate a
+    // door change, even if its origin, destination and native routing mode still match the order.
+    internal static bool RequiresFreshPath(bool multiplayer, bool inBattle) => multiplayer && !inBattle;
+
     // Native walks pass only stock wall permissions to the current door/side probe. An exit
     // permit authorizes exactly its approved edge when a spectral walk leaves solid.
     internal static bool WalkIgnoresSide(bool stockFlag, bool nativeRoute, bool featureAddedFlag, bool exitEdge) =>
