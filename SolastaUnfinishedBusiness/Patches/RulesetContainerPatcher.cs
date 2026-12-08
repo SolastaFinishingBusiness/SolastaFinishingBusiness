@@ -1,7 +1,11 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.Linq;
+using System.Reflection.Emit;
 using HarmonyLib;
 using JetBrains.Annotations;
+using SolastaUnfinishedBusiness.Api.Helpers;
 using SolastaUnfinishedBusiness.Models;
 
 namespace SolastaUnfinishedBusiness.Patches;
@@ -29,7 +33,7 @@ public static class RulesetContainerPatcher
 
     // The game methods that fit a bag are marked while they run, so a fit knows where it came from
     // (InventorySlotsContext.CurrentCaller). PostLoad and Reorder have a finalizer, not a postfix, so the mark is
-    // taken off when the method throws too.
+    // taken off when the method throws too; the constructor marks only its fit call.
 
     //PATCH: a bag loaded from a save binds its saved slots, with their saved IDs, and then fits itself
     [HarmonyPatch(typeof(RulesetContainer), nameof(RulesetContainer.PostLoad))]
@@ -69,24 +73,38 @@ public static class RulesetContainerPatcher
         }
     }
 
-    //PATCH: a new bag registers itself (when asked to) and fits itself, which makes its first slots. A postfix here,
-    // not a finalizer: a finalizer would put the base constructor call inside an exception block. A mark left by a
-    // constructor that threw is taken off with the next enclosing mark, and only names fits in the records.
+    //PATCH: a new bag registers itself (when asked to) and fits itself, which makes its first slots. Only that fit is
+    // marked: the constructor's FitSlotsToContent call (its last statement) is replaced by
+    // InventorySlotsContext.FitInConstructor, which makes the same call between setting and clearing the mark, the
+    // clearing in a finally. A prefix and postfix around the whole constructor would leave the mark on when the
+    // constructor throws (a postfix doesn't run then), and a finalizer would put the base constructor call inside an
+    // exception block.
     [HarmonyPatch(typeof(RulesetContainer), MethodType.Constructor, typeof(string), typeof(int), typeof(bool))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
     [UsedImplicitly]
     public static class Constructor_Patch
     {
         [UsedImplicitly]
-        public static void Prefix()
+        internal static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
         {
-            InventorySlotsContext.EnterCaller(InventorySlotsContext.SourceConstructor);
-        }
+            var fit = typeof(RulesetContainer).GetMethod(nameof(RulesetContainer.FitSlotsToContent));
+            var fitInConstructor = new Action<RulesetContainer>(InventorySlotsContext.FitInConstructor).Method;
+            var code = instructions.ToList();
+            var calls = code.Count(x => x.Calls(fit));
 
-        [UsedImplicitly]
-        public static void Postfix()
-        {
-            InventorySlotsContext.ExitCaller(InventorySlotsContext.SourceConstructor);
+            // The constructor has exactly one such call. With any other number (a game update changed it) it is left
+            // as it is and the failure is logged; the bag's first fit is then recorded as "other", with a call stack.
+            if (calls != 1)
+            {
+                Main.Error(
+                    $"Failed to apply transpiler patch [RulesetContainer..ctor]: {calls} FitSlotsToContent calls");
+
+                return code;
+            }
+
+            // the new bag is already on the stack for the replaced call
+            return code.ReplaceCalls(fit, "RulesetContainer..ctor",
+                new CodeInstruction(OpCodes.Call, fitInConstructor));
         }
     }
 

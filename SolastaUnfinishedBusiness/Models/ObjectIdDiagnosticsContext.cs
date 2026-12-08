@@ -44,9 +44,10 @@ namespace SolastaUnfinishedBusiness.Models;
 // - "addsubitem": RulesetContainer.AddSubItem made a slot, or was asked to reserve one (testOnly with
 //   prepareSelectedSlot): its arguments, whether a free slot was there, and the slot it returned;
 // - "rebind": the mod bound an open panel again after its bag grew.
-// Each is marked "shared" (must be equal on every computer, in order), "local" (a screen on this computer: kept to read,
-// never compared) or "noop" (a shared fit that changed nothing: computers may run those at different moments, so they
-// aren't compared either). scripts/compare_object_ids.py --inventory compares two computers' shared records.
+// Each is marked "shared" (must be equal on every computer, in order), "local" (a screen on this computer, or a bag
+// without an ID: kept to read, never compared) or "noop" (a shared fit that changed nothing: computers may run those at
+// different moments, so they aren't compared either). scripts/compare_object_ids.py --inventory compares two
+// computers' shared records.
 internal static class ObjectIdDiagnosticsContext
 {
     private const int RingSize = 2048;
@@ -506,7 +507,8 @@ internal static class ObjectIdDiagnosticsContext
         return true;
     }
 
-    // The fit is over: one "resize" record. local: a fit made for a screen on this computer, never compared.
+    // The fit is over: one "resize" record. local: a fit made for a screen on this computer, never compared; a bag
+    // without an ID is local whatever fitted it (IsLocalBag).
     // lastFilled is the place of the last slot holding an item (-1: none), minimum the bag's smallest slot count,
     // target the count the rule asks for, and before and after the bag's real slot counts.
     internal static void EndFit(RulesetContainer container, bool local, int before, int lastFilled, int minimum,
@@ -524,7 +526,7 @@ internal static class ObjectIdDiagnosticsContext
         AddInventory(new InventoryRecord
         {
             Kind = "resize",
-            Scope = local ? ScopeLocal : changed ? ScopeShared : ScopeNoOp,
+            Scope = local || IsLocalBag(container) ? ScopeLocal : changed ? ScopeShared : ScopeNoOp,
             Source = operation.Source,
             Container = container,
             Before = before,
@@ -631,7 +633,7 @@ internal static class ObjectIdDiagnosticsContext
         AddInventory(new InventoryRecord
         {
             Kind = "addsubitem",
-            Scope = ScopeShared,
+            Scope = IsLocalBag(container) ? ScopeLocal : ScopeShared,
             Source = operation.Source,
             Container = container,
             Slot = selectedSlot?.Guid ?? 0,
@@ -643,6 +645,17 @@ internal static class ObjectIdDiagnosticsContext
                    $"stacked={stacked} result={result}",
             Stack = ShortStack()
         });
+    }
+
+    // Whether a bag's changes belong to this computer alone: a bag without an ID. Its slots never get IDs
+    // (RulesetContainer.ReserveSlots and AddSubItem register a new slot only when the bag's own ID isn't 0), so its
+    // size can't move the counter, and such bags exist per computer: the ground display of the inventory screen is one
+    // (CharacterInspectionScreen and ContainerPanel.ItemCreated fill it through RegisterExistingItem, which calls
+    // AddSubItem), built and grown only where that screen is open. Marked shared, its records would show as a
+    // difference between computers that isn't one.
+    private static bool IsLocalBag(RulesetContainer container)
+    {
+        return container.Guid == 0;
     }
 
     // A new slot got an ID (from AfterRegister). Its bag is the one being fitted or added to; a slot registered outside

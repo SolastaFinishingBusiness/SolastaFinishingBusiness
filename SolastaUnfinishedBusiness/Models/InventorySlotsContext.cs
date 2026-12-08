@@ -44,6 +44,11 @@ namespace SolastaUnfinishedBusiness.Models;
 // box per slot the bag really has. The fits above leave the free row as real slots on every computer, so there is
 // still a place to drop onto. An open panel hooks its handler to the slots the bag had when it was bound, so when a
 // shared fit grows the bag under an open panel, the panel is bound again (PanelContentModified).
+//
+// What is kept per panel: an entry in Panels from a shared bind (FitOnScreen) until the panel is unbound
+// (ReleasePanel, from ContainerPanel.Unbind) or bound to a bag that isn't shared; entries of panels destroyed without
+// an unbind are dropped the next time an entry is added. Panels waiting for a rebind are also in PendingPanels, and the
+// per-frame driver only runs while that list has entries.
 internal static class InventorySlotsContext
 {
     // Fit sources, as written to the [ObjectIds] inventory records.
@@ -72,12 +77,17 @@ internal static class InventorySlotsContext
         "LearnRitual", "SwitchWeaponConfiguration"
     ];
 
-    // What the mod knows of each container panel it has seen bound in multiplayer. Panels are few and live as long as
-    // their screens; entries of destroyed panels are dropped by the driver.
+    // What the mod knows of each container panel now bound to a shared bag (IsShared). An entry is made by the bind
+    // (FitOnScreen) and removed by the unbind (ReleasePanel), so the dictionary holds only the panels on screen.
     private static readonly Dictionary<ContainerPanel, PanelState> Panels = [];
 
-    // runs the pending panel rebinds once a frame (kept across scene loads); made when the first one is asked for
-    private static GameObject _panelDriver;
+    // The panels of Panels that have a rebind asked for (their state's PendingFor is set), in the order asked.
+    private static readonly List<ContainerPanel> PendingPanels = [];
+
+    // Runs the pending panel rebinds once a frame (kept across scene loads). Made when the first rebind is asked for,
+    // and enabled only while PendingPanels has entries: Unity doesn't call Update on a disabled component, so nothing
+    // runs per frame while no rebind is waiting.
+    private static PanelDriver _panelDriver;
 
     // The bags queued for a fit by the item command running now, in the order they were first queued.
     private static readonly List<RulesetContainer> CommandBags = [];
@@ -165,6 +175,10 @@ internal static class InventorySlotsContext
     {
         if (!IsShared(container))
         {
+            // The panel may still have an entry for a shared bag: ContainerPanel.Bind doesn't unbind first, so a panel
+            // bound straight from one bag to another never went through ReleasePanel. That entry is over.
+            ReleasePanel(panel);
+
             EnterCaller(SourceScreen);
 
             try
@@ -191,14 +205,59 @@ internal static class InventorySlotsContext
         // A rebind asked for before this bind is settled by it.
         if (!Panels.TryGetValue(panel, out var state))
         {
+            // a new entry is the one moment the dictionary grows: entries whose panel was destroyed without being
+            // unbound (its screen unloaded with the scene) are dropped here, so they can't pile up
+            PruneDestroyedPanels();
+
             Panels[panel] = state = new PanelState();
         }
 
         state.Container = container;
         state.BoundSlots = has;
+
+        // settled by this bind; the entry in PendingPanels is dropped the next time the driver runs
         state.PendingFor = null;
 
         container.ContainerContentModified?.Invoke();
+    }
+
+    // A panel was unbound (the postfix of ContainerPanel.Unbind), or bound to a bag that isn't shared: what was kept
+    // for it is dropped, a rebind asked for it included. The unbind has taken the panel's handler off the bag's slots,
+    // and the next bind puts it on the slots the bag has then, so nothing is left for a rebind to do.
+    internal static void ReleasePanel(ContainerPanel panel)
+    {
+        if (Panels.Count == 0 || !Panels.Remove(panel))
+        {
+            return;
+        }
+
+        PendingPanels.Remove(panel);
+    }
+
+    // Drops the entries of destroyed panels. Unity destroys a screen's panels with its scene without calling
+    // ContainerPanel.Unbind, so ReleasePanel never sees those; a destroyed panel compares equal to null.
+    private static void PruneDestroyedPanels()
+    {
+        List<ContainerPanel> gone = null;
+
+        foreach (var panel in Panels.Keys)
+        {
+            if (!panel)
+            {
+                (gone ??= []).Add(panel);
+            }
+        }
+
+        if (gone == null)
+        {
+            return;
+        }
+
+        foreach (var panel in gone)
+        {
+            Panels.Remove(panel);
+            PendingPanels.Remove(panel);
+        }
     }
 
     // A bound panel was told its bag changed (the postfix of ContainerPanel.ContainerContentModified, which itself only
@@ -220,53 +279,80 @@ internal static class InventorySlotsContext
         state.PendingFor = container;
         state.PendingSince = Time.frameCount;
 
-        if (_panelDriver)
+        if (!PendingPanels.Contains(panel))
         {
-            return;
+            PendingPanels.Add(panel);
         }
 
-        _panelDriver = new GameObject("FbInventoryPanelRebinds");
-        UnityEngine.Object.DontDestroyOnLoad(_panelDriver);
-        _panelDriver.AddComponent<PanelDriver>();
+        if (!_panelDriver)
+        {
+            var driver = new GameObject("FbInventoryPanelRebinds");
+
+            UnityEngine.Object.DontDestroyOnLoad(driver);
+            _panelDriver = driver.AddComponent<PanelDriver>();
+        }
+
+        // switched off again by RunPanelRebinds once no rebind is waiting
+        _panelDriver.enabled = true;
     }
 
-    // Once a frame: runs the rebinds that are due. A rebind runs on a later frame than its request, and only while the
-    // panel is still shown and still bound to the bag the request was made for; a panel closed or bound to another
-    // bag since has had its handlers taken off or put on the current slots already, so its request is dropped. While
-    // an item is being dragged the request is kept and tried again every frame: a rebind recreates the slot boxes, the
-    // drag's among them, but the new slots must get the panel's handler once the drag is over.
-    private static void RunPanelRebinds()
+    // Once a frame while a rebind is waiting: runs the rebinds that are due. A rebind runs on a later frame than its
+    // request, and only while the panel is still shown and still bound to the bag the request was made for; a panel
+    // closed or bound to another bag since has had its handlers taken off or put on the current slots already, so its
+    // request is dropped. While an item is being dragged the request is kept and tried again every frame: a rebind
+    // recreates the slot boxes, the drag's among them, but the new slots must get the panel's handler once the drag is
+    // over. Returns whether any request is still waiting; the driver switches itself off when none is.
+    private static bool RunPanelRebinds()
     {
-        foreach (var entry in Panels.ToArray())
+        // Backwards by index: an entry is taken out before its rebind runs, the rebind's own unbind and bind
+        // (ReleasePanel, FitOnScreen) then find nothing of this panel to remove, and a request another panel of the
+        // same bag makes during the rebind is added at the end, for the next frame.
+        for (var i = PendingPanels.Count - 1; i >= 0; i--)
         {
-            var panel = entry.Key;
-            var state = entry.Value;
+            if (i >= PendingPanels.Count)
+            {
+                continue;
+            }
+
+            var panel = PendingPanels[i];
 
             // a destroyed panel (its screen was unloaded)
             if (!panel)
             {
+                PendingPanels.RemoveAt(i);
                 Panels.Remove(panel);
 
                 continue;
             }
 
+            // no entry: released since; no request: settled by a bind made since (FitOnScreen)
+            if (!Panels.TryGetValue(panel, out var state) || state.PendingFor == null)
+            {
+                PendingPanels.RemoveAt(i);
+
+                continue;
+            }
+
+            // bound to another bag without an unbind (ContainerPanel.Bind doesn't unbind first)
             if (panel.Container != state.Container)
             {
-                // unbound, or bound to another bag without going through FitOnScreen's shared path
-                state.Container = null;
-                state.PendingFor = null;
+                PendingPanels.RemoveAt(i);
+                Panels.Remove(panel);
 
                 continue;
             }
 
-            if (state.PendingFor == null || Time.frameCount <= state.PendingSince)
+            // asked for in this frame: not yet
+            if (Time.frameCount <= state.PendingSince)
             {
                 continue;
             }
 
+            // hidden without an unbind: showing it again binds it
             if (!panel.gameObject.activeInHierarchy)
             {
                 state.PendingFor = null;
+                PendingPanels.RemoveAt(i);
 
                 continue;
             }
@@ -280,6 +366,7 @@ internal static class InventorySlotsContext
             var boundSlots = state.BoundSlots;
 
             state.PendingFor = null;
+            PendingPanels.RemoveAt(i);
 
             // Bind puts the list back at its top; the player was looking somewhere, usually at the row that just filled
             var scroll = panel.SlotsTableSW ? panel.SlotsTableSW.verticalNormalizedPosition : 1f;
@@ -289,12 +376,21 @@ internal static class InventorySlotsContext
 
             if (panel.SlotsTableSW)
             {
+                // Bind drew the slot boxes for the top of the list (ContainerPanel.Refresh calls RefreshVisibleSlots,
+                // which only gives boxes to the rows in view and clears dirtyVisibleSlots). Putting the list back
+                // where it was brings other rows into view, which have no boxes yet. The game redraws them from
+                // ContainerPanel.OnUpdateHook, either when the scroll position differs from the panel's
+                // currentVerticalPosition or when dirtyVisibleSlots is set. currentVerticalPosition is left at the
+                // value Bind gave it (the top), so the game sees the move, and the flag is set as well, so the redraw
+                // doesn't depend on the two positions comparing unequal.
                 panel.SlotsTableSW.verticalNormalizedPosition = scroll;
-                panel.currentVerticalPosition = scroll;
+                panel.dirtyVisibleSlots = true;
             }
 
             ObjectIdDiagnosticsContext.PanelRebound(container, boundSlots, container.inventorySlots.Count);
         }
+
+        return PendingPanels.Count > 0;
     }
 
     // Whether the player is dragging an item on the screen this panel belongs to (the inventory panel that owns it),
@@ -309,6 +405,24 @@ internal static class InventorySlotsContext
         }
 
         return panel.InspectedCharacter?.RulesetCharacterHero?.DraggedItem != null;
+    }
+
+    // Replaces the fit a new bag's constructor makes of itself (RulesetContainer(name, minSlotsNumber, autoRegister),
+    // Patches/RulesetContainerPatcher.cs): the same call, marked as coming from the constructor only while it runs.
+    // The mark is taken off in a finally, so a fit that throws can't leave it on this thread, where later fits from
+    // callers the mod doesn't know would be recorded as "ctor" instead of "other".
+    internal static void FitInConstructor(RulesetContainer container)
+    {
+        EnterCaller(SourceConstructor);
+
+        try
+        {
+            container.FitSlotsToContent();
+        }
+        finally
+        {
+            ExitCaller(SourceConstructor);
+        }
     }
 
     // An item command's network coroutine starts running (the prefix of its MoveNext).
@@ -468,7 +582,8 @@ internal static class InventorySlotsContext
     {
         private void Update()
         {
-            RunPanelRebinds();
+            // off until PanelContentModified has another request
+            enabled = RunPanelRebinds();
         }
     }
 }

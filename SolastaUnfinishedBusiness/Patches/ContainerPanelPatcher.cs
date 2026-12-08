@@ -58,6 +58,20 @@ public static class ContainerPanelPatcher
         }
     }
 
+    //PATCH: what InventorySlotsContext keeps for a panel bound to a shared bag in multiplayer (the slot count it was
+    // bound with, a rebind asked for it) ends with the bind. Unbind has taken the panel's handler off the bag's slots.
+    [HarmonyPatch(typeof(ContainerPanel), nameof(ContainerPanel.Unbind))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class Unbind_Patch
+    {
+        [UsedImplicitly]
+        internal static void Postfix(ContainerPanel __instance)
+        {
+            InventorySlotsContext.ReleasePanel(__instance);
+        }
+    }
+
     //PATCH: Enable Inventory Filtering and Sorting
     [HarmonyPatch(typeof(ContainerPanel), nameof(ContainerPanel.RefreshVisibleSlots))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
