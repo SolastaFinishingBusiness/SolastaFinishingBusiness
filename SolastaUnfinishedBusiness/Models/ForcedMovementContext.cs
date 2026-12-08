@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Globalization;
 using SolastaUnfinishedBusiness.Api.GameExtensions;
+using SolastaUnfinishedBusiness.Behaviors;
 using TA;
 using UnityEngine;
 
@@ -66,9 +68,10 @@ internal static class ForcedMovementContext
     //    clears it (PushStarting), so a push without a route never inherits an earlier one's. Held weakly as well.
     private static readonly ConditionalWeakTable<GameLocationCharacter, Route> Active = new();
 
-    // The cells the mod's own solver went through in the run that just ended, handed from the patch that ran it to
-    // Record (see TakeSolverSteps). Null when the game's solver ran.
-    private static List<int3> _solverSteps;
+    // What the mod's own solver reported about the run that just ended (the cells it went through, and what happened
+    // at a ceiling), handed from the patch that ran it to Record (see TakeSolverTrace). Null when the game's solver
+    // ran. It lives for that one solve: Record takes it at once, and the next solve gets a new one.
+    private static PushTrace _solverTrace;
 
     // how many ApplyMotionForm calls are running (they don't nest in practice; a count is simply safe)
     private static int _motionFormDepth;
@@ -104,26 +107,26 @@ internal static class ForcedMovementContext
         if (_motionFormDepth == 0)
         {
             Solved.Clear();
-            _solverSteps = null;
+            _solverTrace = null;
         }
     }
 
-    // For the patch that runs the mod's own solver (MotionContext.ComputePushDestination, used when vertical pushes and
-    // pulls are enabled): a list for the solver to put each cell it accepts in, or null when this run isn't recorded.
-    // The mod's solver can report its cells itself, which is exact for every distance it supports, including a pull
-    // onto the source's own cell (MotionContext.PullOntoCaster, Gravity Fissure), whose last step no plain distance
-    // asks for.
-    internal static List<int3> TakeSolverSteps()
+    // For the patch that runs the mod's own solver (MotionContext.ComputePushDestinationFrom, used when vertical
+    // pushes and pulls are enabled): a trace for the solver to put each cell it accepts in, or null when this run
+    // isn't recorded. The mod's solver can report its cells itself, which is exact for every distance it supports,
+    // including a pull onto the source's own cell (MotionContext.PullOntoCaster, Gravity Fissure), whose last step no
+    // plain distance asks for, and a push that turns level under a ceiling, whose cells aren't on one line.
+    internal static PushTrace TakeSolverTrace()
     {
-        _solverSteps = _solvingSteps || _motionFormDepth == 0 ? null : [];
+        _solverTrace = _solvingSteps || _motionFormDepth == 0 ? null : new PushTrace();
 
-        return _solverSteps;
+        return _solverTrace;
     }
 
     // Called after every run of the push solver (GameLocationEnvironmentManager.ComputePushDestination with a world
     // position as its source, which the other two forms call; either the game's solver or the mod's vertical one).
     //
-    // The mod's solver hands over the cells it went through (TakeSolverSteps). The game's solver only reports where it
+    // The mod's solver hands over the cells it went through (TakeSolverTrace). The game's solver only reports where it
     // ended. It walks cell by cell, stops at the first cell the creature can't go to, and decides each step from the
     // steps before it alone, so the cell after k steps is what it returns when asked for a distance of k. Asking for
     // 1, 2, ... until the answer is the real destination gives the cells in between without copying the solver here.
@@ -144,10 +147,10 @@ internal static class ForcedMovementContext
             return;
         }
 
-        // the mod's solver, if it ran, left its cells here; taken at once so they can't be used for another run
-        var solverSteps = _solverSteps;
+        // the mod's solver, if it ran, left its trace here; taken at once so it can't be used for another run
+        var solverTrace = _solverTrace;
 
-        _solverSteps = null;
+        _solverTrace = null;
 
         // a new push for this creature in the same call replaces the one before it, also when it turns out to have
         // no cells in between
@@ -155,14 +158,25 @@ internal static class ForcedMovementContext
 
         var start = target.LocationPosition;
 
+        // Before the early return below: a push that a ceiling stopped on the spot moves nothing, and is exactly the
+        // one whose reason is worth a line.
+        if (solverTrace != null && IsLogOn)
+        {
+            LogCeiling(target, distance, reverse, start, solverTrace);
+        }
+
         if (!result || destination == start)
         {
             return;
         }
 
-        if (solverSteps != null)
+        if (solverTrace != null)
         {
-            // every accepted cell in order, the last being the destination (alone, for a push of one cell)
+            // Every accepted cell in order, the last being the destination (alone, for a push of one cell). For a
+            // push that went level these are the cells of the bent route, corner included, so an area on the corner
+            // acts although the straight line from start to destination passes it by.
+            var solverSteps = solverTrace.Cells.Select(cell => cell.ToInt3()).ToList();
+
             if (solverSteps.Count > 0 && solverSteps[solverSteps.Count - 1] == destination)
             {
                 solverSteps.RemoveAt(solverSteps.Count - 1);
@@ -224,6 +238,45 @@ internal static class ForcedMovementContext
         }
 
         Keep(target, start, destination, cells, sourceCenter, distance, reverse);
+    }
+
+    // One line about what an upward step of the mod's solver met: a ceiling the push went level under, or why it
+    // didn't go level. Nothing when no upward step was refused.
+    private static void LogCeiling(
+        GameLocationCharacter target, int distance, bool reverse, int3 start, PushTrace trace)
+    {
+        if (trace.Contact == PushRefusal.None)
+        {
+            return;
+        }
+
+        var what = trace.Contact == PushRefusal.FlightCap
+            ? $"FlightCap cap={trace.FlightCap}"
+            : trace.Contact.ToString();
+        var line = $"{Name(target)} {(reverse ? "pull" : "push")} {distance}: " +
+                   $"up refused at {Cell(trace.ContactCell.ToInt3())} ({what})";
+
+        if (trace.Bent)
+        {
+            var level = trace.LevelDirection;
+
+            Log($"{line}, level " +
+                $"{level.X.ToString("0.##", CultureInfo.InvariantCulture)}," +
+                $"{level.Z.ToString("0.##", CultureInfo.InvariantCulture)} " +
+                $"from {Cell(trace.BendCell.ToInt3())} after {trace.CellsBeforeBend} cell(s) from {Cell(start)}");
+
+            return;
+        }
+
+        var reason = trace.NotSlid switch
+        {
+            PushNotSlid.Pull => "a pull",
+            PushNotSlid.SettingOff => "setting off",
+            PushNotSlid.StraightUp => "straight up",
+            _ => "not a ceiling"
+        };
+
+        Log($"{line}, not slid ({reason})");
     }
 
     private static void Keep(
