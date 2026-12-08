@@ -1432,7 +1432,8 @@ public static class RulesetCharacterPatcher
                 }
             }
 
-            //PATCH: a Channel Divinity use of a class on the 2024 rules goes to that class's own pool (#68)
+            //PATCH: a Channel Divinity use of a class on the 2024 rules goes to that class's own pool (#68), and a
+            // use made by a hero's wild shape is counted on the hero, not on the form (#158)
             Tabletop2024Context.MoveChannelDivinityUse(__instance, usablePower);
 
             //PATCH: update usage for power pools 

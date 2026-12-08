@@ -225,4 +225,19 @@ public static class RulesetCharacterMonsterPatcher
             }
         }
     }
+
+    [HarmonyPatch(typeof(RulesetCharacterMonster), nameof(RulesetCharacterMonster.PostLoad))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class PostLoad_Patch
+    {
+        [UsedImplicitly]
+        public static void Postfix(RulesetCharacterMonster __instance)
+        {
+            //PATCH: a loaded wild shape's own Channel Divinity numbers (a shared count the game put on the form, old
+            // pool conditions of a save from before the counts were saved with the hero) are taken into its hero's
+            // counts, the only balance from then on (#158). Does nothing for a creature that isn't a hero's form.
+            Tabletop2024Context.LoadChannelDivinityForm(__instance);
+        }
+    }
 }

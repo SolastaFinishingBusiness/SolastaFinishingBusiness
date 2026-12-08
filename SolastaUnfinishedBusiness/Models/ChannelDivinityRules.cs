@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace SolastaUnfinishedBusiness.Models;
 
@@ -23,6 +24,11 @@ namespace SolastaUnfinishedBusiness.Models;
 // spent. No conversion gives a class back uses it spent itself; a multiclass hero can see a use come back when two
 // classes that each spent separately join (highest, not sum), or lose one when a class leaves a shared count the
 // other class spent from.
+//
+// A hero in another form (a wild shape) is two game objects, the hero and the creature standing in for it, and the
+// game counts a Channel Divinity power's use on whichever of them used it. The hero's counts are the only balance:
+// Project adds what the form holds (FormSource) to them, and a form's own numbers are emptied into the hero's when
+// the counts are written, so spending, switching rules and changing shape all work on one set of counts.
 internal static class ChannelDivinityRules
 {
     // The rules a class's Channel Divinity is on. The numbers are the saved values (FbChannelDivinityRulesPaladin,
@@ -133,6 +139,124 @@ internal static class ChannelDivinityRules
             Paladin = paladinNow == Rules.Rules2024 ? Math.Max(0, paladinAmount) : 0,
             Cleric = clericNow == Rules.Rules2024 ? Math.Max(0, clericAmount) : 0
         };
+    }
+
+    // What the game objects hold besides the hero's record, for Project.
+    internal struct FormSource
+    {
+        // the hero's own shared count (the game's field) and the amounts of its old pool conditions
+        internal int HeroShared;
+        internal int HeroPaladinAmount;
+        internal int HeroClericAmount;
+
+        // whether the hero is in another form, and what that form holds: uses the game counted on the form's own
+        // shared field, and the amounts of old pool conditions put on the form
+        internal bool HasForm;
+        internal int FormShared;
+        internal int FormPaladinAmount;
+        internal int FormClericAmount;
+    }
+
+    /// <summary>
+    ///     A hero's counts under the rules in force, from its record (null for a hero without one), the game
+    ///     objects' own numbers and, when the hero is in another form, that form's.
+    ///     - Without a record the hero is seeded (Seed) from its old pool conditions, and from the form's.
+    ///     - With one, the record's counts are converted from the recorded rules. The form's old condition amounts
+    ///     are added first only while `legacyFormPending` is set: the record was seeded from the hero's conditions
+    ///     alone and no form has been taken into it yet (PendingAfterWrite). A record read from a save, or one
+    ///     that already took a form in, never reads a form's conditions again.
+    ///     - The form's shared field is added to the shared count in every case.
+    ///     Uses are added, not compared: what a form holds was spent in that form, on top of the hero's own.
+    /// </summary>
+    internal static Counts Project(
+        Counts? record, bool legacyFormPending, FormSource source, Rules paladinNow, Rules clericNow)
+    {
+        var formShared = source.HasForm ? Math.Max(0, source.FormShared) : 0;
+        var formPaladin = source.HasForm ? Math.Max(0, source.FormPaladinAmount) : 0;
+        var formCleric = source.HasForm ? Math.Max(0, source.FormClericAmount) : 0;
+
+        if (record == null)
+        {
+            return Seed(paladinNow, clericNow,
+                Math.Max(0, source.HeroShared) + formShared,
+                Math.Max(0, source.HeroPaladinAmount) + formPaladin,
+                Math.Max(0, source.HeroClericAmount) + formCleric);
+        }
+
+        var counts = record.Value;
+
+        counts.Shared = Math.Max(0, source.HeroShared) + formShared;
+
+        if (legacyFormPending)
+        {
+            // under the recorded rules, as the seed took the hero's own amounts
+            if (counts.PaladinRules == Rules.Rules2024)
+            {
+                counts.Paladin = Math.Max(0, counts.Paladin) + formPaladin;
+            }
+
+            if (counts.ClericRules == Rules.Rules2024)
+            {
+                counts.Cleric = Math.Max(0, counts.Cleric) + formCleric;
+            }
+        }
+
+        return Convert(counts, paladinNow, clericNow);
+    }
+
+    // Whether a record still has a form's old pool conditions to take in, after the projected counts were written
+    // to it. Writing with the form takes them in, so nothing is pending. Writing without one leaves a record as it
+    // was, and a record made by that write (seeded from the hero's conditions alone) is pending.
+    internal static bool PendingAfterWrite(bool hadRecord, bool pendingBefore, bool hasForm)
+    {
+        if (hasForm)
+        {
+            return false;
+        }
+
+        return !hadRecord || pendingBefore;
+    }
+
+    /// <summary>
+    ///     The heroes among a list of characters, each once, with the form it is in (null when the character is
+    ///     the hero itself). `originalHero` gives the hero a character is or stands in for, null for any other
+    ///     creature. Null entries are skipped. A hero met both as itself and through its form keeps the form.
+    /// </summary>
+    internal static List<KeyValuePair<THero, TCharacter>> HeroesWithForms<TCharacter, THero>(
+        IEnumerable<TCharacter> characters, Func<TCharacter, THero> originalHero)
+        where TCharacter : class
+        where THero : class, TCharacter
+    {
+        var heroes = new List<KeyValuePair<THero, TCharacter>>();
+
+        foreach (var character in characters)
+        {
+            if (character == null)
+            {
+                continue;
+            }
+
+            var hero = originalHero(character);
+
+            if (hero == null)
+            {
+                continue;
+            }
+
+            var form = ReferenceEquals(character, hero) ? null : character;
+            var index = heroes.FindIndex(x => ReferenceEquals(x.Key, hero));
+
+            if (index < 0)
+            {
+                heroes.Add(new KeyValuePair<THero, TCharacter>(hero, form));
+            }
+            else if (form != null && heroes[index].Value == null)
+            {
+                heroes[index] = new KeyValuePair<THero, TCharacter>(hero, form);
+            }
+        }
+
+        return heroes;
     }
 
     /// <summary>

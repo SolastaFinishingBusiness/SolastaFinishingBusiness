@@ -35,6 +35,14 @@ namespace SolastaUnfinishedBusiness.Models;
 //   count (a Channel Divinity power used, a use spent or regained by a feature, a real rest).
 // Nothing here creates a condition or any other game object: converting, spending and resting are plain number
 // writes, the same on every computer.
+//
+// A hero in another form. A wild shape is a second game object standing in for the hero (its OriginalFormCharacter),
+// with a shared-count field of its own that starts at 0, and the game counts a power's use on the object that used
+// it (RulesetCharacter.UsePower IL_002d-0034); nothing in the game moves that count between the two objects. So all
+// three counts are the hero's: a form reads them through its hero, a use the game counted on the form is moved to
+// the hero at once (MoveChannelDivinityUse), and a rest of the form recovers the hero's counts. What a form still
+// holds itself (a shared count or old pool conditions from a save made before this) is added in by the projection
+// and emptied into the hero's counts by the next commit that knows the form.
 public static partial class Tabletop2024Context
 {
     internal enum ChannelDivinityPool
@@ -45,8 +53,9 @@ public static partial class Tabletop2024Context
     }
 
     // Saves made before the counts were saved with the hero hold each 2024 pool's spent count as the amount of a
-    // hidden permanent condition in this category. The definitions stay so those saves load; the conditions are
-    // read once, for a hero that has no saved counts (ChannelDivinityRules.Seed), and are never written or created.
+    // hidden permanent condition in this category, put on the character that used the power: the hero, or the form
+    // it was in. The definitions stay so those saves load; the conditions are read once, for a hero that has no
+    // saved counts (ChannelDivinityRules.Project), and are never written or created.
     private const string ChannelDivinityPoolCategory = "ChannelDivinityPool";
 
     private static readonly ConditionDefinition ConditionChannelDivinityUsedPaladin = ConditionDefinitionBuilder
@@ -61,13 +70,6 @@ public static partial class Tabletop2024Context
         .SetSilent(Silent.WhenAddedOrRemoved)
         .AddToDB();
 
-    // The saved elements, written after the hero's other mod elements in this order. The rules values are
-    // ChannelDivinityRules.Rules numbers, or ChannelDivinityRules.NoRecord for a hero without a record.
-    private const string PaladinRulesElement = "FbChannelDivinityRulesPaladin";
-    private const string ClericRulesElement = "FbChannelDivinityRulesCleric";
-    private const string PaladinUsedElement = "FbChannelDivinityUsedPaladin";
-    private const string ClericUsedElement = "FbChannelDivinityUsedCleric";
-
     // A hero's 2024 pool counts and the rules they were last brought up to date with. A hero without an entry (a
     // save from before the elements, or a hero nothing has committed yet) is read as seeded from its old pool
     // conditions under the rules in force.
@@ -75,6 +77,12 @@ public static partial class Tabletop2024Context
     {
         internal int Cleric;
         internal ChannelDivinityRules.Rules ClericRules;
+
+        // True while the record was seeded from the hero's own old pool conditions and no form of the hero has
+        // been committed with it: a form the hero is in may hold old pool conditions of its own, whose amounts are
+        // then still to be added (ChannelDivinityRules.Project, PendingAfterWrite). Never true for a record read
+        // from a save.
+        internal bool LegacyFormPending;
         internal int Paladin;
         internal ChannelDivinityRules.Rules PaladinRules;
     }
@@ -229,54 +237,137 @@ public static partial class Tabletop2024Context
             : 0;
     }
 
+    // The form a character is for its hero: the character itself when it stands in for the hero (a wild shape),
+    // null when it is the hero.
+    private static RulesetCharacter ChannelDivinityFormOf(RulesetCharacter character, RulesetCharacterHero hero)
+    {
+        return ReferenceEquals(character, hero) ? null : character;
+    }
+
     // The hero's counts under the rules in force, worked out in memory: nothing is written, so this can be called
-    // from anywhere a count is shown or checked (and never calls back into the committing code below).
+    // from anywhere a count is shown or checked (and never calls back into the committing code below). `form` is
+    // the creature standing in for the hero, null when there is none or it isn't known here.
     // - A hero with a record: its counts converted from the recorded rules to the rules in force (no change when
     //   they are the same).
     // - A hero without one: the rules in force count as already applied, and a class on the 2024 rules takes the
     //   amount of its old pool condition, so a save from before the saved counts shows the uses it showed then.
-    private static ChannelDivinityRules.Counts ProjectChannelDivinity(RulesetCharacterHero hero)
+    // - What the form holds itself is added (ChannelDivinityRules.Project): its shared field always, its old pool
+    //   conditions for a hero seeded from conditions that hasn't taken a form in yet.
+    private static ChannelDivinityRules.Counts ProjectChannelDivinity(RulesetCharacterHero hero, RulesetCharacter form)
     {
-        var paladinNow = PaladinRulesInForce(hero);
-        var clericNow = ClericRulesInForce(hero);
-
-        if (!ChannelDivinityCounts.TryGetValue(hero, out var record))
+        var source = new ChannelDivinityRules.FormSource
         {
-            return ChannelDivinityRules.Seed(paladinNow, clericNow, hero.UsedChannelDivinity,
-                LegacyPoolAmount(hero, ConditionChannelDivinityUsedPaladin),
-                LegacyPoolAmount(hero, ConditionChannelDivinityUsedCleric));
+            HeroShared = hero.UsedChannelDivinity,
+            HeroPaladinAmount = LegacyPoolAmount(hero, ConditionChannelDivinityUsedPaladin),
+            HeroClericAmount = LegacyPoolAmount(hero, ConditionChannelDivinityUsedCleric)
+        };
+
+        if (form != null)
+        {
+            source.HasForm = true;
+            source.FormShared = form.UsedChannelDivinity;
+            source.FormPaladinAmount = LegacyPoolAmount(form, ConditionChannelDivinityUsedPaladin);
+            source.FormClericAmount = LegacyPoolAmount(form, ConditionChannelDivinityUsedCleric);
         }
 
-        return ChannelDivinityRules.Convert(
-            new ChannelDivinityRules.Counts
+        ChannelDivinityRules.Counts? recorded = null;
+        var pending = false;
+
+        if (ChannelDivinityCounts.TryGetValue(hero, out var record))
+        {
+            recorded = new ChannelDivinityRules.Counts
             {
                 PaladinRules = record.PaladinRules,
                 ClericRules = record.ClericRules,
-                Shared = hero.UsedChannelDivinity,
                 Paladin = record.Paladin,
                 Cleric = record.Cleric
-            },
-            paladinNow, clericNow);
+            };
+            pending = record.LegacyFormPending;
+        }
+
+        return ChannelDivinityRules.Project(
+            recorded, pending, source, PaladinRulesInForce(hero), ClericRulesInForce(hero));
     }
 
     /// <summary>
     ///     Writes the hero's counts as they are under the rules in force: the record takes those rules and the two
-    ///     class counts, the game's field takes the shared count. Changes nothing for a hero already up to date, so
-    ///     it can be called any number of times. Only numbers are written; no condition or other object is created.
+    ///     class counts, the hero's own field takes the shared count. With the form the hero is in (null for none),
+    ///     what the form held is part of those counts and the form's shared field is emptied, so the hero's counts
+    ///     are the only balance afterwards. Changes nothing for a hero already up to date, so it can be called any
+    ///     number of times. Only numbers are written; no condition or other object is created or removed (a form's
+    ///     old pool conditions stay and are not read again once taken in).
     /// </summary>
-    internal static void CommitChannelDivinityRules(RulesetCharacterHero hero)
+    internal static void CommitChannelDivinityRules(RulesetCharacterHero hero, RulesetCharacter form = null)
     {
-        var counts = ProjectChannelDivinity(hero);
-        var record = ChannelDivinityCounts.GetOrCreateValue(hero);
+        var counts = ProjectChannelDivinity(hero, form);
+        var hadRecord = ChannelDivinityCounts.TryGetValue(hero, out var record);
 
+        record ??= ChannelDivinityCounts.GetOrCreateValue(hero);
         record.PaladinRules = counts.PaladinRules;
         record.ClericRules = counts.ClericRules;
         record.Paladin = counts.Paladin;
         record.Cleric = counts.Cleric;
+        record.LegacyFormPending =
+            ChannelDivinityRules.PendingAfterWrite(hadRecord, record.LegacyFormPending, form != null);
         hero.UsedChannelDivinity = counts.Shared;
+
+        if (form != null)
+        {
+            form.UsedChannelDivinity = 0;
+        }
     }
 
-    /// <summary>Commits the conversion on every hero of the running game (party and guests); nothing without one.</summary>
+    // Every hero of the running game with the form it is in (null for a hero in its own shape). The game's own
+    // GameManager.EnumerateHeroes isn't used: it lists the party's heroes but no guest (it reads
+    // PartyRulesetCharacterHeroes and InactivePartyCharacters in a location, the campaign party's CharactersList
+    // elsewhere, and neither guest list), and it gives the heroes without their forms. Here the location's active
+    // and inactive party and guest characters are read, and the campaign's party and guest lists (the only ones on
+    // the world map); a hero found more than once is kept once, with its form if one of the entries is its form.
+    private static List<KeyValuePair<RulesetCharacterHero, RulesetCharacter>> EnumerateChannelDivinityHeroes()
+    {
+        var characters = new List<RulesetCharacter>();
+        var locationCharacters = ServiceRepository.GetService<IGameLocationCharacterService>();
+
+        if (locationCharacters != null)
+        {
+            AddLocationCharacters(locationCharacters.PartyCharacters);
+            AddLocationCharacters(locationCharacters.GuestCharacters);
+            AddLocationCharacters(locationCharacters.InactivePartyCharacters);
+            AddLocationCharacters(locationCharacters.InactiveGuestCharacters);
+        }
+
+        var campaign = Gui.Game.GameCampaign;
+        var party = campaign != null ? campaign.Party : null;
+
+        if (party != null)
+        {
+            AddCampaignCharacters(party.CharactersList);
+            AddCampaignCharacters(party.GuestCharactersList);
+        }
+
+        return ChannelDivinityRules.HeroesWithForms(characters, character => character.GetOriginalHero());
+
+        void AddLocationCharacters(List<GameLocationCharacter> list)
+        {
+            if (list != null)
+            {
+                characters.AddRange(list.Select(x => x?.RulesetCharacter));
+            }
+        }
+
+        void AddCampaignCharacters(List<GameCampaignCharacter> list)
+        {
+            if (list != null)
+            {
+                characters.AddRange(list.Select(x => x?.RulesetCharacter));
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Commits the conversion on every hero of the running game: party members and guests, active or not, each
+    ///     with the form it is in. Nothing without a game.
+    /// </summary>
     internal static void CommitChannelDivinityRulesForAllHeroes()
     {
         if (Gui.Game == null)
@@ -284,13 +375,9 @@ public static partial class Tabletop2024Context
             return;
         }
 
-        var heroes = new List<RulesetCharacterHero>();
-
-        ServiceRepository.GetService<IGameService>()?.EnumerateHeroes(heroes, true);
-
-        foreach (var hero in heroes)
+        foreach (var pair in EnumerateChannelDivinityHeroes())
         {
-            CommitChannelDivinityRules(hero);
+            CommitChannelDivinityRules(pair.Key, pair.Value);
         }
     }
 
@@ -322,10 +409,25 @@ public static partial class Tabletop2024Context
         }
     }
 
-    // RulesetCharacterHero.SerializeElements postfix, after the hero's other mod elements. Four 4-byte numbers: the
-    // rules last applied to each class, then each class's spent count. On disk each is found by name, so a save from
-    // before them reads as "no record"; over the network all four are always sent and read by position. The game
-    // skips them when the mod isn't installed, and they are no reason for a save to need the mod.
+    // RulesetCharacterMonster.PostLoad: a loaded creature that stands in for a hero (a wild shape; the game resolves
+    // its OriginalFormCharacter from the saved id while reading the creature's attributes, so the hero is known
+    // here). What the form holds itself is taken into the hero's counts now that both objects exist: a shared count
+    // the game put on the form, and for a save from before the saved counts the form's old pool conditions. This
+    // runs before the loaded game can be saved again, so the next save holds the form's uses in the hero's counts.
+    // Whether the hero's own PostLoad ran before or after this makes no difference: a save can hold something on a
+    // form only if it was made before the counts were saved with the hero, and such a hero is seeded under the
+    // rules in force without a conversion. Waits for the host's settings on an online client, like the hero's.
+    internal static void LoadChannelDivinityForm(RulesetCharacterMonster form)
+    {
+        if (form.OriginalFormCharacter is RulesetCharacterHero hero && MultiplayerSessionContext.HostSettingsApplied)
+        {
+            CommitChannelDivinityRules(hero, form);
+        }
+    }
+
+    // RulesetCharacterHero.SerializeElements postfix, after the hero's other mod elements: the record is written or
+    // read as four numbers (ChannelDivinitySave). The game skips them when the mod isn't installed, and they are no
+    // reason for a save to need the mod.
     internal static void SerializeChannelDivinityCounts(RulesetCharacterHero hero, IElementsSerializer serializer)
     {
         if (serializer is not BinarySerializer binary)
@@ -337,23 +439,25 @@ public static partial class Tabletop2024Context
         {
             // a hero nothing has committed yet is written as having no record, so the computer that reads it seeds
             // it the same way this one would have
-            var recorded = ChannelDivinityCounts.TryGetValue(hero, out var record);
+            ChannelDivinityRules.Counts? saved = null;
 
-            serializer.SerializeElement(PaladinRulesElement,
-                recorded ? (int)record.PaladinRules : ChannelDivinityRules.NoRecord);
-            serializer.SerializeElement(ClericRulesElement,
-                recorded ? (int)record.ClericRules : ChannelDivinityRules.NoRecord);
-            serializer.SerializeElement(PaladinUsedElement, recorded ? record.Paladin : 0);
-            serializer.SerializeElement(ClericUsedElement, recorded ? record.Cleric : 0);
+            if (ChannelDivinityCounts.TryGetValue(hero, out var record))
+            {
+                saved = new ChannelDivinityRules.Counts
+                {
+                    PaladinRules = record.PaladinRules,
+                    ClericRules = record.ClericRules,
+                    Paladin = record.Paladin,
+                    Cleric = record.Cleric
+                };
+            }
+
+            ChannelDivinitySave.Serialize(binary, null, saved);
 
             return;
         }
 
-        var paladinRules = Read(PaladinRulesElement, ChannelDivinityRules.NoRecord);
-        var clericRules = Read(ClericRulesElement, ChannelDivinityRules.NoRecord);
-        var paladinUsed = Read(PaladinUsedElement, 0);
-        var clericUsed = Read(ClericUsedElement, 0);
-        var counts = ChannelDivinityRules.FromSave(paladinRules, clericRules, paladinUsed, clericUsed);
+        var counts = ChannelDivinitySave.Serialize(binary, binary.binaryReader?.BaseStream, null);
 
         // the hero object may have been read before (the character pool): what was just read replaces it
         ChannelDivinityCounts.Remove(hero);
@@ -363,68 +467,68 @@ public static partial class Tabletop2024Context
             return;
         }
 
+        // a record read from a save has nothing pending: the form's old conditions are never read for it
         var read = ChannelDivinityCounts.GetOrCreateValue(hero);
 
         read.PaladinRules = counts.Value.PaladinRules;
         read.ClericRules = counts.Value.ClericRules;
         read.Paladin = counts.Value.Paladin;
         read.Cleric = counts.Value.Cleric;
-
-        return;
-
-        int Read(string name, int missing)
-        {
-            return !binary.persistentContext || LevelDownContext.IsNextElement(binary, name)
-                ? serializer.SerializeElement(name, missing)
-                : missing;
-        }
     }
 
-    // Spent uses of a pool under the rules in force. The class pools belong to the hero, also while it is in another
-    // form (a wild shape reads its hero's); the shared count is the character's own field, as in the game.
+    // Spent uses of a pool under the rules in force. All three counts belong to the hero, also while it is in
+    // another form: a wild shape reads its hero's counts, with whatever the form still holds itself added. A
+    // creature that is no hero and stands in for none has only the game's own shared count.
     internal static int GetChannelDivinityUsed(RulesetCharacter character, ChannelDivinityPool pool)
     {
-        if (pool == ChannelDivinityPool.Shared)
-        {
-            return character is RulesetCharacterHero self
-                ? ProjectChannelDivinity(self).Shared
-                : character.UsedChannelDivinity;
-        }
-
         var hero = character.GetOriginalHero();
 
         if (hero == null)
         {
-            return 0;
+            return pool == ChannelDivinityPool.Shared ? character.UsedChannelDivinity : 0;
         }
 
-        var counts = ProjectChannelDivinity(hero);
+        var counts = ProjectChannelDivinity(hero, ChannelDivinityFormOf(character, hero));
 
-        return pool == ChannelDivinityPool.Paladin ? counts.Paladin : counts.Cleric;
+        return pool switch
+        {
+            ChannelDivinityPool.Paladin => counts.Paladin,
+            ChannelDivinityPool.Cleric => counts.Cleric,
+            _ => counts.Shared
+        };
     }
 
-    // Writes a pool's spent count. The hero's conversion is committed first, so the new value is set on counts that
-    // are up to date with the rules in force and isn't converted again afterwards.
+    // Writes a pool's spent count. The hero's conversion is committed first (with the form, when the character is
+    // one, which empties the form's own shared field), so the new value is set on counts that are up to date with
+    // the rules in force and isn't converted again afterwards. The shared count is written to the hero, never to a
+    // form standing in for it.
     private static void SetChannelDivinityUsed(RulesetCharacter character, ChannelDivinityPool pool, int used)
     {
         used = Math.Max(0, used);
 
         var hero = character.GetOriginalHero();
 
-        if (hero != null)
+        if (hero == null)
         {
-            CommitChannelDivinityRules(hero);
+            if (pool == ChannelDivinityPool.Shared)
+            {
+                character.UsedChannelDivinity = used;
+            }
+
+            return;
         }
+
+        CommitChannelDivinityRules(hero, ChannelDivinityFormOf(character, hero));
 
         if (pool == ChannelDivinityPool.Shared)
         {
-            character.UsedChannelDivinity = used;
+            hero.UsedChannelDivinity = used;
 
             return;
         }
 
         // a class pool only exists for a hero whose class is on the 2024 rules; the commit above made its record
-        if (hero == null || !ChannelDivinityCounts.TryGetValue(hero, out var record))
+        if (!ChannelDivinityCounts.TryGetValue(hero, out var record))
         {
             return;
         }
@@ -540,12 +644,18 @@ public static partial class Tabletop2024Context
 
         if (hero != null)
         {
-            CommitChannelDivinityRules(hero);
+            CommitChannelDivinityRules(hero, ChannelDivinityFormOf(character, hero));
         }
     }
 
-    // RulesetCharacter.UsePower postfix: the game has just added one to the shared count for a Channel Divinity power;
-    // when the power's class has its own pool, the use moves there
+    // RulesetCharacter.UsePower postfix: the game has just added one to the shared field of the character that used
+    // a Channel Divinity power (the form, for a hero in a wild shape). The use is taken off that field again and
+    // spent from the right count when
+    // - the power's class has its own pool: the use goes to that pool, or
+    // - the character is a form standing in for a hero: the use goes to the hero's shared count, so it is still
+    //   spent after the hero changes shape again and is seen by a later switch of the rules.
+    // Only a use of the shared pool by the hero itself (or by a creature that is no hero's form) stays where the
+    // game put it.
     internal static void MoveChannelDivinityUse(RulesetCharacter character, RulesetUsablePower usablePower)
     {
         if (usablePower.PowerDefinition.RechargeRate != RechargeRate.ChannelDivinity)
@@ -555,8 +665,9 @@ public static partial class Tabletop2024Context
 
         var pool = GetChannelDivinityPool(character,
             ChannelDivinityOriginClass(character, usablePower.PowerDefinition, usablePower.OriginClass));
+        var hero = character.GetOriginalHero();
 
-        if (pool == ChannelDivinityPool.Shared)
+        if (pool == ChannelDivinityPool.Shared && (hero == null || ReferenceEquals(character, hero)))
         {
             return;
         }
@@ -583,34 +694,43 @@ public static partial class Tabletop2024Context
             : GetChannelDivinityMax(character, pool);
     }
 
-    // RulesetCharacter.ApplyRest prefix, for a hero.
+    // RulesetCharacter.ApplyRest prefix, for a hero or a form standing in for one (the game rests the character on
+    // the map, which for a hero in a wild shape is the form).
     // - A real rest: the conversion is committed, so the game resets, and the postfix recovers, counts that follow the
     //   rules in force.
     // - A simulated rest (the rest screen's preview) must change nothing, but the game decides whether to list the
-    //   shared pool from the stored shared count (ApplyRest IL_00cf-00e4), which can differ from the count under the
-    //   rules in force (an online host between switching an option and publishing it, or a level change not yet
-    //   committed). The projected shared count is put in the field for the game's call; the postfix puts the stored
-    //   one back (RestoreChannelDivinityShared), and the finalizer does if the game's code threw.
+    //   shared pool from the rested character's stored shared count (ApplyRest IL_00cf-00e4), which can differ from
+    //   the count under the rules in force (an online host between switching an option and publishing it, or a level
+    //   change not yet committed). The projected shared count is put in the field for the game's call; the postfix
+    //   puts the stored one back (RestoreChannelDivinityShared), and the finalizer does if the game's code threw.
+    // - A form's own field is empty once committed, the shared count being the hero's. So for a form the hero's
+    //   shared count is put in the form's field for the game's call on a real rest too, and the game lists the
+    //   shared pool for a form as it does for a hero; afterwards the form's field is empty again.
     // The projection worked out here is the one the postfix uses.
     internal static void BeginChannelDivinityRest(
         RulesetCharacter character, bool simulate, ChannelDivinityRules.RestScope scope)
     {
-        if (character is not RulesetCharacterHero hero)
+        var hero = character.GetOriginalHero();
+
+        if (hero == null)
         {
             return;
         }
 
+        var form = ChannelDivinityFormOf(character, hero);
+
         if (!simulate)
         {
-            CommitChannelDivinityRules(hero);
+            CommitChannelDivinityRules(hero, form);
         }
 
-        scope.Projection = ProjectChannelDivinity(hero);
+        scope.Projection = ProjectChannelDivinity(hero, form);
         scope.HasCounts = true;
 
-        if (simulate && scope.Projection.Shared != hero.UsedChannelDivinity)
+        // never true for a hero's real rest: the commit above made its field the projected count
+        if (scope.Projection.Shared != character.UsedChannelDivinity)
         {
-            hero.UsedChannelDivinity = scope.Swap(hero.UsedChannelDivinity, scope.Projection.Shared);
+            character.UsedChannelDivinity = scope.Swap(character.UsedChannelDivinity, scope.Projection.Shared);
         }
     }
 
@@ -633,10 +753,19 @@ public static partial class Tabletop2024Context
     // - the 2024 pools recover one use on a short rest and all on a long rest, each listed under its class.
     // The 2024 counts are the prefix's projection: on a real rest those are the committed ones, on a simulated rest
     // what the hero would have, and nothing is written.
+    // For a form standing in for a hero, the counts recovered are the hero's (the form's field is already back to
+    // what it held before the call), and the rows go in the form's list, the one the rest screen shows.
     internal static void RestChannelDivinityPools(
         RulesetCharacter character, RestType restType, bool simulate, ChannelDivinityRules.RestScope scope)
     {
-        if (scope is not { HasCounts: true } || character is not RulesetCharacterHero hero)
+        if (scope is not { HasCounts: true })
+        {
+            return;
+        }
+
+        var hero = character.GetOriginalHero();
+
+        if (hero == null)
         {
             return;
         }
@@ -646,10 +775,10 @@ public static partial class Tabletop2024Context
             hero.UsedChannelDivinity = ChannelDivinityRules.SharedAfterRest(hero.UsedChannelDivinity, false);
         }
 
-        if (ChannelDivinityRules.RemovesGameRestRow(GetChannelDivinityMax(hero, ChannelDivinityPool.Shared)))
+        if (ChannelDivinityRules.RemovesGameRestRow(GetChannelDivinityMax(character, ChannelDivinityPool.Shared)))
         {
             // the mod's own rows are added below, so every Channel Divinity row in the list now is the game's
-            hero.recoveredFeatures.RemoveAll(feature =>
+            character.recoveredFeatures.RemoveAll(feature =>
                 feature is FeatureDefinitionAttributeModifier
                 {
                     ModifiedAttribute: AttributeDefinitions.ChannelDivinityNumber
@@ -667,17 +796,18 @@ public static partial class Tabletop2024Context
 
             if (!simulate)
             {
-                SetChannelDivinityUsed(hero, pool, ChannelDivinityRules.AfterRest(used, restType == RestType.ShortRest));
+                SetChannelDivinityUsed(
+                    character, pool, ChannelDivinityRules.AfterRest(used, restType == RestType.ShortRest));
             }
 
             // only a class on the 2024 rules has a count, and such a class always has uses
-            if (GetChannelDivinityMax(hero, pool) == 0)
+            if (GetChannelDivinityMax(character, pool) == 0)
             {
                 continue;
             }
 
             // the rest screen lists the recovered Channel Divinity under its class
-            hero.recoveredFeatures.Add(pool == ChannelDivinityPool.Paladin
+            character.recoveredFeatures.Add(pool == ChannelDivinityPool.Paladin
                 ? Api.DatabaseHelper.FeatureDefinitionAttributeModifiers.AttributeModifierPaladinChannelDivinity
                 : Api.DatabaseHelper.FeatureDefinitionAttributeModifiers.AttributeModifierClericChannelDivinity);
         }
