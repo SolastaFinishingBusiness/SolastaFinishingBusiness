@@ -64,13 +64,65 @@ internal class FeatureDefinitionGrantInvocations : FeatureDefinition
         }
     }
 
+    // The invocations a feat grants through its FeatureDefinitionGrantInvocations features.
+    internal static IEnumerable<InvocationDefinition> GetGrantedInvocations(FeatDefinition feat)
+    {
+        return feat.Features
+            .OfType<FeatureDefinitionGrantInvocations>()
+            .SelectMany(x => x.Invocations);
+    }
+
+    // Gives a hero the spell list (repertoire) of each spellcasting feature carried by a feat that grants invocations,
+    // unless the hero already has one for that feature, and returns the ones it made. Those feats' invocations cast
+    // their spells from that list (Fey Teleportation, Touched Magic: ValidateRepertoireForAutoprepared
+    // .HasSpellCastingFeature), which is empty and holds no player choices, so it can be made at any time. A feat that
+    // grants no invocations is left alone: its list holds the spells picked when the feat was taken at a level-up.
+    // RulesetCharacter.GrantSpellRepertoire has no check of its own and appends a new list on every call, so the check
+    // here is what keeps a hero from getting a second list for the same feature.
+    internal static List<RulesetSpellRepertoire> EnsureFeatRepertoires(RulesetCharacterHero hero, FeatDefinition feat)
+    {
+        var added = new List<RulesetSpellRepertoire>();
+
+        if (!GetGrantedInvocations(feat).Any())
+        {
+            return added;
+        }
+
+        foreach (var castSpell in feat.Features.OfType<FeatureDefinitionCastSpell>())
+        {
+            if (hero.SpellRepertoires.Any(x => x.SpellCastingFeature == castSpell))
+            {
+                continue;
+            }
+
+            hero.GrantSpellRepertoire(castSpell, null, null, null);
+
+            var repertoire = hero.SpellRepertoires.LastOrDefault(x => x.SpellCastingFeature == castSpell);
+
+            if (repertoire != null)
+            {
+                added.Add(repertoire);
+            }
+        }
+
+        return added;
+    }
+
     // Gives a loaded hero every invocation its trained feats grant but it doesn't have, as a feat taken at a multiplayer
     // level-up could be kept without them when the grant went through the network. Runs at load on every computer,
-    // which all load the same save, so they all add the same invocations. Each one is added with AddInvocation, leaving
-    // the hero's other invocations and their used state alone, and is recorded against the level that added its feat,
-    // so a level down takes it away with the feat. It also moves heroes off the retired Telekinetic invocations
-    // (MigrateTelekinesis). Returns whether an added invocation grants a power: that power only gets a usable power from
-    // a rebuild (GrantPowers), which the caller then runs. An invocation that grants a spell needs no rebuild.
+    // which all load the same save, so they all make the same changes. For each trained feat that grants invocations:
+    // - the feat's spell list is made first if the hero lacks it (EnsureFeatRepertoires): a feat added by an older
+    //   Party Editor came without one, and an invocation made without it would be bound to the hero's first spell list
+    //   with unique level slots, or to none;
+    // - each missing invocation is added with AddInvocation, leaving the hero's other invocations and their used state
+    //   alone;
+    // - the feat's invocations the hero already had are matched to the spell lists again, as one saved while the
+    //   feat's list was missing is bound to another list or none. Matching only changes which list an invocation
+    //   casts from: whether it is used or active stays as saved.
+    // What is added is recorded against the level that added the feat, so a level down takes it away with the feat.
+    // It also moves heroes off the retired Telekinetic invocations (MigrateTelekinesis). Returns whether an added
+    // invocation grants a power: that power only gets a usable power from a rebuild (GrantPowers), which the caller
+    // then runs. An invocation that grants a spell, and a spell list, need no rebuild.
     internal static bool RepairMissingGrantedInvocations(RulesetCharacterHero hero)
     {
         MigrateTelekinesis(hero);
@@ -79,9 +131,21 @@ internal class FeatureDefinitionGrantInvocations : FeatureDefinition
 
         foreach (var feat in hero.TrainedFeats.ToArray())
         {
-            foreach (var invocation in feat.Features
-                         .OfType<FeatureDefinitionGrantInvocations>()
-                         .SelectMany(f => f.Invocations))
+            var invocations = GetGrantedInvocations(feat).ToArray();
+
+            if (invocations.Length == 0)
+            {
+                continue;
+            }
+
+            foreach (var repertoire in EnsureFeatRepertoires(hero, feat))
+            {
+                LevelDownContext.RecordGrantedRepertoire(hero, feat, repertoire);
+                Main.Info(
+                    $"Hero [{hero.Name}] was missing spell list {repertoire.SpellCastingFeature.Name} of {feat.Name}, adding it");
+            }
+
+            foreach (var invocation in invocations)
             {
                 if (!AddInvocation(hero, invocation))
                 {
@@ -92,6 +156,9 @@ internal class FeatureDefinitionGrantInvocations : FeatureDefinition
                 powerAdded |= invocation.GrantedFeature is FeatureDefinitionPower;
                 Main.Info($"Hero [{hero.Name}] was missing invocation {invocation.Name} granted by {feat.Name}, adding it");
             }
+
+            RulesetCharacterHeroPatcher.GrantInvocations_Patch.MatchRepertoires(
+                hero, hero.Invocations.Where(x => invocations.Contains(x.InvocationDefinition)));
         }
 
         return powerAdded;

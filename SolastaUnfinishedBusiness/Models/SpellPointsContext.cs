@@ -313,6 +313,7 @@ internal static class SpellPointsContext
     // Works out every hero left pending by InitializeMode, once the host's settings (rules and default) are applied on
     // this computer. Called whenever they are applied and when the room's default changes; does nothing until then,
     // and each hero is worked out once. The load-time power repair InitializeMode's caller held back runs after it.
+    // Guest heroes are included (EnumerateHeroesWithGuests): they are loaded, and left pending, like party members.
     internal static void ResolvePending()
     {
         if (!MultiplayerSessionContext.HostSettingsApplied || Gui.Game == null)
@@ -320,11 +321,7 @@ internal static class SpellPointsContext
             return;
         }
 
-        var heroes = new List<RulesetCharacterHero>();
-
-        ServiceRepository.GetService<IGameService>()?.EnumerateHeroes(heroes, true);
-
-        foreach (var hero in heroes.Where(x => PendingHeroes.TryGetValue(x, out _)))
+        foreach (var hero in EnumerateHeroesWithGuests().Where(x => PendingHeroes.TryGetValue(x, out _)))
         {
             if (InitializeMode(hero))
             {
@@ -334,6 +331,52 @@ internal static class SpellPointsContext
                 hero.RefreshAll();
             }
         }
+    }
+
+    // Every hero in the running game: the party's, and those among its guests. The game's own
+    // GameManager.EnumerateHeroes walks the active and inactive party members only (PartyRulesetCharacterHeroes and
+    // InactivePartyCharacters, or the campaign party's CharactersList outside a location) and never the guest lists,
+    // so a hero travelling as a guest is added here. A shape-changed guest is listed as its form, a monster, so the
+    // hero behind it (OriginalFormCharacter) is taken, as the game does for party members. No entry is null or
+    // repeated.
+    private static List<RulesetCharacterHero> EnumerateHeroesWithGuests()
+    {
+        var heroes = new List<RulesetCharacterHero>();
+
+        ServiceRepository.GetService<IGameService>()?.EnumerateHeroes(heroes, true);
+        // the game's list holds a null for a party member that is neither a hero nor a hero's form
+        heroes.RemoveAll(x => x == null);
+
+        var characterService = ServiceRepository.GetService<IGameLocationCharacterService>();
+        IEnumerable<RulesetCharacter> guests;
+
+        if (Gui.GameLocation && characterService != null)
+        {
+            guests = characterService.GuestCharacters
+                .Concat(characterService.InactiveGuestCharacters)
+                .Select(x => x.RulesetCharacter);
+        }
+        else if (Gui.GameCampaign && Gui.GameCampaign.Party != null)
+        {
+            // outside a location (the world map) only the campaign's own party lists exist
+            guests = Gui.GameCampaign.Party.GuestCharactersList.Select(x => x.RulesetCharacter);
+        }
+        else
+        {
+            return heroes;
+        }
+
+        foreach (var guest in guests.ToArray())
+        {
+            var hero = guest as RulesetCharacterHero ?? guest?.OriginalFormCharacter as RulesetCharacterHero;
+
+            if (hero != null && !heroes.Contains(hero))
+            {
+                heroes.Add(hero);
+            }
+        }
+
+        return heroes;
     }
 
     // After the room's level 1 spellcasting rules changed (an ordered command, run on every computer at the same

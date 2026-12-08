@@ -148,6 +148,29 @@ internal static class LevelDownContext
         record.Invocations.Added.Add(invocation);
     }
 
+    // Records a feat's spell list made for a loaded hero that already had the feat
+    // (FeatureDefinitionGrantInvocations.RepairMissingGrantedInvocations) as created by the level that added the feat,
+    // so undoing that level removes the list with the feat. A hero with no record of that level, or whose record
+    // already holds a change to that list, is left as is.
+    internal static void RecordGrantedRepertoire(
+        RulesetCharacterHero hero, FeatDefinition feat, RulesetSpellRepertoire repertoire)
+    {
+        if (!Histories.TryGetValue(hero, out var history))
+        {
+            return;
+        }
+
+        var record = history.Records.LastOrDefault(x => x.Feats.Added.Contains(feat));
+        var key = RepertoireKey(repertoire);
+
+        if (record == null || record.Repertoires.Any(x => x.Key == key))
+        {
+            return;
+        }
+
+        record.Repertoires.Add(RepertoireChange.Create(null, new RepertoireSnapshot(repertoire)));
+    }
+
     // Drops a retired invocation from every level record of a loaded hero, so a level down neither adds nor removes it.
     internal static void ForgetInvocation(RulesetCharacterHero hero, InvocationDefinition invocation)
     {

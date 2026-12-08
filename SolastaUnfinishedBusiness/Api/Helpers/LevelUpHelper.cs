@@ -903,9 +903,22 @@ internal static class LevelUpHelper
 
             FeatureDefinitionGrantInvocations.TrainGrantedInvocations(manager, data, hero, pair.Key, features);
 
-            foreach (var castSpell in features.OfType<FeatureDefinitionCastSpell>())
+            foreach (var feat in pair.Value)
             {
-                hero.GrantSpellRepertoire(castSpell, null, null, null);
+                // a feat that grants invocations gets its spell list only if the hero has none for it yet: one can
+                // be left from the Party Editor, which keeps the list of a removed feat while a spell cast from it
+                // is still in effect. GrantSpellRepertoire would append a second list for the same feature.
+                if (FeatureDefinitionGrantInvocations.GetGrantedInvocations(feat).Any())
+                {
+                    FeatureDefinitionGrantInvocations.EnsureFeatRepertoires(hero, feat);
+
+                    continue;
+                }
+
+                foreach (var castSpell in feat.Features.OfType<FeatureDefinitionCastSpell>())
+                {
+                    hero.GrantSpellRepertoire(castSpell, null, null, null);
+                }
             }
         }
     }

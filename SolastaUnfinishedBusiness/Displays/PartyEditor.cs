@@ -308,20 +308,17 @@ public static class PartyEditor
                                     {
                                         chr.TrainFeats([feat]);
 
-                                        // a feat's spell list and granted invocations (Fey Teleportation, Touched
-                                        // Magic) come with it, as at a level-up
-                                        // (LevelUpHelper.GrantCustomFeaturesFromFeats); the repertoire goes first,
-                                        // as an invocation casting a feat spell is matched to it. Their powers come
-                                        // from the GrantPowers call below.
-                                        foreach (var castSpell in feat.Features
-                                                     .OfType<FeatureDefinitionCastSpell>()
-                                                     .Where(x => chr.SpellRepertoires
-                                                         .All(r => r.SpellCastingFeature != x)))
-                                        {
-                                            chr.GrantSpellRepertoire(castSpell, null, null, null);
-                                        }
+                                        // a feat that grants invocations (Fey Teleportation, Touched Magic)
+                                        // brings them and the spell list they cast from, as at a level-up
+                                        // (LevelUpHelper.GrantCustomFeaturesFromFeats); the list goes first, as an
+                                        // invocation casting a feat spell is matched to it. Their powers come
+                                        // from the GrantPowers call below. Any other feat's spell list is left to
+                                        // the level-up that picks its spells: one made here would stay on the
+                                        // hero after the feat is removed, and a later level-up would add a second.
+                                        FeatureDefinitionGrantInvocations.EnsureFeatRepertoires(chr, feat);
 
-                                        var granted = GetGrantedInvocations(feat).ToList();
+                                        var granted = FeatureDefinitionGrantInvocations
+                                            .GetGrantedInvocations(feat).ToList();
 
                                         foreach (var invocation in granted)
                                         {
@@ -350,9 +347,11 @@ public static class PartyEditor
                                         chr.TrainedFeats.Remove(feat);
 
                                         // its granted invocations go too, unless another trained feat grants them
-                                        foreach (var invocation in GetGrantedInvocations(feat)
+                                        foreach (var invocation in FeatureDefinitionGrantInvocations
+                                                     .GetGrantedInvocations(feat)
                                                      .Where(x => !chr.TrainedFeats
-                                                         .SelectMany(GetGrantedInvocations)
+                                                         .SelectMany(FeatureDefinitionGrantInvocations
+                                                             .GetGrantedInvocations)
                                                          .Contains(x)))
                                         {
                                             FeatureDefinitionGrantInvocations.RemoveInvocation(chr, invocation);
@@ -362,7 +361,7 @@ public static class PartyEditor
                                         // trained feat gives the same one or a spell still in effect was cast from
                                         // it (the effect keeps a reference to the repertoire for its save DC). Other
                                         // feats' spell lists hold the spells chosen at level-up, so they stay.
-                                        if (GetGrantedInvocations(feat).Any())
+                                        if (FeatureDefinitionGrantInvocations.GetGrantedInvocations(feat).Any())
                                         {
                                             foreach (var castSpell in feat.Features
                                                          .OfType<FeatureDefinitionCastSpell>()
@@ -504,14 +503,6 @@ public static class PartyEditor
 #pragma warning restore IDE0031
 
         return chars;
-    }
-
-    // the invocations a feat grants through FeatureDefinitionGrantInvocations
-    private static IEnumerable<InvocationDefinition> GetGrantedInvocations(FeatDefinition feat)
-    {
-        return feat.Features
-            .OfType<FeatureDefinitionGrantInvocations>()
-            .SelectMany(x => x.Invocations);
     }
 
     private static RulesetCharacter GetSelectedCharacter()
