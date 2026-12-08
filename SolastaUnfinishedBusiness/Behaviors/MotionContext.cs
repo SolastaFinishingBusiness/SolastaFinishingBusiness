@@ -132,7 +132,7 @@ internal static class MotionContext
 
             if (id.rawId < 0 || id == CellId.Invalid)
             {
-                return IsAboveGridTop(footprint, ref accessor) ? PushRefusal.GridTop : PushRefusal.OutsideGrid;
+                return OutsideKind(footprint, locationService);
             }
 
             var flags = accessor.GameplayFlagsUnsafe(id);
@@ -221,34 +221,27 @@ internal static class MotionContext
         return PushRefusal.FlightCap;
     }
 
-    // True when the part of the footprint that lies outside the map is only above it: under every cell outside the
-    // map there is a cell of the map in the same column, within the footprint or right below it. A footprint past a
-    // side edge has columns with no such cell.
-    private static bool IsAboveGridTop(BoxInt footprint, ref GridAccessor accessor)
+    // Whether a footprint with a cell outside the map is above the top of the map (GridTop) or outside it in
+    // another way (OutsideGrid). The map's extent is the location's sector boxes, the same boxes
+    // GridAccessor.GetCellId tests a cell against, so each column is judged over its whole height
+    // (PushMapBounds.OutsideKind). With no location loaded there is no map to be above.
+    private static PushRefusal OutsideKind(BoxInt footprint, IGameLocationService locationService)
     {
-        foreach (var cell in footprint.EnumerateAllPositionsWithin())
+        var bounds = locationService.GameLocation?.SectorBounds;
+
+        if (bounds == null)
         {
-            if (accessor.GetCellId(cell) != CellId.Invalid)
-            {
-                continue;
-            }
-
-            var below = cell;
-            var found = false;
-
-            while (!found && below.y >= footprint.Min.y)
-            {
-                below.y--;
-                found = accessor.GetCellId(below) != CellId.Invalid;
-            }
-
-            if (!found)
-            {
-                return false;
-            }
+            return PushRefusal.OutsideGrid;
         }
 
-        return true;
+        var sectors = new PushBox[bounds.Length];
+
+        for (var index = 0; index < bounds.Length; index++)
+        {
+            sectors[index] = new PushBox(bounds[index].Min.ToPushCell(), bounds[index].Max.ToPushCell());
+        }
+
+        return PushMapBounds.OutsideKind(footprint.Min.ToPushCell(), footprint.Max.ToPushCell(), sectors);
     }
 
     // The map for one solve, as the game's positioning service answers for this creature.

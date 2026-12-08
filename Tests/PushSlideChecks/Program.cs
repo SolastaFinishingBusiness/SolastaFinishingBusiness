@@ -319,6 +319,42 @@ foreach (var refusal in new[]
         closed.Moved && closed.Trace.Bent && closed.Trace.Contact == PushRefusal.GridTop);
 }
 
+// The top of the map found by the classifier itself (PushMapBounds.OutsideKind, which the game-side grid asks with
+// the location's sector boxes). The map: a tall strip x = 0 up to y = 9, and beside it a low part x = 1..5 whose
+// columns end at y = 4. Nothing at x < 0: that is a side edge.
+{
+    PushBox[] sectors = [new(C(0, 0, 0), C(0, 9, 9)), new(C(1, 0, 0), C(5, 4, 9))];
+    var grid = new FakeGrid { Sectors = sectors };
+
+    // From (0,4,0) along (1,4,3): the first step reaches (0,5,1); the second tries (1,6,2), two cells above the
+    // top of its column (y = 4), next to the taller strip.
+    var (moved, end, trace) = Run(grid, Center(C(0, 4, 0)) - new PushVec(1f, 4f, 3f), Center(C(0, 4, 0)), C(0, 4, 0), 2, true);
+
+    Check("a step up into a lower column, two cells above its top, has met the top of the map: the push goes level",
+        moved && end == C(0, 5, 2) && Same(trace.Cells, C(0, 5, 1), C(0, 5, 2)) && trace.Bent &&
+        trace.CellsBeforeBend == 1 && trace.BendCell == C(0, 5, 1) && trace.Contact == PushRefusal.GridTop &&
+        trace.ContactCell == C(1, 6, 2));
+
+    // the mirrored push: the second step tries (-1,6,2), past the side edge, with no map anywhere in that column
+    var edge = Run(grid, Center(C(0, 4, 0)) - new PushVec(-1f, 4f, 3f), Center(C(0, 4, 0)), C(0, 4, 0), 2, true);
+
+    Check("the same step past a side edge is no ceiling: the push stops",
+        edge.Moved && edge.End == C(0, 5, 1) && Same(edge.Trace.Cells, C(0, 5, 1)) && !edge.Trace.Bent &&
+        edge.Trace.Contact == PushRefusal.OutsideGrid && edge.Trace.ContactCell == C(-1, 6, 2) &&
+        edge.Trace.NotSlid == PushNotSlid.NotACeiling);
+
+    Check("classifier: one cell far above the top of its column is above the map",
+        PushMapBounds.OutsideKind(C(3, 8, 3), C(3, 8, 3), sectors) == PushRefusal.GridTop);
+    Check("classifier: a cell below the map, or beside it at any height, is outside it",
+        PushMapBounds.OutsideKind(C(3, -1, 3), C(3, -1, 3), sectors) == PushRefusal.OutsideGrid &&
+        PushMapBounds.OutsideKind(C(-1, 2, 3), C(-1, 2, 3), sectors) == PushRefusal.OutsideGrid &&
+        PushMapBounds.OutsideKind(C(3, 2, 10), C(3, 2, 10), sectors) == PushRefusal.OutsideGrid);
+    Check("classifier: a large footprint partly inside the tall strip and partly above the low part is above the map",
+        PushMapBounds.OutsideKind(C(0, 6, 2), C(1, 7, 3), sectors) == PushRefusal.GridTop);
+    Check("classifier: a large footprint above the map that also reaches past a side edge is outside it",
+        PushMapBounds.OutsideKind(C(-1, 10, 2), C(0, 11, 3), sectors) == PushRefusal.OutsideGrid);
+}
+
 // a level step is taken whole or not at all
 {
     var grid = new FakeGrid();
@@ -530,7 +566,12 @@ internal sealed class FakeGrid : IPushGrid
         _refused = new Dictionary<PushCell, PushRefusal>(other._refused);
         _seed = other._seed;
         Cap = other.Cap;
+        Sectors = other.Sectors;
     }
+
+    // the boxes the map is made of, or null for a map without edges; a cell in none of them is refused with
+    // whatever PushMapBounds.OutsideKind makes of it
+    public IReadOnlyList<PushBox> Sectors { get; init; }
 
     // the flying height limit of a column (x, z), or null for none
     public Func<int, int, int?> Cap { get; init; }
@@ -599,6 +640,12 @@ internal sealed class FakeGrid : IPushGrid
     private PushRefusal Why(PushCell cell, out int flightCap)
     {
         flightCap = 0;
+
+        // being outside the map comes first, as in the game's placement checks
+        if (Sectors != null && !Sectors.Any(sector => sector.Contains(cell)))
+        {
+            return PushMapBounds.OutsideKind(cell, cell, Sectors);
+        }
 
         if (Cap?.Invoke(cell.X, cell.Z) is { } cap && cell.Y > cap)
         {

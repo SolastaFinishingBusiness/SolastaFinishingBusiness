@@ -66,8 +66,9 @@ internal readonly struct PushCell(int x, int y, int z) : IEquatable<PushCell>
     }
 }
 
-// A point or direction in world space. Single precision and the same order of operations as Unity's Vector3, which
-// the solver used before this type existed, so the cells it works out stay the same.
+// A point or direction in world space. Single precision, with every operation done in the same order as Unity's
+// Vector3 does it, so each result equals Unity's single-precision arithmetic and the solver works out the same cells
+// as it would with Vector3.
 internal struct PushVec(float x, float y, float z)
 {
     internal float X = x;
@@ -184,6 +185,71 @@ internal sealed class PushTrace
     internal PushNotSlid NotSlid { get; set; }
 }
 
+// A box of cells, both corners included. The game's map is a set of such boxes, one per sector
+// (GameLocation.SectorBounds), and a cell is part of the map exactly when one of them contains it
+// (GridAccessor.GetCellId answers CellId.Invalid for any other cell).
+internal readonly struct PushBox(PushCell min, PushCell max)
+{
+    internal PushCell Min { get; } = min;
+    internal PushCell Max { get; } = max;
+
+    internal bool Contains(PushCell cell)
+    {
+        return cell.X >= Min.X && cell.X <= Max.X &&
+               cell.Y >= Min.Y && cell.Y <= Max.Y &&
+               cell.Z >= Min.Z && cell.Z <= Max.Z;
+    }
+
+    // The box has cells in the column of "cell", all of them lower than "cell".
+    internal bool IsBelowInColumn(PushCell cell)
+    {
+        return cell.X >= Min.X && cell.X <= Max.X &&
+               cell.Z >= Min.Z && cell.Z <= Max.Z &&
+               Max.Y < cell.Y;
+    }
+}
+
+// Tells the two ways of being outside the map apart, for a creature whose footprint (the cells "min" to "max", both
+// included) has at least one cell outside it.
+internal static class PushMapBounds
+{
+    // GridTop when the part of the footprint outside the map is only above it: every cell outside the map has a
+    // cell of the map somewhere below it in its own column. OutsideGrid otherwise: a footprint past a side edge, or
+    // below the map, has a cell with no map under it.
+    //
+    // The column is searched over its whole height, not only next to the footprint. A diagonal step up can enter a
+    // column whose highest cell lies several cells lower than the footprint, beside a taller part of the map; that
+    // cell is above the top of its column all the same, and the push can carry on level from the cell before.
+    internal static PushRefusal OutsideKind(PushCell min, PushCell max, IReadOnlyList<PushBox> sectors)
+    {
+        for (var x = min.X; x <= max.X; x++)
+        {
+            for (var y = min.Y; y <= max.Y; y++)
+            {
+                for (var z = min.Z; z <= max.Z; z++)
+                {
+                    var cell = new PushCell(x, y, z);
+                    var inside = false;
+                    var mapBelow = false;
+
+                    foreach (var sector in sectors)
+                    {
+                        inside = inside || sector.Contains(cell);
+                        mapBelow = mapBelow || sector.IsBelowInColumn(cell);
+                    }
+
+                    if (!inside && !mapBelow)
+                    {
+                        return PushRefusal.OutsideGrid;
+                    }
+                }
+            }
+        }
+
+        return PushRefusal.GridTop;
+    }
+}
+
 // The map as the solver sees it. Every call only reads the game's state.
 internal interface IPushGrid
 {
@@ -265,7 +331,8 @@ internal static class PushSlideStepper
         var canSlide = slideOn && !reverse && !straightUp;
 
         // Refused upward steps are looked at when the answer can change the route, or when someone wants to know
-        // (the trace). Only the first one counts: after it the push is level, or carries on as it always did.
+        // (the trace). Only the first one counts: after it the push is level, or carries on with the rule not
+        // applying to it.
         var classify = canSlide || trace != null;
         var contactSeen = false;
 
@@ -483,7 +550,7 @@ internal static class PushSlideStepper
 
         //Full motion didn't succeed, try sliding
         //try zeroing each direction and pick passing one with shortest zeroed delta
-        //(the deltas are compared signed, as they always were: a negative one ranks before any positive one)
+        //(the ranking compares the deltas signed, not by size: a negative one ranks before any positive one)
 
         var d = float.MaxValue;
         var slide = PushCell.Zero;
