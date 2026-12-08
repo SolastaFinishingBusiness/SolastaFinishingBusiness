@@ -327,7 +327,9 @@ internal static class LevelDownContext
         // RulesetCharacterHero.GetSpellcastingLevel for a class no longer in ClassesAndLevels, which throws before
         // the hero's invocations and powers are rebuilt.
         // In multiplayer this runs on every computer at the same tick (AssignClassLevelRPC), and the check reads only
-        // state they all hold alike (FeatureDefinitionGrantInvocations.CanEndSpell), so they all refuse or all go on.
+        // state they are expected to hold alike (FeatureDefinitionGrantInvocations.CanEndSpell), so they are expected to
+        // all refuse or all go on; the command carries neither the inputs nor the decision, and this isn't verified on
+        // two computers.
         // The requesting computer normally stops earlier, with a message (RequestLevelDown); this covers a spell that
         // became unendable between the request and the command.
         if (record.FindSpellBlockingRevert(hero) is { } blockingSpell)
@@ -340,8 +342,10 @@ internal static class LevelDownContext
 
         // Every running spell of those lists can be ended, so they are, while the hero still has the level's class,
         // feats and features: ending a spell refreshes the hero (RulesetCharacter.TerminateSpell ends with
-        // RefreshAll). Ending them this way changes state only and rolls nothing, as no spell that would set a proxy's
-        // power off passed the check above.
+        // RefreshAll). No spell that would set a proxy's power off passed the check above, but ending a spell still
+        // removes the conditions it tracks (RulesetImplementationManagerLocation.TerminateEffect), which runs the
+        // mod's condition-removal callbacks, and some of those roll dice (Heroic Infusion's ends with a DC 15
+        // Constitution save). So ending spells here can roll.
         record.EndSpellsOfCreatedRepertoires(hero);
 
         // Invariant of the check above: no spell from those lists is left. Should the game have kept one all the

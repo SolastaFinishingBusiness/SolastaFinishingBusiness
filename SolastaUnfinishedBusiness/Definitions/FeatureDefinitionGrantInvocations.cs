@@ -181,7 +181,7 @@ internal class FeatureDefinitionGrantInvocations : FeatureDefinition
     // starts an action on this computer through IGameLocationActionService.ExecuteInstantSingleAction; that action
     // can roll dice (a Delayed Blast Fireball's detonation rolls its saving throws and damage). So this method is
     // only the same on every computer of a multiplayer game when CanEndSpell holds for every spell it meets:
-    // - Level Down checks that before it calls this (LevelDownContext.FindSpellBlockingLevelDown) and refuses the
+    // - Level Down checks that before it calls this (LevelRecord.FindSpellBlockingRevert) and refuses the
     //   level down otherwise, so it never sets a proxy off;
     // - the Party Editor's feat removal (RemoveFeatRepertoires) calls it unchecked. That path runs on one computer
     //   only and sends nothing over the network, so it is out of step with the other computers in any case; a spell
@@ -210,8 +210,11 @@ internal class FeatureDefinitionGrantInvocations : FeatureDefinition
     // - the spell tracks an effect proxy whose definition can trigger a power and that hasn't been triggered yet:
     //   the game sets the proxy's power off and returns before it ends the spell (TerminateSpell IL_0035-008b,
     //   which walks TrackedEffectProxyGuids and looks each one up with RulesetEntity.TryGetEntity).
-    // Both read state every computer of a multiplayer game holds alike (the acting character's action marker, the
-    // spell's tracked proxies and their triggered flag), so computers that ask at the same tick get the same answer.
+    // Both read state every computer of a multiplayer game is expected to hold alike: the action marker
+    // (UsedSpecialFeatures) and the spell's tracked proxy list are saved with the hero, while a proxy's triggered
+    // flag is set on each computer by AutoTriggerProxy. Computers that ask at the same tick are therefore expected to
+    // get the same answer; the command carries neither these inputs nor the answer, and this isn't verified on two
+    // computers.
     private static bool CanEndSpell(RulesetCharacter caster, RulesetEffectSpell spell)
     {
         if (CharacterActionExtensions.ShouldKeepConcentrationOnPowerUseOrSpend(caster))
