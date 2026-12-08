@@ -288,8 +288,8 @@ internal static class LastingAreaRows
     }
 
     // "Cast by": the caster's name when the party knows who and where they are, "???" otherwise; for a trap or
-    // gadget effect the name shown on the gadget's own tooltip, and "???" when the gadget has no such name (or
-    // could not be found).
+    // gadget effect the name shown on the gadget's own tooltip. A gadget with no such name (or one that could not be
+    // found) returns null, so the row is left out rather than showing "???".
     private static string FormatCastBy(
         LastingAreaContext.Entry entry, RulesetActor casterActor, GameLocationCharacter caster)
     {
@@ -307,7 +307,7 @@ internal static class LastingAreaRows
                 return Gui.Localize(worldGadget.GraphicsTooltip.Content);
             }
 
-            return Gui.Localize("UI/&LastingAreaUnknownCaster");
+            return null;
         }
 
         var known = false;
