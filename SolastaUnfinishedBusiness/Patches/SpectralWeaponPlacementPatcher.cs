@@ -225,6 +225,33 @@ public static class SpectralWeaponPlacementPatcher
         }
     }
 
+    // The warmed result changes list identity twice. Preserve its routing alongside the copied steps at
+    // the two construction sites, including when the chain replaces an earlier result.
+    [HarmonyPatch]
+    internal static class EvaluatedPathCopies_Patch
+    {
+        internal static IEnumerable<MethodBase> TargetMethods()
+        {
+            yield return AccessTools.Method(typeof(CharacterActionChainParams), "PathfindFinished");
+            yield return AccessTools.Method(typeof(CharacterActionChainParams), "RetrieveEvaluatedPath");
+        }
+
+        internal static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+        {
+            var constructor = typeof(List<PathStep>).GetConstructor([typeof(IEnumerable<PathStep>)]);
+            foreach (var instruction in instructions)
+            {
+                if (instruction.opcode == OpCodes.Newobj && Equals(instruction.operand, constructor))
+                {
+                    instruction.opcode = OpCodes.Call;
+                    instruction.operand = AccessTools.Method(typeof(SpectralWeaponContext), nameof(SpectralWeaponContext.CopyEvaluatedPath));
+                }
+
+                yield return instruction;
+            }
+        }
+    }
+
     //PATCH: a spectral weapon's move is checked as a whole where its route is final. The move action either takes
     // the path the cursor already computed or asks for one and waits; both ways meet at the test "not interrupted,
     // and movePath not empty", before the route is cut into walk steps. The first read of movePath there is replaced
@@ -278,6 +305,22 @@ public static class SpectralWeaponPlacementPatcher
             // changed in place, so the branch labels on the instruction stay where they are
             read.opcode = OpCodes.Call;
             read.operand = checkMethod;
+
+            // Pass the action that is about to adopt the warmed list. A rejected warm-up falls through
+            // to the game's regular path request and response callback.
+            var warm = AccessTools.Method(typeof(IGameLocationActionService), "IsMovementWarmedUp");
+            var warmIndex = code.FindIndex(instruction => instruction.Calls(warm));
+            if (warmIndex < 0)
+            {
+                throw new InvalidOperationException("CharacterActionMove.ExecuteImpl: missing warm-up lookup");
+            }
+
+            var iterator = TargetMethod().DeclaringType;
+            code[warmIndex].opcode = OpCodes.Call;
+            code[warmIndex].operand = AccessTools.Method(typeof(SpectralWeaponContext),
+                nameof(SpectralWeaponContext.TryWarmedPath));
+            code.InsertRange(warmIndex, [new CodeInstruction(OpCodes.Ldarg_0),
+                new CodeInstruction(OpCodes.Ldfld, AccessTools.Field(iterator, "<>4__this"))]);
 
             return code;
         }

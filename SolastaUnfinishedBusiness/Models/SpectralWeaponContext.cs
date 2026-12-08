@@ -84,6 +84,7 @@ internal static class SpectralWeaponContext
     {
         // what the caller of TryFindPath asked for; the job's own field is rewritten on every start
         internal bool CallerLocalSearch;
+        internal CharacterActionMove ReceivingMove;
         internal SearchRule Rule;
     }
 
@@ -111,6 +112,10 @@ internal static class SpectralWeaponContext
     }
 
     private static readonly ConditionalWeakTable<CharacterAction, ExitRoute> ExitRoutes = new();
+    // Native provenance belongs to one result list, then to its consuming action and children. Weak keys
+    // keep abandoned previews and interrupted actions from retaining actors or maps.
+    private static readonly SpectralNativeRoutes NativeRoutes = new();
+    private static readonly SpectralNativeRoutes NativeContinuations = new();
     private static CharacterActionMoveStepWalk _walking;
 
     private static readonly SpectralRegistry<EffectProxyDefinition> Definitions = new();
@@ -574,8 +579,62 @@ internal static class SpectralWeaponContext
     {
         if (IsSpectral(job.Character))
         {
-            Jobs.GetOrCreateValue(job).CallerLocalSearch = localSearch;
+            var state = Jobs.GetOrCreateValue(job);
+            state.CallerLocalSearch = localSearch;
+            var receive = job.Response;
+            state.ReceivingMove = receive?.Target as CharacterActionMove;
+            if (receive == null)
+            {
+                return;
+            }
+
+            // The manager delivers the completed job after UpdateJob's ambient scope has ended. Its results
+            // may reuse the location's list. Refresh the stamp before either consumer copies this response.
+            job.response = (result, path, from) =>
+            {
+                var native = state.Rule is { NativeView: true };
+                NativeRoutes.Assign(path, native);
+                NativeRoutes.Assign(state.ReceivingMove?.movePath, native);
+                try
+                {
+                    receive(result, path, from);
+                }
+                finally
+                {
+                    // Only the consumer's copy outlives the callback; the producer can reuse its buffer.
+                    NativeRoutes.Assign(path, false);
+                }
+            };
         }
+    }
+
+    // Both warming stages copy the producer's list before the move adopts it.
+    internal static List<PathStep> CopyEvaluatedPath(List<PathStep> source) => NativeRoutes.Copy(source);
+
+    private static bool UseNativeRoute(SpectralMode mode, int3 from, int3 to, int budget, CharacterActionMove move)
+    {
+        return SpectralRules.NativeRoute(mode, Classify(from),
+            Distance(from, to), budget, NativeContinuations.Contains(move));
+    }
+
+    private static int Distance(int3 from, int3 to)
+    {
+        var delta = to - from;
+        return Mathf.Max(Mathf.Abs(delta.x), Mathf.Abs(delta.y), Mathf.Abs(delta.z));
+    }
+
+    // A peer with a warmed result may reuse it only if a fresh job for this order would choose the same
+    // routing. A portal continuation can require native search even when its next destination is nearby.
+    internal static bool TryWarmedPath(IGameLocationActionService service, GameLocationCharacter actor,
+        out List<PathStep> path, out int3 from, CharacterActionMove move)
+    {
+        if (!service.IsMovementWarmedUp(actor, out path, out from))
+        {
+            return false;
+        }
+
+        return !IsSpectral(actor) || NativeRoutes.Contains(path) == UseNativeRoute(ModeAt(from), from,
+            actor.DestinationPosition, MoveBudget(actor, true, 0), move);
     }
 
     // Before a path search job starts, the first time and every time the game restarts it: the rule is taken from
@@ -605,10 +664,7 @@ internal static class SpectralWeaponContext
             // movement statistics. In battle the bound includes a potential dash; execution checks actual points.
             var budget = MoveBudget(character, true, 0);
 
-            var offset = job.Destination - job.Origin;
-            var distance = Mathf.Max(Mathf.Abs(offset.x), Mathf.Abs(offset.y), Mathf.Abs(offset.z));
-
-            if (mode == SpectralMode.Full && distance > budget && Classify(job.Origin) == SpectralCell.Legal)
+            if (UseNativeRoute(mode, job.Origin, job.Destination, budget, state.ReceivingMove))
             {
                 // A request further than the weapon can move, from legal ground (exploration sends such): the
                 // game's own path selection, portal graph and heuristic included, over the game's own cells.
@@ -850,6 +906,7 @@ internal static class SpectralWeaponContext
     public static List<PathStep> CheckMoveRoute(CharacterActionMove action)
     {
         ExitRoutes.Remove(action);
+        NativeRoutes.Assign(action, false);
         var path = action.movePath;
         var character = action.ActingCharacter;
 
@@ -861,21 +918,20 @@ internal static class SpectralWeaponContext
         EnsureModes(character);
 
         var start = character.LocationPosition;
+        mode = SpectralRules.ExecutionMode(mode, NativeRoutes.Contains(path));
+        var native = mode == SpectralMode.None;
+        NativeRoutes.Assign(action, native);
         var cells = path.Select(step => step.position).ToList();
         var check = new SearchRule
         {
-            Proxy = character, Mode = mode, Validation = true, NativeView = mode == SpectralMode.None
+            Proxy = character, Mode = mode, Validation = true, NativeView = native
         };
         var index = 0;
+        System.Func<int3, int3, int> neighbourCost = (from, to) => StepCost(check, from, to);
         var allowed = SpectralRules.AllowedSteps(
             mode, start, cells,
-            (from, to) =>
-            {
-                var cost = StepCost(check, from, to);
-
-                // what the walk will charge for the step is the path's own cost for it
-                return cost < 0 ? cost : Mathf.Max(0, path[index++].moveCost);
-            },
+            (from, to) => SpectralRules.RouteStepCost(mode, from, to, Distance(from, to),
+                path[index++].moveCost, neighbourCost),
             Classify,
             cell => IsFree(character, cell),
             SpendableBudget(character, action.ActionId));
@@ -935,16 +991,6 @@ internal static class SpectralWeaponContext
     // character that is waiting between two of its steps isn't disturbed, and its leftover costs aren't read.
     private static int StepCost(SearchRule check, int3 from, int3 to)
     {
-        var offset = to - from;
-
-        if (Mathf.Max(Mathf.Abs(offset.x), Mathf.Abs(offset.y), Mathf.Abs(offset.z)) != 1)
-        {
-            // Not a step between neighbours. Only a path from the game's portal graph has such hops (from one side
-            // of a sector portal to the other), and that graph is only used without a rule: the game's own
-            // business. Under a rule every path comes from the grid search, so anything else is refused.
-            return check.Mode == SpectralMode.None && offset != int3.zero ? 0 : -1;
-        }
-
         var character = check.Proxy;
         var previous = Enter(check);
 
@@ -978,11 +1024,21 @@ internal static class SpectralWeaponContext
         }
     }
 
-    // BuildNewMoveStep appends one child. Only children of the particular validated exit inherit its edges.
+    // BuildNewMoveStep appends one child. A deferred portal is another move action, which runs its own
+    // pathfinding job. Only that child inherits the choice for its search; a replacement order starts fresh.
     internal static void BindWalk(CharacterActionMove parent)
     {
-        if (ExitRoutes.TryGetValue(parent, out var route) &&
-            parent.ResultingActions.LastOrDefault() is CharacterActionMoveStepWalk walk)
+        var child = parent.ResultingActions.LastOrDefault();
+        if (NativeRoutes.Contains(parent) && child is CharacterActionMove continuation)
+        {
+            NativeContinuations.Assign(continuation, true);
+        }
+        else if (NativeRoutes.Contains(parent) && child is CharacterActionMoveStepWalk)
+        {
+            NativeRoutes.Assign(child, true);
+        }
+
+        if (ExitRoutes.TryGetValue(parent, out var route) && child is CharacterActionMoveStepWalk walk)
         {
             ExitRoutes.Remove(walk);
             ExitRoutes.Add(walk, route);
@@ -1000,7 +1056,10 @@ internal static class SpectralWeaponContext
     internal static bool WalkThroughSide(bool native, CharacterActionMoveStepWalk walk, int3 to)
     {
         var actor = walk.ActingCharacter;
-        return native || (AllowsWalkStep(walk, actor, to) && Classify(actor.LocationPosition) == SpectralCell.Solid);
+        var nativeRoute = NativeRoutes.Contains(walk);
+        var added = nativeRoute && Modes.TryGetValue(actor.RulesetCharacter, out var modes) && modes.AddedThroughWalls;
+        var exitEdge = !native && AllowsWalkStep(walk, actor, to) && Classify(actor.LocationPosition) == SpectralCell.Solid;
+        return SpectralRules.WalkIgnoresSide(native, nativeRoute, added, exitEdge);
     }
 
     // Both the walk and its nested wait coroutine perform placement queries. Scope each synchronous MoveNext
@@ -1008,11 +1067,17 @@ internal static class SpectralWeaponContext
     internal static System.Collections.IEnumerator ScopeWalk(CharacterActionMoveStepWalk walk,
         System.Collections.IEnumerator inner, bool ownsPermit)
     {
+        var nativeRule = NativeRoutes.Contains(walk) ? new SearchRule { Proxy = walk.ActingCharacter, NativeView = true } : null;
         try
         {
             while (true)
             {
                 var previous = _walking;
+                var previousRule = _ambient;
+                if (nativeRule != null)
+                {
+                    Enter(nativeRule);
+                }
                 _walking = walk;
                 bool more;
                 try
@@ -1022,6 +1087,7 @@ internal static class SpectralWeaponContext
                 finally
                 {
                     _walking = previous;
+                    Leave(previousRule);
                 }
 
                 if (!more)
@@ -1054,7 +1120,8 @@ internal static class SpectralWeaponContext
         }
     }
 
-    internal static bool HasWalkPermit(CharacterActionMoveStepWalk walk) => ExitRoutes.TryGetValue(walk, out _);
+    internal static bool HasWalkPermit(CharacterActionMoveStepWalk walk) =>
+        NativeRoutes.Contains(walk) || ExitRoutes.TryGetValue(walk, out _);
 
     // Restore only flags and modes this feature supplied. The live actor remains unchanged across search yields.
     internal static bool NativeThroughWalls(GameLocationCharacter actor)

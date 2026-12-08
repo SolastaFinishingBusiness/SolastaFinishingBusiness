@@ -183,6 +183,43 @@ static class Program
         Check(walled.Allowed(SpectralMode.Exit, 3, [2, 1]) == 0,
             "Exit: once out, a wall between legal cells stops it, so the route is refused whole");
 
+        // The host can have a warmed route and the guest a fresh result. Both carry the decision
+        // made for 0 -> 9, including when the portal action later asks for a two-cell local leg.
+        var nativeOrder = SpectralRules.NativeRoute(SpectralMode.Full, SpectralCell.Legal, 9, 4, false);
+        var nativeLeg = SpectralRules.NativeRoute(SpectralMode.Full, SpectralCell.Legal, 2, 4, nativeOrder);
+        Check(nativeLeg && !SpectralRules.NativeRoute(SpectralMode.Full, SpectralCell.Legal, 2, 4, false),
+            "only the inherited portal continuation uses native routing for the short request");
+        var course = new[] { 1, 6, 7, 8, 9 };
+        var routes = new SpectralNativeRoutes();
+        var response = course.ToList();
+        routes.Assign(response, nativeOrder);
+        var warmed = routes.Copy(routes.Copy(response));
+        var requested = new List<int>();
+        routes.Assign(requested, nativeOrder);
+        requested.AddRange(response);
+        routes.Assign(response, false);
+        Check(!routes.Contains(routes.Copy(response)) && routes.Contains(warmed) && routes.Contains(requested),
+            "reusing a job buffer for a short order cannot change either delivered long route");
+        int Follow(Line map, bool plannedNative)
+        {
+            var mode = SpectralRules.ExecutionMode(SpectralMode.Full, plannedNative);
+            var gridCost = map.Cost(mode);
+            return SpectralRules.AllowedSteps(mode, 0, course, (from, to) =>
+                SpectralRules.RouteStepCost(mode, from, to, Math.Abs(to - from), to == 6 ? -1 : 1, gridCost),
+                map.Classify, _ => true, 4);
+        }
+        Check(Follow(new Line("LLLLLLLLLL"), routes.Contains(warmed)) == 5, "warmed route preserves the remote portal");
+        Check(Follow(new Line("LLLLLLLLLL", (7, 8)), routes.Contains(requested)) == 3,
+            "a door closed after planning stops the native route before its newly blocked edge");
+        var walk = new object();
+        routes.Assign(walk, routes.Contains(warmed));
+        Check(!SpectralRules.WalkIgnoresSide(true, routes.Contains(walk), true, false) &&
+              SpectralRules.WalkIgnoresSide(true, routes.Contains(walk), false, false),
+            "a door closed during the walk sees only independently owned ThroughWalls");
+        Check(Follow(new Line("LLLLLLLLLL"), false) == 1, "a bounded spectral path cannot claim a portal hop");
+        Check(SpectralRules.ExecutionMode(SpectralMode.Exit, true) == SpectralMode.Exit,
+            "a weapon now exiting solid revalidates under Exit even after a native result");
+
         // pushes: the destination is checked too, and a cut push keeps the cells before its new destination
         var oneCell = SpectralRules.PushEntries(new List<int>(), 7);
         Check(oneCell.SequenceEqual([7]), "a one-cell push has its destination as its only entry");

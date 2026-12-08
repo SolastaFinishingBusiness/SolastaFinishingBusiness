@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 
 namespace SolastaUnfinishedBusiness.Models;
 
@@ -82,6 +83,34 @@ internal static class SpectralRules
         }
 
         return standingOn == SpectralCell.Solid ? SpectralMode.Exit : SpectralMode.None;
+    }
+
+    // Portal continuations can be shorter than one speed. They still expand the native route selected
+    // by the original order. An independent order starts with its own origin, budget and destination.
+    internal static bool NativeRoute(SpectralMode mode, SpectralCell origin, int distance, int budget,
+        bool continuation) =>
+        mode == SpectralMode.Full && origin == SpectralCell.Legal && (continuation || distance > budget);
+
+    internal static SpectralMode ExecutionMode(SpectralMode current, bool plannedNative) =>
+        current == SpectralMode.Full && plannedNative ? SpectralMode.None : current;
+
+    // Native walks pass only stock wall permissions to the current door/side probe. An exit
+    // permit authorizes exactly its approved edge when a spectral walk leaves solid.
+    internal static bool WalkIgnoresSide(bool stockFlag, bool nativeRoute, bool featureAddedFlag, bool exitEdge) =>
+        nativeRoute ? stockFlag && !featureAddedFlag : stockFlag || exitEdge;
+
+    // The native metapath contains deferred (-1 cost) requests and may span non-neighbouring cells.
+    // The action expands it itself. Real adjacent edges are checked against current collision data;
+    // the value charged for a permitted edge comes from the walk's own path.
+    internal static int RouteStepCost<T>(SpectralMode mode, T from, T to, int distance, int moveCost,
+        Func<T, T, int> neighbourCost)
+    {
+        if (mode == SpectralMode.None && (moveCost == -1 || distance > 1))
+        {
+            return 0;
+        }
+
+        return distance == 1 && neighbourCost(from, to) >= 0 ? Math.Max(0, moveCost) : -1;
     }
 
     // Whether a mode lets the weapon be on a cell of this class at all (as a step's cell or a diagonal's corner).
@@ -199,6 +228,41 @@ internal static class SpectralRules
         }
 
         return (entries[allowed - 1], cellsBetween);
+    }
+}
+
+// A native result can move through several different list instances before a walk owns it. Weak
+// ownership lets discarded results and cancelled actions disappear without retaining the map.
+internal sealed class SpectralNativeRoutes
+{
+    private readonly ConditionalWeakTable<object, object> _owners = new();
+    private static readonly object Marker = new();
+
+    internal bool Contains(object owner) => owner != null && _owners.TryGetValue(owner, out _);
+
+    internal void Assign(object owner, bool native)
+    {
+        if (owner == null)
+        {
+            return;
+        }
+
+        _owners.Remove(owner);
+        if (native)
+        {
+            _owners.Add(owner, Marker);
+        }
+    }
+
+    internal List<T> Copy<T>(List<T> source)
+    {
+        var copy = new List<T>(source);
+        if (Contains(source))
+        {
+            Assign(copy, true);
+        }
+
+        return copy;
     }
 }
 
