@@ -206,6 +206,7 @@ public class Settings : UnityModManager.ModSettings
     public bool LogAiMoves { get; set; } = true;
     public bool LogEncounterPopup { get; set; } = true;
     public bool LogForcedMovement { get; set; } = true;
+    public bool LogAreaTurnLimit { get; set; }
 
     // Gameplay - Multiplayer
     //
