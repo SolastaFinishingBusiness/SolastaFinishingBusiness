@@ -129,6 +129,12 @@ internal static class LastingAreaContext
             LastingAreaStack.Load(gui);
         }
 
+        HeroTooltipHealth.Apply();
+
+#if FB_DEVELOPMENT
+        LastingAreaMarkerTexts.LogUncovered();
+#endif
+
         _runner = new GameObject("FinishingBusinessLastingAreas");
         UnityEngine.Object.DontDestroyOnLoad(_runner);
         _runner.AddComponent<Runner>();

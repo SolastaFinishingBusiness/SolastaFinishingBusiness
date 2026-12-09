@@ -14,9 +14,7 @@ namespace SolastaUnfinishedBusiness.CustomUI;
 
 internal static class Tooltips
 {
-    private static GameObject _tooltipInfoCharacterDescription;
-    private static GameObject _distanceTextObject;
-    private static TextMeshProUGUI _tmpUGui;
+    private const string DistanceTextName = "DistanceTextObject";
 
     /// <summary>
     ///     The character whose tooltip is being filled in, or null outside a tooltip feature's Bind. A tooltip's
@@ -153,92 +151,92 @@ internal static class Tooltips
         }
     }
 
+    // In battle, with the distance setting on, a creature's description header ends with an empty line, which the
+    // distance label of each description part (BindDistanceLabel) is drawn over.
     internal static void AddDistanceToTooltip(EntityDescription entityDescription)
     {
-        _tooltipInfoCharacterDescription ??= GameObject.Find("TooltipFeatureCharacterDescription");
+        if (DistanceShown())
+        {
+            entityDescription.header += "<br><br>";
+        }
+    }
 
-        if (_tooltipInfoCharacterDescription is null)
+    private static bool DistanceShown()
+    {
+        return Main.Settings.EnableDistanceOnTooltip &&
+               ServiceRepository.GetService<IGameLocationBattleService>() is { Battle: not null };
+    }
+
+    /// <summary>
+    ///     Called after TooltipFeatureCharacterDescription.Bind. Each description part (the game's tooltip and every
+    ///     copy the lasting area column makes) has its own distance label, made under its own header label and
+    ///     showing the distance to the creature that part shows (the tooltip's Context), so a label is never left on
+    ///     a panel that shows another creature or none.
+    /// </summary>
+    internal static void BindDistanceLabel(TooltipFeatureCharacterDescription feature, ITooltip tooltip)
+    {
+        var header = feature.headerLabel ? feature.headerLabel.TMP_Text as TextMeshProUGUI : null;
+
+        if (!header)
         {
             return;
         }
 
-        var battleService = ServiceRepository.GetService<IGameLocationBattleService>();
+        var label = header.transform.Find(DistanceTextName);
 
-        if (Main.Settings.EnableDistanceOnTooltip && battleService.Battle is not null)
+        if (!DistanceShown() ||
+            tooltip?.Context is not GameLocationCharacter target ||
+            ServiceRepository.GetService<IGameLocationBattleService>() is not { } battleService)
         {
-            entityDescription.header += "<br><br>";
-
-            GameLocationCharacter characterToMeasureFrom = null;
-            var distance = GetDistanceFromCharacter(ref characterToMeasureFrom, battleService);
-
-            if (characterToMeasureFrom is null)
+            if (label)
             {
-                return;
+                label.gameObject.SetActive(false);
             }
 
-            // don't use ? on a type deriving from a unity object
-            if (_tooltipInfoCharacterDescription)
-            {
-                _tmpUGui ??= _tooltipInfoCharacterDescription.transform.GetComponentInChildren<TextMeshProUGUI>();
-            }
-
-            if (!_distanceTextObject)
-            {
-                GenerateDistanceText(distance, _tmpUGui, characterToMeasureFrom);
-            }
-            else
-            {
-                UpdateDistanceText(distance, characterToMeasureFrom);
-            }
-
-            // don't use ? on a type deriving from a unity object
-#pragma warning disable IDE0031
-            if (_distanceTextObject)
-#pragma warning restore IDE0031
-            {
-                _distanceTextObject.SetActive(true);
-            }
+            return;
         }
-        else if (!Main.Settings.EnableDistanceOnTooltip || battleService.Battle is null)
+
+        GameLocationCharacter characterToMeasureFrom = null;
+        var distance = GetDistanceFromCharacter(target, ref characterToMeasureFrom, battleService);
+
+        if (characterToMeasureFrom is null)
         {
-            // don't use ? on a type deriving from a unity object
-#pragma warning disable IDE0031
-            if (_distanceTextObject)
-#pragma warning restore IDE0031
+            if (label)
             {
-                _distanceTextObject.SetActive(false);
+                label.gameObject.SetActive(false);
             }
+
+            return;
         }
-    }
 
-    private static void GenerateDistanceText(int distance, TextMeshProUGUI tmpUGui,
-        GameLocationCharacter characterToMeasureFrom)
-    {
-        var anchorObject = new GameObject();
+        if (!label)
+        {
+            // a copy of the header's text component, one line below the header's top, under the header itself so
+            // it moves, shows and hides with its own part
+            var copy = Object.Instantiate(header.gameObject, header.transform, false);
 
-        anchorObject.transform.SetParent(tmpUGui.transform);
-        anchorObject.transform.localPosition = Vector3.zero;
-        _distanceTextObject = Object.Instantiate(tmpUGui).gameObject;
-        _distanceTextObject.name = "DistanceTextObject";
-        _distanceTextObject.transform.SetParent(anchorObject.transform);
-        _distanceTextObject.transform.position = Vector3.zero;
-        _distanceTextObject.transform.localPosition = new Vector3(0, -10, 0);
+            foreach (Transform child in copy.transform)
+            {
+                Object.Destroy(child.gameObject);
+            }
 
-        UpdateDistanceText(distance, characterToMeasureFrom);
+            copy.name = DistanceTextName;
+            copy.transform.localPosition = new Vector3(0, -10, 0);
+            label = copy.transform;
+        }
+
+        label.gameObject.SetActive(true);
+        label.GetComponent<TextMeshProUGUI>().text =
+            Gui.Format("UI/&DistanceFormat", Gui.FormatDistance(distance))
+            + $" {Gui.Localize("UI/&From")} "
+            + GetReducedName(characterToMeasureFrom.Name);
     }
 
     private static int GetDistanceFromCharacter(
+        GameLocationCharacter hoveredCharacter,
         ref GameLocationCharacter characterToMeasureFrom,
         IGameLocationBattleService battleService)
     {
-        var gameLocationSelectionService = ServiceRepository.GetService<IGameLocationSelectionService>();
-
-        if (gameLocationSelectionService.HoveredCharacters.Count is 0)
-        {
-            return 0;
-        }
-
-        var hoveredCharacter = gameLocationSelectionService.HoveredCharacters[0];
         var initiativeSortedContenders = battleService.Battle.InitiativeSortedContenders;
         var activePlayerController = ServiceRepository.GetService<IPlayerControllerService>().ActivePlayerController;
         var activePlayerControlledCharacters = activePlayerController.ControlledCharacters;
@@ -267,14 +265,6 @@ internal static class Tooltips
             && character.lastInitiative < actingCharacter.lastInitiative) ?? initiativeSortedContenders.Find(
             character =>
                 character.controllerId == activePlayerController.controllerId);
-    }
-
-    private static void UpdateDistanceText(int distance, GameLocationCharacter characterToMeasureFrom)
-    {
-        _distanceTextObject.GetComponent<TextMeshProUGUI>().text =
-            Gui.Format("UI/&DistanceFormat", Gui.FormatDistance(distance))
-            + $" {Gui.Localize("UI/&From")} "
-            + GetReducedName(characterToMeasureFrom.Name);
     }
 
     private static string GetReducedName(string characterName)

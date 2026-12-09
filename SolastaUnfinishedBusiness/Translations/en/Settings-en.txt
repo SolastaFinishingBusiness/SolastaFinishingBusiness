@@ -519,6 +519,7 @@ ModUi/&ShowDescriptions=Show Descriptions
 ModUi/&ShowMotionFormPreview=Show preview of <b>Push</b> and <b>Pull</b> effects
 ModUi/&ShowLastingAreaNotice=Show the lasting area effects on the cell under the pointer or under a creature: who they affect, when they trigger, their damage, conditions and saving throw
 ModUi/&ScaleLastingAreaVisuals=Draw the lasting areas whose visual is smaller or larger than the area at their real size, and show Reverse Gravity's area as a column
+ModUi/&ShowHeroHealthOnTooltip=Show "Hold <Alt> for more info" on the map tooltips of party members and guests, and their hit points while it is held
 ModUi/&SpeechScale=<color=white>Narration speed modifier</color>  <i><color=#F0DAA0>[lower is faster]</color></i>
 ModUi/&SpeechVolume=<color=white>Narration volume</color>
 ModUi/&SpellLevelFilter=<b><i><color=white>spell level filter</color> <color=#F0DAA0>[-1 displays all]</color></i></b>

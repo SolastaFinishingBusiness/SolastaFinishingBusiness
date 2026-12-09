@@ -433,6 +433,13 @@ internal static class CampaignsDisplay
             Main.Settings.ScaleLastingAreaVisuals = toggle;
         }
 
+        toggle = Main.Settings.ShowHeroHealthOnTooltip;
+        if (UI.Toggle(Gui.Localize("ModUi/&ShowHeroHealthOnTooltip"), ref toggle, UI.AutoWidth()))
+        {
+            Main.Settings.ShowHeroHealthOnTooltip = toggle;
+            HeroTooltipHealth.Apply();
+        }
+
         UI.Label();
 
         var color = CampaignsContext.HighContrastColorStrings[Main.Settings.HighContrastTargetingAoeSelectedColor];

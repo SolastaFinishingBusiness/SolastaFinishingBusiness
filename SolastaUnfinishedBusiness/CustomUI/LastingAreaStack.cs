@@ -377,10 +377,32 @@ internal static class LastingAreaStack
 
         var previous = Shown.Count;
         var failed = false;
+        var detailed = DetailedHeld();
+
+        // in the short view, the first area panel carries the hold line, unless a creature's own panel above it
+        // already shows the game's one
+        var holdLineWanted = !detailed;
+
+        foreach (var item in Items)
+        {
+            if (item.Native != null && ShowsHoldLine(gui, item.Native))
+            {
+                holdLineWanted = false;
+
+                break;
+            }
+        }
 
         for (var i = 0; i < Items.Count; i++)
         {
-            var slot = Claim(gui, Items[i]);
+            var holdLine = holdLineWanted && Items[i].Entry != null;
+
+            if (holdLine)
+            {
+                holdLineWanted = false;
+            }
+
+            var slot = Claim(gui, Items[i], detailed, holdLine);
 
             if (slot == null)
             {
@@ -434,7 +456,7 @@ internal static class LastingAreaStack
     ///     Finds the panel that already shows this item, or takes a free one of the item's tooltip class, and fills
     ///     it when what it shows is not what the item wants. Null when the tooltip's class or panel is unknown.
     /// </summary>
-    private static Slot Claim(GuiManager gui, Item item)
+    private static Slot Claim(GuiManager gui, Item item, bool detailed, bool holdLine)
     {
         var tooltip = item.Native;
         var className = tooltip != null ? tooltip.TooltipClass : TooltipClassName;
@@ -446,10 +468,7 @@ internal static class LastingAreaStack
             return null;
         }
 
-        // the game's rule for the detailed view (TooltipScreen.ShowTooltip IL_000c-005b): Alt or the controller's
-        // hold button, unless the tooltip's data has nothing more to show
-        var detailed = Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt) ||
-                       TooltipFeatureHoldInfo.ConsoleHeld;
+        // a tooltip whose data has nothing more to show stays simplified (TooltipScreen.ShowTooltip IL_000c-005b)
         var scope = detailed && tooltip?.DataProvider is not GuiWrapper { HasAdditionalInfo: false }
             ? TooltipDefinitions.Scope.Detailed
             : TooltipDefinitions.Scope.Simplified;
@@ -482,19 +501,35 @@ internal static class LastingAreaStack
 
         if (item.Entry != null)
         {
-            // the area's own text: its title in bold (marked on the damaging side of a wall), then its rows
-            var serial = unchecked((item.Entry.RowsSerial * 2L) + (item.Band ? 1 : 0));
+            // the area's own text: its title in bold (marked on the damaging side of a wall), then, in the detailed
+            // view, its rows; the key covers everything the text depends on
+            var gamepad = Gui.GamepadActive;
+            var variant = (item.Band ? 1 : 0) | (detailed ? 2 : 0) | (holdLine ? 4 : 0) | (gamepad ? 8 : 0);
+            var serial = unchecked((item.Entry.RowsSerial * 16L) + variant);
 
             if (slot.Entry != item.Entry || slot.ContentKey != serial || slot.Scope != scope || !slot.Filled)
             {
                 Text.Clear();
-                LastingAreaRows.AppendBlock(Text, new LastingAreaContext.Hit(item.Entry, item.Band));
+                LastingAreaRows.AppendBlock(Text, new LastingAreaContext.Hit(item.Entry, item.Band), detailed);
+
+                if (holdLine)
+                {
+                    // the game's own hold line text, in a smaller, dimmed line under the title
+                    Text.Append("\n<size=85%><color=#B4B4B4>")
+                        .Append(Gui.Localize(gamepad
+                            ? "Tooltip/&HoldForMoreInfoTitleGamepad"
+                            : "Tooltip/&HoldForMoreInfoTitle"))
+                        .Append("</color></size>");
+                }
+
                 slot.Own.Content = Text.ToString();
                 slot.Entry = item.Entry;
                 slot.Native = null;
                 slot.ContentKey = serial;
                 Fill(slot, slot.Own, scope);
             }
+
+            SetSideMarks(slot, LastingAreaRows.SideColour(item.Entry));
         }
         else if (!ReferenceEquals(slot.Native, tooltip) || slot.Scope != scope || !slot.Filled)
         {
@@ -504,7 +539,99 @@ internal static class LastingAreaStack
             Fill(slot, tooltip, scope);
         }
 
+        if (item.Entry == null)
+        {
+            SetSideMarks(slot, null);
+        }
+
         return slot;
+    }
+
+    // The game's rule for the detailed view (TooltipScreen.ShowTooltip IL_000c-005b): either Alt, or the
+    // controller's hold button.
+    private static bool DetailedHeld()
+    {
+        return Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt) || TooltipFeatureHoldInfo.ConsoleHeld;
+    }
+
+    // Whether a creature's or gadget's own panel shows the game's hold line in the simplified view: its class has
+    // the hold part outside the detailed scope, and the part doesn't hide itself for data with nothing more to
+    // show (TooltipFeatureHoldInfo.Bind IL_0025-0058).
+    private static bool ShowsHoldLine(GuiManager gui, ITooltip tooltip)
+    {
+        if (tooltip.DataProvider is GuiWrapper { HasAdditionalInfo: false } ||
+            string.IsNullOrEmpty(tooltip.TooltipClass) ||
+            !gui.tooltipClassDefinitions.TryGetValue(tooltip.TooltipClass, out var definition))
+        {
+            return false;
+        }
+
+        foreach (var feature in definition.tooltipFeatures)
+        {
+            if (feature.scope != TooltipDefinitions.Scope.Detailed &&
+                feature.featurePrefab &&
+                feature.featurePrefab.GetComponent<TooltipFeatureHoldInfo>())
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // An area panel's side marks: a bar along its left edge and a faint wash over its left part, in its caster's
+    // side colour; hidden for no colour and on creature and gadget panels.
+    private static void SetSideMarks(Slot slot, string colour)
+    {
+        var show = colour != null && ColorUtility.TryParseHtmlString(colour, out _);
+
+        if (!show && !slot.SideBar)
+        {
+            return;
+        }
+
+        if (!slot.SideBar)
+        {
+            var panelTransform = slot.Panel.RectTransform;
+
+            slot.SideWash = MakeMark(panelTransform, "FinishingBusinessSideWash", new Vector2(0.35f, 1f), 0f);
+            // drawn over the panel's background and under its text
+            slot.SideWash.transform.SetSiblingIndex(1);
+            slot.SideBar = MakeMark(panelTransform, "FinishingBusinessSideBar", new Vector2(0f, 1f), 4f);
+        }
+
+        slot.SideBar.gameObject.SetActive(show);
+        slot.SideWash.gameObject.SetActive(show);
+
+        if (!show || !ColorUtility.TryParseHtmlString(colour, out var tint))
+        {
+            return;
+        }
+
+        slot.SideBar.color = tint;
+        slot.SideWash.color = new Color(tint.r, tint.g, tint.b, 0.14f);
+    }
+
+    private static Image MakeMark(RectTransform parent, string name, Vector2 anchorMax, float width)
+    {
+        var mark = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(LayoutElement));
+        var rect = (RectTransform)mark.transform;
+
+        rect.SetParent(parent, false);
+        rect.anchorMin = Vector2.zero;
+        rect.anchorMax = anchorMax;
+        rect.pivot = new Vector2(0f, 0.5f);
+        rect.offsetMin = Vector2.zero;
+        rect.offsetMax = new Vector2(width, 0f);
+        // kept out of the panel's own layout, which sizes the panel from its parts
+        mark.GetComponent<LayoutElement>().ignoreLayout = true;
+
+        var image = mark.GetComponent<Image>();
+
+        // Prevents the mark from taking the pointer
+        image.raycastTarget = false;
+
+        return image;
     }
 
     private static Slot TakeFree(GuiTooltipClassDefinition definition)
@@ -781,7 +908,7 @@ internal static class LastingAreaStack
         var noteHeight = NoteHeight(gui, scale);
 
         _available = Mathf.Max(1f, full - (2f * (noteHeight + gap)));
-        _first = Mathf.Clamp(_first, 0, count - 1);
+        _first = Mathf.Clamp(_first, 0, LastStart(gap));
         _firstIsTall = Shown[_first].Height > _available;
 
         if (_firstIsTall)
@@ -937,16 +1064,41 @@ internal static class LastingAreaStack
             note.Panel.transform.SetParent(_canvasObject.transform, false);
         }
 
-        if (!note.Filled || note.ContentKey != count)
+        var gamepad = Gui.GamepadActive;
+        var key = (count * 2L) + (gamepad ? 1 : 0);
+
+        if (!note.Filled || note.ContentKey != key)
         {
-            note.Own.Content = Gui.Format(term, count.ToString());
-            note.ContentKey = count;
+            note.Own.Content = FormatNote(term, count, gamepad);
+            note.ContentKey = key;
             Fill(note, note.Own, TooltipDefinitions.Scope.Simplified);
         }
 
         note.Panel.RectTransform.position = new Vector3(left, top, 0f);
         ShowAfterFillFrame(note);
         _ = scale;
+    }
+
+    // "+N more. Scroll or <Page Down>." with the key written as the game writes "<Alt>" in its hold line; on a
+    // controller the game's own right stick picture, from the table its tutorials use
+    // (InputDefinitions.GamepadBindingSpriteIndexes, read by Gui.GetSpriteIndexOfAction), or the words when it
+    // has none
+    private static string FormatNote(string term, int count, bool gamepad)
+    {
+        var below = term == "UI/&LastingAreaMoreBelow";
+
+        if (!gamepad)
+        {
+            return Gui.Format(term, count.ToString(),
+                Gui.Localize(below ? "UI/&LastingAreaKeyPageDown" : "UI/&LastingAreaKeyPageUp"));
+        }
+
+        var stick = InputDefinitions.GamepadBindingSpriteIndexes.TryGetValue("<Gamepad>/rightStick", out var index)
+            ? $"<sprite index={index}>"
+            : Gui.Localize("UI/&LastingAreaRightStick");
+
+        return Gui.Format(below ? "UI/&LastingAreaMoreBelowGamepad" : "UI/&LastingAreaMoreAboveGamepad",
+            count.ToString(), stick);
     }
 
     private static void ReleaseNote(ref Slot note)
@@ -981,10 +1133,17 @@ internal static class LastingAreaStack
             {
                 _inner += _available * InnerStepShare;
             }
-            else if (_first + _shownCount < Shown.Count)
+            else
             {
-                _first += _shownCount;
-                _inner = 0f;
+                // on by whole panels, but never past the point where the last panel ends at the bottom: the last
+                // step shows the last panels that fit together
+                var last = LastStart(gap);
+
+                if (_first < last)
+                {
+                    _first = Mathf.Min(_first + _shownCount, last);
+                    _inner = 0f;
+                }
             }
 
             return;
@@ -1022,6 +1181,21 @@ internal static class LastingAreaStack
         }
 
         _first = previous;
+    }
+
+    // the first panel of the last screenful: the earliest panel from which all the remaining panels fit
+    private static int LastStart(float gap)
+    {
+        var last = Shown.Count - 1;
+        var used = Shown[last].Height;
+
+        while (last > 0 && used + gap + Shown[last - 1].Height <= _available)
+        {
+            last--;
+            used += gap + Shown[last].Height;
+        }
+
+        return last;
     }
 
     // Page Up and Page Down themselves (not the zoom commands, which can be bound to other keys): a press while the
@@ -1195,6 +1369,10 @@ internal static class LastingAreaStack
         internal int FilledFrame = -1;
         internal float Height;
         internal bool InUse;
+
+        // an area panel's side marks (SetSideMarks), made on first use
+        internal Image SideBar;
+        internal Image SideWash;
         internal ITooltip Native;
         internal TooltipPanel Panel;
         internal TooltipDefinitions.Scope Scope;

@@ -534,6 +534,7 @@ ModUi/&ShowDescriptions=显示描述
 ModUi/&ShowMotionFormPreview=显示<b>推</b>和<b>拉</b>效果的预览
 ModUi/&ShowLastingAreaNotice=显示指针下的格子或生物所处的持续区域效果：影响对象、触发时机、伤害、状态和豁免检定
 ModUi/&ScaleLastingAreaVisuals=将特效小于或大于实际范围的持续区域按实际大小显示，并以光柱显示反转重力的范围
+ModUi/&ShowHeroHealthOnTooltip=在队伍成员和客人的地图提示中显示“按住<Alt>查看更多信息”，按住时显示其生命值
 ModUi/&ShowTranslationPreview=显示最近翻译
 ModUi/&SpeechScale=<color=white>叙述速度调节器</color> <i><color=#F0DAA0>[速度越低越快]</color></i>
 ModUi/&SpeechVolume=<color=white>旁白音量</color>

@@ -23,9 +23,13 @@ internal static class LastingAreaRows
     // how long a built text is reused before its values are read again (caster known, side, level-based numbers)
     private const float RefreshSeconds = 0.5f;
 
+    internal const string AllyColour = "#5FD068";
+    internal const string EnemyColour = "#F05A50";
+
     private static readonly StringBuilder Builder = new();
     private static readonly List<string> Parts = [];
     private static readonly List<string> SaveParts = [];
+    private static readonly List<string> ConditionDescriptions = [];
     private static readonly List<FeatureDefinition> Features = [];
 
     /// <summary>
@@ -61,14 +65,55 @@ internal static class LastingAreaRows
         entry.RowsSerial++;
     }
 
-    /// <summary>Appends one area's block: its title in bold, then its rows, each on its own indented line.</summary>
-    internal static void AppendBlock(StringBuilder text, LastingAreaContext.Hit hit)
+    /// <summary>
+    ///     Appends one area's block: its title in bold, in its caster's side colour (<see cref="SideColour" />) or
+    ///     the game's highlight colour, then, in the full view, its rows, each on its own indented line.
+    /// </summary>
+    internal static void AppendBlock(StringBuilder text, LastingAreaContext.Hit hit, bool full)
     {
         var entry = hit.Entry;
         var title = hit.Band ? Gui.Format("UI/&LastingAreaDamagingSide", entry.RowsTitle) : entry.RowsTitle;
+        var colour = SideColour(entry);
 
-        text.Append("<b>").Append(Gui.Highlight(title)).Append("</b>");
-        text.Append(entry.RowsBody);
+        text.Append("<b>");
+
+        if (colour != null)
+        {
+            text.Append("<color=").Append(colour).Append('>').Append(title).Append("</color>");
+        }
+        else
+        {
+            text.Append(Gui.Highlight(title));
+        }
+
+        text.Append("</b>");
+
+        if (full)
+        {
+            text.Append(entry.RowsBody);
+        }
+    }
+
+    /// <summary>
+    ///     The colour of the side of the area's caster as hex: green for a caster on the player's side (party
+    ///     members, guests and allies are all Side.Ally), red for an enemy (whether or not the party knows who it
+    ///     is), null for a neutral caster or an area without one (a trap), which keep the game's colours.
+    /// </summary>
+    internal static string SideColour(LastingAreaContext.Entry entry)
+    {
+        if (entry.Effect is RulesetEffectEnvironment ||
+            !LastingAreaContext.TryGetCaster(entry.Effect, out var casterActor, out _) ||
+            casterActor == null)
+        {
+            return null;
+        }
+
+        return casterActor.Side switch
+        {
+            Side.Ally => AllyColour,
+            Side.Enemy => EnemyColour,
+            _ => null
+        };
     }
 
     private static string FormatTitle(RulesetEffect effect)
@@ -105,6 +150,7 @@ internal static class LastingAreaRows
 
         damaging = false;
         Builder.Clear();
+        ConditionDescriptions.Clear();
 
         // Cast by
         var castBy = FormatCastBy(entry, casterActor, caster, out var casterNamed);
@@ -218,29 +264,33 @@ internal static class LastingAreaRows
 
                         formsHarmful |= condition.ConditionType == ConditionType.Detrimental;
 
-                        // conditions without a shown name are internal markers
-                        if (condition.GuiPresentation == null ||
-                            condition.GuiPresentation.Hidden ||
-                            string.IsNullOrEmpty(condition.GuiPresentation.Title) ||
-                            condition.GuiPresentation.Title == GuiPresentationBuilder.EmptyString)
+                        if (condition.Name == ConditionProne || condition.IsSubtypeOf(ConditionProne))
+                        {
+                            phrase = Gui.Localize("UI/&LastingAreaFallProne");
+
+                            break;
+                        }
+
+                        if (!TryGetConditionText(condition, out var name, out var conditionDescription))
                         {
                             continue;
                         }
 
-                        if (condition.Name == ConditionProne || condition.IsSubtypeOf(ConditionProne))
+                        if (IsStandardCondition(condition))
                         {
-                            phrase = Gui.Localize("UI/&LastingAreaFallProne");
+                            phrase = Gui.Format("UI/&LastingAreaBecome", name);
+
+                            break;
                         }
-                        else
+
+                        // any other condition is named as one and its own description follows the effect line,
+                        // since its name alone doesn't say what it does
+                        phrase = Gui.Format("UI/&LastingAreaGainCondition", name);
+
+                        if (!string.IsNullOrEmpty(conditionDescription) &&
+                            !ConditionDescriptions.Contains(conditionDescription))
                         {
-                            var name = condition.FormatTitle();
-
-                            if (string.IsNullOrEmpty(name))
-                            {
-                                continue;
-                            }
-
-                            phrase = Gui.Format("UI/&LastingAreaBecome", LowerFirst(name));
+                            ConditionDescriptions.Add(conditionDescription);
                         }
 
                         break;
@@ -327,11 +377,18 @@ internal static class LastingAreaRows
 
         if (!string.IsNullOrEmpty(effectLine))
         {
-            AppendRow(UpperFirst(effectLine));
+            AppendRow(Gui.Format("UI/&LastingAreaSentence", UpperFirst(effectLine)));
+        }
+
+        // each named condition's description on its own line, indented one step further than the effect line
+        foreach (var conditionDescription in ConditionDescriptions)
+        {
+            AppendRow("  " + conditionDescription);
         }
 
         Parts.Clear();
         SaveParts.Clear();
+        ConditionDescriptions.Clear();
 
         return Builder.ToString();
     }
@@ -371,7 +428,7 @@ internal static class LastingAreaRows
             : ability;
     }
 
-    // A damage type's or condition's title starts with a capital; inside a sentence it reads as a common word.
+    // A damage type's title starts with a capital; inside a sentence it reads as a common word.
     // German writes nouns with a capital anywhere, so its titles stay as they are.
     private static string LowerFirst(string text)
     {
@@ -424,6 +481,71 @@ internal static class LastingAreaRows
         }
 
         return joined;
+    }
+
+    // The game's standard conditions. A condition reads as one of them ("become Blinded") only when it shows that
+    // condition's own title: a subtype with a title of its own (a spell-named condition) says nothing about what it
+    // does by its name, so it is described as a condition of its own.
+    private static readonly string[] StandardConditionNames =
+    [
+        "ConditionBlinded", "ConditionCharmed", "ConditionDeafened", "ConditionFrightened", "ConditionGrappled",
+        "ConditionIncapacitated", "ConditionInvisible", "ConditionParalyzed", "ConditionPetrified",
+        "ConditionPoisoned", "ConditionRestrained", "ConditionStunned", "ConditionUnconscious"
+    ];
+
+    private static bool IsStandardCondition(ConditionDefinition condition)
+    {
+        var database = DatabaseRepository.GetDatabase<ConditionDefinition>();
+
+        foreach (var baseName in StandardConditionNames)
+        {
+            if ((condition.Name == baseName || condition.IsSubtypeOf(baseName)) &&
+                database.TryGetElement(baseName, out var baseCondition) &&
+                baseCondition.GuiPresentation != null &&
+                baseCondition.GuiPresentation.Title == condition.GuiPresentation.Title)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // A condition's shown title and description. Hidden marker conditions (no shown text, the real effect is code
+    // elsewhere) take theirs from LastingAreaMarkerTexts when it has them; any other condition without a title is
+    // left out. A description that is empty, the builders' empty-string term or the no-localization term counts as
+    // none.
+    private static bool TryGetConditionText(ConditionDefinition condition, out string title, out string description)
+    {
+        title = null;
+        description = null;
+
+        if (LastingAreaMarkerTexts.TryGet(condition, out var titleTerm, out var descriptionTerm))
+        {
+            title = Gui.Localize(titleTerm);
+            description = Gui.Localize(descriptionTerm);
+
+            return !string.IsNullOrEmpty(title);
+        }
+
+        var presentation = condition.GuiPresentation;
+
+        if (presentation == null || presentation.Hidden || !HasText(presentation.Title))
+        {
+            return false;
+        }
+
+        title = condition.FormatTitle();
+        description = HasText(presentation.Description) ? condition.FormatDescription() : null;
+
+        return !string.IsNullOrEmpty(title);
+    }
+
+    private static bool HasText(string term)
+    {
+        return !string.IsNullOrEmpty(term) &&
+               term != GuiPresentationBuilder.EmptyString &&
+               term != Gui.NoLocalization;
     }
 
     private static void AppendRow(string row)

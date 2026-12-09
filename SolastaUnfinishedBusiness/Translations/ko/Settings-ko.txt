@@ -534,6 +534,7 @@ ModUi/&ShowDescriptions=설명 보기
 ModUi/&ShowMotionFormPreview=<b>밀기</b> 및 <b>당기기</b> 효과의 미리보기 표시
 ModUi/&ShowLastingAreaNotice=포인터 아래 칸이나 크리처에 걸린 지속 범위 효과 표시: 영향 대상, 발동 시점, 피해, 상태 및 내성 굴림
 ModUi/&ScaleLastingAreaVisuals=시각 효과가 범위보다 작거나 큰 지속 범위를 실제 크기로 표시하고, 역 중력의 범위를 기둥으로 표시
+ModUi/&ShowHeroHealthOnTooltip=파티원과 동행자의 지도 툴팁에 "<Alt>를 눌러 더 많은 정보 보기"를 표시하고, 누르고 있는 동안 생명력을 표시
 ModUi/&ShowTranslationPreview=최근 번역 보기
 ModUi/&SpeechScale=<color=white>내레이션 속도 수정자</color> <i><color=#F0DAA0>[낮을수록 빠름]</color></i>
 ModUi/&SpeechVolume=<color=white>내레이션 볼륨</color>

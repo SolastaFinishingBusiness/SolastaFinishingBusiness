@@ -79,7 +79,7 @@ internal static class LastingAreaVisuals
     // to Moonbeam's
     private const float ColumnWidthCalibration = 1f;
     private const float ColumnHeightCalibration = 1f;
-    private const float ColumnOpacity = 0.5f;
+    private const float ColumnOpacity = 0.25f;
     private static readonly Color ColumnTint = new(0.62f, 0.34f, 1f, 1f);
 
     #endregion
