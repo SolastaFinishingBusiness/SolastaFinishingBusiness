@@ -184,8 +184,12 @@ internal static class Tooltips
 
         var label = header.transform.Find(DistanceTextName);
 
+        // the label is drawn over the header's empty last line; a description made outside battle or with the
+        // setting off has none (the game keeps a creature's description until it changes), so then no label
         if (!DistanceShown() ||
             tooltip?.Context is not GameLocationCharacter target ||
+            target.Description?.Header == null ||
+            !target.Description.Header.EndsWith("<br><br>") ||
             ServiceRepository.GetService<IGameLocationBattleService>() is not { } battleService)
         {
             if (label)

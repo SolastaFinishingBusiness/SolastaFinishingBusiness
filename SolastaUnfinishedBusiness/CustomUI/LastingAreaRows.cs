@@ -380,10 +380,13 @@ internal static class LastingAreaRows
             AppendRow(Gui.Format("UI/&LastingAreaSentence", UpperFirst(effectLine)));
         }
 
-        // each named condition's description on its own line, indented one step further than the effect line
+        // each named condition's description on its own lines, indented one step further than the effect line
         foreach (var conditionDescription in ConditionDescriptions)
         {
-            AppendRow("  " + conditionDescription);
+            foreach (var line in conditionDescription.Split('\n'))
+            {
+                AppendRow("\u00A0\u00A0" + line.TrimEnd('\r'));
+            }
         }
 
         Parts.Clear();
@@ -500,6 +503,7 @@ internal static class LastingAreaRows
         foreach (var baseName in StandardConditionNames)
         {
             if ((condition.Name == baseName || condition.IsSubtypeOf(baseName)) &&
+                condition.GuiPresentation != null &&
                 database.TryGetElement(baseName, out var baseCondition) &&
                 baseCondition.GuiPresentation != null &&
                 baseCondition.GuiPresentation.Title == condition.GuiPresentation.Title)

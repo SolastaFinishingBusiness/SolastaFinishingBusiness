@@ -50,6 +50,9 @@ internal static class LastingAreaStack
     // the part of a too-tall panel one scroll step moves through
     private const float InnerStepShare = 0.8f;
 
+    // allowance in pixels when testing whether panels fit, so sums taken in different orders agree
+    private const float FitEpsilon = 0.5f;
+
     // the camera's zoom commands (InputManager.RegisterDefaultCommands: Zoom In is 17, Zoom Out is 18) and the
     // command held for height (planar) targeting, which ViewLocation.DoUpdate tests (IL_00ca: 16)
     private const int ZoomInCommand = 17;
@@ -504,8 +507,15 @@ internal static class LastingAreaStack
             // the area's own text: its title in bold (marked on the damaging side of a wall), then, in the detailed
             // view, its rows; the key covers everything the text depends on
             var gamepad = Gui.GamepadActive;
-            var variant = (item.Band ? 1 : 0) | (detailed ? 2 : 0) | (holdLine ? 4 : 0) | (gamepad ? 8 : 0);
-            var serial = unchecked((item.Entry.RowsSerial * 16L) + variant);
+            var side = LastingAreaRows.SideColour(item.Entry) switch
+            {
+                LastingAreaRows.AllyColour => 1,
+                LastingAreaRows.EnemyColour => 2,
+                _ => 0
+            };
+            var variant = (item.Band ? 1 : 0) | (detailed ? 2 : 0) | (holdLine ? 4 : 0) | (gamepad ? 8 : 0) |
+                          (side << 4);
+            var serial = unchecked((item.Entry.RowsSerial * 64L) + variant);
 
             if (slot.Entry != item.Entry || slot.ContentKey != serial || slot.Scope != scope || !slot.Filled)
             {
@@ -559,7 +569,10 @@ internal static class LastingAreaStack
     // show (TooltipFeatureHoldInfo.Bind IL_0025-0058).
     private static bool ShowsHoldLine(GuiManager gui, ITooltip tooltip)
     {
-        if (tooltip.DataProvider is GuiWrapper { HasAdditionalInfo: false } ||
+        // on a controller the game's hold part hides itself while the gamepad tooltip screen is closed
+        // (TooltipFeatureHoldInfo.Bind IL_0000-0024)
+        if ((Gui.GamepadActive && !Gui.GuiService.GetScreen<GamepadTooltipScreen>().Visible) ||
+            tooltip.DataProvider is GuiWrapper { HasAdditionalInfo: false } ||
             string.IsNullOrEmpty(tooltip.TooltipClass) ||
             !gui.tooltipClassDefinitions.TryGetValue(tooltip.TooltipClass, out var definition))
         {
@@ -962,7 +975,8 @@ internal static class LastingAreaStack
         {
             var next = used + Shown[i].Height + (fitting > 0 ? gap : 0f);
 
-            if (next > _available && fitting > 0)
+            // the same small allowance as LastStart, so both agree on what fits despite float rounding
+            if (next > _available + FitEpsilon && fitting > 0)
             {
                 break;
             }
@@ -1189,7 +1203,7 @@ internal static class LastingAreaStack
         var last = Shown.Count - 1;
         var used = Shown[last].Height;
 
-        while (last > 0 && used + gap + Shown[last - 1].Height <= _available)
+        while (last > 0 && used + gap + Shown[last - 1].Height <= _available + FitEpsilon)
         {
             last--;
             used += gap + Shown[last].Height;

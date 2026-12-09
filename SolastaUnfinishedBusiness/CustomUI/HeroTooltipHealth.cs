@@ -30,6 +30,9 @@ internal static class HeroTooltipHealth
     private static TooltipDefinitions.FeatureInfo _health;
     private static bool _prepared;
 
+    // whether Apply added the hold part, so only that one is taken out again
+    private static bool _holdAdded;
+
     /// <summary>Makes the two parts once, then adds them to the hero class or takes them out, by the setting.</summary>
     internal static void Apply()
     {
@@ -42,7 +45,13 @@ internal static class HeroTooltipHealth
 
         var features = heroClass.tooltipFeatures;
 
-        features.RemoveAll(x => x.featurePrefab == _healthPrefab || x.featurePrefab == _holdInfo.featurePrefab);
+        features.RemoveAll(x => x.featurePrefab == _healthPrefab);
+
+        if (_holdAdded)
+        {
+            features.Remove(_holdInfo);
+            _holdAdded = false;
+        }
 
         if (!Main.Settings.ShowHeroHealthOnTooltip)
         {
@@ -54,7 +63,13 @@ internal static class HeroTooltipHealth
             x.featurePrefab && x.featurePrefab.GetComponent<TooltipFeatureCharacterDescription>());
 
         features.Insert(descriptionIndex + 1, _health);
-        features.Add(_holdInfo);
+
+        // the hold part only when the class doesn't already have one of its own
+        if (!features.Exists(x => x.featurePrefab && x.featurePrefab.GetComponent<TooltipFeatureHoldInfo>()))
+        {
+            features.Add(_holdInfo);
+            _holdAdded = true;
+        }
     }
 
     private static bool Prepare(GuiManager gui, GuiTooltipClassDefinition heroClass)
@@ -189,7 +204,17 @@ internal sealed class TooltipFeatureHeroHealth : TooltipFeature
 
     public override void Bind(ITooltip tooltip)
     {
-        var character = tooltip?.DataProvider is GuiCharacter guiCharacter ? guiCharacter.RulesetCharacter : null;
+        // the hero's data, or else the creature the tooltip is about, as the game's description part reads it
+        var character = tooltip?.DataProvider switch
+        {
+            GuiCharacter guiCharacter => guiCharacter.RulesetCharacter,
+            _ => tooltip?.Context switch
+            {
+                GameLocationCharacter locationCharacter => locationCharacter.RulesetCharacter,
+                GameCampaignCharacter campaignCharacter => campaignCharacter.RulesetCharacter,
+                _ => null
+            }
+        };
 
         if (character == null || !label)
         {
