@@ -818,7 +818,8 @@ internal static class LastingAreaStack
     ///         </item>
     ///         <item>
     ///             A column taller than the screen runs from the top edge to the bottom edge: as many whole panels as
-    ///             fit, starting at the scroll position, with "+N above" at the top once scrolled and "+N more" at
+    ///             fit, starting at the scroll position, under the hold bar's row (shown while Alt isn't held), with
+    ///             "+N above" at the top once scrolled and "+N more" at
     ///             the bottom while panels remain. A panel that alone is taller than the space is shown by itself,
     ///             cut off by the viewport, and scrolled within.
     ///         </item>
@@ -1035,12 +1036,19 @@ internal static class LastingAreaStack
             Hint = part.gamepadHint ? part.gamepadHint.gameObject : null
         };
 
-        // the part itself is never bound here; the bar's text and hint are set directly
-        Object.Destroy(part);
+        // the part itself is never bound here; the bar's text and hint are set directly. Removed at once, so it
+        // never runs on the bar
+        Object.DestroyImmediate(part);
         instance.name = "FinishingBusinessAreaBar";
         bar.Rect.anchorMin = Vector2.zero;
         bar.Rect.anchorMax = Vector2.zero;
         bar.Rect.pivot = new Vector2(0f, 1f);
+
+        // laid out once with one line of text, so its height is known before the first placement
+        instance.SetActive(true);
+        bar.Label.Text = "+";
+        bar.Text = "+";
+        LayoutRebuilder.ForceRebuildLayoutImmediate(bar.Rect);
         instance.SetActive(false);
 
         return bar;
