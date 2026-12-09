@@ -48,6 +48,22 @@ internal class LevelUpPreparationPanel : CharacterStagePanel
 
     #endregion
 
+    #region Layout values from the prefab
+
+    // The right column's title and description get this stage's own longer texts, so they are fitted when the stage
+    // is entered (LayoutRightColumn), always starting from the prefab's values.
+    private float _titleFontSize;
+    private float _learnStepsTop;
+
+    // The step entries come from the pool the game's own spell stage uses, so their counters' look is restored to
+    // these before the entries go back to it (RestoreCounters).
+    private float _counterActiveFontSize;
+    private float _counterInactiveFontSize;
+    private bool _counterActiveWrapping;
+    private bool _counterInactiveWrapping;
+
+    #endregion
+
     #region Initial Setup
 
     // Appended after every other stage of the level-up screen (character creation has none: a new hero's first
@@ -101,6 +117,16 @@ internal class LevelUpPreparationPanel : CharacterStagePanel
         CharacterBuildingService = ServiceRepository.GetService<ICharacterBuildingService>();
         currentHero = spellsPanel.currentHero;
 
+        _titleFontSize = _rightFeaturesLabel.TMP_Text.fontSize;
+        _learnStepsTop = _learnStepsTable.anchoredPosition.y;
+
+        var stepPrefab = _learnStepPrefab.GetComponent<LearnStepItem>();
+
+        _counterActiveFontSize = stepPrefab.pointsLabelActive.TMP_Text.fontSize;
+        _counterInactiveFontSize = stepPrefab.pointsLabelInactive.TMP_Text.fontSize;
+        _counterActiveWrapping = stepPrefab.pointsLabelActive.TMP_Text.enableWordWrapping;
+        _counterInactiveWrapping = stepPrefab.pointsLabelInactive.TMP_Text.enableWordWrapping;
+
         // the game's own stage logic must not run on this copy
         Destroy(spellsPanel);
     }
@@ -130,7 +156,73 @@ internal class LevelUpPreparationPanel : CharacterStagePanel
         _stageTitleLabel.Text = Title;
         _rightFeaturesLabel.Text = "UI/&LevelUpPrepareSpellsStageFeatures";
         _rightFeaturesDescription.Text = Description;
+        LayoutRightColumn();
         OnEnterStageDone();
+    }
+
+    // The prefab's right column is laid out for the spell stage's short texts: a title box 321 wide, a description
+    // box 80 high at the top and the step list placed over that box's last line. This stage's title is wider than
+    // the column, so its font is reduced until it fits on one line between the column's margins, and the step list
+    // is moved down below the description, however many lines it wraps to.
+    private void LayoutRightColumn()
+    {
+        var title = _rightFeaturesLabel.TMP_Text;
+        var titleRect = _rightFeaturesLabel.RectTransform;
+        var column = (RectTransform)titleRect.parent;
+        // the title's left margin is kept on the right too
+        var titleWidth = column.rect.width - (2 * titleRect.anchoredPosition.x);
+
+        FitOnOneLine(title, _titleFontSize, titleWidth);
+        titleRect.sizeDelta = new Vector2(titleWidth, titleRect.sizeDelta.y);
+
+        var description = _rightFeaturesDescription.TMP_Text;
+        var descriptionRect = _rightFeaturesDescription.RectTransform;
+        var descriptionHeight = description.GetPreferredValues(description.text, descriptionRect.rect.width, 0f).y;
+        // a small gap below the description's last line
+        var bottom = descriptionRect.anchoredPosition.y - descriptionHeight - 12f;
+
+        _learnStepsTable.anchoredPosition = new Vector2(
+            _learnStepsTable.anchoredPosition.x, Mathf.Min(_learnStepsTop, bottom));
+    }
+
+    // Puts a label's text on one line and lowers its font from the given size, if needed, until the line fits the
+    // width.
+    private static void FitOnOneLine(TMPro.TMP_Text text, float fontSize, float width)
+    {
+        text.enableWordWrapping = false;
+        text.fontSize = fontSize;
+
+        var preferred = text.GetPreferredValues(text.text).x;
+
+        if (width > 0 && preferred > width)
+        {
+            text.fontSize = fontSize * width / preferred;
+        }
+    }
+
+    // The counter in a step entry's disk shows "chosen/needed" in a label that wraps at its own width, which a
+    // two-digit total ("10/11") passes, cutting it to "10/1" with the rest on a second line under the disk. It is
+    // kept on one line inside the disk, its font lowered from the prefab's size when it is wider.
+    private static void FitCounter(GuiLabel label, float fontSize)
+    {
+        // the label sits in the disk's centre image; the disk is the gauge ring
+        var disk = (RectTransform)label.RectTransform.parent.parent;
+
+        FitOnOneLine(label.TMP_Text, fontSize, disk.rect.width - 8f);
+    }
+
+    // Gives the step entries' counters back the prefab's font and wrapping before the entries return to the pool.
+    private void RestoreCounters()
+    {
+        for (var i = 0; i < _learnStepsTable.childCount; i++)
+        {
+            var item = _learnStepsTable.GetChild(i).GetComponent<LearnStepItem>();
+
+            item.pointsLabelActive.TMP_Text.fontSize = _counterActiveFontSize;
+            item.pointsLabelActive.TMP_Text.enableWordWrapping = _counterActiveWrapping;
+            item.pointsLabelInactive.TMP_Text.fontSize = _counterInactiveFontSize;
+            item.pointsLabelInactive.TMP_Text.enableWordWrapping = _counterInactiveWrapping;
+        }
     }
 
     public override void OnBeginShow(bool instant = false)
@@ -151,6 +243,8 @@ internal class LevelUpPreparationPanel : CharacterStagePanel
 
         BuildLearnSteps();
         _spellsScrollRect.normalizedPosition = Vector2.zero;
+        // laid out again now the stage is on screen and its column has its real size
+        LayoutRightColumn();
         OnPreRefresh();
         RefreshNow();
     }
@@ -174,6 +268,7 @@ internal class LevelUpPreparationPanel : CharacterStagePanel
         }
 
         Gui.ReleaseChildrenToPool(_spellsByLevelTable);
+        RestoreCounters();
         Gui.ReleaseChildrenToPool(_learnStepsTable);
         Gui.ReleaseChildrenToPool(_levelButtonsTable);
 
@@ -357,7 +452,7 @@ internal class LevelUpPreparationPanel : CharacterStagePanel
 
     // Draws one step's entry in the step list: the count of chosen spells over the number needed, and for the step
     // in progress what is left to choose, plus the spells an earlier stage made unavailable since they were chosen.
-    private static void RefreshLearnStep(
+    private void RefreshLearnStep(
         LearnStepItem item, LearnStepItem.Status status, LevelUpPreparationContext.Step step)
     {
         var used = step.Selection.Count;
@@ -377,6 +472,7 @@ internal class LevelUpPreparationPanel : CharacterStagePanel
         if (!inProgress)
         {
             item.pointsLabelInactive.Text = Gui.FormatCurrentOverMax(used, max);
+            FitCounter(item.pointsLabelInactive, _counterInactiveFontSize);
             item.remainingPointsGaugeInactive.fillAmount = (float)used / max;
             item.RectTransform.sizeDelta = item.inactiveGroup.sizeDelta;
             item.backOneStepButton.interactable = true;
@@ -396,6 +492,7 @@ internal class LevelUpPreparationPanel : CharacterStagePanel
         }
 
         item.pointsLabelActive.Text = Gui.FormatCurrentOverMax(used, max);
+        FitCounter(item.pointsLabelActive, _counterActiveFontSize);
         item.remainingPointsGaugeActive.fillAmount = (float)used / max;
         item.choicesLabel.Text = text;
 
@@ -421,6 +518,16 @@ internal class LevelUpPreparationPanel : CharacterStagePanel
     {
         var spells = step.Spells.Where(x => x.SpellLevel == spellLevel).ToList();
         var mandatory = step.Mandatory.Where(x => x.SpellLevel == spellLevel).ToList();
+
+        // The group comes from the pool it shares with the character sheet's spell panel, and keeps the active state
+        // its children had there: for a multiclass hero MulticlassGameUi.RebuildSlotsTable hides a level's spell
+        // table and separator when the shared slots reach a level the class's own list doesn't, so a group last used
+        // that way would show the level's title with its spells bound into a hidden table. Every child is shown
+        // again here, as the mod's learning-stage bind does (MulticlassGameUi.SpellsByLevelGroupBindLearning).
+        foreach (Transform child in group.transform)
+        {
+            child.gameObject.SetActive(true);
+        }
 
         group.SpellLevel = spellLevel;
         // the stand-in list: the boxes' tooltips and tags read it, never the hero's real one

@@ -328,8 +328,13 @@ internal static class LevelUpPreparationContext
             .Where(x => x && x.SpellLevel >= 1)
             .Distinct()
             .ToList();
-        var eligible = EligibleSpells(
-            preview, isLevelledClass ? PendingScribedSpells(hero, classDefinition, preview) : null);
+        // a spellbook caster's books as they will read once the level-up has scribed its new spells, which Auto
+        // needs for the game's candidate order
+        var projectedScribed = new List<SpellDefinition>();
+        var pendingScribed = feature.SpellKnowledge == SpellKnowledge.Spellbook
+            ? ProjectSpellbooks(hero, classDefinition, preview, isLevelledClass, projectedScribed)
+            : null;
+        var eligible = EligibleSpells(preview, pendingScribed);
         // everything the finished list will be able to prepare by choice, whatever this computer may show
         var preparable = eligible.Where(x => !mandatory.Contains(x)).ToList();
         // Spells of a content pack this computer doesn't have are not offered, as on the game's preparation screen.
@@ -421,8 +426,67 @@ internal static class LevelUpPreparationContext
             Retained = retained,
             Start = start,
             Selection = selection,
-            Dropped = dropped
+            Dropped = dropped,
+            AutoCandidates = AutoCandidates(feature, ceiling, projectedScribed)
         };
+    }
+
+    // Each spell level's candidates (index 0 is level 1) in the order the game's own fill of free slots goes
+    // through them (RulesetSpellRepertoire.AutoPrepareSpells), for the list as it will be after the level-up:
+    // - spellbook: every spell of the carried books, in book order, sorted once by the preparation priority
+    //   (IL_0071-007f), then taken level by level in that order (IL_01a3-01c6, IL_034e-037a);
+    // - whole list: the class list's spells of the level (within the feature's schools), sorted by the
+    //   preparation priority (IL_0205-02ce, IL_03b7-045b).
+    // The priority comparer only orders by each spell's AI preparation priority (and, in a multiplayer game, by
+    // name), so spells of equal priority keep the order List.Sort leaves them in. That order depends on the whole
+    // list being sorted, so it is reproduced by sorting the same list with the same call rather than by a stable
+    // sort, which would order ties differently and make Auto pick other spells than the game.
+    // projectedScribed: the books' spells as the level-up leaves them (ProjectSpellbooks); unused for a whole list
+    private static List<List<SpellDefinition>> AutoCandidates(
+        FeatureDefinitionCastSpell feature, int ceiling, List<SpellDefinition> projectedScribed)
+    {
+        var result = new List<List<SpellDefinition>>();
+
+        if (feature.SpellKnowledge == SpellKnowledge.Spellbook)
+        {
+            var sorted = new List<SpellDefinition>(projectedScribed);
+
+            sorted.Sort(PriorityComparer);
+
+            for (var rank = 1; rank <= ceiling; rank++)
+            {
+                var level = rank;
+
+                result.Add(sorted.Where(x => x.SpellLevel == level).ToList());
+            }
+
+            return result;
+        }
+
+        var spellList = feature.SpellListDefinition;
+        var offset = spellList.HasCantrips ? 0 : -1;
+
+        for (var rank = 1; rank <= ceiling; rank++)
+        {
+            var index = rank + offset;
+
+            if (index < 0 || index >= spellList.SpellsByLevel.Count)
+            {
+                result.Add([]);
+
+                continue;
+            }
+
+            var spells = spellList.SpellsByLevel[index].Spells
+                .Where(x => x && (feature.RestrictedSchools.Count == 0 ||
+                                  feature.RestrictedSchools.Contains(x.SchoolOfMagic)))
+                .ToList();
+
+            spells.Sort(PriorityComparer);
+            result.Add(spells);
+        }
+
+        return result;
     }
 
     // The spells a spellbook caster chose in this level-up that FinalizeCharacter will scribe, in the order it
@@ -435,12 +499,74 @@ internal static class LevelUpPreparationContext
     // can ask for more pages than there are. The ones that won't fit are left out here
     // (LevelUpPreparationRules.Scribed), as the finished list couldn't prepare them.
     // preview: the stand-in spell list, read for the hero's inventory and the name its books are sorted by
-    private static List<SpellDefinition> PendingScribedSpells(
-        RulesetCharacterHero hero, CharacterClassDefinition classDefinition, RulesetSpellRepertoire preview)
+    // withPending: false for a list whose class didn't take this level (nothing is scribed for it)
+    // projectedScribed: receives the spells of the carried books, in the order RulesetSpellRepertoire.
+    //   EnumerateAvailableScribedSpells will list them once these are scribed: the books in inventory order, each
+    //   book's spells as it keeps them (RulesetItemSpellbook.ScribeSpell adds the spell and sorts the book with its
+    //   own comparer, by spell level and title), each spell once.
+    // Returns the pending spells that will be scribed.
+    private static List<SpellDefinition> ProjectSpellbooks(
+        RulesetCharacterHero hero,
+        CharacterClassDefinition classDefinition,
+        RulesetSpellRepertoire preview,
+        bool withPending,
+        List<SpellDefinition> projectedScribed)
+    {
+        var books = new List<RulesetItemSpellbook>();
+
+        // the same enumeration EnumerateAvailableScribedSpells makes (it clears the list first)
+        preview.CharacterInventory?.BrowseAllCarriedItems(books);
+
+        var bookSpells = books.Select(x => new List<SpellDefinition>(x.ScribedSpells)).ToList();
+        var pending = withPending ? PendingSpells(hero, classDefinition) : [];
+        var settings = ServiceRepository.GetService<IGameSettingsService>();
+        var chosenBooks = new List<int>();
+        // the game's book order puts the caster's own books first, then other owners', then unowned ones
+        // (RulesetSpellRepertoire.Compare)
+        var scribed = LevelUpPreparationRules.Scribed(
+            books.Select(x => new KeyValuePair<int, int>(
+                string.IsNullOrEmpty(x.OwnerName) ? 2 : x.OwnerName == preview.CharacterName ? 0 : 1,
+                x.RemainingPages)).ToList(),
+            pending.Select(x => new KeyValuePair<string, int>(x.Name, x.SpellLevel)),
+            settings == null || settings.SpellbookPagesConstraint,
+            chosenBooks);
+
+        for (var i = 0; i < pending.Count; i++)
+        {
+            var book = chosenBooks[i];
+
+            if (book < 0)
+            {
+                continue;
+            }
+
+            // what ScribeSpell does to the book's own list: add, then sort with the book as the comparer
+            bookSpells[book].Add(pending[i]);
+            bookSpells[book].Sort(books[book]);
+        }
+
+        projectedScribed.Clear();
+
+        foreach (var spell in bookSpells.SelectMany(x => x))
+        {
+            if (!projectedScribed.Contains(spell))
+            {
+                projectedScribed.Add(spell);
+            }
+        }
+
+        // a spell picked in two pools is asked for twice; it is offered once either was scribed
+        return pending.Where(x => scribed.Contains(x.Name)).Distinct().ToList();
+    }
+
+    // The spells a spellbook caster chose in this level-up, in the order FinalizeCharacter grants them (see
+    // ProjectSpellbooks).
+    private static List<SpellDefinition> PendingSpells(
+        RulesetCharacterHero hero, CharacterClassDefinition classDefinition)
     {
         var buildingData = hero.GetHeroBuildingData();
 
-        if (buildingData == null || preview.CharacterInventory == null)
+        if (buildingData == null)
         {
             return [];
         }
@@ -457,63 +583,65 @@ internal static class LevelUpPreparationContext
         keys.Add(classTag + WizardAbjuration.SpellTag);
         keys.Add(classTag + WizardEvocation.SpellTag);
 
-        var pending = keys
+        return keys
             .Distinct()
             .Where(buildingData.AcquiredSpells.ContainsKey)
             .SelectMany(x => buildingData.AcquiredSpells[x])
             .Where(x => x)
             .ToList();
-        var books = new List<RulesetItemSpellbook>();
-
-        preview.CharacterInventory.BrowseAllCarriedItems(books);
-
-        var settings = ServiceRepository.GetService<IGameSettingsService>();
-        // the game's book order puts the caster's own books first, then other owners', then unowned ones
-        // (RulesetSpellRepertoire.Compare)
-        var scribed = LevelUpPreparationRules.Scribed(
-            books.Select(x => new KeyValuePair<int, int>(
-                string.IsNullOrEmpty(x.OwnerName) ? 2 : x.OwnerName == preview.CharacterName ? 0 : 1,
-                x.RemainingPages)).ToList(),
-            pending.Select(x => new KeyValuePair<string, int>(x.Name, x.SpellLevel)),
-            settings == null || settings.SpellbookPagesConstraint);
-
-        // a spell picked in two pools is asked for twice; it is offered once either was scribed
-        return pending.Where(x => scribed.Contains(x.Name)).Distinct().ToList();
     }
 
-    // The step's Auto button: fills the step's free slots from its own spells, limit and always prepared spells,
-    // spread over the spell levels by the slots of the casting system the hero will use after this level
-    // (LevelUpPreparationRules.Auto). The game's own Auto can't be used: it reads the hero's real spell list.
+    // The step's Auto button: the game's own fill of free preparation slots (LevelUpPreparationRules.Auto) run on
+    // the step's list as the level-up will leave it: its candidates in the game's order (Step.AutoCandidates), its
+    // prepared spells (chosen, always prepared and kept aside), its limit, and the slot table of the casting system
+    // the hero will use after this level (the table the mod's transpiler hands the game's method,
+    // SpellPointsContext.GetCapacityTable, projected past the level-up). The game's method itself can't be called:
+    // it reads and changes the hero's real spell list.
     internal static void AutoFill(RulesetCharacterHero hero, Step step)
     {
         var table = SpellPointsContext.GetProjectedCapacityTable(hero, step.Feature);
         var slots = table[step.Preview.SpellCastingLevel - 1].Slots;
-        var capacityByRank = new List<int>();
-        var candidatesByRank = new List<IReadOnlyList<string>>();
-        // prepared spells outside the step take their level's share as well as their slot of the limit
-        var heldByRank = new List<int>();
+        // the levels the game goes through: up to the row's first empty level, or the whole list without one
+        // (AutoPrepareSpells IL_00bc-00f6); the step shows no level past its ceiling
+        var levels = slots.IndexOf(0);
 
-        for (var rank = 1; rank <= step.RankCeiling; rank++)
+        if (levels < 0)
+        {
+            levels = step.Feature.SpellListDefinition.MaxSpellLevel;
+        }
+
+        levels = Math.Min(levels, step.AutoCandidates.Count);
+
+        var prepared = step.Selection.Concat(step.Mandatory).Concat(step.Retained).Distinct().ToList();
+        var capacityByRank = new List<int>();
+        var preparedByRank = new List<int>();
+        var candidatesByRank = new List<IReadOnlyList<string>>();
+
+        for (var rank = 1; rank <= levels; rank++)
         {
             var level = rank;
 
             capacityByRank.Add(rank <= slots.Count ? slots[rank - 1] : 0);
-            heldByRank.Add(step.Retained.Count(x => x.SpellLevel == level));
-            // OrderBy keeps the list's order between spells of equal priority, so the result doesn't vary
-            candidatesByRank.Add(step.Spells
-                .Where(x => x.SpellLevel == level)
-                .OrderBy(x => x, PriorityComparer)
-                .Select(x => x.Name)
-                .ToList());
+            preparedByRank.Add(prepared.Count(x => x.SpellLevel == level));
+            candidatesByRank.Add(step.AutoCandidates[rank - 1].Select(x => x.Name).ToList());
         }
+
+        // A candidate the step can't hold keeps its place in the game's order without being added: an always
+        // prepared or kept-aside spell, which the game skips as already prepared, and a spell this computer doesn't
+        // offer (its content pack is missing), which the game would add. That last case is the one where Auto
+        // differs from the game's own fill.
+        var unavailable = new HashSet<string>(step.AutoCandidates
+            .SelectMany(x => x)
+            .Where(x => !step.Spells.Contains(x) || step.Mandatory.Contains(x) || step.Retained.Contains(x))
+            .Select(x => x.Name));
 
         var added = LevelUpPreparationRules.Auto(
             step.Selection.Select(x => x.Name).ToList(),
             step.Limit,
             capacityByRank,
             candidatesByRank,
-            step.Mandatory.Select(x => x.Name).ToList(),
-            heldByRank);
+            preparedByRank,
+            unavailable);
 
         foreach (var name in added)
         {
@@ -719,6 +847,10 @@ internal static class LevelUpPreparationContext
     // One list's step of the Prepare Spells stage.
     internal sealed class Step
     {
+        // each spell level's candidates for Auto in the order the game's own fill goes through them (index 0 is
+        // level 1), from the spellbooks as the level-up will leave them or from the whole spell list (AutoCandidates)
+        internal List<List<SpellDefinition>> AutoCandidates;
+
         internal CharacterClassDefinition Class;
 
         // chosen spells that an earlier stage made unavailable since the step was last shown
@@ -739,7 +871,7 @@ internal static class LevelUpPreparationContext
         internal RulesetSpellRepertoire Preview;
 
         // every prepared spell that stays without being part of the step: Hidden, then the ones the list can no
-        // longer prepare by choice; Auto counts them against their spell level's share
+        // longer prepare by choice; Auto counts them as prepared, as the game's fill does
         internal List<SpellDefinition> Retained;
 
         // the highest spell level shown

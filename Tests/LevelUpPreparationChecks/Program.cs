@@ -53,24 +53,38 @@ var ranks = new List<IReadOnlyList<string>>
     new List<string> { "A3", "B3" }
 };
 var none = new HashSet<string>();
-Check(Same(Auto([], 6, [4, 3, 2], ranks, none), "A1", "B1", "C1", "D1", "A2", "B2"),
+Check(Same(Auto([], 6, [4, 3, 2], ranks, [0, 0, 0], none), "A1", "B1", "C1", "D1", "A2", "B2"),
     "each level takes its best spells up to its slots, lowest level first, until the limit");
-Check(Same(Auto([], 9, [4, 3, 2], ranks, none), "A1", "B1", "C1", "D1", "A2", "B2", "C2", "A3", "B3"),
+Check(Same(Auto([], 9, [4, 3, 2], ranks, [0, 0, 0], none), "A1", "B1", "C1", "D1", "A2", "B2", "C2", "A3", "B3"),
     "a limit equal to the slots fills every level's share");
-Check(Same(Auto([], 10, [4, 3, 2], ranks, none), "A1", "B1", "C1", "D1", "A2", "B2", "C2", "A3", "B3", "E1"),
+Check(Same(Auto([], 10, [4, 3, 2], ranks, [0, 0, 0], none),
+        "A1", "B1", "C1", "D1", "A2", "B2", "C2", "A3", "B3", "E1"),
     "slots left after the shares take one more spell per level");
-Check(Same(Auto(["B1", "A2"], 5, [4, 3, 2], ranks, none), "A1", "C1", "D1"),
-    "chosen spells are kept and count against their level's share");
-Check(Same(Auto(["B1"], 4, [2, 1, 0], ranks, new HashSet<string> { "A1" }), "A2", "C1", "B2"),
+Check(Same(Auto(["B1", "A2"], 5, [4, 3, 2], ranks, [1, 1, 0], none), "A1", "C1", "B2"),
+    "a chosen spell keeps its place in the order: it uses up one of its level's looks, as in the game's loop");
+Check(Same(Auto(["B1"], 4, [2, 1, 0], ranks, [2, 0, 0], new HashSet<string> { "A1" }), "A2", "C1", "B2"),
     "an always prepared spell uses its level's share but no slot of the limit");
-Check(Auto(["A1", "B1"], 2, [4, 3, 2], ranks, none).Count == 0, "a full list gets nothing");
-Check(Same(Auto([], 5, [1, 1, 1], ranks, none), "A1", "A2", "A3", "B1", "B2"),
+Check(Auto(["A1", "B1"], 2, [4, 3, 2], ranks, [2, 0, 0], none).Count == 0, "a full list gets nothing");
+Check(Same(Auto([], 5, [1, 1, 1], ranks, [0, 0, 0], none), "A1", "A2", "A3", "B1", "B2"),
     "spell points (one slot per level) spread the choice over the levels");
-Check(Same(Auto([], 5, [4, 2], ranks.Take(2).ToList(), none), "A1", "B1", "C1", "D1", "A2"),
+Check(Same(Auto([], 5, [4, 2], ranks.Take(2).ToList(), [0, 0], none), "A1", "B1", "C1", "D1", "A2"),
     "the same hero with spell slots prefers the levels with more slots");
-Check(Same(Auto([], 20, [4, 3, 2], ranks, none), "A1", "B1", "C1", "D1", "A2", "B2", "C2", "A3", "B3", "E1"),
+Check(Same(Auto([], 20, [4, 3, 2], ranks, [0, 0, 0], none),
+        "A1", "B1", "C1", "D1", "A2", "B2", "C2", "A3", "B3", "E1"),
     "Auto stops when no spell is left");
-Check(Same(Auto([], 3, [], ranks, none), "A1", "A2", "A3"), "no slot table still fills level by level");
+Check(Same(Auto([], 3, [0, 0, 0], ranks, [0, 0, 0], none), "A1", "A2", "A3"),
+    "a row with no slots still fills level by level");
+Check(Auto([], 20, [4, 3], ranks, [0, 0], none).All(x => x.EndsWith("1") || x.EndsWith("2")),
+    "only the levels the slot row covers are looked at");
+var unavailableFirst = new List<IReadOnlyList<string>>
+{
+    new List<string> { "X1", "A1", "B1" },
+    new List<string> { "A2", "B2" }
+};
+Check(Same(Auto([], 2, [2, 1], unavailableFirst, [1, 0], new HashSet<string> { "X1" }), "A2", "A1"),
+    "an always prepared spell first in the order takes the level's only look, so its level fills in the second pass");
+Check(Same(Auto([], 3, [2, 2], ranks.Take(2).ToList(), [1, 0], none), "A1", "A2", "B2"),
+    "a prepared spell that isn't a candidate (a domain spell) still takes its level's share");
 
 // The command's text
 var lists = new List<KeyValuePair<string, List<string>>>
@@ -126,13 +140,13 @@ Check(!HasStep(Limit(2, -2, 1, true), Limit(2, -1, 1, true), 1, 30),
 Check(StageLimit(7, 1) == 6 && StageLimit(7, 0) == 7 && StageLimit(2, 5) == 0, "the step's own limit");
 Check(RequiredCount(6, 7, 5, 30, 1) == 6 && HasStep(6, 7, 5, 30, 1),
     "a full list with one spell kept aside still needs exactly its one new slot filled");
-Check(Auto(["A1", "B1", "C1", "D1", "E1"], StageLimit(7, 1), [4, 3, 2], ranks, none).Count == 1,
+Check(Auto(["A1", "B1", "C1", "D1", "E1"], StageLimit(7, 1), [4, 3, 2], ranks, [5, 0, 0], none).Count == 1,
     "Auto adds one spell there, not the two the whole limit would allow");
-Check(Auto(["A1", "B1", "C1", "D1", "E1"], 7, [4, 3, 2], ranks, none).Count == 2,
+Check(Auto(["A1", "B1", "C1", "D1", "E1"], 7, [4, 3, 2], ranks, [5, 0, 0], none).Count == 2,
     "(the whole limit would have promised two, one more than can be kept)");
-Check(Same(Auto([], StageLimit(4, 1), [2, 2], ranks.Take(2).ToList(), none, [1, 0]), "A1", "A2", "B2"),
+Check(Same(Auto([], StageLimit(4, 1), [2, 2], ranks.Take(2).ToList(), [1, 0], none), "A1", "A2", "B2"),
     "a level-1 spell kept aside fills one of that level's two slots, so Auto takes level 2 before a second level 1");
-Check(Same(Auto([], StageLimit(4, 1), [2, 2], ranks.Take(2).ToList(), none), "A1", "B1", "A2"),
+Check(Same(Auto([], StageLimit(4, 1), [2, 2], ranks.Take(2).ToList(), [0, 0], none), "A1", "B1", "A2"),
     "(without counting it, Auto would take a second level-1 spell)");
 Check(RequiredCount(6, 7, 4, 30, 1) == 5, "an earlier vacancy stays optional beside a spell kept aside");
 Check(RequiredCount(6, 8, 5, 30, 1) == 7 && RequiredCount(6, 8, 5, 30, 3) == 5 && !HasStep(6, 8, 5, 30, 3),
@@ -170,6 +184,12 @@ Check(Scribed(Books(), Picks(("Fly", 3)), true).Count == 0 && Scribed(Books(), P
 Check(Same(Scribed(Books((0, 0)), Picks(("Fly", 3), ("Haste", 3)), false), "Fly", "Haste"),
     "with the pages setting off a full book takes everything");
 Check(Scribed(Books((0, 2)), Picks(("Fly", 3), ("Haste", 3)), true).Count == 0, "no room at all scribes nothing");
+var chosen = new List<int>();
+Scribed(Books((2, 3), (0, 3)), Picks(("Fly", 3), ("Haste", 3), ("Slow", 3)), true, chosen);
+Check(chosen.SequenceEqual([1, 0, -1]), "each pick names the listed book that takes it, or -1");
+chosen.Clear();
+Scribed(Books((0, 8), (0, 3)), Picks(("Fly", 3), ("Sleep", 1), ("Wall", 5), ("Slow", 3)), true, chosen);
+Check(chosen.SequenceEqual([1, 0, 0, -1]), "a book filled up is no longer named");
 
 // The spells sent for a list, and what every computer makes of them
 Check(Same(Payload(["Dlc"], ["Bane", "Aid"]), "Dlc", "Bane", "Aid"), "hidden prepared spells are named first");

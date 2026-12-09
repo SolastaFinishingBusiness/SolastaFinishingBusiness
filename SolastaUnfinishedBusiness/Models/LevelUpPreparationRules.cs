@@ -75,10 +75,14 @@ internal static class LevelUpPreparationRules
     // books: owner rank (0 the caster's own, 1 another owner's, 2 unowned) and pages left, one entry per book
     // spells: name and spell level, in the order the game grants them
     // pagesCount: the game's "spellbook pages" difficulty setting; off, any book takes any spell
+    // chosenBooks: when given, receives one entry per spell, in the order given: the index in books of the book
+    //   that takes it, or -1. Among books equal in owner and pages the first listed is named; the game may scribe
+    //   into another of them, which changes no count but can change which book's spell order it ends up in.
     internal static List<string> Scribed(
         IReadOnlyList<KeyValuePair<int, int>> books,
         IEnumerable<KeyValuePair<string, int>> spells,
-        bool pagesCount)
+        bool pagesCount,
+        List<int> chosenBooks = null)
     {
         var result = new List<string>();
         var ranks = new List<int>();
@@ -108,6 +112,8 @@ internal static class LevelUpPreparationRules
                     chosen = i;
                 }
             }
+
+            chosenBooks?.Add(chosen);
 
             if (chosen < 0)
             {
@@ -186,69 +192,56 @@ internal static class LevelUpPreparationRules
         return result;
     }
 
-    // The step's Auto button: fills the free slots the way the game's own preparation does, from the step's own
-    // inputs. First each spell level takes its best spells, as many as it has spell slots not yet matched by a
-    // prepared spell of that level; then, while slots remain, one more spell per level, lowest level first.
+    // The step's Auto button: the game's own fill of free preparation slots (RulesetSpellRepertoire.
+    // AutoPrepareSpells) step for step, run on the step's inputs, so that for the same list it picks what the game
+    // picks when it fills the slots itself.
+    // - The number to add is the limit less the ordinary spells chosen (IL_00a2-00bb).
+    // - First pass, each spell level in turn (IL_00f8-0321): the level's share is its slot count less every spell
+    //   of that level already prepared (IL_014f-017c: always prepared ones and ones kept aside included). Only the
+    //   first "share" candidates of the level, in the game's order, are looked at; one already prepared is passed
+    //   over without the next one taking its turn (IL_02d8-0315: the position advances whether or not a spell is
+    //   added).
+    // - Second pass, while spells are still missing (IL_0326-04ce): one more spell per level, lowest level first,
+    //   the first candidate of the level not yet prepared, round after round until nothing more can be added.
     // selected: the ordinary spells already chosen (kept, never removed)
-    // capacityByRank: spell slots per spell level (index 0 is level 1) in the casting system the hero will use
-    // candidatesByRank: the spells of each level (index 0 is level 1), best first, mandatory ones included or not
-    // mandatory: the always prepared spells; they use up their level's share but no slot of the limit
-    // heldByRank: per spell level (index 0 is level 1), prepared spells that stay without being part of the step
-    //   (not among the candidates: of a content pack this computer lacks, or no longer preparable by choice). They
-    //   already hold slots of the limit, which the caller has taken off; here they also use up their level's share,
-    //   as every prepared spell of a level does in the game's own RulesetSpellRepertoire.AutoPrepareSpells
-    //   (IL_014f-017c), so a level they fill gets no more picks in the first pass. Null counts none.
+    // capacityByRank: spell slots per spell level (index 0 is level 1) in the casting system the hero will use;
+    //   its length is the number of levels the game goes through
+    // candidatesByRank: each level's candidates in the order the game sorts them (index 0 is level 1)
+    // preparedByRank: per spell level (index 0 is level 1), how many spells of that level the list holds prepared,
+    //   by choice, always or kept aside
+    // unavailable: candidates the step can't add (always prepared, kept aside, or not offered on this computer);
+    //   they keep their place in the order, as a prepared spell does in the game's loop
     // Returns the spells added, in the order they were added.
     internal static List<string> Auto(
         List<string> selected,
         int limit,
         IReadOnlyList<int> capacityByRank,
         IReadOnlyList<IReadOnlyList<string>> candidatesByRank,
-        ICollection<string> mandatory,
-        IReadOnlyList<int> heldByRank = null)
+        IReadOnlyList<int> preparedByRank,
+        ICollection<string> unavailable)
     {
         var added = new List<string>();
         var remaining = limit - selected.Count;
-        var ranks = candidatesByRank.Count;
+        var ranks = Math.Min(capacityByRank.Count, candidatesByRank.Count);
 
         bool Taken(string spell)
         {
-            return mandatory.Contains(spell) || selected.Contains(spell) || added.Contains(spell);
+            return unavailable.Contains(spell) || selected.Contains(spell) || added.Contains(spell);
         }
 
-        for (var rank = 0; rank < ranks && remaining > 0; rank++)
+        for (var rank = 0; rank < ranks; rank++)
         {
-            var share = rank < capacityByRank.Count ? capacityByRank[rank] : 0;
+            var share = capacityByRank[rank] - (rank < preparedByRank.Count ? preparedByRank[rank] : 0);
+            var candidates = candidatesByRank[rank];
 
-            // spells of this level that stay prepared outside the step
-            if (heldByRank != null && rank < heldByRank.Count)
+            for (var i = 0; i < candidates.Count && i < share && remaining > 0; i++)
             {
-                share -= heldByRank[rank];
-            }
-
-            // spells of this level prepared already, by choice or always
-            foreach (var spell in candidatesByRank[rank])
-            {
-                if (mandatory.Contains(spell) || selected.Contains(spell))
-                {
-                    share--;
-                }
-            }
-
-            foreach (var spell in candidatesByRank[rank])
-            {
-                if (share <= 0 || remaining <= 0)
-                {
-                    break;
-                }
-
-                if (Taken(spell))
+                if (Taken(candidates[i]))
                 {
                     continue;
                 }
 
-                added.Add(spell);
-                share--;
+                added.Add(candidates[i]);
                 remaining--;
             }
         }
