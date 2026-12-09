@@ -257,12 +257,14 @@ internal sealed class TooltipFeatureHeroHealth : TooltipFeature
 
         // The panel's show routine stacks its parts by their height right after binding them, before Unity's
         // layout pass (TooltipPanel.DelayedShow), so the part's height is set here from the text itself: its
-        // lines (the numbers and the bar) at their unwrapped width, plus the room around them.
+        // lines (the numbers and the bar), wrapped at the part's width as the label wraps them (the dark bar's
+        // layout group, without padding, gives the label the part's whole width), plus the room around them.
         var text = Label.TMP_Text;
 
         if (text)
         {
-            var height = text.GetPreferredValues(Label.Text, float.PositiveInfinity, float.PositiveInfinity).y;
+            var height = text.GetPreferredValues(
+                Label.Text, RectTransform.rect.width, float.PositiveInfinity).y;
 
             RectTransform.sizeDelta = new Vector2(RectTransform.sizeDelta.x, Mathf.Ceil(height + Padding));
         }
