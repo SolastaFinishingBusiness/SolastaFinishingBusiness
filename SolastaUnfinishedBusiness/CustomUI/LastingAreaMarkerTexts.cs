@@ -22,7 +22,21 @@ internal static class LastingAreaMarkerTexts
         // MartialRoyalKnight.TryAlterOutcomeSavingThrowInspiringProtection: an ally in the knight's aura who fails
         // a saving throw may be made to reroll it, with the knight's reaction, if the knight can see them and has a
         // use of Inspiring Protection left
-        { "ConditionRoyalKnightInspiringProtectionAura", "InspiringProtection" }
+        { "ConditionRoyalKnightInspiringProtectionAura", "InspiringProtection" },
+        // TryAlterOutcomeSavingThrowFlashOfGenius (InventorClass): an ally in the inventor's aura who fails an
+        // ability check or saving throw by no more than the inventor's Intelligence modifier (at least 1) may have
+        // that modifier added, with the inventor's reaction, if the inventor can see them and has a use left
+        { "ConditionInventorFlashOfGeniusAura", "FlashOfGenius" },
+        // DomainNature.CustomBehaviorDampenElements: an ally in the cleric's aura about to take acid, cold, fire,
+        // lightning or thunder damage may be given resistance to it until the end of the turn, with the cleric's
+        // reaction
+        { "ConditionDomainNatureDampenElements", "DampenElements" },
+        // InvocationsBuilders.CharacterTurnStartListenerPerniciousCloak: a creature other than the warlock that
+        // starts its turn in the aura takes poison damage equal to the warlock's Charisma modifier
+        { "ConditionInvocationPerniciousCloak", "PerniciousCloak" },
+        // PathOfTheWildMagic.BuildWildSurgeGrowth: the area is difficult terrain, and the barbarian's allies in it
+        // get Freedom of Movement's immunity to difficult terrain
+        { "ConditionPathOfTheWildMagicGrowthImmunity", "WildMagicGrowth" }
     };
 
     internal static bool TryGet(ConditionDefinition condition, out string titleTerm, out string descriptionTerm)
@@ -68,7 +82,10 @@ internal static class LastingAreaMarkerTexts
 
     private static void Check(BaseDefinition definition, EffectDescription description, StringBuilder found)
     {
+        // the same shape rule as LastingAreaContext.IsTracked: an effect with no shape (on its caster only) is
+        // never shown as an area
         if (description == null ||
+            description.ShapeType == MetricsDefinitions.GeometricShapeType.None ||
             description.RecurrentEffect == RuleDefinitions.RecurrentEffect.No ||
             description.EffectForms == null)
         {
