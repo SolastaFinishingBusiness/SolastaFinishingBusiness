@@ -6,5 +6,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../SolastaUnfinishedBusiness/CustomUI/LastingAreaCleanup.cs" Link="LastingAreaCleanup.cs" />
+    <Compile Include="../../SolastaUnfinishedBusiness/Models/RenamedSettings.cs" Link="RenamedSettings.cs" />
   </ItemGroup>
 </Project>

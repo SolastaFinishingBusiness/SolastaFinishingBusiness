@@ -1,9 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Xml;
 using SolastaUnfinishedBusiness.CustomUI;
+using SolastaUnfinishedBusiness.Models;
 
 // Checks for LastingAreaCleanup and RetriedDisposal, the failure handling of the lasting area display's teardown
-// (issue #157), with failures injected in place of the engine calls. No game code runs.
+// (issue #157), with failures injected in place of the engine calls, and for RenamedSettings, which keeps the value of
+// the display's renamed visuals setting. No game code runs.
 // Usage: dotnet run --project Tests/LastingAreaCleanupChecks
 
 var count = 0;
@@ -208,6 +211,39 @@ void Check(bool value, string name)
     Check(disposal.PendingCount == 1, "only the root is kept for another attempt");
     Check(panelsReset, "the hover panels are reset after a failed visuals teardown");
     Check(!escaped, "nothing reaches the caller (the game's unload)");
+}
+
+// --- RenamedSettings.Find: the renamed visuals setting keeps the value saved under its old name ---
+{
+    XmlDocument Parse(string body)
+    {
+        var document = new XmlDocument();
+
+        document.LoadXml("<?xml version=\"1.0\"?><Settings>" + body + "</Settings>");
+
+        return document;
+    }
+
+    var off = RenamedSettings.Find(Parse("<ShowLastingAreaFill>false</ShowLastingAreaFill>"));
+
+    Check(off.Count == 1 && off[0].Name == "ScaleLastingAreaVisuals" && !off[0].Value,
+        "an old file's opt-out is carried to the new name");
+
+    var on = RenamedSettings.Find(Parse("<ShowLastingAreaFill> true </ShowLastingAreaFill>"));
+
+    Check(on.Count == 1 && on[0].Value, "an old file's opt-in is carried too, whitespace trimmed");
+
+    var both = RenamedSettings.Find(Parse(
+        "<ShowLastingAreaFill>false</ShowLastingAreaFill><ScaleLastingAreaVisuals>true</ScaleLastingAreaVisuals>"));
+
+    Check(both.Count == 0, "a file that has the new name keeps it");
+
+    Check(RenamedSettings.Find(Parse("<ScaleLastingAreaVisuals>false</ScaleLastingAreaVisuals>")).Count == 0,
+        "a file with only the new name needs nothing carried");
+    Check(RenamedSettings.Find(Parse("<ShowLastingAreaFill>maybe</ShowLastingAreaFill>")).Count == 0,
+        "a value that isn't a boolean is skipped");
+    Check(RenamedSettings.Find(Parse("")).Count == 0, "a file without either name needs nothing");
+    Check(RenamedSettings.Find(null).Count == 0, "no document, nothing carried");
 }
 
 Console.WriteLine($"All {count} checks passed.");

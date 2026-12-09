@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using static RuleDefinitions;
 
@@ -42,8 +43,6 @@ internal static class LastingAreaReveals
 
     // set when a save was read or a location became ready; the next tick compares the record with the save's data
     private static bool _pruneWanted;
-
-    private static bool Enabled => Main.Settings.ShowLastingAreaNotice;
 
     /// <summary>
     ///     Writes the record after the location manager's own saved elements, or reads it back (postfix of
@@ -254,16 +253,32 @@ internal static class LastingAreaReveals
     }
 
     /// <summary>
-    ///     A saving throw was really rolled for this creature. Counts only when it is the target of the innermost
-    ///     effect save call and that effect is a lasting area by its description.
+    ///     A saving throw was really rolled for this creature: called by both roll paths (the game's
+    ///     RulesetActor.RollSavingThrow and the mod's MyRollSavingThrow) once the die has been rolled. Counts only when
+    ///     the creature is the target of the innermost effect save call and that effect is a lasting area by its
+    ///     description. Recorded whatever the tooltip setting is, so turning the tooltip on later shows what was
+    ///     already witnessed; with no save call running it costs one count check. The record is display data only,
+    ///     so a failure here is logged and kept from reaching the roll that called it.
     /// </summary>
     internal static void OnSaveRolled(RulesetActor target)
     {
-        if (SaveCalls.Count == 0 || !Enabled)
+        if (SaveCalls.Count == 0)
         {
             return;
         }
 
+        try
+        {
+            ObserveSave(target);
+        }
+        catch (Exception exception)
+        {
+            Main.Error($"LastingAreaReveals: recording a saving throw failed: {exception}");
+        }
+    }
+
+    private static void ObserveSave(RulesetActor target)
+    {
         var call = SaveCalls[SaveCalls.Count - 1];
 
         if (call.Target != target || call.Effect == null || !LastingAreaContext.IsLastingArea(call.Effect, out _))

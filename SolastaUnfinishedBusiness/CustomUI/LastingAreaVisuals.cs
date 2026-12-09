@@ -115,6 +115,10 @@ internal static class LastingAreaVisuals
     // goes up with every load and release, so a load's late completion can tell it was given up
     private static int _columnLoadSerial;
     private static GameObject _columnPrefab;
+
+    // set when Moonbeam's asset failed to load or has no usable loop: no load or column is tried again until Clear
+    // (the location's load or unload, or the setting turned off), so a failure is reported once, not every frame
+    private static bool _columnFailed;
     private static GameObject _staging;
 
     private static bool Wanted => Main.Settings.ScaleLastingAreaVisuals;
@@ -567,6 +571,11 @@ internal static class LastingAreaVisuals
                 continue;
             }
 
+            if (_columnFailed)
+            {
+                return;
+            }
+
             if (!_columnPrefab)
             {
                 LoadColumnAsset();
@@ -614,20 +623,33 @@ internal static class LastingAreaVisuals
             }
             else
             {
-                Main.Error("LastingAreaVisuals: Moonbeam's prefab could not be loaded; Reverse Gravity has no column");
+                // the failed handle is let go of here, as nothing else holds it, and the failure is remembered so
+                // the next frame doesn't start another load over it
+                FailColumnAsset("Moonbeam's prefab could not be loaded; Reverse Gravity has no column");
             }
         };
     }
 
+    // gives up on the column for the rest of the location (or until the setting is turned off): reports why once,
+    // lets go of the asset and keeps SyncColumns from loading or making columns again until Clear
+    private static void FailColumnAsset(string reason)
+    {
+        Main.Error($"LastingAreaVisuals: {reason}");
+        ReleaseColumnAsset();
+        _columnFailed = true;
+    }
+
+    // lets go of Moonbeam's asset, if a load was started or finished, and forgets an earlier failure
     private static void ReleaseColumnAsset()
     {
-        var hadHandle = _columnLoading || _columnPrefab;
-
         _columnLoadSerial++;
         _columnLoading = false;
         _columnPrefab = null;
+        _columnFailed = false;
 
-        if (hadHandle && _columnHandle.IsValid())
+        // a handle is set from the start of a load to this release, and stays valid after a failed load too, so its
+        // validity alone says whether there is one to let go of
+        if (_columnHandle.IsValid())
         {
             Addressables.Release(_columnHandle);
         }
@@ -661,7 +683,8 @@ internal static class LastingAreaVisuals
         if (!loop)
         {
             Object.Destroy(copy);
-            Main.Error($"LastingAreaVisuals: Moonbeam's prefab has no {ColumnLoop}; Reverse Gravity has no column");
+            // the same prefab would lack the loop for every area, so the column is given up on, not retried
+            FailColumnAsset($"Moonbeam's prefab has no {ColumnLoop}; Reverse Gravity has no column");
 
             return null;
         }

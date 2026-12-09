@@ -75,6 +75,10 @@ internal static class LastingAreaStack
     private static int _wantedFrame = -1;
     private static int _shownFrame = -1;
 
+    // whether the column was drawn visible at _shownFrame: false while it waits out its show delay (laid out but at
+    // alpha 0), so an invisible column never takes the wheel, the Page keys or the stick
+    private static bool _shownVisible;
+
     // what is hovered (the things themselves, not their text); a change starts the column from its top
     private static long _hoverKey;
     private static float _visibleAt;
@@ -95,8 +99,11 @@ internal static class LastingAreaStack
     private static float _pageRepeatAt;
     private static float _stickRepeatAt;
 
-    /// <summary>True while a column that doesn't fit is on screen: only then do the scroll inputs go to it.</summary>
-    private static bool ScrollActive => _overflows && _shownFrame >= Time.frameCount - 1;
+    /// <summary>
+    ///     True while a column that doesn't fit is on screen and visible (past its show delay): only then do the scroll
+    ///     inputs go to it.
+    /// </summary>
+    private static bool ScrollActive => _overflows && _shownVisible && _shownFrame >= Time.frameCount - 1;
 
     /// <summary>
     ///     Registers the area panels' tooltip class. It uses the condition tooltip's panel with its description part
@@ -418,7 +425,8 @@ internal static class LastingAreaStack
         }
 
         Layout(gui);
-        _canvasGroup.alpha = Time.unscaledTime >= _visibleAt ? 1f : 0f;
+        _shownVisible = Time.unscaledTime >= _visibleAt;
+        _canvasGroup.alpha = _shownVisible ? 1f : 0f;
         _shownFrame = Time.frameCount;
     }
 
@@ -642,6 +650,7 @@ internal static class LastingAreaStack
         }
 
         _shownFrame = -1;
+        _shownVisible = false;
         _overflows = false;
     }
 
