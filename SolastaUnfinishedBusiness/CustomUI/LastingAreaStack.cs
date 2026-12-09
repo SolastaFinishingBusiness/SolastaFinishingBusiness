@@ -50,6 +50,9 @@ internal static class LastingAreaStack
     // the part of a too-tall panel one scroll step moves through
     private const float InnerStepShare = 0.8f;
 
+    // how far a bar is drawn in from each side of the column, in canvas units
+    private const float BarInset = 10f;
+
     // allowance in pixels when testing whether panels fit, so sums taken in different orders agree
     private const float FitEpsilon = 0.5f;
 
@@ -71,8 +74,13 @@ internal static class LastingAreaStack
     private static Canvas _canvas;
     private static CanvasGroup _canvasGroup;
     private static RectTransform _viewport;
-    private static Slot _noteAbove;
-    private static Slot _noteBelow;
+    // the bars above and below the column: the hold line on top, then "+N above"; "+N more" at the bottom
+    private static Bar _holdBar;
+    private static Bar _noteAbove;
+    private static Bar _noteBelow;
+
+    // whether the hold bar is shown this frame: in the short view (Alt not held)
+    private static bool _holdShown;
 
     // the frame OnDisplayTooltip last asked for the column, and the frame it was last drawn
     private static int _wantedFrame = -1;
@@ -382,30 +390,11 @@ internal static class LastingAreaStack
         var failed = false;
         var detailed = DetailedHeld();
 
-        // in the short view, the first area panel carries the hold line, unless a creature's own panel above it
-        // already shows the game's one
-        var holdLineWanted = !detailed;
-
-        foreach (var item in Items)
-        {
-            if (item.Native != null && ShowsHoldLine(gui, item.Native))
-            {
-                holdLineWanted = false;
-
-                break;
-            }
-        }
+        _holdShown = !detailed;
 
         for (var i = 0; i < Items.Count; i++)
         {
-            var holdLine = holdLineWanted && Items[i].Entry != null;
-
-            if (holdLine)
-            {
-                holdLineWanted = false;
-            }
-
-            var slot = Claim(gui, Items[i], detailed, holdLine);
+            var slot = Claim(gui, Items[i], detailed);
 
             if (slot == null)
             {
@@ -459,7 +448,7 @@ internal static class LastingAreaStack
     ///     Finds the panel that already shows this item, or takes a free one of the item's tooltip class, and fills
     ///     it when what it shows is not what the item wants. Null when the tooltip's class or panel is unknown.
     /// </summary>
-    private static Slot Claim(GuiManager gui, Item item, bool detailed, bool holdLine)
+    private static Slot Claim(GuiManager gui, Item item, bool detailed)
     {
         var tooltip = item.Native;
         var className = tooltip != null ? tooltip.TooltipClass : TooltipClassName;
@@ -513,24 +502,13 @@ internal static class LastingAreaStack
                 LastingAreaRows.EnemyColour => 2,
                 _ => 0
             };
-            var variant = (item.Band ? 1 : 0) | (detailed ? 2 : 0) | (holdLine ? 4 : 0) | (gamepad ? 8 : 0) |
-                          (side << 4);
+            var variant = (item.Band ? 1 : 0) | (detailed ? 2 : 0) | (gamepad ? 8 : 0) | (side << 4);
             var serial = unchecked((item.Entry.RowsSerial * 64L) + variant);
 
             if (slot.Entry != item.Entry || slot.ContentKey != serial || slot.Scope != scope || !slot.Filled)
             {
                 Text.Clear();
                 LastingAreaRows.AppendBlock(Text, new LastingAreaContext.Hit(item.Entry, item.Band), detailed);
-
-                if (holdLine)
-                {
-                    // the game's own hold line text, in a smaller, dimmed line under the title
-                    Text.Append("\n<size=85%><color=#B4B4B4>")
-                        .Append(Gui.Localize(gamepad
-                            ? "Tooltip/&HoldForMoreInfoTitleGamepad"
-                            : "Tooltip/&HoldForMoreInfoTitle"))
-                        .Append("</color></size>");
-                }
 
                 slot.Own.Content = Text.ToString();
                 slot.Entry = item.Entry;
@@ -562,34 +540,6 @@ internal static class LastingAreaStack
     private static bool DetailedHeld()
     {
         return Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt) || TooltipFeatureHoldInfo.ConsoleHeld;
-    }
-
-    // Whether a creature's or gadget's own panel shows the game's hold line in the simplified view: its class has
-    // the hold part outside the detailed scope, and the part doesn't hide itself for data with nothing more to
-    // show (TooltipFeatureHoldInfo.Bind IL_0025-0058).
-    private static bool ShowsHoldLine(GuiManager gui, ITooltip tooltip)
-    {
-        // on a controller the game's hold part hides itself while the gamepad tooltip screen is closed
-        // (TooltipFeatureHoldInfo.Bind IL_0000-0024)
-        if ((Gui.GamepadActive && !Gui.GuiService.GetScreen<GamepadTooltipScreen>().Visible) ||
-            tooltip.DataProvider is GuiWrapper { HasAdditionalInfo: false } ||
-            string.IsNullOrEmpty(tooltip.TooltipClass) ||
-            !gui.tooltipClassDefinitions.TryGetValue(tooltip.TooltipClass, out var definition))
-        {
-            return false;
-        }
-
-        foreach (var feature in definition.tooltipFeatures)
-        {
-            if (feature.scope != TooltipDefinitions.Scope.Detailed &&
-                feature.featurePrefab &&
-                feature.featurePrefab.GetComponent<TooltipFeatureHoldInfo>())
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     // An area panel's side marks: a bar along its left edge and a faint wash over its left part, in its caster's
@@ -701,6 +651,11 @@ internal static class LastingAreaStack
         Unbind(panel);
         panel.tooltip = tooltip;
         panel.SetupFeatures(scope, slot.Definition, slot.Features);
+
+        // a creature's own hold line is left out: the column shows one hold bar above all its panels. A part
+        // that is not in the panel's active list is switched off by the panel's show routine
+        // (TooltipPanel.DelayedShow, IL_0058-0078 and IL_016a).
+        panel.activeFeatures.RemoveAll(x => x is TooltipFeatureHoldInfo);
         panel.gameObject.SetActive(true);
 
         var routine = panel.DelayedShow(tooltip);
@@ -720,6 +675,15 @@ internal static class LastingAreaStack
         rect.GetWorldCorners(Corners);
         slot.Width = Corners[2].x - Corners[0].x;
         slot.Height = Corners[1].y - Corners[0].y;
+
+        // every tooltip panel prefab has a "Shadow" child drawn around it; in the column it would darken the
+        // panel or bar next to it, so the copies have none
+        var shadow = panel.transform.Find("Shadow");
+
+        if (shadow)
+        {
+            shadow.gameObject.SetActive(false);
+        }
 
         if (panel.CanvasGroup)
         {
@@ -776,15 +740,9 @@ internal static class LastingAreaStack
 
         Shown.Clear();
 
-        if (_noteAbove != null)
-        {
-            Release(_noteAbove);
-        }
-
-        if (_noteBelow != null)
-        {
-            Release(_noteBelow);
-        }
+        HideBar(_holdBar);
+        HideBar(_noteAbove);
+        HideBar(_noteBelow);
 
         if (_canvasGroup)
         {
@@ -807,6 +765,7 @@ internal static class LastingAreaStack
         {
             Pool.Clear();
             Shown.Clear();
+            _holdBar = null;
             _noteAbove = null;
             _noteBelow = null;
 
@@ -883,6 +842,12 @@ internal static class LastingAreaStack
             total += slot.Height;
         }
 
+        // the hold bar's row above the column, when shown
+        var barHeight = BarHeight(gui, scale);
+        var holdRoom = _holdShown ? barHeight + gap : 0f;
+
+        total += holdRoom;
+
         var full = screenHeight - (2f * margin);
 
         // horizontally: the side of the pointer with more room, kept on screen
@@ -901,8 +866,8 @@ internal static class LastingAreaStack
             _shownCount = count;
             _firstIsTall = false;
             _below = 0;
-            ReleaseNote(ref _noteAbove);
-            ReleaseNote(ref _noteBelow);
+            HideBar(_noteAbove);
+            HideBar(_noteBelow);
 
             // vertically: above the pointer when there is at least as much room there as below
             var roomAbove = screenHeight - pointer.y;
@@ -911,16 +876,17 @@ internal static class LastingAreaStack
 
             top = Mathf.Clamp(top, Mathf.Min(margin + total, screenHeight - margin), screenHeight - margin);
             SetViewport(0f, 0f, screenWidth, screenHeight, scale);
-            PlacePanels(0, count, left, top, gap);
+            PlaceHoldBar(gui, left, top, columnWidth, scale);
+            PlacePanels(0, count, left, top - holdRoom, gap);
 
             return;
         }
 
-        // the notes' room is kept free at both ends whether or not a note is there, so a scroll step never
-        // changes how many panels fit
-        var noteHeight = NoteHeight(gui, scale);
+        // the notes' rows are kept free at both ends whether or not a note is there, so a scroll step never
+        // changes how many panels fit; the hold bar's row, when shown, comes on top of them
+        var noteRoom = barHeight + gap;
 
-        _available = Mathf.Max(1f, full - (2f * (noteHeight + gap)));
+        _available = Mathf.Max(1f, full - holdRoom - (2f * noteRoom));
         _first = Mathf.Clamp(_first, 0, LastStart(gap));
         _firstIsTall = Shown[_first].Height > _available;
 
@@ -940,7 +906,7 @@ internal static class LastingAreaStack
         _below = count - _first - _shownCount +
                  (_firstIsTall && _inner < Shown[_first].Height - _available - 0.5f ? 1 : 0);
 
-        var bandTop = screenHeight - margin - noteHeight - gap;
+        var bandTop = screenHeight - margin - holdRoom - noteRoom;
 
         // the panels may only draw between the two notes' rows
         SetViewport(0f, bandTop - _available, screenWidth, _available, scale);
@@ -961,8 +927,11 @@ internal static class LastingAreaStack
         }
 
         PlacePanels(_first, _shownCount, left, bandTop + _inner, gap);
-        PlaceNote(gui, ref _noteAbove, above, "UI/&LastingAreaMoreAbove", left, screenHeight - margin, scale);
-        PlaceNote(gui, ref _noteBelow, _below, "UI/&LastingAreaMoreBelow", left, margin + noteHeight, scale);
+        PlaceHoldBar(gui, left, screenHeight - margin, columnWidth, scale);
+        PlaceNote(gui, ref _noteAbove, above, "UI/&LastingAreaMoreAbove", left, screenHeight - margin - holdRoom,
+            columnWidth, scale);
+        PlaceNote(gui, ref _noteBelow, _below, "UI/&LastingAreaMoreBelow", left, margin + barHeight, columnWidth,
+            scale);
     }
 
     // how many whole panels fit into the available space from this one on; at least one
@@ -1029,68 +998,127 @@ internal static class LastingAreaStack
         _viewport.sizeDelta = new Vector2(width / scale, height / scale);
     }
 
-    // the height a note takes, measured once from a filled note (every note is one line of the same panel)
-    private static float NoteHeight(GuiManager gui, float scale)
+    // The bars are copies of the game's own hold line part (TooltipFeatureHoldInfo's prefab, as the monster tooltip
+    // class uses it: a dark bar with the text in capitals), placed on the column's canvas by themselves, outside
+    // any panel and outside the viewport that clips the panels.
+
+    // the height of one bar, in screen pixels; every bar is the same prefab
+    private static float BarHeight(GuiManager gui, float scale)
     {
-        if (_noteBelow is { Filled: true })
-        {
-            return _noteBelow.Height;
-        }
+        var bar = _holdBar ?? _noteBelow ?? _noteAbove ?? (_holdBar = MakeBar(gui));
 
-        if (_noteAbove is { Filled: true })
-        {
-            return _noteAbove.Height;
-        }
-
-        PlaceNote(gui, ref _noteBelow, 1, "UI/&LastingAreaMoreBelow", 0f, 0f, scale);
-
-        return _noteBelow is { Filled: true } ? _noteBelow.Height : 24f * scale;
+        return bar != null ? bar.Rect.rect.height * scale : 24f * scale;
     }
 
-    // Shows, moves or hides one of the two notes. They sit directly on the canvas, outside the viewport that clips
-    // the panels.
-    private static void PlaceNote(
-        GuiManager gui, ref Slot note, int count, string term, float left, float top, float scale)
+    private static Bar MakeBar(GuiManager gui)
     {
-        if (count <= 0)
+        if (!gui.tooltipClassDefinitions.TryGetValue("MonsterDefinition", out var monsterClass))
         {
-            ReleaseNote(ref note);
+            return null;
+        }
+
+        var info = monsterClass.tooltipFeatures.Find(x =>
+            x.featurePrefab && x.featurePrefab.GetComponent<TooltipFeatureHoldInfo>());
+
+        if (!info.featurePrefab)
+        {
+            return null;
+        }
+
+        var instance = Object.Instantiate(info.featurePrefab, _canvasObject.transform, false);
+        var part = instance.GetComponent<TooltipFeatureHoldInfo>();
+        var bar = new Bar
+        {
+            Root = instance,
+            Rect = (RectTransform)instance.transform,
+            Label = part.holdLabel,
+            Hint = part.gamepadHint ? part.gamepadHint.gameObject : null
+        };
+
+        // the part itself is never bound here; the bar's text and hint are set directly
+        Object.Destroy(part);
+        instance.name = "FinishingBusinessAreaBar";
+        bar.Rect.anchorMin = Vector2.zero;
+        bar.Rect.anchorMax = Vector2.zero;
+        bar.Rect.pivot = new Vector2(0f, 1f);
+        instance.SetActive(false);
+
+        return bar;
+    }
+
+    // Shows a bar with its top-left corner at the given screen point, a little narrower than the column and
+    // centred on it, as the hold line sits inside the game's own tooltip.
+    private static void PlaceBar(Bar bar, string text, bool hint, float left, float top, float columnWidth,
+        float scale)
+    {
+        if (bar == null || !bar.Root)
+        {
+            return;
+        }
+
+        var inset = BarInset * scale;
+        var width = Mathf.Max(1f, columnWidth - (2f * inset));
+
+        bar.Root.SetActive(true);
+
+        if (bar.Hint)
+        {
+            bar.Hint.SetActive(hint);
+        }
+
+        if (bar.Text != text || !Mathf.Approximately(bar.Width, width))
+        {
+            bar.Text = text;
+            bar.Width = width;
+            bar.Label.Text = text;
+            bar.Rect.sizeDelta = new Vector2(width / scale, bar.Rect.sizeDelta.y);
+            LayoutRebuilder.ForceRebuildLayoutImmediate(bar.Rect);
+        }
+
+        bar.Rect.position = new Vector3(left + inset, top, 0f);
+    }
+
+    private static void HideBar(Bar bar)
+    {
+        if (bar != null && bar.Root)
+        {
+            bar.Root.SetActive(false);
+        }
+    }
+
+    // The game's hold line, in its keyboard or controller wording (TooltipFeatureHoldInfo.Bind IL_0059-0087:
+    // the controller's button picture shown beside it).
+    private static void PlaceHoldBar(GuiManager gui, float left, float top, float columnWidth, float scale)
+    {
+        if (!_holdShown)
+        {
+            HideBar(_holdBar);
 
             return;
         }
 
-        if (note == null || !note.Panel)
-        {
-            if (!gui.tooltipClassDefinitions.TryGetValue(TooltipClassName, out var definition))
-            {
-                return;
-            }
-
-            note = TakeFree(definition);
-
-            if (note == null)
-            {
-                return;
-            }
-
-            // out of the pool for good: a note is never handed out as an area's panel
-            Pool[definition.Name].Remove(note);
-            note.Panel.transform.SetParent(_canvasObject.transform, false);
-        }
+        _holdBar ??= MakeBar(gui);
 
         var gamepad = Gui.GamepadActive;
-        var key = (count * 2L) + (gamepad ? 1 : 0);
 
-        if (!note.Filled || note.ContentKey != key)
+        PlaceBar(_holdBar,
+            Gui.Localize(gamepad ? "Tooltip/&HoldForMoreInfoTitleGamepad" : "Tooltip/&HoldForMoreInfoTitle"),
+            gamepad, left, top, columnWidth, scale);
+    }
+
+    // Shows, moves or hides one of the two scroll notes.
+    private static void PlaceNote(
+        GuiManager gui, ref Bar note, int count, string term, float left, float top, float columnWidth, float scale)
+    {
+        if (count <= 0)
         {
-            note.Own.Content = FormatNote(term, count, gamepad);
-            note.ContentKey = key;
-            Fill(note, note.Own, TooltipDefinitions.Scope.Simplified);
+            HideBar(note);
+
+            return;
         }
 
-        note.Panel.RectTransform.position = new Vector3(left, top, 0f);
-        ShowAfterFillFrame(note);
-        _ = scale;
+        note ??= MakeBar(gui);
+        PlaceBar(note, FormatNote(term, count, Gui.GamepadActive), false, left, top, columnWidth, scale);
     }
 
     // "+N more. Scroll or <Page Down>." with the key written as the game writes "<Alt>" in its hold line; on a
@@ -1113,14 +1141,6 @@ internal static class LastingAreaStack
 
         return Gui.Format(below ? "UI/&LastingAreaMoreBelowGamepad" : "UI/&LastingAreaMoreAboveGamepad",
             count.ToString(), stick);
-    }
-
-    private static void ReleaseNote(ref Slot note)
-    {
-        if (note is { Filled: true })
-        {
-            Release(note);
-        }
     }
 
     #endregion
@@ -1362,6 +1382,17 @@ internal static class LastingAreaStack
         internal readonly ITooltip Native = native;
         internal readonly LastingAreaContext.Entry Entry = entry;
         internal readonly bool Band = band;
+    }
+
+    // one bar above or below the column (see MakeBar)
+    private sealed class Bar
+    {
+        internal GameObject Hint;
+        internal GuiLabel Label;
+        internal RectTransform Rect;
+        internal GameObject Root;
+        internal string Text;
+        internal float Width;
     }
 
     // one panel copy with its own tooltip parts, and what it shows now

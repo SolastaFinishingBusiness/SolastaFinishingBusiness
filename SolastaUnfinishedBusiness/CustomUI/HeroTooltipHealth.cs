@@ -116,9 +116,13 @@ internal static class HeroTooltipHealth
 
         Object.DestroyImmediate(copiedHold);
 
-        var part = _healthPrefab.AddComponent<TooltipFeatureHeroHealth>();
+        _healthPrefab.AddComponent<TooltipFeatureHeroHealth>();
 
-        part.label = label ? label.GetComponent<GuiLabel>() : null;
+        // checks the prefab has a label; each copy the panel makes finds its own (TooltipFeatureHeroHealth.Label)
+        if (!label || !label.GetComponent<GuiLabel>())
+        {
+            Main.Error("HeroTooltipHealth: the hold line prefab has no label");
+        }
 
         var description = heroClass.tooltipFeatures[descriptionIndex];
 
@@ -200,7 +204,12 @@ internal static class HeroTooltipHealth
 /// <summary>The hit point part of a hero's detailed tooltip (see <see cref="HeroTooltipHealth" />).</summary>
 internal sealed class TooltipFeatureHeroHealth : TooltipFeature
 {
-    internal GuiLabel label;
+    private GuiLabel _label;
+
+    // Found on first use: Unity copies only serialized fields when the panel instantiates this part from its
+    // prefab, so a reference set on the prefab would be missing on the copy. The hold line's label is the
+    // prefab's only label once its gamepad hint is removed.
+    private GuiLabel Label => _label ? _label : _label = GetComponentInChildren<GuiLabel>(true);
 
     public override void Bind(ITooltip tooltip)
     {
@@ -216,13 +225,13 @@ internal sealed class TooltipFeatureHeroHealth : TooltipFeature
             }
         };
 
-        if (character == null || !label)
+        if (character == null || !Label)
         {
             gameObject.SetActive(false);
 
             return;
         }
 
-        label.Text = HeroTooltipHealth.FormatHealth(character);
+        Label.Text = HeroTooltipHealth.FormatHealth(character);
     }
 }
