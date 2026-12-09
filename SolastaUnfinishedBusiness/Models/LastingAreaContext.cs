@@ -283,10 +283,11 @@ internal static class LastingAreaContext
 
 #if FB_DEVELOPMENT
     /// <summary>
-    ///     Development builds: when the hovered cell changes, no area covers it, and an area's floor cells don't include it although the
-    ///     area reaches within two cells of it (across the ground, any height), logs the cell, the area's centre, the
-    ///     area's floor cells in the same ground column and the nearest floor cell, so a hover that finds no area can
-    ///     be told apart: a cell just outside the shape, or a floor cell found at another height than the hovered one.
+    ///     Development builds: when the hovered cell changes, no area covers it, and an area's floor cells don't
+    ///     include it although the area reaches within two cells of it (across the ground, any height), logs the cell,
+    ///     the area's centre, the area's floor cells in the same ground column and the nearest floor cell, so a hover
+    ///     that finds no area can be told apart: a cell just outside the shape, or a floor cell found at another
+    ///     height than the hovered one.
     ///     At most 64 lines per launch.
     /// </summary>
     private static void LogMissedCell(int3 cell, bool anyHeight)

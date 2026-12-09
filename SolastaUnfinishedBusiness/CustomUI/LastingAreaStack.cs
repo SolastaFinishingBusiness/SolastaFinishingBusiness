@@ -807,7 +807,17 @@ internal static class LastingAreaStack
 
         for (var i = 0; i < count; i++)
         {
-            Shown[i].Panel.gameObject.SetActive(i >= _first && i < _first + _shownCount);
+            var inView = i >= _first && i < _first + _shownCount;
+            var panelObject = Shown[i].Panel.gameObject;
+
+            // a panel scrolled back into view gets its first layout pass on the canvas now, so it is kept clear for
+            // this frame like a freshly filled one
+            if (inView && !panelObject.activeSelf)
+            {
+                Shown[i].FilledFrame = Time.frameCount;
+            }
+
+            panelObject.SetActive(inView);
         }
 
         PlacePanels(_first, _shownCount, left, bandTop + _inner, gap);
@@ -846,8 +856,8 @@ internal static class LastingAreaStack
             if (!slot.Panel.gameObject.activeSelf)
             {
                 slot.Panel.gameObject.SetActive(true);
-                // a panel scrolled back into view gets its first layout pass on the canvas now, so it is kept
-                // clear for this frame like a freshly filled one
+                // a panel the overflow layout had switched off (the column now fits) gets its first layout pass
+                // on the canvas now, so it is kept clear for this frame like a freshly filled one
                 slot.FilledFrame = Time.frameCount;
             }
 
