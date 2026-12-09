@@ -253,7 +253,19 @@ internal static class LastingAreaContext
         var entries = EffectsAt(cell, anyHeight);
 
 #if FB_DEVELOPMENT
-        LogMissedCell(cell, anyHeight);
+        // only a hover that finds no area at all is logged, so ordinary hovers beside an area's edge don't use up
+        // the launch's lines; a failure here must not reach the game's cursor update
+        if (entries == null || entries.Count == 0)
+        {
+            try
+            {
+                LogMissedCell(cell, anyHeight);
+            }
+            catch (Exception e)
+            {
+                Main.Error(e);
+            }
+        }
 #endif
 
         if (entries == null)
@@ -271,7 +283,7 @@ internal static class LastingAreaContext
 
 #if FB_DEVELOPMENT
     /// <summary>
-    ///     Development builds: when the hovered cell changes and an area's floor cells don't include it although the
+    ///     Development builds: when the hovered cell changes, no area covers it, and an area's floor cells don't include it although the
     ///     area reaches within two cells of it (across the ground, any height), logs the cell, the area's centre, the
     ///     area's floor cells in the same ground column and the nearest floor cell, so a hover that finds no area can
     ///     be told apart: a cell just outside the shape, or a floor cell found at another height than the hovered one.

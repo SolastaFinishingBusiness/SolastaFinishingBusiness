@@ -846,6 +846,9 @@ internal static class LastingAreaStack
             if (!slot.Panel.gameObject.activeSelf)
             {
                 slot.Panel.gameObject.SetActive(true);
+                // a panel scrolled back into view gets its first layout pass on the canvas now, so it is kept
+                // clear for this frame like a freshly filled one
+                slot.FilledFrame = Time.frameCount;
             }
 
             slot.Panel.RectTransform.position = new Vector3(left, top, 0f);
