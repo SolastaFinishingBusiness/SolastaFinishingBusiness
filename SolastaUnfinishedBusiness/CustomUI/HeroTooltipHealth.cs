@@ -1,5 +1,6 @@
 using System.Text;
 using UnityEngine;
+using UnityEngine.UI;
 using Object = UnityEngine.Object;
 
 namespace SolastaUnfinishedBusiness.CustomUI;
@@ -116,6 +117,23 @@ internal static class HeroTooltipHealth
 
         Object.DestroyImmediate(copiedHold);
 
+        // The prefab's root carries a pale backing that matches the inside of a monster's tooltip, with the dark
+        // bar ("Background") a fixed size centred on it; on a hero's dark tooltip the backing would show at both
+        // ends, and the two lines of the hit point text would hang out of the bar. So the backing is switched off
+        // and the dark bar covers the whole part, whose height Bind sets to its text.
+        if (_healthPrefab.TryGetComponent<Image>(out var backing))
+        {
+            backing.enabled = false;
+        }
+
+        if (_healthPrefab.transform.Find("Background") is RectTransform dark)
+        {
+            dark.anchorMin = Vector2.zero;
+            dark.anchorMax = Vector2.one;
+            dark.sizeDelta = Vector2.zero;
+            dark.anchoredPosition = Vector2.zero;
+        }
+
         _healthPrefab.AddComponent<TooltipFeatureHeroHealth>();
 
         // checks the prefab has a label; each copy the panel makes finds its own (TooltipFeatureHeroHealth.Label)
@@ -204,6 +222,9 @@ internal static class HeroTooltipHealth
 /// <summary>The hit point part of a hero's detailed tooltip (see <see cref="HeroTooltipHealth" />).</summary>
 internal sealed class TooltipFeatureHeroHealth : TooltipFeature
 {
+    // room above and below the text inside the dark bar
+    private const float Padding = 12f;
+
     private GuiLabel _label;
 
     // Found on first use: Unity copies only serialized fields when the panel instantiates this part from its
@@ -233,5 +254,17 @@ internal sealed class TooltipFeatureHeroHealth : TooltipFeature
         }
 
         Label.Text = HeroTooltipHealth.FormatHealth(character);
+
+        // The panel's show routine stacks its parts by their height right after binding them, before Unity's
+        // layout pass (TooltipPanel.DelayedShow), so the part's height is set here from the text itself: its
+        // lines (the numbers and the bar) at their unwrapped width, plus the room around them.
+        var text = Label.TMP_Text;
+
+        if (text)
+        {
+            var height = text.GetPreferredValues(Label.Text, float.PositiveInfinity, float.PositiveInfinity).y;
+
+            RectTransform.sizeDelta = new Vector2(RectTransform.sizeDelta.x, Mathf.Ceil(height + Padding));
+        }
     }
 }
