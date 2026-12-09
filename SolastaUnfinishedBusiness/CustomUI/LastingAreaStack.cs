@@ -658,11 +658,23 @@ internal static class LastingAreaStack
         panel.activeFeatures.RemoveAll(x => x is TooltipFeatureHoldInfo);
         panel.gameObject.SetActive(true);
 
-        var routine = panel.DelayedShow(tooltip);
+        // The show routine stacks the parts by reading each part's height right after binding it, before Unity's
+        // layout pass. Parts sized by their own layout components (the creature header's ContentSizeFitter, whose
+        // prefab height is 0) still have the height of their previous contents then, or 0 on a new copy, and the
+        // parts below are drawn over them. So the routine runs once to bind the parts, each active part is laid out
+        // at its new contents, and the routine runs again on the now correct heights.
+        RunShowRoutine(panel, tooltip);
 
-        routine.MoveNext();
-        routine.MoveNext();
-        (routine as IDisposable)?.Dispose();
+        foreach (var feature in panel.activeFeatures)
+        {
+            if (feature && feature.gameObject.activeSelf)
+            {
+                LayoutRebuilder.ForceRebuildLayoutImmediate(feature.RectTransform);
+            }
+        }
+
+        Unbind(panel);
+        RunShowRoutine(panel, tooltip);
 
         slot.Scope = scope;
         slot.Filled = true;
@@ -693,6 +705,16 @@ internal static class LastingAreaStack
             panel.CanvasGroup.blocksRaycasts = false;
             panel.CanvasGroup.interactable = false;
         }
+    }
+
+    // Steps the panel's show coroutine through its two steps and drops it (see Fill).
+    private static void RunShowRoutine(TooltipPanel panel, ITooltip tooltip)
+    {
+        var routine = panel.DelayedShow(tooltip);
+
+        routine.MoveNext();
+        routine.MoveNext();
+        (routine as IDisposable)?.Dispose();
     }
 
     private static void Unbind(TooltipPanel panel)
@@ -1043,6 +1065,22 @@ internal static class LastingAreaStack
         bar.Rect.anchorMin = Vector2.zero;
         bar.Rect.anchorMax = Vector2.zero;
         bar.Rect.pivot = new Vector2(0f, 1f);
+
+        // The prefab's root carries a pale backing that matches the inside of the game's own tooltip, with the dark
+        // bar ("Background") a fixed width centred on it; standing alone and widened, the backing would show at
+        // both ends. So the backing is switched off and the dark bar spans the root's whole width.
+        if (instance.TryGetComponent<Image>(out var backing))
+        {
+            backing.enabled = false;
+        }
+
+        if (instance.transform.Find("Background") is RectTransform dark)
+        {
+            dark.anchorMin = new Vector2(0f, dark.anchorMin.y);
+            dark.anchorMax = new Vector2(1f, dark.anchorMax.y);
+            dark.sizeDelta = new Vector2(0f, dark.sizeDelta.y);
+            dark.anchoredPosition = new Vector2(0f, dark.anchoredPosition.y);
+        }
 
         // laid out once with one line of text, so its height is known before the first placement
         instance.SetActive(true);
