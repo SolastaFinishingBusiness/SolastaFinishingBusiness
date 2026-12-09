@@ -164,6 +164,7 @@ ModUi/&UpdateProgressPreview=Anteprima del progresso
 ModUi/&SpellPointsSerializationCheck=Verifica il salvataggio dei punti magia
 ModUi/&Character=Carattere
 ModUi/&CharactersPool=Pool di personaggi
+ModUi/&ChooseNewPreparedSpellsAtLevelUp=Scegli tu stesso i nuovi incantesimi preparati durante il passaggio di livello, in un passaggio <color=#D89555>Prepara incantesimi</color>, invece di farli scegliere automaticamente
 ModUi/&Classes=Lezioni
 ModUi/&ColdImmunityAlsoGrantsImmunityToChilledAndFrozenCondition=<color=#D89555>Immunità al freddo</color> garantisce anche l'immunità alle condizioni di freddo e congelamento
 ModUi/&ColdResistanceAlsoGrantsImmunityToChilledCondition=<color=#D89555>Resistenza al freddo</color> garantisce anche l'immunità alla condizione di freddo e riduce lo stato congelato a freddo

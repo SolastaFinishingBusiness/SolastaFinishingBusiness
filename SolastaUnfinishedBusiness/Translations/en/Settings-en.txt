@@ -158,6 +158,7 @@ ModUi/&UpdateProgressPreview=Preview the update progress
 ModUi/&SpellPointsSerializationCheck=Check spell points saving
 ModUi/&Character=Character
 ModUi/&CharactersPool=Characters Pool
+ModUi/&ChooseNewPreparedSpellsAtLevelUp=Choose the newly prepared spells yourself during a level up, in a <color=#D89555>Prepare Spells</color> step, instead of having them picked automatically
 ModUi/&Classes=Classes
 ModUi/&ColdImmunityAlsoGrantsImmunityToChilledAndFrozenCondition=<color=#D89555>Cold Immunity</color> also grants immunity to chilled and frozen conditions
 ModUi/&ColdResistanceAlsoGrantsImmunityToChilledCondition=<color=#D89555>Cold Resistance</color> also grants immunity to chilled condition and reduces frozen to chilled

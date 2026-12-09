@@ -1732,6 +1732,14 @@ public static class RulesetCharacterHeroPatcher
             { Wizard, WizardOneDndPreparedSpellsTable }
         };
 
+        // Whether this class's limit comes from the tables above, where the spellcasting ability's own modifier
+        // plays no part (only a feature's bonus can add it).
+        internal static bool UsesTable(CharacterClassDefinition classDefinition)
+        {
+            return Main.Settings.EnablePreparedSpellsTables2024 && classDefinition &&
+                   PreparedSpells.ContainsKey(classDefinition);
+        }
+
         [UsedImplicitly]
         public static bool Prefix(
             RulesetCharacterHero __instance, ref int __result, RulesetSpellRepertoire spellRepertoire)

@@ -658,6 +658,7 @@ public class Settings : UnityModManager.ModSettings
     public bool AllowHasteCasting { get; set; }
     public bool AllowStackedMaterialComponent { get; set; }
     public bool EnableRelearnSpells { get; set; }
+    public bool ChooseNewPreparedSpellsAtLevelUp { get; set; } = true;
     public bool AllowDisplayingOfficialSpells { get; set; }
     public bool AllowDisplayingNonSuggestedSpells { get; set; }
 

@@ -164,6 +164,7 @@ ModUi/&UpdateProgressPreview=Ver o progresso da atualização
 ModUi/&SpellPointsSerializationCheck=Verificar o salvamento dos pontos de magia
 ModUi/&Character=Personagem
 ModUi/&CharactersPool=Personagens Pool
+ModUi/&ChooseNewPreparedSpellsAtLevelUp=Escolher você mesmo as novas magias preparadas ao subir de nível, em uma etapa <color=#D89555>Preparar magias</color>, em vez de deixá-las ser escolhidas automaticamente
 ModUi/&Classes=Aulas
 ModUi/&ColdImmunityAlsoGrantsImmunityToChilledAndFrozenCondition=<color=#D89555>Imunidade ao Frio</color> também concede imunidade a condições de frio e congelamento
 ModUi/&ColdResistanceAlsoGrantsImmunityToChilledCondition=<color=#D89555>Resistência ao Frio</color> também concede imunidade à condição de frio e reduz congelado a resfriado

@@ -164,6 +164,7 @@ ModUi/&UpdateProgressPreview=Aperçu de la progression
 ModUi/&SpellPointsSerializationCheck=Vérifier l'enregistrement des points de sorts
 ModUi/&Character=Personnage
 ModUi/&CharactersPool=Groupe de personnages
+ModUi/&ChooseNewPreparedSpellsAtLevelUp=Choisir vous-même les nouveaux sorts préparés lors d'un passage de niveau, dans une étape <color=#D89555>Préparer les sorts</color>, au lieu de les laisser choisir automatiquement
 ModUi/&Classes=Cours
 ModUi/&ColdImmunityAlsoGrantsImmunityToChilledAndFrozenCondition=<color=#D89555>L'immunité au froid</color> confère également l'immunité aux conditions de froid et de gel
 ModUi/&ColdResistanceAlsoGrantsImmunityToChilledCondition=<color=#D89555>La résistance au froid</color> confère également l'immunité à l'état froid et réduit l'état gelé à l'état froid

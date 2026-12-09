@@ -198,7 +198,9 @@ public static class MultiplayerPatcher
                    !InfusionTrackingContext.TryHandleEndInfusionCommand(
                        __instance, heroGuid, classDefinitionName, ref __result) &&
                    !PerceptionContext.TryHandleCommand(classDefinitionName, ref __result) &&
-                   !RestCommandContext.TryHandleCommand(__instance, heroGuid, classDefinitionName, ref __result);
+                   !RestCommandContext.TryHandleCommand(__instance, heroGuid, classDefinitionName, ref __result) &&
+                   !LevelUpPreparationContext.TryHandleCommand(
+                       __instance, heroGuid, classDefinitionName, ref __result);
         }
     }
 

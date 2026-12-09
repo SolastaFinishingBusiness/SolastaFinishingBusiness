@@ -164,6 +164,7 @@ ModUi/&UpdateProgressPreview=更新の進行状況をプレビュー
 ModUi/&SpellPointsSerializationCheck=スペル ポイントの保存を確認
 ModUi/&Character=キャラクター
 ModUi/&CharactersPool=キャラクタープール
+ModUi/&ChooseNewPreparedSpellsAtLevelUp=レベルアップ時に新しく準備する呪文を、自動選択ではなく<color=#D89555>呪文の準備</color>ステップで自分で選ぶ
 ModUi/&Classes=クラス
 ModUi/&ColdImmunityAlsoGrantsImmunityToChilledAndFrozenCondition=<color=#D89555>寒さ耐性</color>は、冷気や凍結状態に対する耐性も付与します。
 ModUi/&ColdResistanceAlsoGrantsImmunityToChilledCondition=<color=#D89555>耐寒性</color>は、冷気状態に対する耐性も付与し、凍結状態を冷気状態に軽減します。

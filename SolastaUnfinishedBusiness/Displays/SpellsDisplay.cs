@@ -307,6 +307,12 @@ internal static class SpellsDisplay
             Main.Settings.EnableRelearnSpells = toggle;
         }
 
+        toggle = Main.Settings.ChooseNewPreparedSpellsAtLevelUp;
+        if (UI.Toggle(Gui.Localize("ModUi/&ChooseNewPreparedSpellsAtLevelUp"), ref toggle, UI.AutoWidth()))
+        {
+            Main.Settings.ChooseNewPreparedSpellsAtLevelUp = toggle;
+        }
+
         toggle = Main.Settings.SwapShineCantrip;
         if (UI.Toggle(Gui.Localize("ModUI/&SwapShineCantrip"), ref toggle, UI.AutoWidth()))
         {
