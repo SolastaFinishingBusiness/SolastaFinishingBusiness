@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Text;
 
 namespace SolastaUnfinishedBusiness.Models;
 
@@ -17,6 +19,13 @@ namespace SolastaUnfinishedBusiness.Models;
 //     effect's own entity guid.
 internal sealed class LastingAreaRevealRecord
 {
+    // Element names. On disk each is looked up by name, so a save written without the record still loads; over the
+    // network elements are read by position, so there the flag is always present.
+    internal const string FlagElement = "FbAreaRevealFlag";
+    internal const string CastersElement = "FbAreaRevealCasters";
+    internal const string GadgetsElement = "FbAreaRevealGadgets";
+    internal const string EffectsElement = "FbAreaRevealEffects";
+
     // separates the location from the gadget in a gadget key; neither name can hold a line break
     private const char GadgetKeySeparator = '\n';
 
@@ -88,5 +97,122 @@ internal sealed class LastingAreaRevealRecord
             !TrySplitGadgetKey(key, out var location, out var gadget) || !gadgetInSave(location, gadget));
 
         return dropped;
+    }
+
+    // Writes the record as trailing elements of the object that holds it, or reads it back; returns the record
+    // read, null for none. Must be called where the holder's own elements end. The stream is the one the serializer
+    // reads from (only used when reading on disk, to look at the next element's name).
+    //
+    // On disk (persistent context) an empty record writes nothing, and a reader finds a record by the name of its
+    // first element; the game's object reader seeks past elements it doesn't know, so the game without the mod
+    // loads such a save. Over the network (non-persistent context) element names aren't written or checked, so a
+    // missing element would make the reader consume whatever follows: there a presence flag is always written, and
+    // the lists follow only when it is true.
+    //
+    // The three sets are written as sorted lists: a set's own order depends on how it was filled, and the same
+    // record must give the same bytes on every computer.
+    internal static LastingAreaRevealRecord Serialize(
+        BinarySerializer binary, Stream stream, LastingAreaRevealRecord record)
+    {
+        if (binary.Mode == Serializer.SerializationMode.Write)
+        {
+            var filled = record is { IsEmpty: false };
+
+            if (!binary.PersistentContext)
+            {
+                binary.SerializeElement(FlagElement, filled);
+            }
+
+            if (!filled)
+            {
+                return record;
+            }
+
+            var casters = new List<ulong>(record.Casters);
+            var gadgets = new List<string>(record.Gadgets);
+            var effects = new List<ulong>(record.Effects);
+
+            casters.Sort();
+            gadgets.Sort(StringComparer.Ordinal);
+            effects.Sort();
+            binary.SerializeElement(CastersElement, casters);
+            binary.SerializeElement(GadgetsElement, gadgets);
+            binary.SerializeElement(EffectsElement, effects);
+
+            return record;
+        }
+
+        var present = binary.PersistentContext
+            ? IsNextElement(stream, CastersElement)
+            : binary.SerializeElement(FlagElement, false);
+
+        if (!present)
+        {
+            return null;
+        }
+
+        var read = new LastingAreaRevealRecord();
+
+        read.Casters.UnionWith(binary.SerializeElement(CastersElement, new List<ulong>()) ?? []);
+        read.Gadgets.UnionWith(binary.SerializeElement(GadgetsElement, new List<string>()) ?? []);
+        read.Effects.UnionWith(binary.SerializeElement(EffectsElement, new List<ulong>()) ?? []);
+        // a gadget list read from a damaged save may hold an empty entry; no key is ever null
+        read.Gadgets.Remove(null);
+
+        return read.IsEmpty ? null : read;
+    }
+
+    // Compares the next element's name on disk without consuming it. A persistent element starts with its name as
+    // a length-prefixed (7-bit encoded) UTF-8 string. The bytes are compared one by one rather than read with
+    // BinaryReader.ReadString, which throws on bytes that aren't a string: at the end of the holder the next bytes
+    // belong to whatever follows it.
+    private static bool IsNextElement(Stream stream, string elementName)
+    {
+        if (stream is not { CanSeek: true })
+        {
+            return false;
+        }
+
+        var start = stream.Position;
+
+        try
+        {
+            var expected = Encoding.UTF8.GetBytes(elementName);
+            var length = 0;
+            var shift = 0;
+            int value;
+
+            do
+            {
+                value = stream.ReadByte();
+
+                if (value < 0 || shift > 28)
+                {
+                    return false;
+                }
+
+                length |= (value & 0x7F) << shift;
+                shift += 7;
+            } while ((value & 0x80) != 0);
+
+            if (length != expected.Length)
+            {
+                return false;
+            }
+
+            foreach (var expectedByte in expected)
+            {
+                if (stream.ReadByte() != expectedByte)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+        finally
+        {
+            stream.Position = start;
+        }
     }
 }

@@ -37,7 +37,183 @@ internal static class LastingAreaReveals
     // effects that rolled a save but are not (yet) listed as areas
     private static readonly List<RulesetEffect> Waiting = [];
 
+    // the location manager the record belongs to: each game (new or loaded) has its own
+    private static GameLocationManager _owner;
+
+    // set when a save was read or a location became ready; the next tick compares the record with the save's data
+    private static bool _pruneWanted;
+
     private static bool Enabled => Main.Settings.ShowLastingAreaNotice;
+
+    /// <summary>
+    ///     Writes the record after the location manager's own saved elements, or reads it back (postfix of
+    ///     GameLocationManager.SerializeElements). A read always replaces what is in memory: a save without a
+    ///     record, such as one written before the record existed, leaves it empty.
+    /// </summary>
+    internal static void SerializeRecord(GameLocationManager manager, IElementsSerializer serializer)
+    {
+        if (serializer is not BinarySerializer binary)
+        {
+            return;
+        }
+
+        if (binary.Mode == Serializer.SerializationMode.Write)
+        {
+            // another game's record is never written into this game's save
+            LastingAreaRevealRecord.Serialize(binary, null, manager == _owner ? Record : null);
+
+            return;
+        }
+
+        Record.ReplaceWith(LastingAreaRevealRecord.Serialize(binary, binary.binaryReader?.BaseStream, null));
+        _owner = manager;
+        _pruneWanted = true;
+    }
+
+    /// <summary>
+    ///     A location is ready. A game that was not loaded from a save (a new adventure) starts with an empty
+    ///     record; in any game, the record is compared with the save's data at the next tick.
+    /// </summary>
+    internal static void OnLocationReady()
+    {
+        var manager = ServiceRepository.GetService<IGameLocationService>() as GameLocationManager;
+
+        if (manager != _owner)
+        {
+            Record.Clear();
+            _owner = manager;
+        }
+
+        _pruneWanted = true;
+    }
+
+    /// <summary>
+    ///     Drops the records whose source is gone for good, judged from what the game holds for its save and never
+    ///     from one missing object: a creature's record stays while its guid is a registered entity, in the
+    ///     campaign's party or guest list, or in any location's saved characters
+    ///     (GameLocationManager.gameLocationsData, where the game files the locations the party has left); a
+    ///     gadget's while a gadget of that name is in the loaded location (for this location's records) or among
+    ///     its location's saved gadgets; an effect's while the effect is registered. Runs after a load and whenever
+    ///     a location becomes ready, which is also when a location the party has left has been filed.
+    /// </summary>
+    private static void PruneAgainstSave()
+    {
+        if (Record.IsEmpty ||
+            ServiceRepository.GetService<IGameLocationService>() is not GameLocationManager manager)
+        {
+            return;
+        }
+
+        var savedLocations = manager.gameLocationsData;
+        var party = ServiceRepository.GetService<IGameService>()?.Game?.GameCampaign?.Party;
+        var currentKey = CurrentLocationKey();
+        var liveGadgets = (ServiceRepository.GetService<IGameLocationGadgetService>() as GameLocationGadgetManager)
+            ?.gadgetsByGuid;
+
+        var dropped = Record.Prune(
+            guid =>
+            {
+                if (RulesetEntity.TryGetEntity<RulesetEntity>(guid, out _))
+                {
+                    return true;
+                }
+
+                if (party != null &&
+                    (InCampaignList(party.CharactersList, guid) || InCampaignList(party.GuestCharactersList, guid)))
+                {
+                    return true;
+                }
+
+                if (savedLocations == null)
+                {
+                    return true;
+                }
+
+                foreach (var location in savedLocations.Values)
+                {
+                    if (location?.CharactersData == null)
+                    {
+                        continue;
+                    }
+
+                    foreach (var character in location.CharactersData)
+                    {
+                        if (character?.RulesetActor != null && character.RulesetActor.Guid == guid)
+                        {
+                            return true;
+                        }
+                    }
+                }
+
+                return false;
+            },
+            (location, gadgetName) =>
+            {
+                if (location == currentKey)
+                {
+                    if (liveGadgets == null)
+                    {
+                        return true;
+                    }
+
+                    foreach (var gadget in liveGadgets.Values)
+                    {
+                        if (gadget != null && gadget.UniqueNameId == gadgetName)
+                        {
+                            return true;
+                        }
+                    }
+                }
+
+                if (savedLocations == null)
+                {
+                    return true;
+                }
+
+                if (!savedLocations.TryGetValue(location, out var data) || data?.GadgetsData == null)
+                {
+                    return false;
+                }
+
+                foreach (var gadget in data.GadgetsData)
+                {
+                    if (gadget != null && gadget.UniqueNameId == gadgetName)
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+            },
+            guid => RulesetEntity.TryGetEntity<RulesetEffect>(guid, out _));
+
+#if FB_DEVELOPMENT
+        if (dropped > 0)
+        {
+            Main.Info($"[LastingAreas] {dropped} reveal record(s) dropped: their source is no longer in the save");
+        }
+#else
+        _ = dropped;
+#endif
+    }
+
+    private static bool InCampaignList(List<GameCampaignCharacter> characters, ulong guid)
+    {
+        if (characters == null)
+        {
+            return false;
+        }
+
+        foreach (var character in characters)
+        {
+            if (character?.RulesetCharacter != null && character.RulesetCharacter.Guid == guid)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>The name the game files a location's saved data under: a user location's name, else the definition's.</summary>
     internal static string CurrentLocationKey()
@@ -116,11 +292,18 @@ internal static class LastingAreaReveals
     }
 
     /// <summary>
-    ///     Once per frame: a waiting effect that is now listed as an area is recorded; one that has ended (its
-    ///     entity is no longer registered) without being listed is dropped.
+    ///     Once per frame: after a load or a location change, compares the record with the save's data once the
+    ///     location is ready. Then, a waiting effect that is now listed as an area is recorded; one that has ended
+    ///     (its entity is no longer registered) without being listed is dropped.
     /// </summary>
     internal static void Tick()
     {
+        if (_pruneWanted && LastingAreaContext.Ready)
+        {
+            _pruneWanted = false;
+            PruneAgainstSave();
+        }
+
         for (var i = Waiting.Count - 1; i >= 0; i--)
         {
             var effect = Waiting[i];

@@ -134,6 +134,7 @@ internal static class LastingAreaContext
         Clear();
         _failed = false;
         _ready = true;
+        LastingAreaCleanup.Run("the reveal record", LastingAreaReveals.OnLocationReady, ReportCleanupFailure);
     }
 
     /// <summary>

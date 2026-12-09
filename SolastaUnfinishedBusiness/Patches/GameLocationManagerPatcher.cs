@@ -164,6 +164,20 @@ public static class GameLocationManagerPatcher
         }
     }
 
+    //PATCH: keeps the lasting area panels' reveal record in the save, after the location manager's own elements,
+    //where the game without the mod skips it (LastingAreaRevealRecord.Serialize)
+    [HarmonyPatch(typeof(GameLocationManager), nameof(GameLocationManager.SerializeElements))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class SerializeElements_Patch
+    {
+        [UsedImplicitly]
+        public static void Postfix(GameLocationManager __instance, IElementsSerializer serializer)
+        {
+            LastingAreaReveals.SerializeRecord(__instance, serializer);
+        }
+    }
+
     [HarmonyPatch(typeof(GameLocationManager), nameof(GameLocationManager.StopCharacterEffectsIfRelevant))]
     [UsedImplicitly]
     public static class StopCharacterEffectsIfRelevant_Patch
