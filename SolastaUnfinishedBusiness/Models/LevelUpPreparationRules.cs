@@ -193,13 +193,19 @@ internal static class LevelUpPreparationRules
     // capacityByRank: spell slots per spell level (index 0 is level 1) in the casting system the hero will use
     // candidatesByRank: the spells of each level (index 0 is level 1), best first, mandatory ones included or not
     // mandatory: the always prepared spells; they use up their level's share but no slot of the limit
+    // heldByRank: per spell level (index 0 is level 1), prepared spells that stay without being part of the step
+    //   (not among the candidates: of a content pack this computer lacks, or no longer preparable by choice). They
+    //   already hold slots of the limit, which the caller has taken off; here they also use up their level's share,
+    //   as every prepared spell of a level does in the game's own RulesetSpellRepertoire.AutoPrepareSpells
+    //   (IL_014f-017c), so a level they fill gets no more picks in the first pass. Null counts none.
     // Returns the spells added, in the order they were added.
     internal static List<string> Auto(
         List<string> selected,
         int limit,
         IReadOnlyList<int> capacityByRank,
         IReadOnlyList<IReadOnlyList<string>> candidatesByRank,
-        ICollection<string> mandatory)
+        ICollection<string> mandatory,
+        IReadOnlyList<int> heldByRank = null)
     {
         var added = new List<string>();
         var remaining = limit - selected.Count;
@@ -213,6 +219,12 @@ internal static class LevelUpPreparationRules
         for (var rank = 0; rank < ranks && remaining > 0; rank++)
         {
             var share = rank < capacityByRank.Count ? capacityByRank[rank] : 0;
+
+            // spells of this level that stay prepared outside the step
+            if (heldByRank != null && rank < heldByRank.Count)
+            {
+                share -= heldByRank[rank];
+            }
 
             // spells of this level prepared already, by choice or always
             foreach (var spell in candidatesByRank[rank])

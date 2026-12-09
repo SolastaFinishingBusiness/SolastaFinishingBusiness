@@ -130,6 +130,10 @@ Check(Auto(["A1", "B1", "C1", "D1", "E1"], StageLimit(7, 1), [4, 3, 2], ranks, n
     "Auto adds one spell there, not the two the whole limit would allow");
 Check(Auto(["A1", "B1", "C1", "D1", "E1"], 7, [4, 3, 2], ranks, none).Count == 2,
     "(the whole limit would have promised two, one more than can be kept)");
+Check(Same(Auto([], StageLimit(4, 1), [2, 2], ranks.Take(2).ToList(), none, [1, 0]), "A1", "A2", "B2"),
+    "a level-1 spell kept aside fills one of that level's two slots, so Auto takes level 2 before a second level 1");
+Check(Same(Auto([], StageLimit(4, 1), [2, 2], ranks.Take(2).ToList(), none), "A1", "B1", "A2"),
+    "(without counting it, Auto would take a second level-1 spell)");
 Check(RequiredCount(6, 7, 4, 30, 1) == 5, "an earlier vacancy stays optional beside a spell kept aside");
 Check(RequiredCount(6, 8, 5, 30, 1) == 7 && RequiredCount(6, 8, 5, 30, 3) == 5 && !HasStep(6, 8, 5, 30, 3),
     "the requirement stops at the room left, and no room for a new spell gives no step");

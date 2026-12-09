@@ -350,7 +350,8 @@ internal static class LevelUpPreparationContext
         //   through another feature). ApplyChoices leaves these in place by itself and takes their slots off the
         //   limit; the same deduction is made here so the step never offers a slot that isn't there.
         var hidden = prepared.Where(x => preparable.Contains(x) && !ordinary.Contains(x)).ToList();
-        var occupied = hidden.Count + prepared.Count(x => !preparable.Contains(x));
+        var retained = hidden.Concat(prepared.Where(x => !preparable.Contains(x))).ToList();
+        var occupied = retained.Count;
         // how many spells the step itself may hold
         var room = LevelUpPreparationRules.StageLimit(limit, occupied);
         var start = prepared.Where(ordinary.Contains).ToList();
@@ -417,6 +418,7 @@ internal static class LevelUpPreparationContext
             Spells = [.. shown.Union(mandatory.Where(x => x.SpellLevel <= ceiling))],
             Mandatory = mandatory,
             Hidden = hidden,
+            Retained = retained,
             Start = start,
             Selection = selection,
             Dropped = dropped
@@ -488,12 +490,15 @@ internal static class LevelUpPreparationContext
         var slots = table[step.Preview.SpellCastingLevel - 1].Slots;
         var capacityByRank = new List<int>();
         var candidatesByRank = new List<IReadOnlyList<string>>();
+        // prepared spells outside the step take their level's share as well as their slot of the limit
+        var heldByRank = new List<int>();
 
         for (var rank = 1; rank <= step.RankCeiling; rank++)
         {
             var level = rank;
 
             capacityByRank.Add(rank <= slots.Count ? slots[rank - 1] : 0);
+            heldByRank.Add(step.Retained.Count(x => x.SpellLevel == level));
             // OrderBy keeps the list's order between spells of equal priority, so the result doesn't vary
             candidatesByRank.Add(step.Spells
                 .Where(x => x.SpellLevel == level)
@@ -507,7 +512,8 @@ internal static class LevelUpPreparationContext
             step.Limit,
             capacityByRank,
             candidatesByRank,
-            step.Mandatory.Select(x => x.Name).ToList());
+            step.Mandatory.Select(x => x.Name).ToList(),
+            heldByRank);
 
         foreach (var name in added)
         {
@@ -731,6 +737,10 @@ internal static class LevelUpPreparationContext
 
         // the stand-in spell list (see BuildSteps)
         internal RulesetSpellRepertoire Preview;
+
+        // every prepared spell that stays without being part of the step: Hidden, then the ones the list can no
+        // longer prepare by choice; Auto counts them against their spell level's share
+        internal List<SpellDefinition> Retained;
 
         // the highest spell level shown
         internal int RankCeiling;
