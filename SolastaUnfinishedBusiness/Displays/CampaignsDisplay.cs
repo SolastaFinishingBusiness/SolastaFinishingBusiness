@@ -427,17 +427,11 @@ internal static class CampaignsDisplay
             Main.Settings.ShowLastingAreaNotice = toggle;
         }
 
-        toggle = Main.Settings.ShowLastingAreaFill;
-        if (UI.Toggle(Gui.Localize("ModUi/&ShowLastingAreaFill"), ref toggle, UI.AutoWidth()))
+        toggle = Main.Settings.ScaleLastingAreaVisuals;
+        if (UI.Toggle(Gui.Localize("ModUi/&ScaleLastingAreaVisuals"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.ShowLastingAreaFill = toggle;
+            Main.Settings.ScaleLastingAreaVisuals = toggle;
         }
-
-#if FB_DEVELOPMENT
-        // development builds only: step through the particles the area fill can copy, to compare them in game
-        UI.ActionButton("Lasting area fill: next particle", () => LastingAreaFill.UseNextCandidate(),
-            UI.AutoWidth());
-#endif
 
         UI.Label();
 

@@ -409,7 +409,7 @@
     <EnableDistanceOnTooltip>true</EnableDistanceOnTooltip>
     <ShowMotionFormPreview>true</ShowMotionFormPreview>
     <ShowLastingAreaNotice>true</ShowLastingAreaNotice>
-    <ShowLastingAreaFill>true</ShowLastingAreaFill>
+    <ScaleLastingAreaVisuals>true</ScaleLastingAreaVisuals>
     <HighContrastTargetingAoeSelectedColor>0</HighContrastTargetingAoeSelectedColor>
     <HighContrastTargetingSingleSelectedColor>0</HighContrastTargetingSingleSelectedColor>
     <FormationGridSelectedSet>0</FormationGridSelectedSet>

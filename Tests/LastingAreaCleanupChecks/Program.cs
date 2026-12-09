@@ -28,26 +28,26 @@ void Check(bool value, string name)
         reports.Add(name + ": " + exception.Message);
     }
 
-    // the sequence LastingAreaContext.Clear runs: the fill's teardown, then the tooltip's reset
-    var fill = LastingAreaCleanup.Run("fill", () =>
+    // the sequence LastingAreaContext.Clear runs: the visuals' teardown, then the hover panels' reset
+    var visuals = LastingAreaCleanup.Run("visuals", () =>
     {
-        order.Add("fill");
+        order.Add("visuals");
 
         throw new InvalidOperationException("destroy failed");
     }, Report);
-    var tooltip = LastingAreaCleanup.Run("tooltip", () => order.Add("tooltip"), Report);
+    var panels = LastingAreaCleanup.Run("panels", () => order.Add("panels"), Report);
 
-    Check(!fill, "a step that throws reports failure");
-    Check(tooltip, "the step after a failed one still runs and succeeds");
-    Check(order.Count == 2 && order[1] == "tooltip", "both steps ran, in order");
-    Check(reports.Count == 1 && reports[0] == "fill: destroy failed", "the failure is reported once, with its step");
+    Check(!visuals, "a step that throws reports failure");
+    Check(panels, "the step after a failed one still runs and succeeds");
+    Check(order.Count == 2 && order[1] == "panels", "both steps ran, in order");
+    Check(reports.Count == 1 && reports[0] == "visuals: destroy failed", "the failure is reported once, with its step");
 
     // a report that throws is contained too
     var contained = true;
 
     try
     {
-        LastingAreaCleanup.Run("fill", () => throw new InvalidOperationException("a"),
+        LastingAreaCleanup.Run("visuals", () => throw new InvalidOperationException("a"),
             (_, _) => throw new InvalidOperationException("the log failed"));
     }
     catch
@@ -58,7 +58,7 @@ void Check(bool value, string name)
     Check(contained, "an exception from the report does not leave Run");
 
     reports.Clear();
-    Check(LastingAreaCleanup.Run("fill", () => { }, Report) && reports.Count == 0, "a clean step reports nothing");
+    Check(LastingAreaCleanup.Run("visuals", () => { }, Report) && reports.Count == 0, "a clean step reports nothing");
 }
 
 // --- RetriedDisposal: what an owner's Clear relies on ---
@@ -173,7 +173,7 @@ void Check(bool value, string name)
     Check(once.PendingCount == 0, "a limit below one gives one attempt and keeps nothing");
 }
 
-// --- the shape of LastingAreaFill.Clear: managed state is reset before, and whatever happens in, the disposal ---
+// --- a view's teardown: managed state is reset before, and whatever happens in, the disposal of an object ---
 {
     var cache = new List<string> { "candidate" };
     var live = 5;
@@ -190,14 +190,14 @@ void Check(bool value, string name)
         disposal.Run(owned);
     }
 
-    var tooltipReset = false;
+    var panelsReset = false;
     var escaped = false;
 
     try
     {
         // as LastingAreaContext.Clear does from the unload prefix
-        LastingAreaCleanup.Run("fill", Clear, (_, _) => { });
-        LastingAreaCleanup.Run("tooltip", () => tooltipReset = true, (_, _) => { });
+        LastingAreaCleanup.Run("visuals", Clear, (_, _) => { });
+        LastingAreaCleanup.Run("hover panels", () => panelsReset = true, (_, _) => { });
     }
     catch
     {
@@ -206,7 +206,7 @@ void Check(bool value, string name)
 
     Check(cache.Count == 0 && root == null && live == 0, "the owner's state is reset although the disposal threw");
     Check(disposal.PendingCount == 1, "only the root is kept for another attempt");
-    Check(tooltipReset, "the tooltip is reset after a failed fill teardown");
+    Check(panelsReset, "the hover panels are reset after a failed visuals teardown");
     Check(!escaped, "nothing reaches the caller (the game's unload)");
 }
 

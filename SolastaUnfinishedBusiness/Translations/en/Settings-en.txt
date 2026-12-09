@@ -518,7 +518,7 @@ ModUi/&ShowCraftingRecipeInDetailedTooltips=Show crafting recipe in detailed too
 ModUi/&ShowDescriptions=Show Descriptions
 ModUi/&ShowMotionFormPreview=Show preview of <b>Push</b> and <b>Pull</b> effects
 ModUi/&ShowLastingAreaNotice=Show the lasting area effects on the cell under the pointer or under a creature: who they affect, when they trigger, their damage, conditions and saving throw
-ModUi/&ShowLastingAreaFill=Show the real area of lasting spells whose own effect doesn't mark it on the floor
+ModUi/&ScaleLastingAreaVisuals=Draw the lasting areas whose visual is smaller or larger than the area at their real size, and show Reverse Gravity's area as a column
 ModUi/&SpeechScale=<color=white>Narration speed modifier</color>  <i><color=#F0DAA0>[lower is faster]</color></i>
 ModUi/&SpeechVolume=<color=white>Narration volume</color>
 ModUi/&SpellLevelFilter=<b><i><color=white>spell level filter</color> <color=#F0DAA0>[-1 displays all]</color></i></b>

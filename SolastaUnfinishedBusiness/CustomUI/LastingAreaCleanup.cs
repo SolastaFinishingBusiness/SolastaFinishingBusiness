@@ -4,8 +4,8 @@ using System.Collections.Generic;
 namespace SolastaUnfinishedBusiness.CustomUI;
 
 /// <summary>
-///     Failure handling for the lasting area display's teardown (the fill's particle objects and the tooltip's
-///     state), kept free of game and engine types so it can run outside the game. The teardown runs from the game's
+///     Failure handling for the lasting area display's teardown (the area visuals' copies and sizes and the hover
+///     panels' state), kept free of game and engine types so it can run outside the game. The teardown runs from the game's
 ///     location load and unload and from the display's own frame update, so a step that throws must neither stop
 ///     the steps after it nor reach the caller.
 /// </summary>

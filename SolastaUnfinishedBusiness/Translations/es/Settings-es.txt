@@ -533,7 +533,7 @@ ModUi/&ShowCraftingRecipeInDetailedTooltips=Mostrar la receta de elaboración en
 ModUi/&ShowDescriptions=Mostrar descripciones
 ModUi/&ShowMotionFormPreview=Mostrar vista previa de los efectos <b>Push</b> y <b>Pull</b>
 ModUi/&ShowLastingAreaNotice=Mostrar los efectos de área duraderos en la casilla bajo el puntero o bajo una criatura: a quién afectan, cuándo se activan, su daño, estados y tirada de salvación
-ModUi/&ShowLastingAreaFill=Mostrar el área real de los conjuros duraderos cuyo propio efecto no la marca en el suelo
+ModUi/&ScaleLastingAreaVisuals=Mostrar a su tamaño real las áreas duraderas cuyo efecto visual es más pequeño o más grande que el área, y mostrar el área de Gravedad inversa como una columna
 ModUi/&ShowTranslationPreview=Mostrar Traducciones Recientes
 ModUi/&SpeechScale=<color=white>Modificador de velocidad de narración</color> <i><color=#F0DAA0>[cuanto más bajo, más rápido]</color></i>
 ModUi/&SpeechVolume=<color=white>Volumen de narración</color>

@@ -12,18 +12,21 @@ namespace SolastaUnfinishedBusiness.Patches;
 public static class WorldLocationSpecialEffectsManagerPatcher
 {
     [HarmonyPatch(typeof(WorldLocationSpecialEffectsManager),
-        nameof(WorldLocationSpecialEffectsManager.ActiveEffectUpdated))]
+        nameof(WorldLocationSpecialEffectsManager.ConditionAddedInternal))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
     [UsedImplicitly]
-    public static class ActiveEffectUpdated_Patch
+    public static class ConditionAddedInternal_Patch
     {
-        //PATCH: lasting area fill (ShowLastingAreaFill): this method stops the per-cell particles on the cells an
-        // effect left and starts them on the cells it gained, so the cells the game marks itself may have changed;
-        // the fill compares its own cells with them again at the end of the frame
+        //PATCH: shrinks Spirit Shroud's caster loop to its radius (ScaleLastingAreaVisuals). This method takes the
+        // condition's lasting loop from the pool and records it in conditionsDictionary (IL_0250-0270), so the loop
+        // instance is known once it returns.
         [UsedImplicitly]
-        public static void Postfix()
+        public static void Postfix(
+            WorldLocationSpecialEffectsManager __instance,
+            RulesetActor rulesetTarget,
+            RulesetCondition condition)
         {
-            LastingAreaFill.OnNativeCellsUpdated();
+            LastingAreaVisuals.OnConditionAdded(__instance, rulesetTarget, condition);
         }
     }
 

@@ -11,8 +11,8 @@ namespace SolastaUnfinishedBusiness.Models;
 ///     Keeps, for display only, the cells each lasting area effect of the loaded location covers: the effects the game
 ///     lists as global active effects and applies again when a creature enters, moves in them or starts or ends its
 ///     turn there, the areas that only change the terrain for a while, and the lasting areas left by traps and other
-///     gadgets. The hover panels (<see cref="LastingAreaStack" />) and the area fill
-///     (<see cref="LastingAreaFill" />) read it; nothing here changes rules, saves or what other players see.
+///     gadgets. The hover panels (<see cref="LastingAreaStack" />) and the area visuals
+///     (<see cref="LastingAreaVisuals" />) read it; nothing here changes rules, saves or what other players see.
 ///     <para>
 ///         The cells come from the game's own targeting service, asked the way the environment manager asks it
 ///         (GameLocationEnvironmentManager.ComputeCoveredCells and its ComputeTargetsOfAreaOfEffect), but into lists
@@ -92,7 +92,7 @@ internal static class LastingAreaContext
     /// <summary>Goes up whenever any area's cells were worked out again, or an area was added or removed.</summary>
     internal static int CoverageVersion { get; private set; }
 
-    internal static bool Enabled => Main.Settings.ShowLastingAreaNotice || Main.Settings.ShowLastingAreaFill;
+    internal static bool Enabled => Main.Settings.ShowLastingAreaNotice || Main.Settings.ScaleLastingAreaVisuals;
 
     /// <summary>True between the location being ready and its unloading; nothing is read or drawn outside that.</summary>
     internal static bool Ready =>
@@ -103,9 +103,15 @@ internal static class LastingAreaContext
 
     internal static Dictionary<RulesetEffect, Entry>.ValueCollection AllEntries => Entries.Values;
 
+    /// <summary>Whether this effect is a lasting area the cache tracks now.</summary>
+    internal static bool HasEntry(RulesetEffect effect)
+    {
+        return effect != null && Entries.ContainsKey(effect);
+    }
+
     /// <summary>
-    ///     Registers the tooltip parts and creates the object whose LateUpdate drives the cache, the fill and the
-    ///     tooltip refresh.
+    ///     Registers the hover panels' tooltip class and creates the object whose LateUpdate drives the cache, the
+    ///     area visuals and the hover panels.
     /// </summary>
     internal static void Load()
     {
@@ -138,7 +144,7 @@ internal static class LastingAreaContext
     }
 
     /// <summary>
-    ///     The location starts unloading: drop everything, including the fill's particle objects. Runs in the prefix
+    ///     The location starts unloading: drop everything, including the area visuals' copies and sizes. Runs in the prefix
     ///     of the game's unload, so it must not throw: an exception here would stop the unload from being started.
     ///     Reading stops first, then <see cref="Clear" />, which contains its own failures.
     /// </summary>
@@ -162,8 +168,8 @@ internal static class LastingAreaContext
     /// <summary>
     ///     Empties the coverage cache and resets its two views. Never throws: the cache's own state is plain
     ///     collections and counters, and each view is reset as a step of its own, so a failure in one is reported
-    ///     and the other is still reset. Without that, an exception from the fill's teardown would leave the tooltip
-    ///     holding the areas it last showed, and through them their effects, and would reach the callers: the
+    ///     and the other is still reset. Without that, an exception from the visuals' teardown would leave the hover
+    ///     panels holding the areas it last showed, and through them their effects, and would reach the callers: the
     ///     location load and unload patches and the frame update.
     /// </summary>
     private static void Clear()
@@ -176,7 +182,7 @@ internal static class LastingAreaContext
         _immunityProxiesStamp = 0;
         GameTargetingDepth = 0;
         CoverageVersion++;
-        LastingAreaCleanup.Run("the area fill", LastingAreaFill.Clear, ReportCleanupFailure);
+        LastingAreaCleanup.Run("the area visuals", LastingAreaVisuals.Clear, ReportCleanupFailure);
         LastingAreaCleanup.Run("the hover panels", LastingAreaStack.Reset, ReportCleanupFailure);
     }
 
@@ -489,7 +495,7 @@ internal static class LastingAreaContext
             if (_recomputes > 0)
             {
                 Main.Info($"[LastingAreas] {_recomputes} area recompute(s) in the last minute, " +
-                          $"{Entries.Count} area(s) tracked, {LastingAreaFill.LiveInstances} fill object(s)");
+                          $"{Entries.Count} area(s) tracked");
             }
 
             _recomputes = 0;
@@ -1107,7 +1113,7 @@ internal static class LastingAreaContext
             {
                 Tick();
                 LastingAreaReveals.Tick();
-                LastingAreaFill.Tick();
+                LastingAreaVisuals.Tick();
                 LastingAreaStack.Tick();
             }
             catch (Exception exception)
