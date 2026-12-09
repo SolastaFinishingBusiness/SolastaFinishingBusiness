@@ -26,6 +26,12 @@ internal static class HeroTooltipHealth
     // the bar's width in characters
     private const int BarCells = 20;
 
+    // the dark bar's top and bottom margin inside the part
+    internal const float BarMargin = 4f;
+
+    // the dark bar's side inset inside the part, from the hold prefab (see Prepare)
+    internal static float BarInset { get; private set; }
+
     private static GameObject _healthPrefab;
     private static TooltipDefinitions.FeatureInfo _holdInfo;
     private static TooltipDefinitions.FeatureInfo _health;
@@ -117,21 +123,42 @@ internal static class HeroTooltipHealth
 
         Object.DestroyImmediate(copiedHold);
 
-        // The prefab's root carries a pale backing that matches the inside of a monster's tooltip, with the dark
-        // bar ("Background") a fixed size centred on it; on a hero's dark tooltip the backing would show at both
-        // ends, and the two lines of the hit point text would hang out of the bar. So the backing is switched off
-        // and the dark bar covers the whole part, whose height Bind sets to its text.
+        // Tooltip panels have no solid background of their own: every part draws its own Image, and gaps between
+        // parts show the blurred scene behind. The hold prefab's root Image is the monster tooltip's pale backing,
+        // which doesn't match the hero tooltip, so the root takes the look of the hero description part's own
+        // Image instead (the part it sits under). The dark bar ("Background") is a fixed size centred on the root,
+        // so two lines of hit point text would hang out of it; it is stretched to the root, keeping the prefab's
+        // side inset and a small top and bottom margin, and Bind sets the part's height to its text.
+        var descriptionBacking = heroClass.tooltipFeatures[descriptionIndex].featurePrefab.GetComponent<Image>();
+
         if (_healthPrefab.TryGetComponent<Image>(out var backing))
         {
-            backing.enabled = false;
+            if (descriptionBacking)
+            {
+                backing.sprite = descriptionBacking.sprite;
+                backing.type = descriptionBacking.type;
+                backing.color = descriptionBacking.color;
+                backing.material = descriptionBacking.material;
+                backing.pixelsPerUnitMultiplier = descriptionBacking.pixelsPerUnitMultiplier;
+            }
+            else
+            {
+                backing.enabled = false;
+            }
         }
 
-        if (_healthPrefab.transform.Find("Background") is RectTransform dark)
+        if (_healthPrefab.transform is RectTransform root &&
+            _healthPrefab.transform.Find("Background") is RectTransform dark)
         {
+            // the prefab's own gap between the root's sides and the dark bar's, read before the bar is stretched
+            var inset = Mathf.Max(0f, (root.rect.width - dark.rect.width) / 2f);
+
+            BarInset = inset;
+
             dark.anchorMin = Vector2.zero;
             dark.anchorMax = Vector2.one;
-            dark.sizeDelta = Vector2.zero;
-            dark.anchoredPosition = Vector2.zero;
+            dark.offsetMin = new Vector2(inset, BarMargin);
+            dark.offsetMax = new Vector2(-inset, -BarMargin);
         }
 
         _healthPrefab.AddComponent<TooltipFeatureHeroHealth>();
@@ -222,8 +249,8 @@ internal static class HeroTooltipHealth
 /// <summary>The hit point part of a hero's detailed tooltip (see <see cref="HeroTooltipHealth" />).</summary>
 internal sealed class TooltipFeatureHeroHealth : TooltipFeature
 {
-    // room above and below the text inside the dark bar
-    private const float Padding = 12f;
+    // room above and below the text inside the dark bar, plus the bar's own margin in the part
+    private const float Padding = 12f + (2 * HeroTooltipHealth.BarMargin);
 
     private GuiLabel _label;
 
@@ -257,14 +284,14 @@ internal sealed class TooltipFeatureHeroHealth : TooltipFeature
 
         // The panel's show routine stacks its parts by their height right after binding them, before Unity's
         // layout pass (TooltipPanel.DelayedShow), so the part's height is set here from the text itself: its
-        // lines (the numbers and the bar), wrapped at the part's width as the label wraps them (the dark bar's
-        // layout group, without padding, gives the label the part's whole width), plus the room around them.
+        // lines (the numbers and the bar), wrapped at the dark bar's width as the label wraps them (the bar's
+        // layout group, without padding, gives the label the bar's whole width), plus the room around them.
         var text = Label.TMP_Text;
 
         if (text)
         {
             var height = text.GetPreferredValues(
-                Label.Text, RectTransform.rect.width, float.PositiveInfinity).y;
+                Label.Text, RectTransform.rect.width - (2 * HeroTooltipHealth.BarInset), float.PositiveInfinity).y;
 
             RectTransform.sizeDelta = new Vector2(RectTransform.sizeDelta.x, Mathf.Ceil(height + Padding));
         }
