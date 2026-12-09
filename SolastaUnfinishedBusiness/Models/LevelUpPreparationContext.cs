@@ -61,7 +61,10 @@ internal static class LevelUpPreparationContext
 
     // The list's limit as the game works it out for the hero as it is now.
     // pendingAbilityBonus: points the spellcasting ability will gain when the level-up is finalized (feats chosen
-    // in this level-up are only trained then), added here so a step can count the slots they bring.
+    // in this level-up are only trained then), so a step can count the slots they bring. The limit is then summed
+    // again from its parts with the raised modifier (LevelUpPreparationRules.Limit) instead of adding the gain to
+    // the game's answer: the game floors its sum at 1 (ComputeMaxPreparedSpells IL_0101-0108, after every
+    // addition), so its answer can hide a sum of 0 or less that the gain only brings back up to 1.
     private static int ComputeLimit(
         RulesetCharacterHero hero, RulesetSpellRepertoire repertoire, int pendingAbilityBonus = 0)
     {
@@ -79,26 +82,47 @@ internal static class LevelUpPreparationContext
         var attribute = hero.GetAttribute(repertoire.SpellCastingAbility);
         var current = attribute.CurrentValue;
         var raised = Math.Min(current + pendingAbilityBonus, Math.Max(current, attribute.MaxValue));
-        var gain = AttributeDefinitions.ComputeAbilityScoreModifier(raised) -
-                   AttributeDefinitions.ComputeAbilityScoreModifier(current);
+        var modifierNow = AttributeDefinitions.ComputeAbilityScoreModifier(current);
+        var modifierAfter = AttributeDefinitions.ComputeAbilityScoreModifier(raised);
 
-        if (gain <= 0)
+        if (modifierAfter <= modifierNow)
         {
             return limit;
         }
 
-        // the ability modifier counts once in the game's own formula (not when the limit comes from the 2024
-        // tables) and once more for each feature that adds it to the prepared spells
-        var uses = hero.FeaturesToBrowse
-            .OfType<ISpellCastingAffinityProvider>()
-            .Count(x => x.PreparedSpellModifier == PreparedSpellsModifier.SpellcastingAbilityBonus);
+        var providers = hero.FeaturesToBrowse.OfType<ISpellCastingAffinityProvider>().ToList();
+        // once for each feature that adds the ability modifier to the prepared spells
+        var uses = providers.Count(x => x.PreparedSpellModifier == PreparedSpellsModifier.SpellcastingAbilityBonus);
+        var classDefinition = repertoire.SpellCastingClass;
 
-        if (!RulesetCharacterHeroPatcher.ComputeMaxPreparedSpells_Patch.UsesTable(repertoire.SpellCastingClass))
+        // The 2024 tables (the mod's replacement of the game's method) add the table entry and the features'
+        // bonuses with no floor and without the modifier of their own, so everything but the modifier's share is
+        // what is left of the answer.
+        if (RulesetCharacterHeroPatcher.ComputeMaxPreparedSpells_Patch.UsesTable(classDefinition))
         {
-            uses++;
+            return LevelUpPreparationRules.Limit(limit - (modifierNow * uses), modifierAfter, uses, false);
         }
 
-        return limit + (gain * uses);
+        // the game's method answers 0, unfloored, for a list that isn't a class's prepared one
+        if (!classDefinition || repertoire.SpellCastingFeature.SpellReadyness != SpellReadyness.Prepared ||
+            !hero.ClassesAndLevels.TryGetValue(classDefinition, out var classLevel))
+        {
+            return limit;
+        }
+
+        // The game's own sum (IL_0024-00e7): the modifier once, the class level or half of it by the feature's
+        // preparation count, then each feature's proficiency bonus or modifier.
+        var fixedPart = repertoire.SpellCastingFeature.SpellPreparationCount switch
+        {
+            SpellPreparationCount.AbilityBonusPlusLevel => classLevel,
+            SpellPreparationCount.AbilityBonusPlusHalfLevel => classLevel / 2,
+            _ => 0
+        };
+
+        fixedPart += providers.Count(x => x.PreparedSpellModifier == PreparedSpellsModifier.ProficiencyBonus) *
+                     hero.TryGetAttributeValue(AttributeDefinitions.ProficiencyBonus);
+
+        return LevelUpPreparationRules.Limit(fixedPart, modifierAfter, uses + 1, true);
     }
 
     // What the feats chosen in this level-up will add to an ability score once they are trained.
@@ -122,6 +146,15 @@ internal static class LevelUpPreparationContext
             .Sum(x => x.ModifierValue);
     }
 
+    // The highest spell level a list prepares: the one its own class level casts. The plain property can't be read
+    // for this: the mod patches it to answer, for a multiclass caster, the level of the slots all its classes share
+    // (MaxSpellLevelOfSpellCastingLevel_Getter_Patch), which is higher than what each class may prepare (a Cleric 2
+    // / Wizard 3 shares level 3 slots while its Cleric list stops at level 1 spells).
+    private static int RankCeiling(RulesetSpellRepertoire repertoire)
+    {
+        return SharedSpellsContext.MaxSpellLevelOfSpellCastingLevel(repertoire);
+    }
+
     // The leveled spells a list can prepare by choice or always holds, up to the highest spell level its own class
     // level casts: the class list's (within the feature's schools) for a whole list caster, the spells scribed in
     // the carried spellbooks for a spellbook caster. Mirrors what the game's preparation screen offers
@@ -131,7 +164,7 @@ internal static class LevelUpPreparationContext
         RulesetSpellRepertoire repertoire, IEnumerable<SpellDefinition> pendingScribed = null)
     {
         var feature = repertoire.SpellCastingFeature;
-        var ceiling = repertoire.MaxSpellLevelOfSpellCastingLevel;
+        var ceiling = RankCeiling(repertoire);
         var result = new List<SpellDefinition>();
 
         if (feature.SpellKnowledge == SpellKnowledge.Spellbook)
@@ -290,28 +323,47 @@ internal static class LevelUpPreparationContext
 
         preview.maxPreparedSpells = limit;
 
-        var ceiling = preview.MaxSpellLevelOfSpellCastingLevel;
+        var ceiling = RankCeiling(preview);
         var mandatory = preview.AutoPreparedSpells
             .Where(x => x && x.SpellLevel >= 1)
             .Distinct()
             .ToList();
+        var eligible = EligibleSpells(
+            preview, isLevelledClass ? PendingScribedSpells(hero, classDefinition, preview) : null);
+        // everything the finished list will be able to prepare by choice, whatever this computer may show
+        var preparable = eligible.Where(x => !mandatory.Contains(x)).ToList();
         // Spells of a content pack this computer doesn't have are not offered, as on the game's preparation screen.
         // (ApplyChoices doesn't look at content packs: what it keeps must not depend on the computer.)
         var platform = ServiceRepository.GetService<IGamingPlatformService>();
-        var eligible = EligibleSpells(preview, isLevelledClass ? PendingScribedSpells(hero, classDefinition) : null)
+        var shown = eligible
             .Where(x => platform == null || platform.IsContentPackAvailable(x.ContentPack))
             .ToList();
-        var ordinary = eligible.Where(x => !mandatory.Contains(x)).ToList();
-        var start = live == null ? [] : live.PreparedSpells.Where(ordinary.Contains).Distinct().ToList();
+        var ordinary = shown.Where(x => !mandatory.Contains(x)).ToList();
+        var prepared = live == null
+            ? []
+            : live.PreparedSpells.Where(x => x && !mandatory.Contains(x)).Distinct().ToList();
+        // Prepared spells the step doesn't show but which stay prepared, each holding a slot of the limit:
+        // - hidden: preparable, but of a content pack this computer lacks (the hero's owner may have it, or the
+        //   save came from a computer that does). ApplyChoices replaces the list's preparable spells with the
+        //   choice, so the choice has to name these for them to survive (SendChoices puts them in);
+        // - kept aside: not preparable any more (scribed in a spellbook the hero no longer carries, or prepared
+        //   through another feature). ApplyChoices leaves these in place by itself and takes their slots off the
+        //   limit; the same deduction is made here so the step never offers a slot that isn't there.
+        var hidden = prepared.Where(x => preparable.Contains(x) && !ordinary.Contains(x)).ToList();
+        var occupied = hidden.Count + prepared.Count(x => !preparable.Contains(x));
+        // how many spells the step itself may hold
+        var room = LevelUpPreparationRules.StageLimit(limit, occupied);
+        var start = prepared.Where(ordinary.Contains).ToList();
 
-        if (start.Count > limit)
+        if (start.Count > room)
         {
-            start.RemoveRange(limit, start.Count - limit);
+            start.RemoveRange(room, start.Count - room);
         }
 
         transaction.LimitsBefore.TryGetValue(feature.Name, out var limitBefore);
 
-        var required = LevelUpPreparationRules.RequiredCount(limitBefore, limit, start.Count, ordinary.Count);
+        var required = LevelUpPreparationRules.RequiredCount(
+            limitBefore, limit, start.Count, ordinary.Count, occupied);
 
         if (required <= start.Count)
         {
@@ -337,7 +389,7 @@ internal static class LevelUpPreparationContext
                 selection.Select(x => x.Name),
                 ordinary.Select(x => x.Name).ToList(),
                 mandatory.Select(x => x.Name).ToList(),
-                limit,
+                room,
                 droppedNames);
             var kept = selection.Where(x => names.Contains(x.Name)).Distinct().ToList();
 
@@ -345,7 +397,7 @@ internal static class LevelUpPreparationContext
             selection.Clear();
             selection.AddRange(kept);
             // a spell that is back (the earlier stage was changed again) is no longer reported
-            dropped.RemoveAll(x => ordinary.Contains(x) && selection.Count < limit);
+            dropped.RemoveAll(x => ordinary.Contains(x) && selection.Count < room);
         }
         else
         {
@@ -358,49 +410,73 @@ internal static class LevelUpPreparationContext
             Feature = feature,
             Class = classDefinition,
             Preview = preview,
-            Limit = limit,
+            Limit = room,
             Required = required,
             RankCeiling = ceiling,
             // always prepared spells the class list doesn't hold (a domain's) are shown with the others
-            Spells = [.. eligible.Union(mandatory.Where(x => x.SpellLevel <= ceiling))],
+            Spells = [.. shown.Union(mandatory.Where(x => x.SpellLevel <= ceiling))],
             Mandatory = mandatory,
+            Hidden = hidden,
             Start = start,
             Selection = selection,
             Dropped = dropped
         };
     }
 
-    // The spells a spellbook caster chose in this level-up, which FinalizeCharacter scribes: the class's and the
-    // subclass's own spell pools (GrantCantripsAndSpellsByTag) and the two Wizard school pools the mod grants in its
-    // FinalizeCharacter postfix. Pools with an extra spells tag (feats, invocations) use other keys and are known
-    // without being scribed.
-    private static IEnumerable<SpellDefinition> PendingScribedSpells(
-        RulesetCharacterHero hero, CharacterClassDefinition classDefinition)
+    // The spells a spellbook caster chose in this level-up that FinalizeCharacter will scribe, in the order it
+    // grants them: the class's own spell pool, then the subclass's (GrantCantripsAndSpellsByTag, IL_0640 and
+    // IL_0691), then the two Wizard school pools the mod grants in its FinalizeCharacter postfix. Pools with an
+    // extra spells tag (feats, invocations) use other keys and are known without being scribed.
+    // A chosen spell is only scribed if a carried spellbook has room for it when its turn comes
+    // (RulesetSpellRepertoire.GrantSpell IL_0046-0092 asks each book's CanScribeSpell and gives up silently);
+    // the level-up's own spell stage checks each pool against the books separately, so several pools together
+    // can ask for more pages than there are. The ones that won't fit are left out here
+    // (LevelUpPreparationRules.Scribed), as the finished list couldn't prepare them.
+    // preview: the stand-in spell list, read for the hero's inventory and the name its books are sorted by
+    private static List<SpellDefinition> PendingScribedSpells(
+        RulesetCharacterHero hero, CharacterClassDefinition classDefinition, RulesetSpellRepertoire preview)
     {
         var buildingData = hero.GetHeroBuildingData();
 
-        if (buildingData == null)
+        if (buildingData == null || preview.CharacterInventory == null)
         {
             return [];
         }
 
         var classLevel = LevelUpHelper.GetSelectedClassLevel(hero);
         var classTag = AttributeDefinitions.GetClassTag(classDefinition, classLevel);
-        var keys = new List<string>
-        {
-            classTag, classTag + WizardAbjuration.SpellTag, classTag + WizardEvocation.SpellTag
-        };
+        var keys = new List<string> { classTag };
 
         if (hero.ClassesAndSubclasses.TryGetValue(classDefinition, out var subclass) && subclass)
         {
             keys.Add(AttributeDefinitions.GetSubclassTag(classDefinition, classLevel, subclass));
         }
 
-        return keys
+        keys.Add(classTag + WizardAbjuration.SpellTag);
+        keys.Add(classTag + WizardEvocation.SpellTag);
+
+        var pending = keys
+            .Distinct()
             .Where(buildingData.AcquiredSpells.ContainsKey)
             .SelectMany(x => buildingData.AcquiredSpells[x])
             .Where(x => x)
             .ToList();
+        var books = new List<RulesetItemSpellbook>();
+
+        preview.CharacterInventory.BrowseAllCarriedItems(books);
+
+        var settings = ServiceRepository.GetService<IGameSettingsService>();
+        // the game's book order puts the caster's own books first, then other owners', then unowned ones
+        // (RulesetSpellRepertoire.Compare)
+        var scribed = LevelUpPreparationRules.Scribed(
+            books.Select(x => new KeyValuePair<int, int>(
+                string.IsNullOrEmpty(x.OwnerName) ? 2 : x.OwnerName == preview.CharacterName ? 0 : 1,
+                x.RemainingPages)).ToList(),
+            pending.Select(x => new KeyValuePair<string, int>(x.Name, x.SpellLevel)),
+            settings == null || settings.SpellbookPagesConstraint);
+
+        // a spell picked in two pools is asked for twice; it is offered once either was scribed
+        return pending.Where(x => scribed.Contains(x.Name)).Distinct().ToList();
     }
 
     // The step's Auto button: fills the step's free slots from its own spells, limit and always prepared spells,
@@ -454,9 +530,14 @@ internal static class LevelUpPreparationContext
             return;
         }
 
+        // Each list's choice also names the prepared spells its step hid from this computer's player (a content
+        // pack this computer lacks): every computer, this one included, replaces the list's preparable spells
+        // with what is named, whatever content it has itself, so a spell left out would be unprepared.
         var lists = BuildSteps(hero)
             .Select(x => new KeyValuePair<string, List<string>>(
-                x.Feature.Name, x.Selection.Select(spell => spell.Name).ToList()))
+                x.Feature.Name,
+                LevelUpPreparationRules.Payload(
+                    x.Hidden.Select(spell => spell.Name), x.Selection.Select(spell => spell.Name))))
             .ToList();
 
         // the same test the screen's finalize goes by: when its command service is the network one, the finalize
@@ -491,12 +572,27 @@ internal static class LevelUpPreparationContext
 
     private static IEnumerator ReceiveAsync(NetworkingManager networking, long heroGuid, string text)
     {
+        // Without the choices this computer finalizes the hero with the game's own fill. The two ways to get
+        // here differ in what that means for the other computers:
+        // - text that can't be read is the same text everywhere, so every computer ignores the command and all of
+        //   them run the game's fill alike;
+        // - a hero this computer can't find says nothing about the others: they may have found it and applied the
+        //   choices, and then this computer's prepared spells differ from theirs. Nothing here can detect or
+        //   repair that; the log line names the case so a later desync can be traced to it.
+        if (!LevelUpPreparationRules.TryDecode(text, out var lists))
+        {
+            Main.Error($"[LevelUpPrepare] command for hero {heroGuid} ignored: text unreadable " +
+                       "(the same on every computer; the game fills the free prepared spell slots)");
+
+            yield break;
+        }
+
         var hero = networking.GetEntityFromGuid<RulesetCharacterHero>(heroGuid, false);
 
-        if (hero == null || !LevelUpPreparationRules.TryDecode(text, out var lists))
+        if (hero == null)
         {
-            // the same on every computer, so the game's own fill then runs on all of them
-            Main.Error($"[LevelUpPrepare] command for hero {heroGuid} ignored: hero not found or text unreadable");
+            Main.Error($"[LevelUpPrepare] command for hero {heroGuid} ignored: hero not found on this computer " +
+                       "(other computers may have applied it; this one's prepared spells can differ from theirs)");
 
             yield break;
         }
@@ -588,7 +684,10 @@ internal static class LevelUpPreparationContext
             var eligible = EligibleSpells(repertoire).Where(x => !mandatory.Contains(x)).ToList();
             // Prepared spells this stage never offers (none by the game's own rules; a list could hold one through
             // another feature, or a spell of a spellbook no longer carried) stay as they are, as the game leaves
-            // them, and count against the limit as they do on the preparation screen.
+            // them, and count against the limit as they do on the preparation screen. The step took the same
+            // slots off its own limit (BuildStep), so a choice made there fits here.
+            // A prepared spell the levelling computer hid for lack of its content pack is preparable here, so
+            // it is kept only because the choice names it (SendChoices), first in the list, ahead of any cut.
             var others = repertoire.PreparedSpells
                 .Where(x => x && !eligible.Contains(x) && !mandatory.Contains(x))
                 .Distinct()
@@ -620,7 +719,11 @@ internal static class LevelUpPreparationContext
         internal List<SpellDefinition> Dropped;
         internal FeatureDefinitionCastSpell Feature;
 
-        // how many ordinary spells the list may hold after the level-up
+        // prepared spells of a content pack this computer lacks: not shown, kept prepared, sent with the choice
+        internal List<SpellDefinition> Hidden;
+
+        // how many ordinary spells the step may hold: the list's limit after the level-up, less the prepared
+        // spells that stay without being part of the step (Hidden, and ones the list can no longer prepare)
         internal int Limit;
 
         // the always prepared spells after the level-up; they can't be unchosen and take no slot

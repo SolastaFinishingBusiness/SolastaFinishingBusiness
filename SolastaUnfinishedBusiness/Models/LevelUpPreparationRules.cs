@@ -15,28 +15,136 @@ internal static class LevelUpPreparationRules
     // command, like the mod's other commands)
     internal const string Marker = "UbLevelUpPrepare:";
 
+    // A list's limit from its parts, as the game adds them up (RulesetCharacterHero.ComputeMaxPreparedSpells): the
+    // spellcasting ability's modifier, once for each time it counts, on top of everything else. The game's own
+    // formula then answers at least 1, and it does so after the sum, so a negative modifier can hold the limit at 1
+    // while the sum underneath is lower: a rise of the modifier only shows once the sum passes 1. That is why a
+    // limit after an ability increase is worked out from the parts here and never by adding to a limit already
+    // floored.
+    // fixedPart: what doesn't depend on the ability (the class level's share or table entry, proficiency bonuses)
+    // abilityUses: how many times the modifier counts
+    // flooredAtOne: true for the game's own formula; false when the limit is read from the 2024 tables, which the
+    // mod returns as summed
+    internal static int Limit(int fixedPart, int abilityModifier, int abilityUses, bool flooredAtOne)
+    {
+        var total = fixedPart + (abilityModifier * abilityUses);
+
+        return flooredAtOne ? Math.Max(1, total) : total;
+    }
+
+    // How many ordinary spells a step may hold: the list's limit less the slots taken by prepared spells the step
+    // can't show or change (see RequiredCount's occupied).
+    internal static int StageLimit(int limit, int occupied)
+    {
+        return Math.Max(0, limit - occupied);
+    }
+
     // How many ordinary spells a list must hold before the level-up may finish: the ones it keeps plus one for each
-    // slot the level-up adds, never more than its new limit or than there are spells to choose. 0 when the limit
+    // slot the level-up adds, never more than the step may hold or than there are spells to choose. 0 when the limit
     // didn't rise, as such a list gets no step.
     // limitBefore: the limit before the level-up (0 for a list the level-up creates)
     // kept: the ordinary spells already prepared that stay available
     // eligible: every ordinary spell the list could prepare after the level-up
-    internal static int RequiredCount(int limitBefore, int limitAfter, int kept, int eligible)
+    // occupied: prepared spells that stay prepared without being part of the step (a spell of a spellbook no longer
+    // carried, a spell of a content pack this computer lacks); each holds one slot of both limits, so the rise is
+    // the same and only the room for chosen spells shrinks
+    internal static int RequiredCount(int limitBefore, int limitAfter, int kept, int eligible, int occupied = 0)
     {
         if (limitAfter <= limitBefore)
         {
             return 0;
         }
 
-        var required = Math.Min(limitAfter, kept + (limitAfter - limitBefore));
+        var required = Math.Min(StageLimit(limitAfter, occupied), kept + (limitAfter - limitBefore));
 
         return Math.Max(0, Math.Min(required, eligible));
     }
 
     // A list gets a step when its limit rose and a new slot can actually be filled.
-    internal static bool HasStep(int limitBefore, int limitAfter, int kept, int eligible)
+    internal static bool HasStep(int limitBefore, int limitAfter, int kept, int eligible, int occupied = 0)
     {
-        return RequiredCount(limitBefore, limitAfter, kept, eligible) > kept;
+        return RequiredCount(limitBefore, limitAfter, kept, eligible, occupied) > kept;
+    }
+
+    // Which of a spellbook caster's pending spells the game will scribe when the level-up is finalized, in the
+    // order given. Mirrors RulesetSpellRepertoire.GrantSpell: for each spell the carried spellbooks are sorted
+    // again (the caster's own first, then another owner's, then unowned; fewer pages left first within each) and
+    // the first one with as many pages left as the spell's level takes it and loses that many pages; a spell no
+    // book has room for is not scribed, without any message. Books equal in owner and pages are interchangeable,
+    // so the outcome doesn't depend on how the game's sort orders them.
+    // books: owner rank (0 the caster's own, 1 another owner's, 2 unowned) and pages left, one entry per book
+    // spells: name and spell level, in the order the game grants them
+    // pagesCount: the game's "spellbook pages" difficulty setting; off, any book takes any spell
+    internal static List<string> Scribed(
+        IReadOnlyList<KeyValuePair<int, int>> books,
+        IEnumerable<KeyValuePair<string, int>> spells,
+        bool pagesCount)
+    {
+        var result = new List<string>();
+        var ranks = new List<int>();
+        var pages = new List<int>();
+
+        foreach (var book in books)
+        {
+            ranks.Add(book.Key);
+            pages.Add(book.Value);
+        }
+
+        foreach (var spell in spells)
+        {
+            var chosen = -1;
+
+            // the first book in the game's order that takes the spell: the lowest (rank, pages) among those with
+            // room, since the books before it in that order were refused
+            for (var i = 0; i < pages.Count; i++)
+            {
+                if (pagesCount && spell.Value > pages[i])
+                {
+                    continue;
+                }
+
+                if (chosen < 0 || ranks[i] < ranks[chosen] || (ranks[i] == ranks[chosen] && pages[i] < pages[chosen]))
+                {
+                    chosen = i;
+                }
+            }
+
+            if (chosen < 0)
+            {
+                continue;
+            }
+
+            pages[chosen] -= spell.Value;
+            result.Add(spell.Key);
+        }
+
+        return result;
+    }
+
+    // The spells sent for a list: first the prepared spells the levelling computer hides from its own player (a
+    // content pack it lacks) and therefore must name for them to stay prepared, then the step's selection. Hidden
+    // ones come first so that Rebuild, which cuts from the end, never drops them for the selection.
+    internal static List<string> Payload(IEnumerable<string> hidden, IEnumerable<string> selection)
+    {
+        var result = new List<string>();
+
+        foreach (var spell in hidden)
+        {
+            if (!result.Contains(spell))
+            {
+                result.Add(spell);
+            }
+        }
+
+        foreach (var spell in selection)
+        {
+            if (!result.Contains(spell))
+            {
+                result.Add(spell);
+            }
+        }
+
+        return result;
     }
 
     // Rebuilds a list of ordinary spells against what is available now: the source's order is kept, a spell that

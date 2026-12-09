@@ -107,4 +107,79 @@ Check(!TryDecode("A=Bless;A=Bane", out _), "a list named twice is refused");
 Check(!TryDecode("A=Bless,,Bane", out _), "an empty spell name is refused");
 Check(!TryDecode("A=Bless;", out _), "a trailing separator is refused");
 
+// A list's limit from its parts, with the game's floor of 1 applied after the sum
+Check(Limit(2, -2, 1, true) == 1 && Limit(2, -1, 1, true) == 1,
+    "2014 Paladin 4, Charisma 7 to 8: the sum goes from 0 to 1 and the limit stays 1, no new slot");
+Check(Limit(2, -1, 1, true) == 1 && Limit(2, 0, 1, true) == 2,
+    "the same Paladin from Charisma 9 to 10: the sum passes 1 and the limit rises");
+Check(Limit(1, -3, 1, true) == 1 && Limit(1, -1, 1, true) == 1, "a sum still below 1 after the rise stays at 1");
+Check(Limit(5, 3, 1, true) == 8 && Limit(5, 4, 1, true) == 9, "an unfloored limit rises with the modifier");
+Check(Limit(5, 3, 2, true) == 11 && Limit(5, 4, 2, true) == 13,
+    "a feature that adds the modifier again doubles the rise");
+Check(Limit(4, -1, 1, false) == 3 && Limit(4, 0, 1, false) == 4 && Limit(0, -2, 1, false) == -2,
+    "the 2024 tables are summed without a floor");
+Check(Limit(6, 3, 0, false) == 6, "a table limit with no feature adding the modifier ignores it");
+Check(!HasStep(Limit(2, -2, 1, true), Limit(2, -1, 1, true), 1, 30),
+    "a rise hidden under the floor gives no step");
+
+// Prepared spells that stay without being part of the step hold their slots
+Check(StageLimit(7, 1) == 6 && StageLimit(7, 0) == 7 && StageLimit(2, 5) == 0, "the step's own limit");
+Check(RequiredCount(6, 7, 5, 30, 1) == 6 && HasStep(6, 7, 5, 30, 1),
+    "a full list with one spell kept aside still needs exactly its one new slot filled");
+Check(Auto(["A1", "B1", "C1", "D1", "E1"], StageLimit(7, 1), [4, 3, 2], ranks, none).Count == 1,
+    "Auto adds one spell there, not the two the whole limit would allow");
+Check(Auto(["A1", "B1", "C1", "D1", "E1"], 7, [4, 3, 2], ranks, none).Count == 2,
+    "(the whole limit would have promised two, one more than can be kept)");
+Check(RequiredCount(6, 7, 4, 30, 1) == 5, "an earlier vacancy stays optional beside a spell kept aside");
+Check(RequiredCount(6, 8, 5, 30, 1) == 7 && RequiredCount(6, 8, 5, 30, 3) == 5 && !HasStep(6, 8, 5, 30, 3),
+    "the requirement stops at the room left, and no room for a new spell gives no step");
+Check(RequiredCount(6, 6, 5, 30, 1) == 0, "an unchanged limit still gives no step");
+Check(RequiredCount(1, 3, 0, 30, 4) == 0 && !HasStep(1, 3, 0, 30, 4), "more kept aside than the limit leaves no step");
+Check(RequiredCount(5, 6, 5, 30, 0) == RequiredCount(5, 6, 5, 30), "nothing kept aside changes nothing");
+
+// Which pending spells the carried spellbooks take (name and spell level; books as owner rank and pages left)
+List<KeyValuePair<int, int>> Books(params (int rank, int pages)[] books) =>
+    books.Select(x => new KeyValuePair<int, int>(x.rank, x.pages)).ToList();
+List<KeyValuePair<string, int>> Picks(params (string name, int level)[] picks) =>
+    picks.Select(x => new KeyValuePair<string, int>(x.name, x.level)).ToList();
+
+Check(Same(Scribed(Books((0, 10)), Picks(("Fly", 3), ("Haste", 3)), true), "Fly", "Haste"),
+    "a book with room takes every pick");
+Check(Same(Scribed(Books((0, 5)), Picks(("Fly", 3), ("Haste", 3)), true), "Fly"),
+    "the second pick doesn't fit once the first took its pages");
+Check(Same(Scribed(Books((0, 6)), Picks(("Fly", 3), ("Haste", 3), ("Blur", 2)), true), "Fly", "Haste"),
+    "a school pool's pick after the class pool finds the book full");
+Check(Same(Scribed(Books((0, 4)), Picks(("Fly", 3), ("Haste", 3), ("Sleep", 1)), true), "Fly", "Sleep"),
+    "a later, smaller spell still fits where a bigger one didn't");
+Check(Same(Scribed(Books((0, 2), (2, 10)), Picks(("Fly", 3), ("Sleep", 1)), true), "Fly", "Sleep"),
+    "a spell the first book can't take goes to the next");
+Check(Same(Scribed(Books((2, 3), (0, 3)), Picks(("Fly", 3), ("Haste", 3), ("Slow", 3)), true), "Fly", "Haste"),
+    "two books are filled one after the other, whatever order they are listed in");
+Check(Same(Scribed(Books((0, 8), (0, 3)), Picks(("Fly", 3), ("Sleep", 1), ("Wall", 5), ("Slow", 3)), true),
+        "Fly", "Sleep", "Wall"),
+    "the book with fewer pages left is filled first, and the last pick finds neither book with room");
+Check(Same(Scribed(Books((1, 3), (0, 9)), Picks(("Fly", 3), ("Wall", 5), ("Sleep", 1), ("Slow", 3)), true),
+        "Fly", "Wall", "Sleep", "Slow"),
+    "the caster's own book comes before another owner's, even with more pages left");
+Check(Scribed(Books(), Picks(("Fly", 3)), true).Count == 0 && Scribed(Books(), Picks(("Fly", 3)), false).Count == 0,
+    "no spellbook scribes nothing, pages counted or not");
+Check(Same(Scribed(Books((0, 0)), Picks(("Fly", 3), ("Haste", 3)), false), "Fly", "Haste"),
+    "with the pages setting off a full book takes everything");
+Check(Scribed(Books((0, 2)), Picks(("Fly", 3), ("Haste", 3)), true).Count == 0, "no room at all scribes nothing");
+
+// The spells sent for a list, and what every computer makes of them
+Check(Same(Payload(["Dlc"], ["Bane", "Aid"]), "Dlc", "Bane", "Aid"), "hidden prepared spells are named first");
+Check(Same(Payload([], ["Bane", "Aid"]), "Bane", "Aid"), "nothing hidden sends the selection as it is");
+Check(Same(Payload(["Dlc", "Dlc"], ["Dlc", "Bane"]), "Dlc", "Bane"), "no spell is named twice");
+var withDlc = new HashSet<string> { "Bless", "Bane", "Aid", "Shield", "Sleep", "Dlc" };
+dropped.Clear();
+Check(Same(Rebuild(Payload(["Dlc"], ["Bane", "Aid"]), withDlc, mandatory, 3, dropped), "Dlc", "Bane", "Aid") &&
+      dropped.Count == 0, "a computer applying the choice keeps the hidden spell prepared");
+Check(Same(Rebuild(["Bane", "Aid"], withDlc, mandatory, 3, dropped), "Bane", "Aid"),
+    "(a choice that left it out would have unprepared it)");
+Check(Same(Rebuild(Payload(["Dlc"], ["Bane", "Aid", "Shield"]), withDlc, mandatory, 3, dropped), "Dlc", "Bane", "Aid") &&
+      Same(dropped, "Shield"), "a cut for the limit takes the selection's end, never the hidden spell");
+text = Encode([new("CastSpellCleric", Payload(["Dlc"], ["Bane"]))]);
+Check(TryDecode(text, out decoded) && Same(decoded[0].Value, "Dlc", "Bane"), "the hidden spell travels in the command");
+
 Console.WriteLine($"LevelUpPreparationChecks: {count} checks passed");
