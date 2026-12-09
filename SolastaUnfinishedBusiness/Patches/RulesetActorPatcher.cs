@@ -27,6 +27,20 @@ namespace SolastaUnfinishedBusiness.Patches;
 [UsedImplicitly]
 public static class RulesetActorPatcher
 {
+    //PATCH: a saving throw rolled by the game's own method counts for the lasting area panels like one rolled by
+    //the mod's replacement (RulesetActorExtensions.MyRollSavingThrow)
+    [HarmonyPatch(typeof(RulesetActor), nameof(RulesetActor.RollSavingThrow))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    // ReSharper disable once InconsistentNaming
+    public static class RollSavingThrow_Patch
+    {
+        [UsedImplicitly]
+        public static void Postfix(RulesetActor __instance)
+        {
+            LastingAreaReveals.OnSaveRolled(__instance);
+        }
+    }
     //PATCH: supports DieRollModifierDamageTypeDependent
     private static void EnumerateIDieRollModificationProvider(
         RulesetCharacter __instance,

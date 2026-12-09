@@ -5,12 +5,34 @@ using HarmonyLib;
 using JetBrains.Annotations;
 using SolastaUnfinishedBusiness.Api.GameExtensions;
 using SolastaUnfinishedBusiness.Api.Helpers;
+using SolastaUnfinishedBusiness.Models;
 
 namespace SolastaUnfinishedBusiness.Patches;
 
 [UsedImplicitly]
 public static class RulesetEffectPatcher
 {
+    //PATCH: lets the lasting area panels know which effect and target a saving throw roll belongs to (the roll
+    //itself is observed where the dice are thrown). The finalizer runs however the call ends, so a save call that
+    //throws doesn't stay recorded as running.
+    [HarmonyPatch(typeof(RulesetEffect), nameof(RulesetEffect.TryRollSavingThrow))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    // ReSharper disable once InconsistentNaming
+    public static class TryRollSavingThrow_Patch
+    {
+        [UsedImplicitly]
+        public static void Prefix(RulesetEffect __instance, RulesetActor target)
+        {
+            LastingAreaReveals.EnterSave(__instance, target);
+        }
+
+        [UsedImplicitly]
+        public static void Finalizer(RulesetEffect __instance)
+        {
+            LastingAreaReveals.ExitSave(__instance);
+        }
+    }
     //PATCH: supports Oath of Ancients / Oath of Dread level 20 powers
     [HarmonyPatch(typeof(RulesetEffect), nameof(RulesetEffect.ConditionSaveRerollRequested))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]

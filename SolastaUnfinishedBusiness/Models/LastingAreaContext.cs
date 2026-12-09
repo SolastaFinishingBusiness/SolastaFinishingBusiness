@@ -144,6 +144,7 @@ internal static class LastingAreaContext
     internal static void OnLocationUnloading()
     {
         _ready = false;
+        LastingAreaReveals.OnLocationUnloading();
         Clear();
     }
 
@@ -309,11 +310,18 @@ internal static class LastingAreaContext
     ///     any other gadget revealed (GameGadget.Revealed). An effect that names a source gadget which is not among
     ///     the location's gadgets (yet) stays hidden: without the gadget nothing says the party has found it.
     ///     Effects of spells and powers, and environment effects that name no source gadget, are always shown.
+    ///     A saving throw rolled against a trap's or gadget's area shows it too, found or not: the roll is in the
+    ///     game log, so the party knows something is there.
     /// </summary>
     internal static bool IsRevealed(Entry entry)
     {
         if (entry.Effect is not RulesetEffectEnvironment environmentEffect ||
             string.IsNullOrEmpty(environmentEffect.SourceGadgetUniqueNameId))
+        {
+            return true;
+        }
+
+        if (LastingAreaReveals.GadgetRevealedByRoll(environmentEffect))
         {
             return true;
         }
@@ -539,10 +547,16 @@ internal static class LastingAreaContext
     {
         topologyOnly = false;
 
-        if (effect.EntityImplementation is not GameLocationEffect)
-        {
-            return false;
-        }
+        return effect.EntityImplementation is GameLocationEffect && IsLastingArea(effect, out topologyOnly);
+    }
+
+    /// <summary>
+    ///     The part of <see cref="IsTracked" /> that depends on the effect's description alone, so it can be asked
+    ///     of an effect the game has not listed yet (one that is rolling its first saving throws).
+    /// </summary>
+    internal static bool IsLastingArea(RulesetEffect effect, out bool topologyOnly)
+    {
+        topologyOnly = false;
 
         var description = effect.EffectDescription;
 
@@ -577,6 +591,27 @@ internal static class LastingAreaContext
         topologyOnly = description.HasFormOfType(EffectForm.EffectFormType.Topology);
 
         return topologyOnly;
+    }
+
+    /// <summary>
+    ///     Whether the game lists this effect as a lasting area right now: it is tracked here already, or it is
+    ///     among the global active effects and would be tracked at the next tick.
+    /// </summary>
+    internal static bool IsListed(RulesetEffect effect)
+    {
+        if (effect == null)
+        {
+            return false;
+        }
+
+        if (Entries.ContainsKey(effect))
+        {
+            return true;
+        }
+
+        return IsTracked(effect, out _) &&
+               ServiceRepository.GetService<IGameLocationEnvironmentService>() is { } environmentService &&
+               environmentService.GlobalActiveEffects.Contains(effect);
     }
 
     /// <summary>The triggers on which the effect's forms are applied again; none for an area that only carries terrain.</summary>
@@ -1070,6 +1105,7 @@ internal static class LastingAreaContext
             try
             {
                 Tick();
+                LastingAreaReveals.Tick();
                 LastingAreaFill.Tick();
                 LastingAreaTooltip.Tick();
             }

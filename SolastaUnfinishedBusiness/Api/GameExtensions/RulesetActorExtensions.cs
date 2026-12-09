@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using JetBrains.Annotations;
 using SolastaUnfinishedBusiness.Interfaces;
+using SolastaUnfinishedBusiness.Models;
 using SolastaUnfinishedBusiness.Subclasses;
 using static RuleDefinitions;
 
@@ -80,6 +81,9 @@ internal static class RulesetActorExtensions
         ref int outcomeDelta,
         List<EffectForm> effectForms)
     {
+        //PATCH: this is where the mod rolls a saving throw; the lasting area panels learn of it here
+        LastingAreaReveals.OnSaveRolled(rulesetActorTarget);
+
         //PATCH: supports Oath of Ancients / Oath of Dread
         OnRollSavingThrowOath(rulesetActorCaster, rulesetActorTarget, sourceDefinition,
             OathOfAncients.ConditionElderChampionName,

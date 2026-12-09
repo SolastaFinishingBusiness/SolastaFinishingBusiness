@@ -1,5 +1,8 @@
+using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Text;
+using I2.Loc;
 using SolastaUnfinishedBusiness.Builders;
 using SolastaUnfinishedBusiness.Models;
 using SolastaUnfinishedBusiness.Patches;
@@ -9,10 +12,11 @@ using static RuleDefinitions;
 namespace SolastaUnfinishedBusiness.CustomUI;
 
 /// <summary>
-///     Builds the text rows that describe one lasting area in the hover tooltip and in the creature tooltip's
-///     "Area effects here" section: who cast it, who it affects, its terrain, when it triggers, its damage, the
-///     conditions it applies and its saving throw. Every value comes from the active effect itself; nothing is worked
-///     out for a particular target (resistances, a target's save bonus, effects the caster shapes around allies).
+///     Builds the text rows that describe one lasting area in its hover panel: who cast it, who it affects, its
+///     terrain, when it triggers, and one line for what it does to a creature in it (its damage and conditions,
+///     with the saving throw that halves or negates them). Every value comes from the active effect itself; nothing
+///     is worked out for a particular target (resistances, a target's save bonus, effects the caster shapes around
+///     allies).
 /// </summary>
 internal static class LastingAreaRows
 {
@@ -21,6 +25,7 @@ internal static class LastingAreaRows
 
     private static readonly StringBuilder Builder = new();
     private static readonly List<string> Parts = [];
+    private static readonly List<string> SaveParts = [];
     private static readonly List<FeatureDefinition> Features = [];
 
     /// <summary>
@@ -88,7 +93,13 @@ internal static class LastingAreaRows
         LastingAreaContext.TryGetCaster(effect, out var casterActor, out var caster);
 
         var casterCharacter = casterActor as RulesetCharacter;
-        var showSave = ongoing && LastingAreaNumbers.RollsSave(effect, description, casterCharacter);
+        // RulesetImplementationManager.TryRollSavingThrow rolls nothing for a target on the caster's side when the
+        // effect switches saves off for allies (IL_0151-0160): the forms then apply as if no save existed. The
+        // panels are read by the party, so an ally's such area is described without its save.
+        var noSaveForAllies = description.DisableSavingThrowOnAllies;
+        var showSave = ongoing &&
+                       LastingAreaNumbers.RollsSave(effect, description, casterCharacter) &&
+                       !(noSaveForAllies && casterActor is { Side: Side.Ally });
         var formsHarmful = false;
         var terrainHarmful = false;
 
@@ -96,7 +107,7 @@ internal static class LastingAreaRows
         Builder.Clear();
 
         // Cast by
-        var castBy = FormatCastBy(entry, casterActor, caster);
+        var castBy = FormatCastBy(entry, casterActor, caster, out var casterNamed);
 
         if (castBy != null)
         {
@@ -105,8 +116,6 @@ internal static class LastingAreaRows
 
         // gathered first: the Affects row, which comes before them, needs to know whether they are harmful
         string terrainRow = null;
-        string damageRow = null;
-        string appliesRow = null;
 
         Parts.Clear();
 
@@ -150,38 +159,21 @@ internal static class LastingAreaRows
             terrainRow = Gui.Format("UI/&LastingAreaTerrain", Join(Parts, "UI/&LastingAreaListJoin"));
         }
 
+        // The effect line: what a creature in the area takes or becomes, in form order, as the game applies the
+        // forms. A form that doesn't react to the save (or any form, when no save is rolled) happens whatever the
+        // roll and goes into the first list; a form a successful save halves or negates goes into the second,
+        // which follows the save's ability and difficulty class.
+        Parts.Clear();
+        SaveParts.Clear();
+
         if (ongoing)
         {
-            // Damage: one entry per damage form, in form order, as the game applies them
-            Parts.Clear();
-
             var firstDamage = true;
 
             foreach (var form in description.EffectForms)
             {
-                if (form.FormType != EffectForm.EffectFormType.Damage || form.DamageForm == null)
-                {
-                    continue;
-                }
+                string phrase;
 
-                formsHarmful = true;
-                damaging = true;
-
-                var text = LastingAreaNumbers.FormatDamage(effect, form, casterCharacter, ref firstDamage);
-
-                Parts.Add(WithSaveOutcome(text, form, showSave));
-            }
-
-            if (Parts.Count > 0)
-            {
-                damageRow = Gui.Format("UI/&LastingAreaDamage", Join(Parts, "UI/&LastingAreaDamageJoin"));
-            }
-
-            // Applies: conditions the effect adds to the creature in the area (not the ones it gives its caster)
-            Parts.Clear();
-
-            foreach (var form in description.EffectForms)
-            {
                 switch (form.FormType)
                 {
                     case EffectForm.EffectFormType.Motion:
@@ -189,47 +181,119 @@ internal static class LastingAreaRows
                         formsHarmful = true;
 
                         continue;
-                    case EffectForm.EffectFormType.Condition:
+                    case EffectForm.EffectFormType.Damage when form.DamageForm != null:
+                    {
+                        formsHarmful = true;
+                        damaging = true;
+
+                        var amount = LastingAreaNumbers.FormatDamage(
+                            effect, form, casterCharacter, ref firstDamage, out var damageType);
+
+                        phrase = damageType != null
+                            ? Gui.Format("UI/&LastingAreaTakeDamage", amount, LowerFirst(damageType))
+                            : Gui.Format("UI/&LastingAreaTakeAmount", amount);
+
+                        if (showSave && form.SavingThrowAffinity == EffectSavingThrowType.HalfDamage)
+                        {
+                            phrase = Gui.Format("UI/&LastingAreaHalfOnSave", phrase);
+                        }
+
                         break;
+                    }
+                    case EffectForm.EffectFormType.Condition:
+                    {
+                        // conditions the effect adds to the creature in the area (not the ones it gives its caster)
+                        var conditionForm = form.ConditionForm;
+
+                        if (conditionForm == null ||
+                            conditionForm.Operation != ConditionForm.ConditionOperation.Add ||
+                            conditionForm.ApplyToSelf ||
+                            conditionForm.ForceOnSelf ||
+                            !conditionForm.ConditionDefinition)
+                        {
+                            continue;
+                        }
+
+                        var condition = conditionForm.ConditionDefinition;
+
+                        formsHarmful |= condition.ConditionType == ConditionType.Detrimental;
+
+                        // conditions without a shown name are internal markers
+                        if (condition.GuiPresentation == null ||
+                            condition.GuiPresentation.Hidden ||
+                            string.IsNullOrEmpty(condition.GuiPresentation.Title) ||
+                            condition.GuiPresentation.Title == GuiPresentationBuilder.EmptyString)
+                        {
+                            continue;
+                        }
+
+                        if (condition.Name == ConditionProne || condition.IsSubtypeOf(ConditionProne))
+                        {
+                            phrase = Gui.Localize("UI/&LastingAreaFallProne");
+                        }
+                        else
+                        {
+                            var name = condition.FormatTitle();
+
+                            if (string.IsNullOrEmpty(name))
+                            {
+                                continue;
+                            }
+
+                            phrase = Gui.Format("UI/&LastingAreaBecome", LowerFirst(name));
+                        }
+
+                        break;
+                    }
                     default:
                         continue;
                 }
 
-                var conditionForm = form.ConditionForm;
+                var list = showSave && form.SavingThrowAffinity != EffectSavingThrowType.None ? SaveParts : Parts;
 
-                if (conditionForm == null ||
-                    conditionForm.Operation != ConditionForm.ConditionOperation.Add ||
-                    conditionForm.ApplyToSelf ||
-                    conditionForm.ForceOnSelf ||
-                    !conditionForm.ConditionDefinition)
+                if (!list.Contains(phrase))
                 {
-                    continue;
-                }
-
-                var condition = conditionForm.ConditionDefinition;
-
-                formsHarmful |= condition.ConditionType == ConditionType.Detrimental;
-
-                // conditions without a shown name are internal markers
-                if (condition.GuiPresentation == null ||
-                    condition.GuiPresentation.Hidden ||
-                    string.IsNullOrEmpty(condition.GuiPresentation.Title) ||
-                    condition.GuiPresentation.Title == GuiPresentationBuilder.EmptyString)
-                {
-                    continue;
-                }
-
-                var name = condition.FormatTitle();
-
-                if (!string.IsNullOrEmpty(name))
-                {
-                    Parts.Add(WithSaveOutcome(name, form, showSave));
+                    list.Add(phrase);
                 }
             }
+        }
 
-            if (Parts.Count > 0)
+        var effectLine = Parts.Count > 0 ? JoinWithAnd(Parts) : null;
+
+        if (showSave)
+        {
+            LastingAreaNumbers.ResolveSave(
+                effect, description, casterCharacter, out var ability, out var saveDc, out var dcCertain);
+
+            if (!string.IsNullOrEmpty(ability))
             {
-                appliesRow = Gui.Format("UI/&LastingAreaApplies", Join(Parts, "UI/&LastingAreaListJoin"));
+                var abilityName = ShortAbilityName(ability);
+                var showDc = dcCertain && LastingAreaReveals.KnowsSaveDc(entry, casterActor, caster, casterNamed);
+                string saveClause;
+
+                if (SaveParts.Count > 0)
+                {
+                    var outcome = JoinWithAnd(SaveParts);
+
+                    saveClause = showDc
+                        ? Gui.Format("UI/&LastingAreaSaveOrDc", saveDc.ToString(), abilityName, outcome)
+                        : Gui.Format("UI/&LastingAreaSaveOr", abilityName, outcome);
+                }
+                else
+                {
+                    saveClause = showDc
+                        ? Gui.Format("UI/&LastingAreaSaveOnlyDc", saveDc.ToString(), abilityName)
+                        : Gui.Format("UI/&LastingAreaSaveOnly", abilityName);
+                }
+
+                if (noSaveForAllies)
+                {
+                    saveClause = Gui.Format("UI/&LastingAreaNoSaveForAllies", saveClause);
+                }
+
+                effectLine = effectLine != null
+                    ? Gui.Format("UI/&LastingAreaClauseJoin", effectLine, saveClause)
+                    : saveClause;
             }
         }
 
@@ -261,67 +325,83 @@ internal static class LastingAreaRows
             AppendRow(Gui.Format("UI/&LastingAreaTrigger", Join(Parts, "UI/&LastingAreaListJoin")));
         }
 
-        if (damageRow != null)
+        if (!string.IsNullOrEmpty(effectLine))
         {
-            AppendRow(damageRow);
-        }
-
-        if (appliesRow != null)
-        {
-            AppendRow(appliesRow);
-        }
-
-        if (showSave)
-        {
-            LastingAreaNumbers.ResolveSave(effect, description, casterCharacter, out var ability, out var saveDc);
-
-            if (!string.IsNullOrEmpty(ability))
-            {
-                AppendRow(Gui.Format("UI/&LastingAreaSaveNoOutcome", Gui.FormatAbilityScoreLong(ability),
-                    saveDc.ToString()));
-            }
+            AppendRow(UpperFirst(effectLine));
         }
 
         Parts.Clear();
+        SaveParts.Clear();
 
         return Builder.ToString();
     }
 
     // "Cast by": the caster's name when the party knows who and where they are, "???" otherwise. An effect from a
     // trap or other gadget (RulesetEffectEnvironment) has no caster to name, so it returns null and the row is left
-    // out.
+    // out. "named" says whether the row shows the caster's real name.
     private static string FormatCastBy(
-        LastingAreaContext.Entry entry, RulesetActor casterActor, GameLocationCharacter caster)
+        LastingAreaContext.Entry entry, RulesetActor casterActor, GameLocationCharacter caster, out bool named)
     {
+        named = false;
+
         if (entry.Effect is RulesetEffectEnvironment)
         {
             return null;
         }
 
-        var known = false;
-
         if (caster != null && casterActor != null)
         {
             var characterService = ServiceRepository.GetService<IGameLocationCharacterService>();
 
-            known = casterActor.Side == Side.Ally ||
+            named = casterActor.Side == Side.Ally ||
                     (characterService != null && characterService.PartyHasCharacter(caster, true, true)) ||
                     caster.PositionKnownToTheParty;
         }
 
-        return known ? caster.Name : Gui.Localize("UI/&LastingAreaUnknownCaster");
+        return named ? caster.Name : Gui.Localize("UI/&LastingAreaUnknownCaster");
     }
 
-    // adds how a successful save changes this form, when the effect rolls a save and the form reacts to it
-    private static string WithSaveOutcome(string text, EffectForm form, bool showSave)
+    // The three-letter name of an ability (the game's Attribute/&...Title terms, which every language has).
+    private static string ShortAbilityName(string ability)
     {
-        if (!showSave || form.SavingThrowAffinity == EffectSavingThrowType.None)
+        return DatabaseRepository.GetDatabase<SmartAttributeDefinition>().TryGetElement(ability, out var attribute) &&
+               attribute.GuiPresentation != null &&
+               !string.IsNullOrEmpty(attribute.GuiPresentation.Title)
+            ? Gui.Localize(attribute.GuiPresentation.Title)
+            : ability;
+    }
+
+    // A damage type's or condition's title starts with a capital; inside a sentence it reads as a common word.
+    // German writes nouns with a capital anywhere, so its titles stay as they are.
+    private static string LowerFirst(string text)
+    {
+        if (string.IsNullOrEmpty(text) ||
+            !char.IsUpper(text[0]) ||
+            (LocalizationManager.CurrentLanguageCode ?? string.Empty).StartsWith("de", StringComparison.Ordinal))
         {
             return text;
         }
 
-        return Gui.Format("UI/&LastingAreaFormOutcome", text,
-            Gui.FormatSavingThrowAffinity(form.SavingThrowAffinity, false));
+        return char.ToLower(text[0], CultureInfo.CurrentCulture) + text.Substring(1);
+    }
+
+    private static string UpperFirst(string text)
+    {
+        return char.IsLower(text[0]) ? char.ToUpper(text[0], CultureInfo.CurrentCulture) + text.Substring(1) : text;
+    }
+
+    // "a", "a and b", "a, b and c": commas between all but the last two, which the "and" term joins
+    private static string JoinWithAnd(List<string> parts)
+    {
+        var joined = parts[0];
+
+        for (var i = 1; i < parts.Count; i++)
+        {
+            joined = Gui.Format(i == parts.Count - 1 ? "UI/&LastingAreaAndJoin" : "UI/&LastingAreaListJoin",
+                joined, parts[i]);
+        }
+
+        return joined;
     }
 
     private static void AddTrigger(RecurrentEffect triggers, RecurrentEffect trigger, string term)
@@ -359,7 +439,8 @@ internal static class LastingAreaRows
     internal static class LastingAreaNumbers
     {
         /// <summary>
-        ///     One damage form as "dice + bonus, type", following RulesetImplementationManager.ApplyDamageForm:
+        ///     One damage form's amount as "dice + bonus" and the localized name of its damage type (null for a
+        ///     type the game has no definition for), following RulesetImplementationManager.ApplyDamageForm:
         ///     <list type="bullet">
         ///         <item>
         ///             extra dice of the application are added to the first damage form, and to the later ones only
@@ -381,7 +462,8 @@ internal static class LastingAreaRows
         ///     family, and a bonus multiplied by level when the form also rolls dice (shown with the form's own bonus).
         /// </summary>
         internal static string FormatDamage(
-            RulesetEffect effect, EffectForm form, RulesetCharacter caster, ref bool firstDamage)
+            RulesetEffect effect, EffectForm form, RulesetCharacter caster, ref bool firstDamage,
+            out string damageTypeName)
         {
             var damageForm = form.DamageForm;
             var isSpell = effect is RulesetEffectSpell;
@@ -467,9 +549,14 @@ internal static class LastingAreaRows
 
             var damageType = ResolveDamageType(damageForm, caster);
 
-            return DatabaseRepository.GetDatabase<DamageDefinition>().TryGetElement(damageType, out _)
-                ? $"{amount} {Gui.FormatDamageType(damageType, true)}"
-                : amount;
+            damageTypeName =
+                DatabaseRepository.GetDatabase<DamageDefinition>().TryGetElement(damageType, out var definition) &&
+                definition.GuiPresentation != null &&
+                !string.IsNullOrEmpty(definition.GuiPresentation.Title)
+                    ? Gui.Localize(definition.GuiPresentation.Title)
+                    : null;
+
+            return amount;
         }
 
         // the extra dice the effect passes to its forms at each recurring application
@@ -576,16 +663,50 @@ internal static class LastingAreaRows
         ///     caster's features that raise the save DC of this spell or power, replaced as a whole by the first form
         ///     (in form order) that overrides the save. Changes made for a particular target or at the roll are not
         ///     included.
+        ///     <para>
+        ///         <paramref name="dcCertain" /> is false when the forms disagree about the override (only some
+        ///         have one, or they differ) and the effect filters its forms by target (EffectFormFilters): which
+        ///         form is the first to apply, and so which save is rolled, then depends on the creature, and no one
+        ///         difficulty class can be named.
+        ///     </para>
         /// </summary>
         internal static void ResolveSave(
             RulesetEffect effect,
             EffectDescription description,
             RulesetCharacter caster,
             out string ability,
-            out int saveDc)
+            out int saveDc,
+            out bool dcCertain)
         {
             ability = description.SavingThrowAbility;
             saveDc = effect.SaveDC;
+            dcCertain = true;
+
+            if (description.EffectFormFilters is { Count: > 0 })
+            {
+                OverrideSavingThrowInfo shared = null;
+                var first = true;
+
+                foreach (var form in description.EffectForms)
+                {
+                    var info = form.OverrideSavingThrowInfo;
+
+                    if (first)
+                    {
+                        shared = info;
+                        first = false;
+                    }
+                    else if ((info == null) != (shared == null) ||
+                             (info != null &&
+                              (info.SavingThrowAbility != shared.SavingThrowAbility ||
+                               info.SavingThrowDC != shared.SavingThrowDC)))
+                    {
+                        dcCertain = false;
+
+                        break;
+                    }
+                }
+            }
 
             var sourceDefinition = effect.SourceDefinition;
 
