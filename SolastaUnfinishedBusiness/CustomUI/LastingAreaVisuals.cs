@@ -22,12 +22,6 @@ namespace SolastaUnfinishedBusiness.CustomUI;
 ///             which sets the model's scale the layers' sizes are multiplied by), and checked again twice a second.
 ///         </item>
 ///         <item>
-///             Spirit Shroud, whose caster wears Spirit Guardians' loop, which is drawn for Spirit Guardians' larger
-///             radius: every particle system of that loop instance is scaled down by the ratio of the two radii. The
-///             loop is a pooled object shared with Spirit Guardians, so its sizes are put back before it returns to
-///             the pool.
-///         </item>
-///         <item>
 ///             Reverse Gravity, which has no area visual of its own: a copy of Moonbeam's column, widened to the
 ///             cylinder's radius and height, recoloured, half as opaque, with its moving parts reversed so they rise.
 ///             One copy per area, made from the area's own effect and removed when the area ends or the location
@@ -41,15 +35,11 @@ internal static class LastingAreaVisuals
 {
     private const float SweepSeconds = 0.5f;
 
-    // Spirit Shroud's three damage variants, which all show the caster loop of Spirit Guardians
-    private static readonly HashSet<string> ShroudEffects =
-        ["SpiritShroudRadiant", "SpiritShroudNecrotic", "SpiritShroudCold"];
-
-    // the spell whose radius the shared caster loop is drawn for
-    private const string ShroudArtSpell = "SpiritGuardians";
-
     private const string ReverseGravityEffect = "ReverseGravity";
-    private const string ColumnProxy = "ProxyMoonBeam";
+
+    // Moonbeam's effect proxy definition. The database lookup compares names exactly (Database.TryGetElement uses
+    // string equality), and "ProxyMoonBeam" with a capital B is an ActionDefinition, not the proxy.
+    private const string ColumnProxy = "ProxyMoonbeam";
     private const string ColumnLoop = "Vfx_EVO_MoonBeam_Proxy_Loop";
     private const string ColumnTop = "Top";
 
@@ -85,9 +75,6 @@ internal static class LastingAreaVisuals
         new("MoonBeam", ColumnEdge, ["3D_Beam", "3D_Beam_Dark", "3D_Beam_Aura"], true, 1f)
     ];
 
-    // Spirit Shroud: on top of the ratio of the two spells' radii
-    private const float ShroudCalibration = 1f;
-
     // Reverse Gravity: on top of the measured width and height of the column, its colour and its opacity relative
     // to Moonbeam's
     private const float ColumnWidthCalibration = 1f;
@@ -98,10 +85,8 @@ internal static class LastingAreaVisuals
     #endregion
 
     private static readonly Dictionary<GraphicsCharacter, ProxyState> Proxies = [];
-    private static readonly Dictionary<ParticleSetup, List<ScaledTransform>> Shrouds = [];
     private static readonly Dictionary<RulesetEffect, GameObject> Columns = [];
     private static readonly List<GraphicsCharacter> GoneProxies = [];
-    private static readonly List<ParticleSetup> GoneShrouds = [];
     private static readonly List<RulesetEffect> GoneColumns = [];
     private static readonly List<ParticleSystem> Systems = [];
     private static ParticleSystem.Particle[] _particles = new ParticleSystem.Particle[64];
@@ -146,56 +131,6 @@ internal static class LastingAreaVisuals
         }
     }
 
-    /// <summary>
-    ///     After WorldLocationSpecialEffectsManager.ConditionAddedInternal, which has just taken the condition's
-    ///     lasting loop from the pool and recorded it (conditionsDictionary, IL_0270): shrinks Spirit Shroud's.
-    /// </summary>
-    internal static void OnConditionAdded(
-        WorldLocationSpecialEffectsManager manager, RulesetActor actor, RulesetCondition condition)
-    {
-        if (!Wanted ||
-            condition == null ||
-            !ShroudEffects.Contains(condition.EffectDefinitionName ?? string.Empty) ||
-            !manager.conditionsDictionary.TryGetValue(new KeyValuePair<RulesetActor, RulesetCondition>(actor, condition),
-                out var setup) ||
-            !setup)
-        {
-            return;
-        }
-
-        try
-        {
-            ApplyShroud(setup, condition.EffectDefinitionName);
-        }
-        catch (Exception exception)
-        {
-            Main.Error($"LastingAreaVisuals: shrinking Spirit Shroud's visual failed: {exception}");
-        }
-    }
-
-    /// <summary>
-    ///     Before ParticleSetup.OnReturnToPool, the one handler every return to the pool goes through: a loop this
-    ///     class shrank gets its sizes back, so its next user (Spirit Guardians included) sees it as drawn.
-    /// </summary>
-    internal static void OnParticleSetupReturning(ParticleSetup setup)
-    {
-        if (!Shrouds.TryGetValue(setup, out var scaled))
-        {
-            return;
-        }
-
-        Shrouds.Remove(setup);
-
-        try
-        {
-            Restore(scaled);
-        }
-        catch (Exception exception)
-        {
-            Main.Error($"LastingAreaVisuals: restoring a pooled loop failed: {exception}");
-        }
-    }
-
     #endregion
 
     #region Frame update
@@ -227,7 +162,6 @@ internal static class LastingAreaVisuals
 
         _nextSweep = Time.unscaledTime + SweepSeconds;
         SweepProxies();
-        SweepShrouds();
     }
 
     /// <summary>
@@ -247,13 +181,6 @@ internal static class LastingAreaVisuals
 
         Proxies.Clear();
 
-        foreach (var pair in Shrouds)
-        {
-            LastingAreaCleanup.Run("a loop's sizes", () => Restore(pair.Value), ReportFailure);
-        }
-
-        Shrouds.Clear();
-
         foreach (var column in Columns.Values)
         {
             LastingAreaCleanup.Run("a column", () => DestroyObject(column), ReportFailure);
@@ -261,7 +188,6 @@ internal static class LastingAreaVisuals
 
         Columns.Clear();
         GoneProxies.Clear();
-        GoneShrouds.Clear();
         GoneColumns.Clear();
         Systems.Clear();
         LastingAreaCleanup.Run("the column asset", ReleaseColumnAsset, ReportFailure);
@@ -448,94 +374,6 @@ internal static class LastingAreaVisuals
 
     #endregion
 
-    #region Spirit Shroud
-
-    private static void SweepShrouds()
-    {
-        GoneShrouds.Clear();
-
-        foreach (var setup in Shrouds.Keys)
-        {
-            if (!setup)
-            {
-                GoneShrouds.Add(setup);
-            }
-        }
-
-        foreach (var setup in GoneShrouds)
-        {
-            Shrouds.Remove(setup);
-        }
-
-        GoneShrouds.Clear();
-
-        if (ServiceRepository.GetService<IWorldLocationSpecialEffectsService>() is not
-            WorldLocationSpecialEffectsManager manager)
-        {
-            return;
-        }
-
-        foreach (var pair in manager.conditionsDictionary)
-        {
-            var name = pair.Key.Value?.EffectDefinitionName;
-
-            if (name != null && ShroudEffects.Contains(name) && pair.Value && !Shrouds.ContainsKey(pair.Value))
-            {
-                ApplyShroud(pair.Value, name);
-            }
-        }
-    }
-
-    /// <summary>
-    ///     Scales every particle system of the loop instance by the ratio of the Shroud's radius to the radius the
-    ///     loop is drawn for. The loop's systems all use Local scaling (only their own transform's scale counts) and
-    ///     are siblings, so each one's own scale is set, from the value it had before.
-    /// </summary>
-    private static void ApplyShroud(ParticleSetup setup, string effectName)
-    {
-        if (Shrouds.ContainsKey(setup) ||
-            !DatabaseHelper.TryGetDefinition<SpellDefinition>(effectName, out var shroud) ||
-            !DatabaseHelper.TryGetDefinition<SpellDefinition>(ShroudArtSpell, out var art) ||
-            art.EffectDescription.TargetParameter <= 0)
-        {
-            return;
-        }
-
-        var factor = (float)shroud.EffectDescription.TargetParameter / art.EffectDescription.TargetParameter *
-                     ShroudCalibration;
-        var scaled = new List<ScaledTransform>();
-
-        setup.GetComponentsInChildren(true, Systems);
-
-        foreach (var system in Systems)
-        {
-            var transform = system.transform;
-
-            scaled.Add(new ScaledTransform(transform, transform.localScale));
-            transform.localScale *= factor;
-        }
-
-        Systems.Clear();
-        Shrouds.Add(setup, scaled);
-
-#if FB_DEVELOPMENT
-        Main.Info($"[LastingAreaVisuals] {effectName}: {scaled.Count} system(s) × {factor:0.###}");
-#endif
-    }
-
-    private static void Restore(List<ScaledTransform> scaled)
-    {
-        foreach (var item in scaled)
-        {
-            if (item.Transform)
-            {
-                item.Transform.localScale = item.Original;
-            }
-        }
-    }
-
-    #endregion
-
     #region Reverse Gravity
 
     // one column for each Reverse Gravity area in the coverage cache, none for any other
@@ -596,10 +434,18 @@ internal static class LastingAreaVisuals
     // Addressables.LoadAssetAsync on the definition's PrefabReference) and held until the location is cleared
     private static void LoadColumnAsset()
     {
-        if (_columnLoading ||
-            !DatabaseHelper.TryGetDefinition<EffectProxyDefinition>(ColumnProxy, out var definition) ||
+        if (_columnLoading)
+        {
+            return;
+        }
+
+        // a missing definition or prefab reference won't appear later in the location, so it is reported once and
+        // the column given up on, rather than looked up again every frame without a word
+        if (!DatabaseHelper.TryGetDefinition<EffectProxyDefinition>(ColumnProxy, out var definition) ||
             definition.PrefabReference == null)
         {
+            FailColumnAsset($"{ColumnProxy} or its prefab reference is missing; Reverse Gravity has no column");
+
             return;
         }
 
@@ -903,12 +749,6 @@ internal static class LastingAreaVisuals
         internal readonly List<SizedLayer> Layers = [];
         internal float Factor = 1f;
         internal SizedLayer Reference;
-    }
-
-    private readonly struct ScaledTransform(Transform transform, Vector3 original)
-    {
-        internal readonly Transform Transform = transform;
-        internal readonly Vector3 Original = original;
     }
 
     /// <summary>

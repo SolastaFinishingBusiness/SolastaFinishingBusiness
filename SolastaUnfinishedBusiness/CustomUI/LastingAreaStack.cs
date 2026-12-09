@@ -571,6 +571,7 @@ internal static class LastingAreaStack
 
         slot.Scope = scope;
         slot.Filled = true;
+        slot.FilledFrame = Time.frameCount;
 
         // top-left corner as the handle, so the column's arithmetic is the same for every panel
         var rect = panel.RectTransform;
@@ -582,8 +583,9 @@ internal static class LastingAreaStack
 
         if (panel.CanvasGroup)
         {
-            // the copy never runs the prefab's fade-in; the whole column is faded through the canvas instead
-            panel.CanvasGroup.alpha = 1f;
+            // the copy never runs the prefab's fade-in; the whole column is faded through the canvas instead. The
+            // copy is drawn from the frame after this fill (ShowAfterFillFrame), so this frame it stays clear.
+            panel.CanvasGroup.alpha = 0f;
             panel.CanvasGroup.blocksRaycasts = false;
             panel.CanvasGroup.interactable = false;
         }
@@ -847,7 +849,23 @@ internal static class LastingAreaStack
             }
 
             slot.Panel.RectTransform.position = new Vector3(left, top, 0f);
+            ShowAfterFillFrame(slot);
             top -= slot.Height + gap;
+        }
+    }
+
+    /// <summary>
+    ///     Keeps a panel clear during the frame it was filled in, and draws it from the next. The game's own show
+    ///     routine waits a frame between activating a panel and binding its parts (TooltipPanel.DelayedShow yields
+    ///     once first, IL_0024-0032), and then fades it in; Fill activates and binds in one frame, and the layout
+    ///     inside a part (a creature header's name above its distance line) is only settled by the canvas's layout
+    ///     pass that follows, so drawn at once its lines overlap for that frame.
+    /// </summary>
+    private static void ShowAfterFillFrame(Slot slot)
+    {
+        if (slot.Panel.CanvasGroup)
+        {
+            slot.Panel.CanvasGroup.alpha = slot.FilledFrame == Time.frameCount ? 0f : 1f;
         }
     }
 
@@ -914,6 +932,7 @@ internal static class LastingAreaStack
         }
 
         note.Panel.RectTransform.position = new Vector3(left, top, 0f);
+        ShowAfterFillFrame(note);
         _ = scale;
     }
 
@@ -1158,6 +1177,9 @@ internal static class LastingAreaStack
         internal GuiTooltipClassDefinition Definition;
         internal LastingAreaContext.Entry Entry;
         internal bool Filled;
+
+        // the frame of the last fill: the panel is kept clear during it (ShowAfterFillFrame)
+        internal int FilledFrame = -1;
         internal float Height;
         internal bool InUse;
         internal ITooltip Native;

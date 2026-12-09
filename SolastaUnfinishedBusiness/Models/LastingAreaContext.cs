@@ -79,6 +79,10 @@ internal static class LastingAreaContext
 #if FB_DEVELOPMENT
     private static int _recomputes;
     private static float _recomputesSince;
+
+    // the hovered-cell diagnostic: the last cell looked at, and how many lines are left for this launch
+    private static int3 _lastLoggedCell = new(int.MinValue, int.MinValue, int.MinValue);
+    private static int _missedCellLines = 64;
 #endif
 
     /// <summary>
@@ -248,6 +252,10 @@ internal static class LastingAreaContext
 
         var entries = EffectsAt(cell, anyHeight);
 
+#if FB_DEVELOPMENT
+        LogMissedCell(cell, anyHeight);
+#endif
+
         if (entries == null)
         {
             return;
@@ -260,6 +268,71 @@ internal static class LastingAreaContext
             hits.Add(new Hit(entry, border != null && border.Contains(cell)));
         }
     }
+
+#if FB_DEVELOPMENT
+    /// <summary>
+    ///     Development builds: when the hovered cell changes and an area's floor cells don't include it although the
+    ///     area reaches within two cells of it (across the ground, any height), logs the cell, the area's centre, the
+    ///     area's floor cells in the same ground column and the nearest floor cell, so a hover that finds no area can
+    ///     be told apart: a cell just outside the shape, or a floor cell found at another height than the hovered one.
+    ///     At most 64 lines per launch.
+    /// </summary>
+    private static void LogMissedCell(int3 cell, bool anyHeight)
+    {
+        if (cell == _lastLoggedCell || _missedCellLines <= 0)
+        {
+            return;
+        }
+
+        _lastLoggedCell = cell;
+
+        foreach (var entry in Entries.Values)
+        {
+            if ((anyHeight ? entry.Covered3D : entry.CoveredFloor).Contains(cell))
+            {
+                continue;
+            }
+
+            var nearest = int.MaxValue;
+            var nearestCell = cell;
+            var sameColumn = string.Empty;
+
+            foreach (var floor in entry.CoveredFloor)
+            {
+                var planar = Math.Max(Math.Abs(floor.x - cell.x), Math.Abs(floor.z - cell.z));
+
+                if (planar == 0)
+                {
+                    sameColumn += $" y{floor.y}";
+                }
+
+                if (planar < nearest)
+                {
+                    nearest = planar;
+                    nearestCell = floor;
+                }
+            }
+
+            if (nearest > 2)
+            {
+                continue;
+            }
+
+            var centre = entry.LocationEffect?.Position ?? default;
+
+            Main.Info($"[LastingAreas] hover {cell} (any height {anyHeight}) not in {entry.Effect?.Name}'s cells: " +
+                      $"centre {centre}, ground distance from centre " +
+                      $"{Math.Sqrt(((cell.x - centre.x) * (cell.x - centre.x)) + ((cell.z - centre.z) * (cell.z - centre.z))):0.##}, " +
+                      $"floor cells in this column:{(sameColumn.Length > 0 ? sameColumn : " none")}, " +
+                      $"nearest floor cell {nearestCell} ({nearest} away), in 3D set {entry.Covered3D.Contains(cell)}");
+
+            if (--_missedCellLines <= 0)
+            {
+                return;
+            }
+        }
+    }
+#endif
 
     /// <summary>
     ///     Whether the effect's own target side lets it act on a member of the player's party, asked of the game's

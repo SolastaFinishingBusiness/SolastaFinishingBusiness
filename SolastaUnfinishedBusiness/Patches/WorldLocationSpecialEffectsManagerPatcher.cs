@@ -2,7 +2,6 @@
 using System.Diagnostics.CodeAnalysis;
 using HarmonyLib;
 using JetBrains.Annotations;
-using SolastaUnfinishedBusiness.CustomUI;
 using UnityEngine;
 using static SolastaUnfinishedBusiness.Api.DatabaseHelper.MonsterAttackDefinitions;
 
@@ -11,25 +10,6 @@ namespace SolastaUnfinishedBusiness.Patches;
 [UsedImplicitly]
 public static class WorldLocationSpecialEffectsManagerPatcher
 {
-    [HarmonyPatch(typeof(WorldLocationSpecialEffectsManager),
-        nameof(WorldLocationSpecialEffectsManager.ConditionAddedInternal))]
-    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
-    [UsedImplicitly]
-    public static class ConditionAddedInternal_Patch
-    {
-        //PATCH: shrinks Spirit Shroud's caster loop to its radius (ScaleLastingAreaVisuals). This method takes the
-        // condition's lasting loop from the pool and records it in conditionsDictionary (IL_0250-0270), so the loop
-        // instance is known once it returns.
-        [UsedImplicitly]
-        public static void Postfix(
-            WorldLocationSpecialEffectsManager __instance,
-            RulesetActor rulesetTarget,
-            RulesetCondition condition)
-        {
-            LastingAreaVisuals.OnConditionAdded(__instance, rulesetTarget, condition);
-        }
-    }
-
     [HarmonyPatch(typeof(WorldLocationSpecialEffectsManager), nameof(WorldLocationSpecialEffectsManager.ChargeStarted))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
     [UsedImplicitly]
