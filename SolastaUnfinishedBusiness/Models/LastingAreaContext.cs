@@ -11,7 +11,7 @@ namespace SolastaUnfinishedBusiness.Models;
 ///     Keeps, for display only, the cells each lasting area effect of the loaded location covers: the effects the game
 ///     lists as global active effects and applies again when a creature enters, moves in them or starts or ends its
 ///     turn there, the areas that only change the terrain for a while, and the lasting areas left by traps and other
-///     gadgets. The hover tooltip (<see cref="LastingAreaTooltip" />) and the area fill
+///     gadgets. The hover panels (<see cref="LastingAreaStack" />) and the area fill
 ///     (<see cref="LastingAreaFill" />) read it; nothing here changes rules, saves or what other players see.
 ///     <para>
 ///         The cells come from the game's own targeting service, asked the way the environment manager asks it
@@ -116,7 +116,7 @@ internal static class LastingAreaContext
 
         if (ServiceRepository.GetService<IGuiService>() is GuiManager gui)
         {
-            LastingAreaTooltip.Load(gui);
+            LastingAreaStack.Load(gui);
         }
 
         _runner = new GameObject("FinishingBusinessLastingAreas");
@@ -177,7 +177,7 @@ internal static class LastingAreaContext
         GameTargetingDepth = 0;
         CoverageVersion++;
         LastingAreaCleanup.Run("the area fill", LastingAreaFill.Clear, ReportCleanupFailure);
-        LastingAreaCleanup.Run("the area tooltip", LastingAreaTooltip.Reset, ReportCleanupFailure);
+        LastingAreaCleanup.Run("the hover panels", LastingAreaStack.Reset, ReportCleanupFailure);
     }
 
     private static void ReportCleanupFailure(string view, Exception exception)
@@ -1108,7 +1108,7 @@ internal static class LastingAreaContext
                 Tick();
                 LastingAreaReveals.Tick();
                 LastingAreaFill.Tick();
-                LastingAreaTooltip.Tick();
+                LastingAreaStack.Tick();
             }
             catch (Exception exception)
             {

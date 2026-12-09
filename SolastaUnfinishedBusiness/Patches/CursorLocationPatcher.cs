@@ -13,13 +13,14 @@ public static class CursorLocationPatcher
     [UsedImplicitly]
     public static class DisplayTooltip_Patch
     {
-        //PATCH: shows the lasting area effects on the cell under the pointer (ShowLastingAreaNotice). The game calls
-        // this every frame for the active cursor, in and out of battle, and forces the hovered gadget's or
-        // creature's tooltip from it; the cell tooltip is forced the same way when neither was.
+        //PATCH: shows what is under the pointer as a column of panels (ShowLastingAreaNotice): the hovered
+        // creatures, the hovered gadget and the lasting areas on them or on the cell. The game calls this every frame
+        // for the active cursor, in and out of battle, and forces the hovered gadget's and creature's tooltips from
+        // it; LastingAreaStack takes the forced tooltip back when the column has something to add.
         [UsedImplicitly]
         public static void Postfix(CursorLocation __instance)
         {
-            LastingAreaTooltip.OnDisplayTooltip(__instance);
+            LastingAreaStack.OnDisplayTooltip(__instance);
         }
     }
 }

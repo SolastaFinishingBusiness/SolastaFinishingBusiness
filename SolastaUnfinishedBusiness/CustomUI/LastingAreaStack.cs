@@ -479,12 +479,8 @@ internal static class LastingAreaStack
 
             if (slot.Entry != item.Entry || slot.ContentKey != serial || slot.Scope != scope || !slot.Filled)
             {
-                var title = item.Band
-                    ? Gui.Format("UI/&LastingAreaDamagingSide", item.Entry.RowsTitle)
-                    : item.Entry.RowsTitle;
-
                 Text.Clear();
-                Text.Append("<b>").Append(Gui.Highlight(title)).Append("</b>").Append(item.Entry.RowsBody);
+                LastingAreaRows.AppendBlock(Text, new LastingAreaContext.Hit(item.Entry, item.Band));
                 slot.Own.Content = Text.ToString();
                 slot.Entry = item.Entry;
                 slot.Native = null;
