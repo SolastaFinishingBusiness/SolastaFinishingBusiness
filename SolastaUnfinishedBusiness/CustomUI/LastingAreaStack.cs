@@ -1,0 +1,1212 @@
+using System;
+using System.Collections.Generic;
+using System.Text;
+using SolastaUnfinishedBusiness.Builders;
+using SolastaUnfinishedBusiness.Models;
+using TA;
+using UnityEngine;
+using UnityEngine.UI;
+using Object = UnityEngine.Object;
+
+namespace SolastaUnfinishedBusiness.CustomUI;
+
+/// <summary>
+///     Shows what is under the pointer on the map as a column of panels, in and out of combat: one panel for each
+///     hovered creature (the creature's own tooltip), one for the hovered gadget (its own tooltip), then one for each
+///     lasting area covering them or the hovered cell.
+///     <para>
+///         The game's tooltip screen shows one panel (and one secondary panel) at a time, so the column is made of
+///         this class's own copies of the tooltip panel prefabs, on a canvas of its own that has no raycaster: the
+///         pointer never hits the column, and clicks go to the map as without it. Each copy has its own set of
+///         tooltip parts (the game's screen shares one set between all its panels, moving the parts from panel to
+///         panel), is filled by the game's own panel code and is then placed by this class.
+///     </para>
+///     <para>
+///         The column takes the place of the game's tooltip only when there is something to add to it: at least one
+///         area, or more than one creature or gadget. A single creature or gadget with no area keeps the game's own
+///         tooltip untouched.
+///     </para>
+///     <para>
+///         A column taller than the screen shows as many whole panels as fit and scrolls through the rest (see
+///         <see cref="Scroll" />); a note at its bottom and top says how many panels lie beyond.
+///     </para>
+/// </summary>
+internal static class LastingAreaStack
+{
+    internal const string TooltipClassName = "LastingAreaEffects";
+
+    // the game's own offset between the pointer and a pointer-following tooltip (TooltipPanel.DelayedShow)
+    private const float PointerOffset = 6f;
+
+    // space kept free at the screen's edges and between two panels, in canvas units
+    private const float EdgeMargin = 8f;
+    private const float PanelGap = 4f;
+
+    // a held Page key or thumbstick scrolls again after the first pause, then at the repeat pace
+    private const float FirstRepeatSeconds = 0.4f;
+    private const float RepeatSeconds = 0.15f;
+    private const float StickThreshold = 0.5f;
+
+    // the part of a too-tall panel one scroll step moves through
+    private const float InnerStepShare = 0.8f;
+
+    // the camera's zoom commands (InputManager.RegisterDefaultCommands: Zoom In is 17, Zoom Out is 18) and the
+    // command held for height (planar) targeting, which ViewLocation.DoUpdate tests (IL_00ca: 16)
+    private const int ZoomInCommand = 17;
+    private const int ZoomOutCommand = 18;
+    private const int PlanarTargetingCommand = 16;
+
+    private static readonly List<Item> Items = [];
+    private static readonly List<LastingAreaContext.Hit> Hits = [];
+    private static readonly List<LastingAreaContext.Hit> CreatureHits = [];
+    private static readonly List<Slot> Shown = [];
+    private static readonly Dictionary<string, List<Slot>> Pool = [];
+    private static readonly StringBuilder Text = new();
+    private static readonly Vector3[] Corners = new Vector3[4];
+
+    private static GameObject _canvasObject;
+    private static Canvas _canvas;
+    private static CanvasGroup _canvasGroup;
+    private static RectTransform _viewport;
+    private static Slot _noteAbove;
+    private static Slot _noteBelow;
+
+    // the frame OnDisplayTooltip last asked for the column, and the frame it was last drawn
+    private static int _wantedFrame = -1;
+    private static int _shownFrame = -1;
+
+    // what is hovered (the things themselves, not their text); a change starts the column from its top
+    private static long _hoverKey;
+    private static float _visibleAt;
+
+    // scroll position: the first panel shown, and how far into it when it alone is taller than the space
+    private static int _first;
+    private static float _inner;
+
+    // the last layout's figures, which a scroll step works from
+    private static bool _overflows;
+    private static int _shownCount;
+    private static float _available;
+    private static bool _firstIsTall;
+    private static int _below;
+
+    private static bool _pageUpCaptured;
+    private static bool _pageDownCaptured;
+    private static float _pageRepeatAt;
+    private static float _stickRepeatAt;
+
+    /// <summary>True while a column that doesn't fit is on screen: only then do the scroll inputs go to it.</summary>
+    private static bool ScrollActive => _overflows && _shownFrame >= Time.frameCount - 1;
+
+    /// <summary>
+    ///     Registers the area panels' tooltip class. It uses the condition tooltip's panel with its description part
+    ///     alone: the text carries its own title.
+    /// </summary>
+    internal static void Load(GuiManager gui)
+    {
+        if (gui.tooltipClassDefinitions.ContainsKey(TooltipClassName))
+        {
+            return;
+        }
+
+        if (!gui.tooltipClassDefinitions.TryGetValue(GuiActiveCondition.tooltipClass, out var conditionClass))
+        {
+            Main.Error("LastingAreaStack: the condition tooltip class is missing; area panels are off");
+
+            return;
+        }
+
+        var index = conditionClass.tooltipFeatures.FindIndex(x =>
+            x.featurePrefab && x.featurePrefab.GetComponent<TooltipFeature>() is TooltipFeatureDescription);
+
+        if (index < 0)
+        {
+            Main.Error("LastingAreaStack: no description part in the condition tooltip; area panels are off");
+
+            return;
+        }
+
+        var description = conditionClass.tooltipFeatures[index];
+
+        description.scope = TooltipDefinitions.Scope.All;
+
+        var definition = GuiTooltipClassDefinitionBuilder
+            .Create(conditionClass, TooltipClassName)
+            .SetGuiPresentationNoContent()
+            .AddToDB();
+
+        definition.tooltipFeatures.Clear();
+        definition.tooltipFeatures.Add(description);
+        gui.tooltipClassDefinitions.Add(definition.Name, definition);
+    }
+
+    /// <summary>
+    ///     Takes the column off the screen and lets go of everything it showed: the panels hold the coverage
+    ///     cache's entries and the hovered creatures' tooltips, which belong to a location that may be unloading.
+    ///     The panel objects themselves are kept for the next column.
+    /// </summary>
+    internal static void Reset()
+    {
+        _wantedFrame = -1;
+        _hoverKey = 0;
+        _first = 0;
+        _inner = 0f;
+        _overflows = false;
+        Items.Clear();
+        Hits.Clear();
+        CreatureHits.Clear();
+        HideAll();
+    }
+
+    #region What is hovered
+
+    /// <summary>
+    ///     Called after CursorLocation.DisplayTooltip, which has just forced the hovered gadget's and creature's
+    ///     tooltips (in that order, so the creature's wins). Lists what the column would show; when the column has
+    ///     something to add, takes back the game's forced tooltip, so the game's own panel stays away, and asks for
+    ///     the column to be drawn this frame (<see cref="Tick" />).
+    /// </summary>
+    internal static void OnDisplayTooltip(CursorLocation cursor)
+    {
+        if (!Main.Settings.ShowLastingAreaNotice ||
+            !LastingAreaContext.Ready ||
+            ServiceRepository.GetService<ITooltipService>() is not GuiManager gui ||
+            // set while the game itself wants no world tooltips (GuiManager.ForceTooltip drops them then)
+            gui.ignoreGraphicTooltips)
+        {
+            return;
+        }
+
+        // RefreshHover leaves the hovered cell untouched over a menu and resets only the sector, so the sector says
+        // whether the hovered cell is from this frame's hit
+        if (cursor.HoveredGUI ||
+            cursor.HoveredLocationSectorID == SectorId.Invalid ||
+            ServiceRepository.GetService<INarrativeDirectionService>()?.CurrentSequence != null)
+        {
+            return;
+        }
+
+        Items.Clear();
+        Hits.Clear();
+
+        // creatures, in the game's hover order, each with the areas on any of its cells
+        var selectionService = cursor.SelectionService;
+        var creatures = 0;
+
+        if (selectionService != null)
+        {
+            foreach (var character in selectionService.HoveredCharacters)
+            {
+                if (character == null ||
+                    !selectionService.HoveredCharacterTooltips.TryGetValue(character, out var tooltip) ||
+                    tooltip == null ||
+                    tooltip.Disabled)
+                {
+                    continue;
+                }
+
+                Items.Add(new Item(tooltip, null, false));
+                creatures++;
+                LastingAreaContext.CollectForCreature(character, CreatureHits);
+                MergeHits(CreatureHits);
+            }
+
+            CreatureHits.Clear();
+        }
+
+        // the gadget, with the areas on the hovered cell
+        var gadgetTooltip = cursor.HoveredWorldGadget ? cursor.HoveredWorldGadget.GraphicsTooltip : null;
+        var natives = creatures;
+
+        if (gadgetTooltip && !gadgetTooltip.Disabled)
+        {
+            Items.Add(new Item(gadgetTooltip, null, false));
+            natives++;
+        }
+
+        if (creatures == 0)
+        {
+            // with the height selector on (flying), the pointer is on a plane in the air: any cell of a shape
+            // counts; otherwise the cell is where a creature would stand, looked up among the cells with footing
+            LastingAreaContext.CollectForCell(cursor.HoveredLocation, cursor.PlanarTargettingMode, CreatureHits);
+            MergeHits(CreatureHits);
+            CreatureHits.Clear();
+        }
+
+        PrepareHits(Hits);
+
+        if (Hits.Count == 0 && natives < 2)
+        {
+            // nothing to add to the game's own tooltip
+            Items.Clear();
+
+            return;
+        }
+
+        foreach (var hit in Hits)
+        {
+            Items.Add(new Item(null, hit.Entry, hit.Band));
+        }
+
+        Hits.Clear();
+        gui.forcedTooltip = null;
+        _wantedFrame = Time.frameCount;
+    }
+
+    // adds the areas not listed yet; an area already listed becomes its damaging side when any hit is in the band
+    private static void MergeHits(List<LastingAreaContext.Hit> more)
+    {
+        foreach (var hit in more)
+        {
+            var index = 0;
+
+            while (index < Hits.Count && Hits[index].Entry != hit.Entry)
+            {
+                index++;
+            }
+
+            if (index == Hits.Count)
+            {
+                Hits.Add(hit);
+            }
+            else if (hit.Band && !Hits[index].Band)
+            {
+                Hits[index] = hit;
+            }
+        }
+    }
+
+    // Drops areas the party hasn't found yet (trap and gadget areas), refreshes each area's cached rows and sorts
+    // damaging areas first, then by title.
+    private static void PrepareHits(List<LastingAreaContext.Hit> hits)
+    {
+        for (var i = hits.Count - 1; i >= 0; i--)
+        {
+            if (!LastingAreaContext.IsRevealed(hits[i].Entry))
+            {
+                hits.RemoveAt(i);
+            }
+            else
+            {
+                LastingAreaRows.Refresh(hits[i].Entry);
+            }
+        }
+
+        if (hits.Count > 1)
+        {
+            hits.Sort(CompareHits);
+        }
+    }
+
+    private static int CompareHits(LastingAreaContext.Hit left, LastingAreaContext.Hit right)
+    {
+        if (left.Entry.RowsDamaging != right.Entry.RowsDamaging)
+        {
+            return left.Entry.RowsDamaging ? -1 : 1;
+        }
+
+        var byTitle = string.Compare(left.Entry.RowsTitle, right.Entry.RowsTitle, StringComparison.CurrentCulture);
+
+        return byTitle != 0 ? byTitle : left.Entry.Effect.Guid.CompareTo(right.Entry.Effect.Guid);
+    }
+
+    #endregion
+
+    #region Drawing
+
+    /// <summary>
+    ///     Once per frame, after the game's updates. Draws the column when <see cref="OnDisplayTooltip" /> asked for
+    ///     it this frame, and takes it away otherwise. A panel is filled again only when what it shows changed (another
+    ///     creature, another text, the detailed view switched); the positions follow the pointer every frame.
+    /// </summary>
+    internal static void Tick()
+    {
+        HandlePageKeys();
+
+        if (_wantedFrame != Time.frameCount ||
+            Items.Count == 0 ||
+            ServiceRepository.GetService<ITooltipService>() is not GuiManager gui ||
+            !EnsureCanvas(gui))
+        {
+            if (_shownFrame >= 0)
+            {
+                HideAll();
+            }
+
+            return;
+        }
+
+        // what is hovered, apart from its text: a new hover starts at the top, and after the show delay when
+        // nothing was shown before
+        var hoverKey = 17L;
+
+        unchecked
+        {
+            foreach (var item in Items)
+            {
+                hoverKey = (hoverKey * 31) + (item.Entry != null
+                    ? (long)item.Entry.Effect.Guid
+                    : item.Native.GetHashCode());
+            }
+
+            if (hoverKey == 0)
+            {
+                hoverKey = 1;
+            }
+        }
+
+        if (hoverKey != _hoverKey)
+        {
+            _hoverKey = hoverKey;
+            _first = 0;
+            _inner = 0f;
+        }
+
+        // every panel in use is claimed again below; the others are put away afterwards
+        foreach (var slot in Shown)
+        {
+            slot.Claimed = false;
+        }
+
+        var previous = Shown.Count;
+        var failed = false;
+
+        for (var i = 0; i < Items.Count; i++)
+        {
+            var slot = Claim(gui, Items[i]);
+
+            if (slot == null)
+            {
+                failed = true;
+
+                break;
+            }
+
+            // keeps the panels in the column's order; the claimed ones end up first
+            var at = Shown.IndexOf(slot);
+
+            if (at >= 0)
+            {
+                Shown.RemoveAt(at);
+            }
+
+            Shown.Insert(i, slot);
+        }
+
+        for (var i = Shown.Count - 1; i >= 0; i--)
+        {
+            if (Shown[i].Claimed)
+            {
+                continue;
+            }
+
+            Release(Shown[i]);
+            Shown.RemoveAt(i);
+        }
+
+        if (failed || Shown.Count == 0)
+        {
+            HideAll();
+
+            return;
+        }
+
+        if (_shownFrame < Time.frameCount - 1 || previous == 0)
+        {
+            // appearing from nothing: wait as long as the first panel's own class asks before a tooltip shows
+            _visibleAt = Time.unscaledTime + Mathf.Max(0f, Shown[0].Definition.ShowDelay);
+        }
+
+        Layout(gui);
+        _canvasGroup.alpha = Time.unscaledTime >= _visibleAt ? 1f : 0f;
+        _shownFrame = Time.frameCount;
+    }
+
+    /// <summary>
+    ///     Finds the panel that already shows this item, or takes a free one of the item's tooltip class, and fills
+    ///     it when what it shows is not what the item wants. Null when the tooltip's class or panel is unknown.
+    /// </summary>
+    private static Slot Claim(GuiManager gui, Item item)
+    {
+        var tooltip = item.Native;
+        var className = tooltip != null ? tooltip.TooltipClass : TooltipClassName;
+
+        if (string.IsNullOrEmpty(className) ||
+            !gui.tooltipClassDefinitions.TryGetValue(className, out var definition) ||
+            !definition.TooltipPanelPrefab)
+        {
+            return null;
+        }
+
+        // the game's rule for the detailed view (TooltipScreen.ShowTooltip IL_000c-005b): Alt or the controller's
+        // hold button, unless the tooltip's data has nothing more to show
+        var detailed = Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt) ||
+                       TooltipFeatureHoldInfo.ConsoleHeld;
+        var scope = detailed && tooltip?.DataProvider is not GuiWrapper { HasAdditionalInfo: false }
+            ? TooltipDefinitions.Scope.Detailed
+            : TooltipDefinitions.Scope.Simplified;
+
+        Slot slot = null;
+
+        foreach (var candidate in Shown)
+        {
+            if (candidate.Claimed || candidate.Definition != definition)
+            {
+                continue;
+            }
+
+            if (item.Entry != null ? candidate.Entry == item.Entry : ReferenceEquals(candidate.Native, tooltip))
+            {
+                slot = candidate;
+
+                break;
+            }
+        }
+
+        slot ??= TakeFree(definition);
+
+        if (slot == null)
+        {
+            return null;
+        }
+
+        slot.Claimed = true;
+
+        if (item.Entry != null)
+        {
+            // the area's own text: its title in bold (marked on the damaging side of a wall), then its rows
+            var serial = unchecked((item.Entry.RowsSerial * 2L) + (item.Band ? 1 : 0));
+
+            if (slot.Entry != item.Entry || slot.ContentKey != serial || slot.Scope != scope || !slot.Filled)
+            {
+                var title = item.Band
+                    ? Gui.Format("UI/&LastingAreaDamagingSide", item.Entry.RowsTitle)
+                    : item.Entry.RowsTitle;
+
+                Text.Clear();
+                Text.Append("<b>").Append(Gui.Highlight(title)).Append("</b>").Append(item.Entry.RowsBody);
+                slot.Own.Content = Text.ToString();
+                slot.Entry = item.Entry;
+                slot.Native = null;
+                slot.ContentKey = serial;
+                Fill(slot, slot.Own, scope);
+            }
+        }
+        else if (!ReferenceEquals(slot.Native, tooltip) || slot.Scope != scope || !slot.Filled)
+        {
+            slot.Entry = null;
+            slot.Native = tooltip;
+            slot.ContentKey = 0;
+            Fill(slot, tooltip, scope);
+        }
+
+        return slot;
+    }
+
+    private static Slot TakeFree(GuiTooltipClassDefinition definition)
+    {
+        if (!Pool.TryGetValue(definition.Name, out var slots))
+        {
+            slots = [];
+            Pool.Add(definition.Name, slots);
+        }
+
+        foreach (var slot in slots)
+        {
+            if (!slot.InUse && slot.Panel)
+            {
+                slot.InUse = true;
+
+                return slot;
+            }
+        }
+
+        var instance = Object.Instantiate(definition.TooltipPanelPrefab, _viewport);
+
+        instance.name = "FinishingBusiness" + definition.Name;
+        instance.SetActive(false);
+
+        if (!instance.TryGetComponent<TooltipPanel>(out var panel))
+        {
+            Object.Destroy(instance);
+            Main.Error($"LastingAreaStack: the panel of tooltip class {definition.Name} is no tooltip panel");
+
+            return null;
+        }
+
+        var created = new Slot { Panel = panel, Definition = definition, InUse = true };
+
+        slots.Add(created);
+
+        return created;
+    }
+
+    /// <summary>
+    ///     Fills a panel copy the way the game's tooltip screen fills its own (TooltipScreen.ShowTooltip and
+    ///     TooltipPanel.ShowContent): the parts are unbound, set up for the scope from this copy's own set, and then
+    ///     the panel's own routine binds them, lays them out and sizes the panel. That routine is the body of the
+    ///     panel's show coroutine: its first step only waits a frame, its second does all of the above and then
+    ///     places the panel, which <see cref="Layout" /> overrides. It is stepped twice here and dropped, never
+    ///     started as a coroutine; the copy is shown by activating it, not through GuiPanel.Show, which would also
+    ///     register it with the input service as a panel of its own.
+    /// </summary>
+    private static void Fill(Slot slot, ITooltip tooltip, TooltipDefinitions.Scope scope)
+    {
+        var panel = slot.Panel;
+
+        Unbind(panel);
+        panel.tooltip = tooltip;
+        panel.SetupFeatures(scope, slot.Definition, slot.Features);
+        panel.gameObject.SetActive(true);
+
+        var routine = panel.DelayedShow(tooltip);
+
+        routine.MoveNext();
+        routine.MoveNext();
+        (routine as IDisposable)?.Dispose();
+
+        slot.Scope = scope;
+        slot.Filled = true;
+
+        // top-left corner as the handle, so the column's arithmetic is the same for every panel
+        var rect = panel.RectTransform;
+
+        rect.pivot = new Vector2(0f, 1f);
+        rect.GetWorldCorners(Corners);
+        slot.Width = Corners[2].x - Corners[0].x;
+        slot.Height = Corners[1].y - Corners[0].y;
+
+        if (panel.CanvasGroup)
+        {
+            // the copy never runs the prefab's fade-in; the whole column is faded through the canvas instead
+            panel.CanvasGroup.alpha = 1f;
+            panel.CanvasGroup.blocksRaycasts = false;
+            panel.CanvasGroup.interactable = false;
+        }
+    }
+
+    private static void Unbind(TooltipPanel panel)
+    {
+        if (!panel.featuresTable)
+        {
+            return;
+        }
+
+        foreach (Transform child in panel.featuresTable)
+        {
+            if (child.TryGetComponent<TooltipFeature>(out var feature))
+            {
+                feature.Unbind();
+            }
+        }
+    }
+
+    // puts a panel away: its parts let go of what they showed, and the copy waits for its next use
+    private static void Release(Slot slot)
+    {
+        slot.InUse = false;
+        slot.Claimed = false;
+        slot.Filled = false;
+        slot.Entry = null;
+        slot.Native = null;
+        slot.Own.Content = string.Empty;
+
+        if (!slot.Panel)
+        {
+            return;
+        }
+
+        Unbind(slot.Panel);
+        slot.Panel.tooltip = null;
+        slot.Panel.gameObject.SetActive(false);
+    }
+
+    private static void HideAll()
+    {
+        foreach (var slot in Shown)
+        {
+            Release(slot);
+        }
+
+        Shown.Clear();
+
+        if (_noteAbove != null)
+        {
+            Release(_noteAbove);
+        }
+
+        if (_noteBelow != null)
+        {
+            Release(_noteBelow);
+        }
+
+        if (_canvasGroup)
+        {
+            _canvasGroup.alpha = 0f;
+        }
+
+        _shownFrame = -1;
+        _overflows = false;
+    }
+
+    /// <summary>
+    ///     The column's own canvas: drawn over the game's interface at the interface's scale, with no raycaster, so
+    ///     nothing on it can be hovered or clicked. Its one child clips the panels to the space the column may use.
+    ///     Made again when the game destroyed it; the pooled panels were its children and went with it.
+    /// </summary>
+    private static bool EnsureCanvas(GuiManager gui)
+    {
+        if (!_canvasObject)
+        {
+            Pool.Clear();
+            Shown.Clear();
+            _noteAbove = null;
+            _noteBelow = null;
+
+            _canvasObject = new GameObject("FinishingBusinessAreaStack", typeof(RectTransform));
+            Object.DontDestroyOnLoad(_canvasObject);
+            _canvas = _canvasObject.AddComponent<Canvas>();
+            _canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            _canvasGroup = _canvasObject.AddComponent<CanvasGroup>();
+            // Prevents the pointer and clicks from ever landing on the column
+            _canvasGroup.blocksRaycasts = false;
+            _canvasGroup.interactable = false;
+            _canvasGroup.alpha = 0f;
+
+            var viewport = new GameObject("Viewport", typeof(RectTransform), typeof(RectMask2D));
+
+            _viewport = (RectTransform)viewport.transform;
+            _viewport.SetParent(_canvasObject.transform, false);
+            _viewport.anchorMin = Vector2.zero;
+            _viewport.anchorMax = Vector2.zero;
+            _viewport.pivot = Vector2.zero;
+        }
+
+        if (!gui.tooltipScreen)
+        {
+            return false;
+        }
+
+        // same scale and one layer above the game's own tooltips
+        var reference = gui.tooltipScreen.GetComponentInParent<Canvas>();
+
+        if (reference)
+        {
+            var root = reference.rootCanvas;
+
+            _canvas.scaleFactor = root.scaleFactor;
+            _canvas.sortingOrder = root.sortingOrder + 1;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    ///     Places the column. All figures are screen pixels: on an overlay canvas a panel's world corners are its
+    ///     pixels on screen.
+    ///     <list type="bullet">
+    ///         <item>
+    ///             Beside the pointer, on the side with more room (left when equal), and above or below it by the
+    ///             same rule (above when equal); then moved as far as needed to stay on screen. Panels read top to
+    ///             bottom in the same order either way.
+    ///         </item>
+    ///         <item>
+    ///             A column taller than the screen runs from the top edge to the bottom edge: as many whole panels as
+    ///             fit, starting at the scroll position, with "+N above" at the top once scrolled and "+N more" at
+    ///             the bottom while panels remain. A panel that alone is taller than the space is shown by itself,
+    ///             cut off by the viewport, and scrolled within.
+    ///         </item>
+    ///     </list>
+    /// </summary>
+    private static void Layout(GuiManager gui)
+    {
+        var scale = _canvas.scaleFactor > 0f ? _canvas.scaleFactor : 1f;
+        var margin = EdgeMargin * scale;
+        var gap = PanelGap * scale;
+        var screenWidth = (float)Screen.width;
+        var screenHeight = (float)Screen.height;
+        var pointer = Gui.InputPointerPosition;
+        var count = Shown.Count;
+        var columnWidth = 0f;
+        var total = gap * (count - 1);
+
+        foreach (var slot in Shown)
+        {
+            columnWidth = Mathf.Max(columnWidth, slot.Width);
+            total += slot.Height;
+        }
+
+        var full = screenHeight - (2f * margin);
+
+        // horizontally: the side of the pointer with more room, kept on screen
+        var roomRight = screenWidth - pointer.x;
+        var roomLeft = pointer.x;
+        var left = roomRight > roomLeft ? pointer.x + PointerOffset : pointer.x - PointerOffset - columnWidth;
+
+        left = Mathf.Clamp(left, margin, Mathf.Max(margin, screenWidth - margin - columnWidth));
+
+        _overflows = total > full;
+
+        if (!_overflows)
+        {
+            _first = 0;
+            _inner = 0f;
+            _shownCount = count;
+            _firstIsTall = false;
+            _below = 0;
+            ReleaseNote(ref _noteAbove);
+            ReleaseNote(ref _noteBelow);
+
+            // vertically: above the pointer when there is at least as much room there as below
+            var roomAbove = screenHeight - pointer.y;
+            var roomBelow = pointer.y;
+            var top = roomAbove >= roomBelow ? pointer.y + PointerOffset + total : pointer.y - PointerOffset;
+
+            top = Mathf.Clamp(top, Mathf.Min(margin + total, screenHeight - margin), screenHeight - margin);
+            SetViewport(0f, 0f, screenWidth, screenHeight, scale);
+            PlacePanels(0, count, left, top, gap);
+
+            return;
+        }
+
+        // the notes' room is kept free at both ends whether or not a note is there, so a scroll step never
+        // changes how many panels fit
+        var noteHeight = NoteHeight(gui, scale);
+
+        _available = Mathf.Max(1f, full - (2f * (noteHeight + gap)));
+        _first = Mathf.Clamp(_first, 0, count - 1);
+        _firstIsTall = Shown[_first].Height > _available;
+
+        if (_firstIsTall)
+        {
+            _inner = Mathf.Clamp(_inner, 0f, Shown[_first].Height - _available);
+            _shownCount = 1;
+        }
+        else
+        {
+            _inner = 0f;
+            _shownCount = WholePanelsFrom(_first, gap);
+        }
+
+        var above = _first + (_inner > 0f ? 1 : 0);
+
+        _below = count - _first - _shownCount +
+                 (_firstIsTall && _inner < Shown[_first].Height - _available - 0.5f ? 1 : 0);
+
+        var bandTop = screenHeight - margin - noteHeight - gap;
+
+        // the panels may only draw between the two notes' rows
+        SetViewport(0f, bandTop - _available, screenWidth, _available, scale);
+
+        for (var i = 0; i < count; i++)
+        {
+            Shown[i].Panel.gameObject.SetActive(i >= _first && i < _first + _shownCount);
+        }
+
+        PlacePanels(_first, _shownCount, left, bandTop + _inner, gap);
+        PlaceNote(gui, ref _noteAbove, above, "UI/&LastingAreaMoreAbove", left, screenHeight - margin, scale);
+        PlaceNote(gui, ref _noteBelow, _below, "UI/&LastingAreaMoreBelow", left, margin + noteHeight, scale);
+    }
+
+    // how many whole panels fit into the available space from this one on; at least one
+    private static int WholePanelsFrom(int first, float gap)
+    {
+        var used = 0f;
+        var fitting = 0;
+
+        for (var i = first; i < Shown.Count; i++)
+        {
+            var next = used + Shown[i].Height + (fitting > 0 ? gap : 0f);
+
+            if (next > _available && fitting > 0)
+            {
+                break;
+            }
+
+            used = next;
+            fitting++;
+        }
+
+        return Mathf.Max(1, fitting);
+    }
+
+    private static void PlacePanels(int first, int count, float left, float top, float gap)
+    {
+        for (var i = first; i < first + count; i++)
+        {
+            var slot = Shown[i];
+
+            if (!slot.Panel.gameObject.activeSelf)
+            {
+                slot.Panel.gameObject.SetActive(true);
+            }
+
+            slot.Panel.RectTransform.position = new Vector3(left, top, 0f);
+            top -= slot.Height + gap;
+        }
+    }
+
+    private static void SetViewport(float left, float bottom, float width, float height, float scale)
+    {
+        _viewport.position = new Vector3(left, bottom, 0f);
+        _viewport.sizeDelta = new Vector2(width / scale, height / scale);
+    }
+
+    // the height a note takes, measured once from a filled note (every note is one line of the same panel)
+    private static float NoteHeight(GuiManager gui, float scale)
+    {
+        if (_noteBelow is { Filled: true })
+        {
+            return _noteBelow.Height;
+        }
+
+        if (_noteAbove is { Filled: true })
+        {
+            return _noteAbove.Height;
+        }
+
+        PlaceNote(gui, ref _noteBelow, 1, "UI/&LastingAreaMoreBelow", 0f, 0f, scale);
+
+        return _noteBelow is { Filled: true } ? _noteBelow.Height : 24f * scale;
+    }
+
+    // Shows, moves or hides one of the two notes. They sit directly on the canvas, outside the viewport that clips
+    // the panels.
+    private static void PlaceNote(
+        GuiManager gui, ref Slot note, int count, string term, float left, float top, float scale)
+    {
+        if (count <= 0)
+        {
+            ReleaseNote(ref note);
+
+            return;
+        }
+
+        if (note == null || !note.Panel)
+        {
+            if (!gui.tooltipClassDefinitions.TryGetValue(TooltipClassName, out var definition))
+            {
+                return;
+            }
+
+            note = TakeFree(definition);
+
+            if (note == null)
+            {
+                return;
+            }
+
+            // out of the pool for good: a note is never handed out as an area's panel
+            Pool[definition.Name].Remove(note);
+            note.Panel.transform.SetParent(_canvasObject.transform, false);
+        }
+
+        if (!note.Filled || note.ContentKey != count)
+        {
+            note.Own.Content = Gui.Format(term, count.ToString());
+            note.ContentKey = count;
+            Fill(note, note.Own, TooltipDefinitions.Scope.Simplified);
+        }
+
+        note.Panel.RectTransform.position = new Vector3(left, top, 0f);
+        _ = scale;
+    }
+
+    private static void ReleaseNote(ref Slot note)
+    {
+        if (note is { Filled: true })
+        {
+            Release(note);
+        }
+    }
+
+    #endregion
+
+    #region Scrolling
+
+    /// <summary>
+    ///     One step through a column that doesn't fit: forward shows the next panels, backward the earlier ones.
+    ///     Inside a panel that alone is taller than the space, a step first moves within that panel, and only at its
+    ///     end goes on to the next panel (backward: at its start, to the one before).
+    /// </summary>
+    private static void Scroll(bool forward)
+    {
+        if (!_overflows || Shown.Count == 0)
+        {
+            return;
+        }
+
+        var gap = PanelGap * (_canvas && _canvas.scaleFactor > 0f ? _canvas.scaleFactor : 1f);
+
+        if (forward)
+        {
+            if (_firstIsTall && _inner < Shown[_first].Height - _available - 0.5f)
+            {
+                _inner += _available * InnerStepShare;
+            }
+            else if (_first + _shownCount < Shown.Count)
+            {
+                _first += _shownCount;
+                _inner = 0f;
+            }
+
+            return;
+        }
+
+        if (_inner > 0f)
+        {
+            _inner = Mathf.Max(0f, _inner - (_available * InnerStepShare));
+
+            return;
+        }
+
+        if (_first == 0)
+        {
+            return;
+        }
+
+        // back by as many whole panels as fit above the current first one; a too-tall one is entered at its end
+        var previous = _first - 1;
+
+        if (Shown[previous].Height > _available)
+        {
+            _first = previous;
+            _inner = Shown[previous].Height - _available;
+
+            return;
+        }
+
+        var used = Shown[previous].Height;
+
+        while (previous > 0 && used + gap + Shown[previous - 1].Height <= _available)
+        {
+            previous--;
+            used += gap + Shown[previous].Height;
+        }
+
+        _first = previous;
+    }
+
+    // Page Up and Page Down themselves (not the zoom commands, which can be bound to other keys): a press while the
+    // column overflows scrolls it and keeps the key for the column until it is released, repeating while held.
+    private static void HandlePageKeys()
+    {
+        var upPressed = Input.GetKeyDown(KeyCode.PageUp);
+        var downPressed = Input.GetKeyDown(KeyCode.PageDown);
+        var up = PageKeyTaken(KeyCode.PageUp, ref _pageUpCaptured);
+        var down = PageKeyTaken(KeyCode.PageDown, ref _pageDownCaptured);
+
+        if (!up && !down)
+        {
+            return;
+        }
+
+        var now = Time.unscaledTime;
+
+        if ((up && upPressed) || (down && downPressed))
+        {
+            _pageRepeatAt = now + FirstRepeatSeconds;
+        }
+        else if (now < _pageRepeatAt || !ScrollActive)
+        {
+            return;
+        }
+        else
+        {
+            _pageRepeatAt = now + RepeatSeconds;
+        }
+
+        Scroll(down);
+    }
+
+    // Whether this Page key belongs to the column right now. It is taken when pressed while the column overflows,
+    // and stays taken until released, also when the column goes away meanwhile; a key that was already held when
+    // the column appeared is never taken, so a zoom in progress goes on.
+    private static bool PageKeyTaken(KeyCode key, ref bool captured)
+    {
+        if (!Input.GetKey(key))
+        {
+            captured = false;
+
+            return false;
+        }
+
+        if (!captured && Input.GetKeyDown(key) && ScrollActive)
+        {
+            captured = true;
+        }
+
+        return captured;
+    }
+
+    /// <summary>
+    ///     Stands in for IInputService.IsCommandActive in CameraController.HandleInputs. The camera zooms for as long
+    ///     as Zoom In or Zoom Out is held; while the physical Page Up or Page Down key is the column's (see
+    ///     <see cref="PageKeyTaken" />), the matching command reads as not held. Every other command, and the zoom
+    ///     commands held through any other key, are answered by the input service as before.
+    /// </summary>
+    internal static bool IsCameraCommandActive(IInputService inputService, InputCommands.Id command)
+    {
+        switch ((int)command)
+        {
+            case ZoomInCommand when PageKeyTaken(KeyCode.PageUp, ref _pageUpCaptured):
+            case ZoomOutCommand when PageKeyTaken(KeyCode.PageDown, ref _pageDownCaptured):
+                return false;
+            default:
+                return inputService.IsCommandActive(command);
+        }
+    }
+
+    /// <summary>
+    ///     Stands in for the mouse wheel's View.OnPointerZoom call in View.HandleInputs (IL_02a0). While the column
+    ///     overflows, a wheel notch scrolls it instead of zooming: up to the earlier panels, down to the next. The
+    ///     game's height controls come first: with height targeting on (see <see cref="HeightControlsActive" />)
+    ///     the wheel goes to the camera, which then steps the targeting height.
+    /// </summary>
+    internal static void WheelZoom(View view, float delta)
+    {
+        if (delta != 0f && ScrollActive && !HeightControlsActive(view))
+        {
+            Scroll(delta < 0f);
+
+            return;
+        }
+
+        view.OnPointerZoom(delta);
+    }
+
+    /// <summary>
+    ///     Stands in for the controller's zoom call in View.DoUpdate (IL_0053), which hands the right stick's up and
+    ///     down to the camera every frame. While the column overflows, the stick scrolls it (a push is one step,
+    ///     repeated while held) and the camera gets zero, as with the stick at rest; the stick's own callbacks and
+    ///     its left and right (rotation) are not touched.
+    ///     <para>
+    ///         Height targeting comes first, and is judged here from the inputs themselves: View.DoUpdate runs at
+    ///         the start of ViewLocation.DoUpdate (IL_0001), before that method works out whether height targeting is
+    ///         on and tells the camera (IL_00f5), so the camera's own flag is still last frame's at this point. When
+    ///         the stick is left to the camera for that reason, the flag is set first, so the camera steps the height
+    ///         on this very frame instead of zooming once.
+    ///     </para>
+    /// </summary>
+    internal static void StickZoom(CameraMode cameraMode, float delta, View view)
+    {
+        if (ScrollActive)
+        {
+            if (!HeightControlsActive(view))
+            {
+                if (Mathf.Abs(delta) < StickThreshold)
+                {
+                    _stickRepeatAt = 0f;
+                }
+                else if (Time.unscaledTime >= _stickRepeatAt)
+                {
+                    _stickRepeatAt = Time.unscaledTime +
+                                     (_stickRepeatAt <= 0f ? FirstRepeatSeconds : RepeatSeconds);
+                    Scroll(delta < 0f);
+                }
+
+                cameraMode.OnPointerScroll(0f);
+
+                return;
+            }
+
+            if (cameraMode is CameraModeManual manual)
+            {
+                manual.IsInPlanarTargeting = true;
+            }
+        }
+
+        cameraMode.OnPointerScroll(delta);
+    }
+
+    // The engine's own test for height (planar) targeting, as ViewLocation.DoUpdate makes it (IL_00c5-00db): the
+    // planar targeting command held (Shift by default, which with the wheel changes the flying height), or the
+    // mode toggled on.
+    private static bool HeightControlsActive(View view)
+    {
+        return ServiceRepository.GetService<IInputService>() is { } inputService &&
+               (inputService.IsCommandActive((InputCommands.Id)PlanarTargetingCommand) ||
+                view is ViewLocation { PlanarModeToggled: true });
+    }
+
+    #endregion
+
+    // one thing the column shows: a creature's or gadget's own tooltip, or an area (Band: its damaging side)
+    private readonly struct Item(ITooltip native, LastingAreaContext.Entry entry, bool band)
+    {
+        internal readonly ITooltip Native = native;
+        internal readonly LastingAreaContext.Entry Entry = entry;
+        internal readonly bool Band = band;
+    }
+
+    // one panel copy with its own tooltip parts, and what it shows now
+    private sealed class Slot
+    {
+        // the parts this copy has made so far, by prefab name; TooltipPanel.SetupFeatures adds to it as needed
+        internal readonly Dictionary<string, TooltipFeature> Features = [];
+
+        // the tooltip an area panel or a note is filled from
+        internal readonly AreaTooltip Own = new();
+
+        internal bool Claimed;
+        internal long ContentKey;
+        internal GuiTooltipClassDefinition Definition;
+        internal LastingAreaContext.Entry Entry;
+        internal bool Filled;
+        internal float Height;
+        internal bool InUse;
+        internal ITooltip Native;
+        internal TooltipPanel Panel;
+        internal TooltipDefinitions.Scope Scope;
+        internal float Width;
+    }
+
+    /// <summary>
+    ///     The tooltip an area panel is filled from: a text, shown by the area tooltip class. The panel's own show
+    ///     routine only finishes its layout for a tooltip that has an anchor, so the column's canvas is given as one;
+    ///     the routine's placement is overridden afterwards anyway.
+    /// </summary>
+    private sealed class AreaTooltip : ITooltip
+    {
+        public string TooltipClass
+        {
+            get => TooltipClassName;
+            set { }
+        }
+
+        public string Content { get; set; } = string.Empty;
+
+        public RectTransform Anchor
+        {
+            get => _canvasObject ? (RectTransform)_canvasObject.transform : null;
+            set { }
+        }
+
+        public TooltipDefinitions.AnchorMode AnchorMode
+        {
+            get => TooltipDefinitions.AnchorMode.FREE;
+            set { }
+        }
+
+        public object DataProvider
+        {
+            get => null;
+            set { }
+        }
+
+        public object Context { get; set; }
+
+        public bool Disabled { get; set; }
+
+        public ITooltip SecondaryTooltip
+        {
+            get => null;
+            set { }
+        }
+
+        public void Clear()
+        {
+            Content = string.Empty;
+        }
+    }
+}
