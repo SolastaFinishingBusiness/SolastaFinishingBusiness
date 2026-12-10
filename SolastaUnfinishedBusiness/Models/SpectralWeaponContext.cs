@@ -265,8 +265,10 @@ internal static class SpectralWeaponContext
             return Classify(cell) == SpectralCell.Solid;
         }
 
-        // setting off, outside any search: only the cells of the way out it was allowed to take
-        return AllowsWalkStep(_walking, character, cell) && Classify(cell) == SpectralCell.Solid;
+        // setting off, outside any search: only the cells of the way out it was allowed to take, plus the solid cell
+        // it stands on while that cell starts one of them (a turn in place before the first step)
+        return (AllowsWalkStep(_walking, character, cell) || AllowsTurnInPlace(_walking, character, cell)) &&
+               Classify(cell) == SpectralCell.Solid;
     }
 
     // The "can move through" mask test of both placement implementations goes through here: "masked" is the cell's
@@ -1064,6 +1066,31 @@ internal static class SpectralWeaponContext
         return walk != null && !SettingOn && walk.ActingCharacter == actor &&
                ExitRoutes.TryGetValue(walk, out var route) && route.Epoch == _epoch &&
                route.Edges.Contains((actor.LocationPosition, to));
+    }
+
+    // CharacterActionMoveStepWalk.BuildMoveSteps (IL_0547-0597) inserts a turning step (MoveStepType 2) whose position
+    // is the actor's current LocationPosition whenever the actor must change side or orientation before the first real
+    // step, and ExecuteImpl checks every step's position with CanCharacterStayAtPosition and CanPlaceCharacter
+    // (IL_040b-0438), aborting the walk as Failed when either refuses. A weapon walking out of solid stands in a Solid
+    // cell that is no edge's destination, so without this the walk aborts before its first move whenever a turn is
+    // needed. Only the cell the actor stands on is allowed, and only while the route has an edge leaving it.
+    private static bool AllowsTurnInPlace(CharacterActionMoveStepWalk walk, GameLocationCharacter actor, int3 cell)
+    {
+        if (walk == null || SettingOn || walk.ActingCharacter != actor || cell != actor.LocationPosition ||
+            !ExitRoutes.TryGetValue(walk, out var route) || route.Epoch != _epoch)
+        {
+            return false;
+        }
+
+        foreach (var edge in route.Edges)
+        {
+            if (edge.From == cell)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // Only the walk's own side probe receives this override. Other probes at the same coordinate use stock flags.
