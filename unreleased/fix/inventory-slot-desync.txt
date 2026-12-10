@@ -4,4 +4,5 @@
 - Multiplayer: an inventory or merchant screen left open while its bag gains a row is refreshed a moment later, after any item being dragged has been dropped.
 - Single player: bags behave as before.
 - Logging > "Object ID records" now also records every new inventory slot, every bag resize and its cause, in a section of their own in the record files.
-- Not tested in game: any of the above. Nothing was run on two computers.
+- Multiplayer: an item a spell or power gives a creature (with no inventory action of the player) now gives the bag its new row at the end of the same step of that action, on every computer alike, instead of a little later.
+- Tested in game in single player: loading without errors; filtering, sorting and reordering a bag without changing its size; a new row appearing when the last slot is filled and taking a dropped item; the bag shrinking again when the last row is emptied; buying, selling and cancelling at a merchant; a bag growing while scrolled down; loading another save and coming back; and the slot records. Nothing was run on two computers, so none of the multiplayer changes above is tested, and the row given after a spell's or power's item wasn't run in game.

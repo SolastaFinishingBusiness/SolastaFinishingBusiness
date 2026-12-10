@@ -33,10 +33,25 @@ namespace SolastaUnfinishedBusiness.Models;
 // (UpdateImpl). Item changes themselves run in network commands, from NetworkingManager's fixed update, a separate
 // callback, and nothing ties the two together across computers. One computer could fit between two commands that
 // another fits after both: the counts end equal, but the new slots' IDs could go to different bags or in another order.
-// So in multiplayer the bags an item command queued are fitted when that command ends (EnterCommand / ExitCommand
+// So in multiplayer the bags an item command queued are fitted when that command ends (EnterCommand / ExitScope
 // around the command's network coroutine), in the order they were queued, on every computer at the same point of the
-// same command. Item changes made outside those commands (rules effects, rests, summons) are still fitted by the game's
-// deferred fit; their records say "deferred".
+// same command.
+//
+// Item changes made by character actions (multiplayer): a spell or power can change a bag with no item command, for
+// example an effect that gives an item (RulesetImplementationManager.ApplySummonForm calls RulesetCharacter.GrantItem,
+// IL_0205 and IL_0249, and the equip queues the bag, RulesetContainer.OnItemEquipped IL_0013-0019). Effects are applied
+// inside character actions, and the game advances every action from one method, GameLocationActionManager.UpdateImpl:
+// one step of each character's current action in turn (IL_0155-015a), then its other coroutines (IL_01ca). The bags
+// queued during one such update are fitted when that update ends (EnterActionUpdate / ExitScope), in the order they
+// were queued. The fit is then part of the same call that ran the effect, so nothing another Unity callback does (a
+// network command, another manager's update) can register an object between the item change and the fit; what
+// registers objects in between is only the rest of that same update, which every computer runs in the same order as
+// far as the game's lockstep holds at all. Left to the game's deferred fit, the bag would be fitted at
+// RulesetItemFactoryManager's own fixed update instead, and where that falls among the other managers' updates and
+// the network commands of a tick is decided by Unity's callback order, which nothing in the game states.
+//
+// Item changes made anywhere else (a rest, the battle manager's turn handling, anything that isn't an item command or
+// an action's step) are still fitted by the game's deferred fit; their records say "deferred".
 //
 // Screens only show (multiplayer): ContainerPanel.Bind fits the bag it is about to show, on the one computer whose
 // player opened or refreshed that screen (the inventory, a merchant, a chest, and every filter or sort change of the
@@ -59,6 +74,7 @@ internal static class InventorySlotsContext
     internal const string SourceOther = "other";
     internal const string SourceScreen = "screen";
     internal const string SourceCommandPrefix = "command:";
+    internal const string SourceActions = "actions";
 
     // The network commands that can change a bag, by the name of their NetworkingManager coroutine without "Async"
     // (NetworkingManager.<name>Async is what runs on every computer when the command's message arrives). None of
@@ -89,14 +105,16 @@ internal static class InventorySlotsContext
     // runs per frame while no rebind is waiting.
     private static PanelDriver _panelDriver;
 
-    // The bags queued for a fit by the item command running now, in the order they were first queued.
+    // The bags queued for a fit by the scope running now (an item command, or the action manager's update), in the
+    // order they were first queued.
     private static readonly List<RulesetContainer> CommandBags = [];
 
-    // How many item commands are running inside each other (0: none). Only the outermost one's end fits the bags.
+    // How many scopes are running inside each other (0: none): item commands, and the action manager's update, which
+    // can hold a command run from inside an action. Only the outermost one's end fits the bags.
     private static int _commandDepth;
 
-    // the outermost running command's name, for the records
-    private static string _commandName;
+    // the outermost running scope's fit source, for the records: "command:<name>" or "actions"
+    private static string _scopeSource;
 
 #if FB_DEVELOPMENT
     // Development builds only, set from the mod menu's Logging tab and never saved: the next item command that queues
@@ -428,19 +446,33 @@ internal static class InventorySlotsContext
     // An item command's network coroutine starts running (the prefix of its MoveNext).
     internal static void EnterCommand(string name)
     {
+        EnterScope(SourceCommandPrefix + name);
+    }
+
+    // The action manager's update starts (the prefix of GameLocationActionManager.UpdateImpl): the bags the actions'
+    // steps queue during it are fitted when it ends. Entered in single player too, where nothing is noted
+    // (NoteDeferredFit), so that entering and leaving always pair up.
+    internal static void EnterActionUpdate()
+    {
+        EnterScope(SourceActions);
+    }
+
+    private static void EnterScope(string source)
+    {
         if (_commandDepth == 0)
         {
-            _commandName = name;
+            _scopeSource = source;
         }
 
         _commandDepth++;
     }
 
-    // The item command's coroutine returned or threw (the finalizer of its MoveNext, which runs in both cases). When
-    // the outermost command ends, the bags it queued are fitted, in the order they were queued.
-    // The command is marked as over before any fit runs: a fit tells the bag's listeners (open panels and whatever they
-    // do), and nothing they trigger may be taken for part of this command.
-    internal static void ExitCommand()
+    // A scope ended: an item command's coroutine returned or threw (the finalizer of its MoveNext, which runs in both
+    // cases), or the action manager's update did (the finalizer of UpdateImpl). When the outermost scope ends, the bags
+    // queued during it are fitted, in the order they were queued.
+    // The scope is marked as over before any fit runs: a fit tells the bag's listeners (open panels and whatever they
+    // do), and nothing they trigger may be taken for part of this scope.
+    internal static void ExitScope()
     {
         // 0: NetworkingManager.ResetTick discarded the command while it ran (DiscardCommand)
         if (_commandDepth == 0)
@@ -455,9 +487,9 @@ internal static class InventorySlotsContext
             return;
         }
 
-        var name = _commandName;
+        var source = _scopeSource;
 
-        _commandName = null;
+        _scopeSource = null;
 
         if (CommandBags.Count == 0)
         {
@@ -472,20 +504,20 @@ internal static class InventorySlotsContext
         {
             try
             {
-                FitAfterCommand(bag, name);
+                FitAfterScope(bag, source);
             }
             catch (Exception e)
             {
-                // one bag's fit failing mustn't keep the others from being fitted, nor hide the command's own exception
-                Main.Error($"inventory fit after {name} failed for bag {bag?.Guid}: {e}");
+                // one bag's fit failing mustn't keep the others from being fitted, nor hide the scope's own exception
+                Main.Error($"inventory fit after {source} failed for bag {bag?.Guid}: {e}");
             }
         }
     }
 
     // The game queues a bag for its deferred fit (the prefix of RulesetItemFactoryManager.DeferredFitSlotsToContent).
-    // Inside an item command in multiplayer the bag is also noted for the command's own fit. It is noted before the
-    // game checks its own list, so a bag some earlier rules effect had already queued there is still fitted when the
-    // command ends.
+    // Inside an item command or the action manager's update in multiplayer the bag is also noted for that scope's own
+    // fit. It is noted before the game checks its own list, so a bag something earlier had already queued there is
+    // still fitted when the scope ends.
     internal static void NoteDeferredFit(RulesetContainer container)
     {
         if (_commandDepth == 0 || container == null || !Global.IsMultiplayer)
@@ -499,7 +531,8 @@ internal static class InventorySlotsContext
         }
 
 #if FB_DEVELOPMENT
-        if (!DevThrowInNextItemCommand)
+        // only inside an item command: the switch is for those
+        if (!DevThrowInNextItemCommand || _scopeSource == null || !_scopeSource.StartsWith(SourceCommandPrefix))
         {
             return;
         }
@@ -507,21 +540,22 @@ internal static class InventorySlotsContext
         DevThrowInNextItemCommand = false;
 
         throw new InvalidOperationException(
-            $"development test: forced failure in item command {_commandName} after it queued bag {container.Guid}");
+            $"development test: forced failure in item {_scopeSource} after it queued bag {container.Guid}");
 #endif
     }
 
     // NetworkingManager.ResetTick clears its list of pending command coroutines without running them to their end, so
-    // a command could be dropped; whatever was noted for it is dropped with it.
+    // a command could be dropped; whatever was noted for it is dropped with it. A scope still running when this is
+    // called finds the depth at 0 when it ends and does nothing (ExitScope).
     internal static void DiscardCommand()
     {
         _commandDepth = 0;
-        _commandName = null;
+        _scopeSource = null;
         CommandBags.Clear();
     }
 
-    // Fits one bag an item command queued, then takes it off the game's own list.
-    private static void FitAfterCommand(RulesetContainer container, string command)
+    // Fits one bag queued during a scope, then takes it off the game's own list. source is the scope's fit source.
+    private static void FitAfterScope(RulesetContainer container, string source)
     {
         var entities = ServiceRepository.GetService<IRulesetEntityService>();
 
@@ -533,12 +567,12 @@ internal static class InventorySlotsContext
             return;
         }
 
-        Fit(container, SourceCommandPrefix + command);
+        Fit(container, source);
 
         // Off the game's list, so its deferred fit doesn't fit this bag again at the place the bag had in that list:
         // a rules-side change to the bag between now and then could raise the target, and the fit would then happen
         // at a point that may differ between computers. A later change queues the bag again, at the list's end, like
-        // any other. Not while the game is walking that list (a command run from inside its deferred fit): the game
+        // any other. Not while the game is walking that list (a scope run from inside its deferred fit): the game
         // clears the list itself right after.
         if (!Callers.Contains(SourceDeferred) &&
             ServiceRepository.GetService<IRulesetItemFactoryService>() is RulesetItemFactoryManager factory)

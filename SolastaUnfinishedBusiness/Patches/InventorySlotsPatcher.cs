@@ -33,8 +33,9 @@ public static class InventorySlotsPatcher
         }
     }
 
-    //PATCH: a bag queued for the game's deferred fit while an item command runs is also noted for the fit the mod makes
-    // when that command ends (multiplayer). The game's own queuing goes on unchanged.
+    //PATCH: a bag queued for the game's deferred fit while an item command or the action manager's update runs is also
+    // noted for the fit the mod makes when that command or update ends (multiplayer). The game's own queuing goes on
+    // unchanged.
     [HarmonyPatch(typeof(RulesetItemFactoryManager), nameof(RulesetItemFactoryManager.DeferredFitSlotsToContent))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
     [UsedImplicitly]
@@ -98,7 +99,31 @@ public static class InventorySlotsPatcher
         [UsedImplicitly]
         public static void Finalizer()
         {
-            InventorySlotsContext.ExitCommand();
+            InventorySlotsContext.ExitScope();
+        }
+    }
+
+    //PATCH: the action manager's update is bracketed like an item command, so a bag queued by a character action's
+    // step (an item given by a spell or power effect) is fitted when that update ends, inside the same call that
+    // changed the bag, instead of at the item factory's own later update (multiplayer; see InventorySlotsContext).
+    // UpdateImpl is the one method that advances the characters' actions.
+    [HarmonyPatch(typeof(GameLocationActionManager), nameof(GameLocationActionManager.UpdateImpl))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class GameLocationActionManager_UpdateImpl
+    {
+        [UsedImplicitly]
+        public static void Prefix()
+        {
+            InventorySlotsContext.EnterActionUpdate();
+        }
+
+        // A finalizer, so the update is marked as over when an action's step throws too; it runs after the other
+        // patches' postfixes of this method, whose item changes are therefore covered as well.
+        [UsedImplicitly]
+        public static void Finalizer()
+        {
+            InventorySlotsContext.ExitScope();
         }
     }
 
