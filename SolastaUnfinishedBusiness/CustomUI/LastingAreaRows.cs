@@ -270,7 +270,15 @@ internal static class LastingAreaRows
 
                         if (condition.Name == ConditionProne || condition.IsSubtypeOf(ConditionProne))
                         {
-                            phrase = Gui.Localize("UI/&LastingAreaFallProne");
+                            // Prone keeps its own wording ("fall Prone") with the condition's name in its
+                            // colour like every other condition; a prone subtype without a shown name of its
+                            // own is called by the base condition's name.
+                            var proneName = TryGetConditionText(condition, out var ownName, out _)
+                                ? ownName
+                                : Api.DatabaseHelper.ConditionDefinitions.ConditionProne.FormatTitle();
+
+                            phrase = Gui.Format("UI/&LastingAreaFallProne",
+                                LastingAreaDetail.Coloured(proneName, colour));
 
                             break;
                         }

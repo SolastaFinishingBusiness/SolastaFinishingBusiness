@@ -79,7 +79,7 @@ internal static class LastingAreaStack
     private static Bar _noteAbove;
     private static Bar _noteBelow;
 
-    // whether the hold bar is shown this frame: in the short view (Alt not held)
+    // whether the hold bar is shown this frame: while the panels show their short view
     private static bool _holdShown;
 
     // the frame OnDisplayTooltip last asked for the column, and the frame it was last drawn
@@ -447,7 +447,14 @@ internal static class LastingAreaStack
         var failed = false;
         var detailed = DetailedHeld();
 
-        _holdShown = !detailed;
+        // The hold line belongs to the short view, as in the game's own tooltips, where it is a part of the
+        // simplified set only. Which view the panels show for a held or released key is decided inside the panel
+        // set-up, where the mod's "invert tooltip behaviour" setting swaps the two scopes
+        // (TooltipPanelPatcher.SetupFeatures_Patch); with that setting on the game's tooltips therefore show their
+        // hold line while the key is held and none while the details are on screen. The column's bar and the row
+        // kept free for it follow the same swap, so the bar never offers "more info" above panels that already
+        // show it.
+        _holdShown = !ShowsDetails(detailed);
 
         for (var i = 0; i < Items.Count; i++)
         {
@@ -558,7 +565,7 @@ internal static class LastingAreaStack
             // mod's "invert tooltip behaviour" setting swaps the two scopes inside that set-up
             // (TooltipPanelPatcher.SetupFeatures_Patch). The heading follows the same swap, so its "Cast by" line
             // is there exactly when the detail parts are.
-            var full = detailed != SettingsContext.GuiModManagerInstance.InvertTooltipBehavior;
+            var full = ShowsDetails(detailed);
             var side = LastingAreaRows.SideColour(item.Entry) switch
             {
                 LastingAreaRows.AllyColour => 1,
@@ -604,6 +611,13 @@ internal static class LastingAreaStack
     private static bool DetailedHeld()
     {
         return Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt) || TooltipFeatureHoldInfo.ConsoleHeld;
+    }
+
+    // Whether the panels show their detail parts for this state of the hold key (Alt or the controller's hold
+    // button): the key's state, swapped when the mod's "invert tooltip behaviour" setting is on.
+    private static bool ShowsDetails(bool held)
+    {
+        return held != SettingsContext.GuiModManagerInstance.InvertTooltipBehavior;
     }
 
     // An area panel's side marks: a bar along its left edge and a faint wash over its left part, in its caster's
@@ -905,7 +919,7 @@ internal static class LastingAreaStack
     ///         </item>
     ///         <item>
     ///             A column taller than the screen runs from the top edge to the bottom edge: as many whole panels as
-    ///             fit, starting at the scroll position, under the hold bar's row (shown while Alt isn't held), with
+    ///             fit, starting at the scroll position, under the hold bar's row (shown with the short view), with
     ///             "+N above" at the top once scrolled and "+N more" at
     ///             the bottom while panels remain. A panel that alone is taller than the space is shown by itself,
     ///             cut off by the viewport, and scrolled within.

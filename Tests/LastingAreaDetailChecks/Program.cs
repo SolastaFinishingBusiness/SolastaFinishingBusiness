@@ -1,7 +1,7 @@
 using System;
 using SolastaUnfinishedBusiness.CustomUI;
 
-// Checks for LastingAreaDetail, the texts of a lasting area's detailed hover panel (issue #157): which colour a
+// Checks for LastingAreaDetail, the texts of a lasting area's detailed hover panel: which colour a
 // condition's name gets from its type, how a condition's box is listed and written, and the signature that tells
 // the panels when to fill again. No game code runs.
 // Usage: dotnet run --project Tests/LastingAreaDetailChecks
