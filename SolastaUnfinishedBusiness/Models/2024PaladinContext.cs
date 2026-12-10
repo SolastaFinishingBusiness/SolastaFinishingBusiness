@@ -340,7 +340,7 @@ public static partial class Tabletop2024Context
     {
         Paladin.FeatureUnlocks.RemoveAll(x => x.FeatureDefinition == AttributeModifierPaladinChannelDivinity11);
 
-        if (Main.Settings.EnablePaladinChannelDivinity2024)
+        if (MultiplayerSessionContext.DivinityRules.Paladin)
         {
             AttributeModifierPaladinChannelDivinity.modifierValue = 2;
             AttributeModifierPaladinChannelDivinity.GuiPresentation.description =

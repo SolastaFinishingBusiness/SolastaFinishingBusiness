@@ -39,6 +39,37 @@ int SharedMax(Counts c, int paladinLevel, int clericLevel) =>
 int PaladinMax(Counts c, int level) => c.PaladinRules == R24 ? PaladinClassUses(level, R24) : 0;
 int ClericMax(Counts c, int level) => c.ClericRules == R24 ? ClericClassUses(level, R24) : 0;
 
+// A spend still in flight precedes both conversions. Applying the first switch too soon
+// would charge shared from 2 to 3; skipping it would leave the final Paladin count at 1.
+var changes = new ChannelDivinitySwitches<object>();
+var active = new object();
+var nested = new object();
+var beforeSwitch = Make(R24, R14, 2, 0, 0);
+var seen = new List<string>();
+void ApplyPair(string pair)
+{
+    seen.Add(pair);
+    beforeSwitch = Convert(beforeSwitch, pair == "shared" ? R14 : R24, R14);
+}
+changes.Begin(active);
+changes.Begin(nested);
+changes.Enqueue("shared", ApplyPair);
+changes.Enqueue("return", ApplyPair);
+changes.End(nested, ApplyPair);
+Check(seen.Count == 0, "outer action holds both changes");
+beforeSwitch.Paladin++;
+changes.End(active, ApplyPair);
+Check(beforeSwitch.Shared == 2 && beforeSwitch.Paladin == 2 && seen.SequenceEqual(new[] { "shared", "return" }),
+    "old-pool spend finishes before ordered merge and split");
+
+changes.Begin(active);
+changes.Enqueue("shared", ApplyPair);
+changes.AbandonActions();
+Check(seen.Count == 2, "unbinding keeps pending changes without converting during teardown");
+changes.Drain(ApplyPair);
+changes.Drain(ApplyPair);
+Check(seen.Count == 3 && seen[2] == "shared", "first ordered boundary after travel applies pending change exactly once");
+
 // --- Class uses
 Check(PaladinClassUses(2, R14) == 0 && PaladinClassUses(3, R14) == 1 && PaladinClassUses(20, R14) == 1,
     "Paladin 2014: 1 use from level 3");

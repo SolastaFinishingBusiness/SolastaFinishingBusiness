@@ -19,7 +19,7 @@ namespace SolastaUnfinishedBusiness.Models;
 // - the host publishes its settings; clients play with them (saved to Settings/Host.xml) without touching their own
 //   Settings.xml, and the mod menu shows them read-only. Settings marked "Requires Restart" can't change mid-session,
 //   so the client is offered to start the next launch with the host's settings.
-internal static class MultiplayerSessionContext
+internal static partial class MultiplayerSessionContext
 {
     private const string VersionKey = "UbV";
     private const string SettingsKey = "UbS";
@@ -50,7 +50,7 @@ internal static class MultiplayerSessionContext
     // Whether this computer plays with the host's settings (rules and the default casting system): always in single
     // player and on the host, on a client once the room's snapshot is applied. Heroes loaded before that keep their
     // spell points state as loaded (SpellPointsContext.InitializeMode).
-    internal static bool HostSettingsApplied => !IsOnlineRoom || PhotonNetwork.IsMasterClient || _roomSettingsApplied;
+    internal static bool HostSettingsApplied => !IsOnlineRoom || PhotonNetwork.IsMasterClient || (_roomSettingsApplied && !_awaitingDivinitySeed);
 
     // The default casting system a hero with no choice of its own takes: the host's in a multiplayer room.
     internal static bool WantedSpellPoints => IsOnlineRoom
@@ -229,11 +229,13 @@ internal static class MultiplayerSessionContext
         PhotonNetwork.LocalPlayer.SetCustomProperties(new Hashtable { { VersionKey, BuildVersion } });
         _roomSettingsApplied = false;
         ClearPublishedSnapshots();
+        ResetDivinitySession(true);
         _promptedRestartDifferences = null;
 
         if (PhotonNetwork.IsMasterClient)
         {
             PublishVersion();
+            _roomDivinity = (Main.Settings.EnablePaladinChannelDivinity2024, Main.Settings.EnableClericChannelDivinity2024);
             PublishSettings(PublishKind.Join);
 
             return;
@@ -250,6 +252,11 @@ internal static class MultiplayerSessionContext
             return;
         }
 
+        if (_awaitingDivinitySeed && changed.ContainsKey(DivinityAppliedKey))
+        {
+            ApplyHostSettingsIfChanged();
+        }
+
         if (changed.ContainsKey(VersionKey))
         {
             RefreshHostVersion();
@@ -263,6 +270,8 @@ internal static class MultiplayerSessionContext
 
     internal static void OnMasterClientSwitched(Player newMasterClient)
     {
+        // Authority changes in the simulation only when the new host's takeover command executes.
+        IssuedDivinity.Clear();
         if (newMasterClient is not { IsLocal: true })
         {
             RefreshHostVersion();
@@ -274,9 +283,7 @@ internal static class MultiplayerSessionContext
             return;
         }
 
-        // this computer now hosts: go back to its own settings and share them. Restoring them converts no Channel
-        // Divinity counts while still in the room: like any publish, the heroes are converted once the snapshot is
-        // queued (PublishSettingsSnapshot); until then reads follow the settings through the projection.
+        // Keep the last effective pair until this host's first ordered change takes effect.
         RestoreLocalSettings();
         ClearPublishedSnapshots();
         PublishVersion();
@@ -288,6 +295,7 @@ internal static class MultiplayerSessionContext
 
     internal static void OnLeftRoom()
     {
+        ResetDivinitySession(true);
         _publishedCastingMode = null;
         _roomCastingMode = null;
         _roomSettingsApplied = false;
@@ -678,13 +686,8 @@ internal static class MultiplayerSessionContext
         }
     }
 
-    // Queues one settings snapshot for the room and, only when Photon accepted it, records it as the last queued one
-    // and commits every hero's Channel Divinity conversion to the snapshot's two options. The clients commit the same
-    // conversion when the snapshot reaches them (MarkRoomSettingsApplied), so every computer converts once per
-    // published snapshot, from the same recorded rules to the same pair; option changes made and undone between two
-    // publishes are never converted anywhere. A refused snapshot records and converts nothing: the host's stored
-    // counts keep matching what the clients were last sent (its display follows the options through the projection
-    // in Tabletop2024Context meanwhile).
+    // An accepted snapshot gives joining clients the identifier of the conversion they must wait for.
+    // During play only the ordered command commits that conversion. A refused publish sends no command.
     //
     // `full` says the bytes are a full publish (or a retry of one from the pending snapshot): a refused one is kept
     // as pending, and one equal to the last queued snapshot drops a pending one, since the host has then put the
@@ -704,7 +707,20 @@ internal static class MultiplayerSessionContext
             return;
         }
 
-        var accepted = QueueSettingsSnapshot(data, hash);
+        var changedPair = _queuedChannelDivinity != channelDivinity;
+        var token = changedPair ? DivinityToken(channelDivinity, kind == PublishKind.Promotion) : null;
+        var inGame = Gui.Game != null;
+        var network = ServiceRepository.GetService<INetworkingService>() as NetworkingManager;
+        if (changedPair && inGame && network?.view == null)
+        {
+            if (full)
+            {
+                _pendingFullSnapshot = data;
+            }
+            return;
+        }
+
+        var accepted = QueueSettingsSnapshot(data, hash, token, inGame);
 
         Main.Info(
             $"[HostSettings] publish attempt: {kind.ToString().ToLowerInvariant()}, {hash}, " +
@@ -726,12 +742,23 @@ internal static class MultiplayerSessionContext
         _queuedSnapshotHash = hash;
         _queuedChannelDivinity = channelDivinity;
         _pendingFullSnapshot = null;
-        Tabletop2024Context.CommitChannelDivinityRulesForAllHeroes();
-        CampaignsContext.GameHud.RefreshCharacterControlPanel();
+        if (changedPair)
+        {
+            if (inGame)
+            {
+                IssuedDivinity.Enqueue(token);
+                network.view.RPC(nameof(NetworkingManager.AssignClassLevelRPC), RpcTarget.AllViaServer,
+                    network.CommandTick, 0L, token, false);
+            }
+            else
+            {
+                ApplyDivinityToken(token);
+            }
+        }
     }
 
     // Room.SetCustomProperties returns whether the change was queued for sending.
-    private static bool QueueSettingsSnapshot(byte[] data, string hash)
+    private static bool QueueSettingsSnapshot(byte[] data, string hash, string token, bool inGame)
     {
 #if FB_DEVELOPMENT
         if (FailNextSettingsPublish)
@@ -742,8 +769,17 @@ internal static class MultiplayerSessionContext
         }
 #endif
 
-        return PhotonNetwork.CurrentRoom.SetCustomProperties(
-            new Hashtable { { SettingsKey, data }, { SettingsHashKey, hash } });
+        var properties = new Hashtable { { SettingsKey, data }, { SettingsHashKey, hash } };
+        if (token != null)
+        {
+            properties[DivinityRequestedKey] = token;
+            if (!inGame)
+            {
+                properties[DivinityAppliedKey] = token;
+            }
+        }
+
+        return PhotonNetwork.CurrentRoom.SetCustomProperties(properties);
     }
 
     private static void ApplyHostSettingsIfChanged()
@@ -771,6 +807,8 @@ internal static class MultiplayerSessionContext
 
             return;
         }
+
+        SeedDivinityRules(hostSettings);
 
         // A rejoin with the same settings: they are already in use here (and the definitions built from them), so
         // only the room's default casting system is taken again and the room counts as applied.
@@ -899,10 +937,11 @@ internal static class MultiplayerSessionContext
 
         _roomSettingsApplied = true;
         SpellPointsContext.ResolvePending();
-        // The snapshot's Channel Divinity options are in force: every hero's counts are converted to them, once per
-        // snapshot, as the host did when it queued it. Heroes loaded while the settings were awaited are converted
-        // here too. Nothing changes when the options are the ones the counts already follow (a rejoin).
-        Tabletop2024Context.CommitChannelDivinityRulesForAllHeroes();
+        if (_resolveDivinityHeroes && !_awaitingDivinitySeed)
+        {
+            _resolveDivinityHeroes = false;
+            Tabletop2024Context.CommitChannelDivinityRulesForAllHeroes();
+        }
     }
 
     private static void RestoreLocalSettings()

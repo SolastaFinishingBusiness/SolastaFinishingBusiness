@@ -9,6 +9,7 @@
     <SolastaManaged Condition="'$(SolastaManaged)' == ''">$(MSBuildThisFileDirectory)../../SolastaFiles/Solasta_Data/Managed</SolastaManaged>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../SolastaUnfinishedBusiness/Models/ChannelDivinitySwitches.cs" Link="ChannelDivinitySwitches.cs" />
     <Compile Include="../../SolastaUnfinishedBusiness/Models/ChannelDivinityRules.cs" Link="ChannelDivinityRules.cs" />
     <Compile Include="../../SolastaUnfinishedBusiness/Models/ChannelDivinitySave.cs" Link="ChannelDivinitySave.cs" />
   </ItemGroup>

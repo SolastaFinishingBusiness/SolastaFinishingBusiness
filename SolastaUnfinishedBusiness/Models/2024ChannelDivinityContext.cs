@@ -123,13 +123,13 @@ public static partial class Tabletop2024Context
     private static ChannelDivinityRules.Rules PaladinRulesInForce(RulesetCharacter character)
     {
         return ChannelDivinityRules.RulesFor(
-            PaladinChannelDivinityLevel(character) > 0, Main.Settings.EnablePaladinChannelDivinity2024);
+            PaladinChannelDivinityLevel(character) > 0, MultiplayerSessionContext.DivinityRules.Paladin);
     }
 
     private static ChannelDivinityRules.Rules ClericRulesInForce(RulesetCharacter character)
     {
         return ChannelDivinityRules.RulesFor(
-            ClericChannelDivinityLevel(character) > 0, Main.Settings.EnableClericChannelDivinity2024);
+            ClericChannelDivinityLevel(character) > 0, MultiplayerSessionContext.DivinityRules.Cleric);
     }
 
     private static bool IsPaladinChannelDivinity2024(RulesetCharacter character)
@@ -398,14 +398,17 @@ public static partial class Tabletop2024Context
     /// <summary>
     ///     After a Channel Divinity option changed on this computer (a toggle, a preset, imported settings). In single
     ///     player every hero's counts are converted at once, so each change is its own step (2014 to 2024 and back
-    ///     with no use between leaves the counts as they were only when the rules say so). In an online room nothing
-    ///     is converted here: every computer converts once per settings snapshot the host publishes
-    ///     (MultiplayerSessionContext), so the host and the clients go through the same steps; until then the host's
-    ///     reads already show the converted counts through the projection.
+    ///     with no use between leaves the counts as they were only when the rules say so). In an online room only the host publishes the pair;
+    ///     the ordered command performs the conversion after any action still using the old pools finishes.
     /// </summary>
     internal static void ApplyChannelDivinityRuleChange()
     {
-        if (!MultiplayerSessionContext.IsOnlineRoom)
+        if (MultiplayerSessionContext.IsOnlineRoom)
+        {
+            // The publication helper ignores clients, including local settings deserialization.
+            MultiplayerSessionContext.ModMenuHidden();
+        }
+        else
         {
             CommitChannelDivinityRulesForAllHeroes();
         }
