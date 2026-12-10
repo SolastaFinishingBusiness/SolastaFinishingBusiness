@@ -175,7 +175,7 @@ public static class RulesetImplementationManagerLocationPatcher
             //PATCH: forced movement through areas (issue #29): pushes worked out from here on, by the mod's code just
             // below or by the game's own, have their cells recorded. First in this prefix so both are covered; the
             // Finalizer below ends it however the method ends.
-            ForcedMovementContext.EnterMotionForm();
+            ForcedMovementContext.EnterMotionForm(formsParams.activeEffect);
 
             //PATCH: falls put off until an action's last push or pull (issue #39): the pushes this queues, by the
             // mod's code just below or by the game's own, belong to the action the source is carrying out. Ended in

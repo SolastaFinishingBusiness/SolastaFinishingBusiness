@@ -5,6 +5,7 @@
     <LangVersion>13</LangVersion>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../SolastaUnfinishedBusiness/Behaviors/CeilingSlideCommand.cs" Link="CeilingSlideCommand.cs" />
     <Compile Include="../../SolastaUnfinishedBusiness/Behaviors/PushSlideStepper.cs" Link="PushSlideStepper.cs" />
     <Compile Include="../../SolastaUnfinishedBusiness/Behaviors/PushPreviewPlanner.cs" Link="PushPreviewPlanner.cs" />
   </ItemGroup>

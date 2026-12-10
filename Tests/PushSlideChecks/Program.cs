@@ -17,6 +17,17 @@ void Check(string name, bool passed)
     failures += passed ? 0 : 1;
 }
 
+// Each peer decodes the host's command, including the host on loopback. Both values must
+// overwrite an opposite local choice, and unrelated class-level commands pass through.
+foreach (var requested in new[] { true, false })
+{
+    var packet = CeilingSlideCommand.Encode(requested);
+    var decoded = CeilingSlideCommand.TryDecode(packet, out var sender);
+    var received = CeilingSlideCommand.TryDecode(packet, out var receiver);
+    Check($"ceiling slide command round trip ({requested})", decoded && received && sender == requested && receiver == sender);
+}
+Check("unrelated commands pass through", !CeilingSlideCommand.TryDecode("Fighter", out _));
+
 static PushVec Center(PushCell cell) => new(cell.X + 0.5f, cell.Y + 0.5f, cell.Z + 0.5f);
 
 static PushCell C(int x, int y, int z) => new(x, y, z);

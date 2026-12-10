@@ -91,8 +91,56 @@ internal static class ForcedMovementContext
 
     // ApplyMotionForm (the game applying a push, pull or other motion to a creature) is starting or has ended. Only
     // pushes worked out inside it are recorded.
-    internal static void EnterMotionForm()
+    // Keep a cast's rule across yields and across every target it pushes. Weak keys also release
+    // snapshots for abandoned actions whose normal completion callback never runs.
+    private sealed class PushRule(bool slide)
     {
+        internal readonly bool Slide = slide;
+        internal int Actions;
+    }
+
+    private static readonly WeakKeyTable<RulesetEffect, PushRule> CastPushRules = new();
+    private static readonly WeakKeyTable<CharacterAction, RulesetEffect> PushEffects = new();
+    private static readonly Stack<bool> MotionRules = new();
+
+    internal static bool CeilingSlide => MultiplayerSessionContext.UseRoomCeilingSlide && MotionRules.Count > 0
+        ? MotionRules.Peek()
+        : MultiplayerSessionContext.CeilingSlide;
+
+    internal static void CapturePushRule(CharacterAction action)
+    {
+        if (!MultiplayerSessionContext.UseRoomCeilingSlide || action.ActionParams?.RulesetEffect is not { } effect ||
+            PushEffects.TryGetValue(action, out _))
+        {
+            return;
+        }
+
+        // A sub-action sharing the effect inherits its first rule until the last participating action ends.
+        if (!CastPushRules.TryGetValue(effect, out var rule))
+        {
+            rule = new PushRule(MultiplayerSessionContext.CeilingSlide);
+            CastPushRules.Add(effect, rule);
+        }
+
+        rule.Actions++;
+        PushEffects.Add(action, effect);
+    }
+
+    internal static void ReleasePushRule(CharacterAction action)
+    {
+        if (PushEffects.TryGetValue(action, out var effect))
+        {
+            PushEffects.Remove(action);
+            if (CastPushRules.TryGetValue(effect, out var rule) && --rule.Actions == 0)
+            {
+                CastPushRules.Remove(effect);
+            }
+        }
+    }
+
+    internal static void EnterMotionForm(RulesetEffect effect)
+    {
+        MotionRules.Push(CastPushRules.TryGetValue(effect, out var rule) ? rule.Slide : MultiplayerSessionContext.CeilingSlide);
         _motionFormDepth++;
     }
 
@@ -100,6 +148,7 @@ internal static class ForcedMovementContext
     {
         if (_motionFormDepth > 0)
         {
+            MotionRules.Pop();
             _motionFormDepth--;
         }
 
@@ -385,6 +434,7 @@ internal static class ForcedMovementContext
         Solved.TryGetValue(character, out var waiting);
 
         // the solve is recorded like any push that is really made (Record only records inside this scope)
+        MotionRules.Push(route.Slide);
         _motionFormDepth++;
 
         try
@@ -428,6 +478,8 @@ internal static class ForcedMovementContext
         finally
         {
             _motionFormDepth--;
+
+            MotionRules.Pop();
 
             if (waiting != null)
             {
@@ -694,5 +746,6 @@ internal static class ForcedMovementContext
         internal Vector3 SourceCenter { get; } = sourceCenter;
         internal int Distance { get; } = distance;
         internal bool Reverse { get; } = reverse;
+        internal bool Slide { get; } = CeilingSlide;
     }
 }

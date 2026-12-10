@@ -1,5 +1,6 @@
 ﻿using System.Linq;
 using SolastaUnfinishedBusiness.Api.LanguageExtensions;
+using SolastaUnfinishedBusiness.Models;
 using TA;
 using UnityEngine;
 using static ActionDefinitions;
@@ -38,9 +39,7 @@ internal static class MotionContext
     // (GameLocationPositioningManager.ComputeGravityCenterPosition) and doesn't depend on where it stands.
     //
     // The walk itself is PushSlideStepper's. Whether an upward push carries on level under a ceiling is the setting
-    // PushSlidesAlongCeiling, read here for every solve, so a change applies from the next push on. In multiplayer
-    // clients run with the host's settings; a push worked out while a change is still on its way to a client can end
-    // on different cells there.
+    // captured for the motion effect's action. A preview or independent solve takes the current room rule.
     //
     // "trace", when given, receives the cells in order (the last being the destination) and what happened at a
     // ceiling. Reporting only: the result is the same with or without it.
@@ -69,7 +68,7 @@ internal static class MotionContext
             start.ToPushCell(),
             distance,
             reverse,
-            Main.Settings.PushSlidesAlongCeiling,
+            ForcedMovementContext.CeilingSlide,
             new Grid(target, positioningService),
             out var end,
             out var pushDirection,
