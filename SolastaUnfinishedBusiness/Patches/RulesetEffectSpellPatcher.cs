@@ -196,6 +196,41 @@ public static class RulesetEffectSpellPatcher
         [UsedImplicitly]
         public static void Postfix(RulesetEffectSpell __instance, ref List<TrendInfo> __result)
         {
+            LiveDeviceTrends(__instance, ref __result);
+
+            //PATCH: keeps the attack breakdown of a device spell equal to its cast-time attack bonus.
+            // MagicAttackBonus_Getter_Patch returns the bonus stored at the cast, but the breakdown is still
+            // rebuilt from the current origin item and caster, and the game returns no breakdown at all once the
+            // item is gone (IL_00d2). When the live breakdown no longer adds up to the stored bonus (the scroll
+            // was used up, the effect was reloaded or received from another computer, or the caster's stats
+            // changed), it is replaced by one entry for the whole stored bonus, labelled with the spell.
+            if (!DeviceSpellSnapshot.TryRead(__instance, out _, out _, out var attack))
+            {
+                return;
+            }
+
+            var total = 0;
+
+            if (__result != null)
+            {
+                foreach (var trend in __result)
+                {
+                    total += trend.value;
+                }
+            }
+
+            if (__result != null && total == attack)
+            {
+                return;
+            }
+
+            var spell = __instance.SpellDefinition;
+
+            __result = [new TrendInfo(attack, FeatureSourceType.Spell, spell.Name, spell)];
+        }
+
+        private static void LiveDeviceTrends(RulesetEffectSpell __instance, ref List<TrendInfo> __result)
+        {
             //PATCH: allow devices have magic attack trends based on user or item summoner stats, instead of static value
             var originItem = __instance.OriginItem;
 

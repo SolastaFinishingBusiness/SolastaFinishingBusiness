@@ -138,7 +138,7 @@ internal static class Checks
         var assembly = Assembly.LoadFrom(mod);
         var harmony = new Harmony("fb.tests.devicespell");
         foreach (var patch in new[] { "DeviceEffectLevelPatch", "ComputeTargetParameter_Patch",
-                     "SaveDC_Getter_Patch", "MagicAttackBonus_Getter_Patch", "RulesetEffectSpell_Constructor4_Patch", "DeviceFormAbilityPatch", "ScrollSourceAbilityPatch" })
+                     "SaveDC_Getter_Patch", "MagicAttackBonus_Getter_Patch", "MagicAttackTrends_Getter_Patch", "RulesetEffectSpell_Constructor4_Patch", "DeviceFormAbilityPatch", "ScrollSourceAbilityPatch" })
         {
             harmony.CreateClassProcessor(assembly.GetType(
                 "SolastaUnfinishedBusiness.Patches.RulesetEffectSpellPatcher+" + patch, true)).Patch();
@@ -187,6 +187,8 @@ internal static class Checks
         spell.effectDescription = new EffectDescription();
         var item = Bare<RulesetItemDevice>();
         item.itemDefinition = Bare<ItemDefinition>();
+        // The game's device breakdown names its entry after the item definition.
+        item.itemDefinition.cachedName = "DeviceFixture";
         item.itemDefinition.usableDeviceDescription = new UsableDeviceDescription
         {
             usableDeviceTags = new List<string> { "Scroll" }, saveDC = 14, magicAttackBonus = 3
@@ -238,6 +240,10 @@ internal static class Checks
         Check(scroll.ComputeSourceAbilityBonus(hero) == 4 && scroll.GetFormAbilityBonus(hero) == 4, "live scroll roll inputs");
         scroll.originItem = null;
         Check(scroll.ComputeSourceAbilityBonus(hero) == 4 && scroll.GetFormAbilityBonus(hero) == 4, "lost scroll roll inputs");
+        // Vanilla returns no breakdown without an item or repertoire; the stored bonus becomes one spell entry.
+        Check(scroll.MagicAttackTrends is { Count: 1 } lost && lost[0].value == -2 &&
+              lost[0].sourceType == FeatureSourceType.Spell && ReferenceEquals(lost[0].source, spell),
+            "lost scroll breakdown equals stored bonus");
 
         item.itemDefinition.usableDeviceDescription.usableDeviceTags.Clear();
         var wand = Cast();
@@ -278,6 +284,9 @@ internal static class Checks
             DatabaseRepository.databases.Remove(typeof(SpellDefinition));
         }
         Check(wand.SaveDC == 14 && wand.MagicAttackBonus == 3, "fixed device spell");
+        // A live breakdown that still adds up to the stored bonus is kept as the game built it.
+        Check(wand.MagicAttackTrends is { Count: 1 } live && live[0].value == 3 &&
+              live[0].sourceType == FeatureSourceType.Equipment, "matching live device breakdown kept");
         item.itemDefinition.usableDeviceDescription.saveDC = -1;
         item.itemDefinition.usableDeviceDescription.magicAttackBonus = -1;
         spell.effectDescription.difficultyClassComputation = EffectDifficultyClassComputation.FixedValue;
@@ -285,6 +294,9 @@ internal static class Checks
         var dynamicWand = Cast();
         Check(dynamicWand.SaveDC == 16 && dynamicWand.MagicAttackBonus == first.spellAttackBonus,
             "cast captures both dynamic-device postfix results");
+        // The item now carries a dynamic bonus, so its live breakdown no longer adds up to the stored 3.
+        Check(wand.MagicAttackTrends is { Count: 1 } changed && changed[0].value == 3 &&
+              changed[0].sourceType == FeatureSourceType.Spell, "changed live breakdown replaced by stored bonus");
         wand.originItem = null;
         Check(wand.ComputeSourceAbilityBonus(hero) == -1 && wand.GetFormAbilityBonus(hero) == 4,
             "non-scroll source keeps Intelligence while form uses character repertoire");
