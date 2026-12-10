@@ -534,7 +534,6 @@ ModUi/&ShowDescriptions=Mostra descrizioni
 ModUi/&ShowMotionFormPreview=Mostra l'anteprima degli effetti <b>Push</b> e <b>Pull</b>
 ModUi/&ShowLastingAreaNotice=Mostra gli effetti ad area persistenti sulla casella sotto il puntatore o sotto una creatura: chi colpiscono, quando si attivano, i loro danni, condizioni e tiro salvezza
 ModUi/&ScaleLastingAreaVisuals=Mostrare alla loro dimensione reale le aree persistenti il cui effetto visivo è più piccolo o più grande dell'area, e mostrare l'area di Gravità inversa come una colonna
-ModUi/&ShowHeroHealthOnTooltip=Mostra "Tieni premuto <Alt> per maggiori informazioni" nei tooltip sulla mappa dei membri del gruppo e degli ospiti, e i loro punti ferita mentre è premuto
 ModUi/&ShowTranslationPreview=Mostra Traduzioni Recenti
 ModUi/&SpeechScale=<color=white>Modificatore velocità narrazione</color> <i><color=#F0DAA0>[più basso è più veloce]</color></i>
 ModUi/&SpeechVolume=<color=white>Volume narrazione</color>

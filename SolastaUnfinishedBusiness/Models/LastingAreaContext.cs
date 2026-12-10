@@ -129,8 +129,6 @@ internal static class LastingAreaContext
             LastingAreaStack.Load(gui);
         }
 
-        HeroTooltipHealth.Apply();
-
 #if FB_DEVELOPMENT
         LastingAreaMarkerTexts.LogUncovered();
 #endif

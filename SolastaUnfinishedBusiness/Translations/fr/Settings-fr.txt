@@ -534,7 +534,6 @@ ModUi/&ShowDescriptions=Afficher les descriptions
 ModUi/&ShowMotionFormPreview=Afficher l'aperçu des effets <b>Push</b> et <b>Pull</b>
 ModUi/&ShowLastingAreaNotice=Afficher les effets de zone persistants sur la case sous le pointeur ou sous une créature : qui ils affectent, quand ils se déclenchent, leurs dégâts, états et jet de sauvegarde
 ModUi/&ScaleLastingAreaVisuals=Afficher à leur taille réelle les zones persistantes dont l'effet visuel est plus petit ou plus grand que la zone, et montrer la zone d'Inversion de la gravité sous forme de colonne
-ModUi/&ShowHeroHealthOnTooltip=Afficher « Maintenez <Alt> pour plus de détails » sur les infobulles de carte des membres du groupe et des invités, et leurs points de vie tant que la touche est maintenue
 ModUi/&ShowTranslationPreview=Afficher les traductions récentes
 ModUi/&SpeechScale=<color=white>Modificateur de vitesse de narration</color> <i><color=#F0DAA0>[plus bas est plus rapide]</color></i>
 ModUi/&SpeechVolume=<color=white>Volume de narration</color>

@@ -534,7 +534,6 @@ ModUi/&ShowDescriptions=Beschreibungen anzeigen
 ModUi/&ShowMotionFormPreview=Vorschau der <b>Push</b>- und <b>Pull</b>-Effekte anzeigen
 ModUi/&ShowLastingAreaNotice=Anhaltende Flächeneffekte auf dem Feld unter dem Zeiger oder unter einer Kreatur anzeigen: wen sie betreffen, wann sie auslösen, ihren Schaden, ihre Zustände und ihren Rettungswurf
 ModUi/&ScaleLastingAreaVisuals=Anhaltende Flächen, deren Effekt kleiner oder größer als die Fläche ist, in ihrer tatsächlichen Größe darstellen und die Fläche von Umgekehrte Schwerkraft als Säule zeigen
-ModUi/&ShowHeroHealthOnTooltip="Halte <Alt> für mehr Infos" auf den Karten-Tooltips von Gruppenmitgliedern und Gästen zeigen, und ihre Trefferpunkte, solange gehalten
 ModUi/&ShowTranslationPreview=Letzte Übersetzungen anzeigen
 ModUi/&SpeechScale=<color=white>Erzählgeschwindigkeitsmodifikator</color> <i><color=#F0DAA0>[niedriger ist schneller]</color></i>
 ModUi/&SpeechVolume=<color=white>Erzählvolumen</color>
