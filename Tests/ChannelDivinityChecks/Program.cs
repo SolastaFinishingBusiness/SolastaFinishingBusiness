@@ -39,6 +39,16 @@ int SharedMax(Counts c, int paladinLevel, int clericLevel) =>
 int PaladinMax(Counts c, int level) => c.PaladinRules == R24 ? PaladinClassUses(level, R24) : 0;
 int ClericMax(Counts c, int level) => c.ClericRules == R24 ? ClericClassUses(level, R24) : 0;
 
+var publisher = new ChannelDivinityPublisher();
+publisher.SetAuthorityChange(true);
+var refused = publisher.Candidate(7, (true, false));
+var retry = publisher.Candidate(7, (false, true));
+Check(refused == "FbDivinity:H7:1:10" && retry == "FbDivinity:H7:2:01" && publisher.NeedsTakeover,
+    "a refused promotion and its retry both carry ordered takeover");
+publisher.Sent();
+Check(!publisher.NeedsTakeover && publisher.Candidate(7, (true, true)) == "FbDivinity:R7:3:11",
+    "only acceptance returns the publisher to ordinary commands");
+
 // A spend still in flight precedes both conversions. Applying the first switch too soon
 // would charge shared from 2 to 3; skipping it would leave the final Paladin count at 1.
 var changes = new ChannelDivinitySwitches<object>();

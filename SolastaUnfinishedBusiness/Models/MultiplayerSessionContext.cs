@@ -272,6 +272,7 @@ internal static partial class MultiplayerSessionContext
     {
         // Authority changes in the simulation only when the new host's takeover command executes.
         IssuedDivinity.Clear();
+        DivinityPublisher.SetAuthorityChange(newMasterClient is { IsLocal: true });
         if (newMasterClient is not { IsLocal: true })
         {
             RefreshHostVersion();
@@ -284,8 +285,8 @@ internal static partial class MultiplayerSessionContext
         }
 
         // Keep the last effective pair until this host's first ordered change takes effect.
-        RestoreLocalSettings();
         ClearPublishedSnapshots();
+        RestoreLocalSettings();
         PublishVersion();
         PublishSettings(PublishKind.Promotion);
         HostVersion = BuildVersion;
@@ -667,7 +668,7 @@ internal static partial class MultiplayerSessionContext
         var fromPending = _pendingFullSnapshot != null;
         var baseline = _pendingFullSnapshot ?? _queuedSnapshot;
 
-        if (baseline == null || (!fromPending && _queuedChannelDivinity == channelDivinity))
+        if (baseline == null || (!fromPending && _queuedChannelDivinity == channelDivinity && !DivinityPublisher.NeedsTakeover))
         {
             return;
         }
@@ -697,7 +698,7 @@ internal static partial class MultiplayerSessionContext
     {
         var hash = Hash(data);
 
-        if (hash == _queuedSnapshotHash)
+        if (hash == _queuedSnapshotHash && !DivinityPublisher.NeedsTakeover)
         {
             if (full)
             {
@@ -707,8 +708,8 @@ internal static partial class MultiplayerSessionContext
             return;
         }
 
-        var changedPair = _queuedChannelDivinity != channelDivinity;
-        var token = changedPair ? DivinityToken(channelDivinity, kind == PublishKind.Promotion) : null;
+        var changedPair = _queuedChannelDivinity != channelDivinity || DivinityPublisher.NeedsTakeover;
+        var token = changedPair ? DivinityPublisher.Candidate(PhotonNetwork.LocalPlayer.ActorNumber, channelDivinity) : null;
         var inGame = Gui.Game != null;
         var network = ServiceRepository.GetService<INetworkingService>() as NetworkingManager;
         if (changedPair && inGame && network?.view == null)
@@ -746,14 +747,16 @@ internal static partial class MultiplayerSessionContext
         {
             if (inGame)
             {
-                IssuedDivinity.Enqueue(token);
                 network.view.RPC(nameof(NetworkingManager.AssignClassLevelRPC), RpcTarget.AllViaServer,
                     network.CommandTick, 0L, token, false);
+                IssuedDivinity.Enqueue(token);
             }
             else
             {
                 ApplyDivinityToken(token);
             }
+
+            DivinityPublisher.Sent();
         }
     }
 

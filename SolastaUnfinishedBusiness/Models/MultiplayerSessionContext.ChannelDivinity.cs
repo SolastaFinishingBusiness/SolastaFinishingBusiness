@@ -9,7 +9,7 @@ namespace SolastaUnfinishedBusiness.Models;
 
 internal static partial class MultiplayerSessionContext
 {
-    private const string DivinityPrefix = "FbDivinity:";
+    private const string DivinityPrefix = ChannelDivinityPublisher.Prefix;
     private const string DivinityRequestedKey = "FbDivReq";
     private const string DivinityAppliedKey = "FbDivApplied";
     private static readonly ChannelDivinitySwitches<CharacterAction> DivinityChanges = new();
@@ -17,7 +17,7 @@ internal static partial class MultiplayerSessionContext
     private static (bool Paladin, bool Cleric)? _roomDivinity;
     private static int _divinityAuthority;
     private static bool _resolveDivinityHeroes;
-    private static int _divinitySerial;
+    private static readonly ChannelDivinityPublisher DivinityPublisher = new();
     private static int _lastDivinitySerial;
     private static bool _awaitingDivinitySeed;
 
@@ -49,9 +49,6 @@ internal static partial class MultiplayerSessionContext
     }
 
     internal static void DivinityActionEnded(CharacterAction action) => DivinityChanges.End(action, ApplyDivinityToken);
-
-    private static string DivinityToken((bool Paladin, bool Cleric) pair, bool takeover) =>
-        FormattableString.Invariant($"{DivinityPrefix}{(takeover ? "H" : "R")}{PhotonNetwork.LocalPlayer.ActorNumber}:{++_divinitySerial}:{(pair.Paladin ? 1 : 0)}{(pair.Cleric ? 1 : 0)}");
 
     private static bool ReadDivinityToken(string token, out int authority, out int serial, out (bool Paladin, bool Cleric) pair)
     {
@@ -178,6 +175,7 @@ internal static partial class MultiplayerSessionContext
     private static void ResetDivinitySession(bool endActions)
     {
         DivinityChanges.Reset(endActions);
+        DivinityPublisher.SetAuthorityChange(false);
         IssuedDivinity.Clear();
         _divinityAuthority = PhotonNetwork.CurrentRoom?.MasterClientId ?? 0;
         _resolveDivinityHeroes = false;
