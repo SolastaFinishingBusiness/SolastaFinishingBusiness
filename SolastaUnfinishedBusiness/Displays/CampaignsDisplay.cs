@@ -433,7 +433,6 @@ internal static class CampaignsDisplay
             Main.Settings.ScaleLastingAreaVisuals = toggle;
         }
 
-
         UI.Label();
 
         var color = CampaignsContext.HighContrastColorStrings[Main.Settings.HighContrastTargetingAoeSelectedColor];
