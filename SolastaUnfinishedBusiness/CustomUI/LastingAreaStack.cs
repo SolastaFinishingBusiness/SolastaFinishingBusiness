@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Text;
 using SolastaUnfinishedBusiness.Builders;
 using SolastaUnfinishedBusiness.Models;
+using SolastaUnfinishedBusiness.Patches;
 using TA;
 using UnityEngine;
 using UnityEngine.UI;
@@ -118,7 +119,7 @@ internal static class LastingAreaStack
 
     /// <summary>
     ///     Registers the area panels' tooltip class. It uses the condition tooltip's panel with that tooltip's
-    ///     description part as the heading (the text carries its own title) and, in the detailed view, the parts
+    ///     description part as the heading (the text carries its own title) and, in the detailed view, the part
     ///     <see cref="AddDetailParts" /> adds under it.
     /// </summary>
     internal static void Load(GuiManager gui)
@@ -156,55 +157,27 @@ internal static class LastingAreaStack
 
         definition.tooltipFeatures.Clear();
         definition.tooltipFeatures.Add(description);
-        AddDetailParts(gui, definition, conditionClass, description);
+        AddDetailParts(gui, definition, description);
         gui.tooltipClassDefinitions.Add(definition.Name, definition);
     }
 
-    // The parts only the detailed view shows, under the heading part: the game's own separator (the line the spell,
-    // power and condition tooltips draw between their header and their body), then the part that draws the area's
-    // values and condition boxes. Without the game's separator the detail part draws a line of its own. When the
-    // detail part can't be made, the panels show their heading alone.
+    // The part only the detailed view shows, under the heading part: it draws a dividing line, then the area's
+    // values and condition boxes. The game's own separator parts (TooltipFeatureSeparatorTop and
+    // TooltipFeatureSeparatorBottom) are not used for the line: each is a plain strip 10 units high with no sprite,
+    // in the same colour as the tooltip parts around it, so on screen it is a gap and not a line. When the detail
+    // part can't be made, the panels show their heading alone.
     private static void AddDetailParts(
         GuiManager gui,
         GuiTooltipClassDefinition definition,
-        GuiTooltipClassDefinition conditionClass,
         TooltipDefinitions.FeatureInfo description)
     {
-        const string SeparatorName = "TooltipFeatureSeparatorTop";
-
-        var separator = conditionClass.tooltipFeatures.Find(x =>
-            x.featurePrefab && x.featurePrefab.name == SeparatorName);
-
-        if (!separator.featurePrefab)
-        {
-            foreach (var tooltipClass in gui.tooltipClassDefinitions.Values)
-            {
-                separator = tooltipClass.tooltipFeatures.Find(x =>
-                    x.featurePrefab && x.featurePrefab.name == SeparatorName);
-
-                if (separator.featurePrefab)
-                {
-                    break;
-                }
-            }
-        }
-
-        var hasSeparator = separator.featurePrefab &&
-                           separator.featurePrefab.GetComponent<TooltipFeature>();
-        var template = LastingAreaDetailPart.MakeTemplate(gui, description.featurePrefab, !hasSeparator);
+        var template = LastingAreaDetailPart.MakeTemplate(gui, description.featurePrefab);
 
         if (!template)
         {
             Main.Error("LastingAreaStack: the detail part could not be made; area panels show their names only");
 
             return;
-        }
-
-        if (hasSeparator)
-        {
-            separator.scope = TooltipDefinitions.Scope.Detailed;
-            separator.verticalLayout = TooltipDefinitions.VerticalLayout.Continuous;
-            definition.tooltipFeatures.Add(separator);
         }
 
         definition.tooltipFeatures.Add(new TooltipDefinitions.FeatureInfo
@@ -248,6 +221,17 @@ internal static class LastingAreaStack
             ServiceRepository.GetService<ITooltipService>() is not GuiManager gui ||
             // set while the game itself wants no world tooltips (GuiManager.ForceTooltip drops them then)
             gui.ignoreGraphicTooltips)
+        {
+            return;
+        }
+
+        // While the mod manager's window is open the game still hovers the map behind it: the cursor only counts
+        // the pointer as over the interface when the first thing under it is on the interface layer
+        // (Cursor.RefreshHoverBase IL_00c0-00f4), and the full-screen blocker the mod manager puts on top
+        // (UnityModManager.UI.BlockGameUI) is on the default layer. The window is drawn after every canvas, so a
+        // column shown then would be covered by it except for whatever reaches past its edges (a hold bar above
+        // its top edge, for one). No column is asked for while it is open; Tick takes a shown one away.
+        if (UnityModManagerUIPatcher.ModManagerUI.IsOpen)
         {
             return;
         }
@@ -918,7 +902,11 @@ internal static class LastingAreaStack
     ///             bottom in the same order either way.
     ///         </item>
     ///         <item>
-    ///             A column taller than the screen runs from the top edge to the bottom edge: as many whole panels as
+    ///             The column never reaches above its ceiling: the screen's top edge, or in a battle the lower edge
+    ///             of the initiative bar when the column stands under it (<see cref="Ceiling" />).
+    ///         </item>
+    ///         <item>
+    ///             A column taller than that space runs from the ceiling to the bottom edge: as many whole panels as
     ///             fit, starting at the scroll position, under the hold bar's row (shown with the short view), with
     ///             "+N above" at the top once scrolled and "+N more" at
     ///             the bottom while panels remain. A panel that alone is taller than the space is shown by itself,
@@ -950,14 +938,17 @@ internal static class LastingAreaStack
 
         total += holdRoom;
 
-        var full = screenHeight - (2f * margin);
-
         // horizontally: the side of the pointer with more room, kept on screen
         var roomRight = screenWidth - pointer.x;
         var roomLeft = pointer.x;
         var left = roomRight > roomLeft ? pointer.x + PointerOffset : pointer.x - PointerOffset - columnWidth;
 
         left = Mathf.Clamp(left, margin, Mathf.Max(margin, screenWidth - margin - columnWidth));
+
+        // the highest point the column may reach: the screen's top edge, or the initiative bar's lower edge when
+        // the column would stand under the bar
+        var ceiling = Ceiling(left, columnWidth, screenHeight, margin, gap);
+        var full = ceiling - margin;
 
         _overflows = total > full;
 
@@ -972,11 +963,11 @@ internal static class LastingAreaStack
             HideBar(_noteBelow);
 
             // vertically: above the pointer when there is at least as much room there as below
-            var roomAbove = screenHeight - pointer.y;
+            var roomAbove = ceiling - pointer.y;
             var roomBelow = pointer.y;
             var top = roomAbove >= roomBelow ? pointer.y + PointerOffset + total : pointer.y - PointerOffset;
 
-            top = Mathf.Clamp(top, Mathf.Min(margin + total, screenHeight - margin), screenHeight - margin);
+            top = Mathf.Clamp(top, Mathf.Min(margin + total, ceiling), ceiling);
             SetViewport(0f, 0f, screenWidth, screenHeight, scale);
             PlaceHoldBar(gui, left, top, columnWidth, scale);
             PlacePanels(0, count, left, top - holdRoom, gap);
@@ -1008,7 +999,7 @@ internal static class LastingAreaStack
         _below = count - _first - _shownCount +
                  (_firstIsTall && _inner < Shown[_first].Height - _available - 0.5f ? 1 : 0);
 
-        var bandTop = screenHeight - margin - holdRoom - noteRoom;
+        var bandTop = ceiling - holdRoom - noteRoom;
 
         // the panels may only draw between the two notes' rows
         SetViewport(0f, bandTop - _available, screenWidth, _available, scale);
@@ -1029,11 +1020,66 @@ internal static class LastingAreaStack
         }
 
         PlacePanels(_first, _shownCount, left, bandTop + _inner, gap);
-        PlaceHoldBar(gui, left, screenHeight - margin, columnWidth, scale);
-        PlaceNote(gui, ref _noteAbove, above, "UI/&LastingAreaMoreAbove", left, screenHeight - margin - holdRoom,
+        PlaceHoldBar(gui, left, ceiling, columnWidth, scale);
+        PlaceNote(gui, ref _noteAbove, above, "UI/&LastingAreaMoreAbove", left, ceiling - holdRoom,
             columnWidth, scale);
         PlaceNote(gui, ref _noteBelow, _below, "UI/&LastingAreaMoreBelow", left, margin + barHeight, columnWidth,
             scale);
+    }
+
+    /// <summary>
+    ///     The highest screen point the column may reach, in pixels from the screen's bottom: the top edge less the
+    ///     margin, or, in a battle, the lower edge of the initiative bar less a gap when the column's width would
+    ///     pass under the bar. Without this a tall column, which grows up to the top edge, is drawn over the
+    ///     initiative portraits.
+    ///     <para>
+    ///         The bar's area is the initiative table's own rectangle from top to bottom (it reaches below the
+    ///         portraits, to the names under them) and, from left to right, only as far as the row of portraits goes:
+    ///         the row is the scroll view's content, sized to the portraits, and the table clips what of it lies
+    ///         outside the table. The bar counts only while the battle screen shows it (not while it is hidden for a
+    ///         close-up), and never when it would leave the column less than half of the screen's height.
+    ///     </para>
+    /// </summary>
+    private static float Ceiling(float left, float columnWidth, float screenHeight, float margin, float gap)
+    {
+        var ceiling = screenHeight - margin;
+        var screen = Gui.GuiService?.GetScreen<GameLocationScreenBattle>();
+        var table = screen ? screen.initiativeTable : null;
+
+        if (!table || !table.gameObject.activeInHierarchy || !table.Shown || !table.characterPlatesTable)
+        {
+            return ceiling;
+        }
+
+        // the game's interface canvas may be drawn by a camera; with an overlay canvas the corners are pixels
+        // already, which a null camera says to the conversion
+        var canvas = table.GetComponentInParent<Canvas>();
+        var camera = canvas && canvas.rootCanvas.renderMode != RenderMode.ScreenSpaceOverlay
+            ? canvas.rootCanvas.worldCamera
+            : null;
+
+        table.RectTransform.GetWorldCorners(Corners);
+
+        var tableLeft = RectTransformUtility.WorldToScreenPoint(camera, Corners[0]);
+        var tableRight = RectTransformUtility.WorldToScreenPoint(camera, Corners[2]);
+
+        table.characterPlatesTable.GetWorldCorners(Corners);
+
+        var rowLeft = RectTransformUtility.WorldToScreenPoint(camera, Corners[0]).x;
+        var rowRight = RectTransformUtility.WorldToScreenPoint(camera, Corners[2]).x;
+        var barLeft = Mathf.Max(tableLeft.x, rowLeft);
+        var barRight = Mathf.Min(tableRight.x, rowRight);
+        var under = tableLeft.y - gap;
+
+        if (barRight <= barLeft ||
+            left >= barRight ||
+            left + columnWidth <= barLeft ||
+            under < screenHeight * 0.5f)
+        {
+            return ceiling;
+        }
+
+        return Mathf.Min(ceiling, under);
     }
 
     // how many whole panels fit into the available space from this one on; at least one

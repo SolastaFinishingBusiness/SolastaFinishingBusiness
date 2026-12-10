@@ -86,11 +86,10 @@ internal sealed class LastingAreaDetailPart : TooltipFeature
     ///             without that prefab, copies of the description text, the labels smaller and fainter.
     ///         </item>
     ///     </list>
-    ///     <paramref name="ownDivider" /> adds a thin line at the part's top, for when the game's separator part
-    ///     isn't there to stand between the heading and this part. Null when the description prefab has no
-    ///     description part.
+    ///     A thin pale line at the part's top divides the heading part above from this part's contents. Null when
+    ///     the description prefab has no description part.
     /// </summary>
-    internal static GameObject MakeTemplate(GuiManager gui, GameObject descriptionPrefab, bool ownDivider)
+    internal static GameObject MakeTemplate(GuiManager gui, GameObject descriptionPrefab)
     {
         if (!_holder)
         {
@@ -194,13 +193,12 @@ internal sealed class LastingAreaDetailPart : TooltipFeature
         MakeLabel(valueSource, boxRect, BoxTextName);
         box.SetActive(false);
 
-        if (ownDivider)
-        {
-            var divider = MakeLine((RectTransform)root.transform, DividerName, Vector2.zero, Vector2.zero,
-                Vector2.zero, new Color(1f, 1f, 1f, 0.28f));
+        // The line between the heading and the contents: a plain pale rectangle, a little stronger than a condition
+        // box's edge. ComputeSize gives it its place and width.
+        var divider = MakeLine((RectTransform)root.transform, DividerName, Vector2.zero, Vector2.zero,
+            Vector2.zero, new Color(1f, 1f, 1f, 0.28f));
 
-            SetTopLeft(divider);
-        }
+        SetTopLeft(divider);
 
         // the description text was only needed as a source of copies
         DestroyImmediate(bodyLabel.gameObject);
@@ -305,8 +303,8 @@ internal sealed class LastingAreaDetailPart : TooltipFeature
     }
 
     /// <summary>
-    ///     Places the shown children from the top down and sets the part's height to what they take:
-    ///     the "Affects" and "Trigger" labels side by side in two columns, each with its value under it (one column
+    ///     Places the shown children from the top down and sets the part's height to what they take: the dividing
+    ///     line, the "Affects" and "Trigger" labels side by side in two columns, each with its value under it (one column
     ///     over the whole width when there is no trigger), then "Terrain" and "Effect" over the whole width, then
     ///     the condition boxes. Every text is as high as it needs at its width, so long values wrap.
     /// </summary>
@@ -321,9 +319,11 @@ internal sealed class LastingAreaDetailPart : TooltipFeature
         var inner = Mathf.Max(1f, width - _marginLeft - _marginRight);
         var y = TopPadding;
 
+        // the dividing line, as wide as the texts, with the padding above it and a group's gap under it; its
+        // height is part of the figure the panel is measured from
         if (_divider)
         {
-            _divider.anchoredPosition = new Vector2(_marginLeft, 0f);
+            _divider.anchoredPosition = new Vector2(_marginLeft, -y);
             _divider.sizeDelta = new Vector2(inner, DividerHeight);
             y += DividerHeight + GroupGap;
         }
