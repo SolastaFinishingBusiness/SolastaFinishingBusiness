@@ -38,17 +38,20 @@ internal static class SpectralRules
     // CellFlags.Generation
     private const byte GenerationFilled = 1;
     private const byte GenerationUnreachable = 2;
-    private const byte GenerationNavigationBorder = 0x80;
 
     // CellFlags.Gameplay.AllCanMoveThrough (NormalMove | CrawlMove): the mask the game's placement test requires
     private const byte GameplayAllCanMoveThrough = 9;
 
     // The class of a cell from the map's integer grid data alone (never physics or what is drawn), so that every
     // computer classifies a cell the same way.
-    // Navigation boundaries override all movement and geometry flags, including on mixed-flag seam cells.
+    // Unreachable overrides all movement and geometry flags, including on mixed-flag seam cells.
+    // The NavigationBorder generation flag (0x80) is ignored, as the game's own code never reads it: the maps set it
+    // with Filled on the outer layer of filled cells next to open space (the ground under a road, a cliff's face), so
+    // treating it as void would wrap every solid body in a layer no weapon could cross. Cells beyond the map's edge
+    // are void because no sector holds them.
     internal static SpectralCell Classify(bool inSector, byte generationFlags, byte gameplayFlags)
     {
-        if (!inSector || (generationFlags & (GenerationUnreachable | GenerationNavigationBorder)) != 0)
+        if (!inSector || (generationFlags & GenerationUnreachable) != 0)
         {
             return SpectralCell.Void;
         }

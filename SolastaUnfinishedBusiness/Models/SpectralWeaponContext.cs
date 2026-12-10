@@ -271,7 +271,7 @@ internal static class SpectralWeaponContext
 
     // The "can move through" mask test of both placement implementations goes through here: "masked" is the cell's
     // gameplay flags and-ed with the mask, which the game takes as "may be placed here" when it isn't zero. A cell
-    // marked unreachable or on a navigation border is refused even when the gameplay mask is nonzero.
+    // marked unreachable is refused even when the gameplay mask is nonzero.
     // All subsequent occupancy and stance checks still run for permitted cells.
     public static int PlacementMask(int masked, GameLocationCharacter character, int3 cell)
     {

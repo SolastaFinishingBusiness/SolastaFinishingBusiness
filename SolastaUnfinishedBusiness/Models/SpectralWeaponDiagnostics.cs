@@ -145,8 +145,9 @@ internal static class SpectralWeaponDiagnostics
     }
 
     // Logs, for each selected character and each spectral weapon on the map: the generation and gameplay flags of
-    // the column of cells through it, and maps of the cell classes around it (L legal, S solid, v void) on the
-    // levels from 2 below to 3 above.
+    // the column of cells through it, maps of the cell classes around it (L legal, S solid, v void) on the
+    // levels from 2 below to 3 above, and a count of each generation / gameplay flag pair in those maps with the class
+    // it gets, so that a map's flag combinations can be checked against the classifier.
     internal static void DumpCells()
     {
         var characters = new List<GameLocationCharacter>();
@@ -192,6 +193,8 @@ internal static class SpectralWeaponDiagnostics
                 Log($"  column y{dy:+0;-0;+0} {Cell(cell)}: {SpectralWeaponContext.Classify(cell)}; {flags}");
             }
 
+            var pairs = new SortedDictionary<string, int>();
+
             for (var dy = -2; dy <= 3; dy++)
             {
                 Log($"  level y{dy:+0;-0;+0} (north up, x {center.x - 6} to {center.x + 6}):");
@@ -202,8 +205,13 @@ internal static class SpectralWeaponDiagnostics
 
                     for (var dx = -6; dx <= 6; dx++)
                     {
-                        row.Append(SpectralWeaponContext.Classify(
-                                new int3(center.x + dx, center.y + dy, center.z + dz)) switch
+                        var at = new int3(center.x + dx, center.y + dy, center.z + dz);
+                        var cellClass = SpectralWeaponContext.Classify(at);
+                        var pair = FlagPair(positioningService, at) + " -> " + cellClass;
+
+                        pairs[pair] = pairs.TryGetValue(pair, out var count) ? count + 1 : 1;
+
+                        row.Append(cellClass switch
                             {
                                 SpectralCell.Legal => dx == 0 && dz == 0 && dy == 0 ? '@' : 'L',
                                 SpectralCell.Solid => dx == 0 && dz == 0 && dy == 0 ? '#' : 'S',
@@ -214,7 +222,29 @@ internal static class SpectralWeaponDiagnostics
                     Log(row.ToString());
                 }
             }
+
+            foreach (var entry in pairs)
+            {
+                Log($"  flags {entry.Key}: {entry.Value} cells");
+            }
         }
+    }
+
+    // "generation <flags> (<value>), gameplay <flags> (<value>)" of a cell, or why it has none
+    private static string FlagPair(IGameLocationPositioningService positioningService, int3 cell)
+    {
+        if (positioningService == null || !positioningService.TryGetSectorFromPosition(cell, out var sector) ||
+            sector == null)
+        {
+            return "outside every sector";
+        }
+
+        var id = sector.GetIdFromAbsoluteCoords(cell.x, cell.y, cell.z);
+
+        return id >= 0 && id < sector.gameplayFlagsArray.Length && id < sector.generationFlagsArray.Length
+            ? $"generation {sector.generationFlagsArray[id]} ({(int)sector.generationFlagsArray[id]}), " +
+              $"gameplay {sector.gameplayFlagsArray[id]} ({(int)sector.gameplayFlagsArray[id]})"
+            : "no cell";
     }
 
     private static string Name(GameLocationCharacter character)

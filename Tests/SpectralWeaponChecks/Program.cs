@@ -99,17 +99,19 @@ static class Program
             "a fly corridor without the move flags is not explained, so void");
         Check(SpectralRules.Classify(true, (byte)(filled | unreachable), 0) == SpectralCell.Void,
             "unreachable is void although filled");
-        Check(SpectralRules.Classify(true, (byte)(filled | border), 0) == SpectralCell.Void,
-            "the navigation border is void although filled");
-        Check(SpectralRules.Classify(true, unreachable, normalMove) == SpectralCell.Void &&
-              SpectralRules.Classify(true, border, normalMove) == SpectralCell.Void,
-            "unreachable and navigation border override normal movement");
+        // the ground under a road in Hamlet: generation Filled | NavigationBorder (129), gameplay BurrowMove (4)
+        Check(SpectralRules.Classify(true, (byte)(filled | border), 4) == SpectralCell.Solid,
+            "a filled cell on the navigation border (the outer layer of solid ground) is solid");
+        Check(SpectralRules.Classify(true, (byte)(filled | border), 0) == SpectralCell.Solid,
+            "a closed filled border cell is solid");
+        Check(SpectralRules.Classify(true, unreachable, normalMove) == SpectralCell.Void,
+            "unreachable overrides normal movement");
+        Check(SpectralRules.Classify(true, border, normalMove) == SpectralCell.Legal &&
+              SpectralRules.Classify(true, (byte)(border | filled), crawlMove) == SpectralCell.Legal,
+            "the navigation border doesn't change a cell the game lets creatures through");
         Check(SpectralRules.Classify(true, unreachable, 0) == SpectralCell.Void &&
               SpectralRules.Classify(true, border, 0) == SpectralCell.Void,
-            "closed unreachable and border cells are void without the filled flag too");
-
-        Check(SpectralRules.Classify(true, (byte)(border | filled), crawlMove) == SpectralCell.Void,
-            "a filled border with crawl movement stays outside the playable map");
+            "closed unreachable cells, and closed border cells without the filled flag, are void");
 
         Check(SpectralRules.MovementBudget(false, 4, 4, 0, 4, 0) == 4,
             "a speed-four exploration order cannot reach a target six cells from solid");
