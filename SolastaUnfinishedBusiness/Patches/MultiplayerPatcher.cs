@@ -204,6 +204,33 @@ public static class MultiplayerPatcher
         }
     }
 
+    //PATCH: a level-up choices command held for a hero that couldn't be found ends with that hero's finalize command,
+    //however the command ends (MULTIPLAYER)
+    [HarmonyPatch(typeof(NetworkingManager), nameof(NetworkingManager.FinalizeCharacterAsync))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class FinalizeCharacterAsync_Patch
+    {
+        [UsedImplicitly]
+        public static void Postfix(long heroGuid, ref IEnumerator __result)
+        {
+            __result = LevelUpPreparationContext.BindToFinalization(heroGuid, __result);
+        }
+    }
+
+    //PATCH: held level-up choices commands go when the queued network commands are thrown away (MULTIPLAYER)
+    [HarmonyPatch(typeof(NetworkingManager), nameof(NetworkingManager.ResetTick))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class NetworkingManagerResetTick_Patch
+    {
+        [UsedImplicitly]
+        public static void Postfix()
+        {
+            MultiplayerContext.Guarded("resetting the network tick", LevelUpPreparationContext.OnNetworkReset);
+        }
+    }
+
     //PATCH: a client reports its files received only once the host's settings are applied, so heroes are read with
     //the host's rules and default casting system (MULTIPLAYER)
     [HarmonyPatch(typeof(NetworkSessionFileSyncHandler), nameof(NetworkSessionFileSyncHandler.DownloadAndWait))]

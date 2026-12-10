@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using static SolastaUnfinishedBusiness.Models.LevelUpPreparationRules;
@@ -225,5 +226,66 @@ held.Drop(7);
 Check(!held.TryTake(7, out _) && held.Count == 1, "an aborted or restarted level-up drops only its hero's command");
 held.Clear();
 Check(held.Count == 0 && !held.TryTake(8, out _), "the end of the session drops them all");
+
+// A held command ends with its hero's finalize command, however that command ends
+static IEnumerator Steps(int count, bool fail)
+{
+    for (var i = 0; i < count; i++)
+    {
+        yield return i;
+    }
+
+    if (fail)
+    {
+        throw new InvalidOperationException("finalization failed");
+    }
+}
+
+held.Hold(7, first);
+held.Hold(8, second);
+
+var bound = held.UntilDone(7, Steps(2, false));
+var values = new List<object>();
+
+Check(held.Count == 2, "binding alone drops nothing");
+
+while (bound.MoveNext())
+{
+    values.Add(bound.Current);
+    Check(held.Count == 2, "the command is still held while the finalization runs");
+}
+
+Check(values.Count == 2 && (int)values[0] == 0 && (int)values[1] == 1, "the finalization's steps pass through unchanged");
+Check(!held.TryTake(7, out _) && held.Count == 1, "a finished finalization drops its hero's held command only");
+
+held.Hold(7, first);
+bound = held.UntilDone(7, Steps(0, true));
+
+var threw = false;
+
+try
+{
+    bound.MoveNext();
+}
+catch (InvalidOperationException)
+{
+    threw = true;
+}
+
+Check(threw && !held.TryTake(7, out _), "a failed finalization passes its error on and drops the held command");
+
+held.Hold(7, first);
+bound = held.UntilDone(7, Steps(3, false));
+bound.MoveNext();
+((IDisposable)bound).Dispose();
+Check(!held.TryTake(7, out _), "a finalization given up part-way drops the held command");
+
+held.Hold(7, first);
+bound = held.UntilDone(7, Steps(1, false));
+held.Clear();
+Check(held.Count == 0, "a network reset drops a command whose finalization never ran a step");
+while (bound.MoveNext()) { }
+held.Hold(7, second);
+Check(held.TryTake(7, out taken) && ReferenceEquals(taken, second), "a later command for the same hero is held afresh");
 
 Console.WriteLine($"LevelUpPreparationChecks: {count} checks passed");

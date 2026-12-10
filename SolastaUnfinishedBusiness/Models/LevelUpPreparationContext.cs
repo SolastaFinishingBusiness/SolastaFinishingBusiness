@@ -256,6 +256,25 @@ internal static class LevelUpPreparationContext
         Held.Clear();
     }
 
+    // The network tick was reset (NetworkingManager.ResetTick), which also empties the list of queued command
+    // coroutines (IL_000c-0011, NetworkSyncCoroutineList.Reset). A finalize command waiting there is gone without
+    // having run a step, so the held command it would have ended (BindToFinalization) would stay; every held
+    // command belongs to a finalize command queued right behind it, so all of them go.
+    internal static void OnNetworkReset()
+    {
+        Held.Clear();
+    }
+
+    // Wraps a hero's finalize command (NetworkingManager.FinalizeCharacterAsync) so that a choices command held for
+    // that hero's id ends with it. The command looks the hero up again (IL_0022) and finalizes what it finds, a
+    // missing hero as null (IL_0035): the finalization then fails or does nothing, never claims the held command,
+    // and without this the entry would wait for some later finalization of the same id and apply stale choices to
+    // it. A finalization that does find the hero has claimed the entry by then, and the drop finds nothing.
+    internal static IEnumerator BindToFinalization(long heroGuid, IEnumerator finalization)
+    {
+        return finalization == null ? null : Held.UntilDone((ulong)heroGuid, finalization);
+    }
+
     // The steps of the Prepare Spells stage for the hero as its level-up stands now: one for each prepared class
     // list that will end the level-up with a higher limit than it started with and has a new slot to fill, in the
     // order the hero took its classes. Nothing on the hero is changed: each step works on a stand-in spell list
@@ -735,7 +754,8 @@ internal static class LevelUpPreparationContext
         // nor about this one later: the finalize command that follows looks the hero up again by the same id
         // (NetworkingManager.FinalizeCharacterAsync IL_0022) and finalizes whatever it finds (IL_0035). Dropping
         // the choices here would leave this computer on the game's fill while the others apply the choices, so
-        // they are held under the hero's id for that finalization (TryGetPending).
+        // they are held under the hero's id for that finalization (TryGetPending) and end with it
+        // (BindToFinalization).
         // Id 0 is no entity's id (an unregistered one), so no finalization could claim such a command for the right
         // hero; it is the same id on every computer, and all of them ignore it alike.
         if (hero == null && heroGuid == 0)

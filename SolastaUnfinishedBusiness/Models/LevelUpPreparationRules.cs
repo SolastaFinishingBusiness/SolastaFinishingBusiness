@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Text;
 
@@ -359,6 +360,12 @@ internal static class LevelUpPreparationRules
     // until the level-up they belong to is finalized (the finalize command looks the hero up again and hands it
     // over), started again or aborted. One command at most per hero: a level-up sends one, and a later one for the
     // same hero replaces what an unfinished level-up left. Taking a command removes it, so it acts once.
+    //
+    // A held command belongs to one finalize command, the next one for its hero's id. UntilDone ties the two: the
+    // entry is gone once that command's steps are over, whether they finished, threw (a hero still not found is
+    // finalized as null) or were given up, so it can never be claimed by a later finalization of the same id. A
+    // finalize command thrown away before its first step never gets there; whatever discards queued commands
+    // calls Clear.
     internal sealed class HeldChoices
     {
         private readonly Dictionary<ulong, List<KeyValuePair<string, List<string>>>> _byHero = [];
@@ -383,6 +390,24 @@ internal static class LevelUpPreparationRules
         internal void Clear()
         {
             _byHero.Clear();
+        }
+
+        // The steps of a hero's finalize command, unchanged (the same values at the same steps, errors passed
+        // on), with the hero's held command dropped when they end in any way: after the last step, on an error,
+        // or when the enumerator is disposed part-way.
+        internal IEnumerator UntilDone(ulong heroGuid, IEnumerator finalization)
+        {
+            try
+            {
+                while (finalization.MoveNext())
+                {
+                    yield return finalization.Current;
+                }
+            }
+            finally
+            {
+                _byHero.Remove(heroGuid);
+            }
         }
     }
 }
