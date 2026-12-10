@@ -329,7 +329,7 @@ public static class SpectralWeaponPlacementPatcher
     [HarmonyPatch(typeof(CharacterAction), nameof(CharacterAction.Abort))]
     internal static class InterruptExit_Patch
     {
-        internal static void Prefix(CharacterAction __instance, CharacterAction.InterruptionType interruption)
+        internal static void Prefix(CharacterAction __instance)
         {
             if (__instance is CharacterActionMove or CharacterActionMoveStepWalk)
             {
