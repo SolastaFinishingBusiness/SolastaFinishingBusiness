@@ -206,4 +206,24 @@ Check(Same(Rebuild(Payload(["Dlc"], ["Bane", "Aid", "Shield"]), withDlc, mandato
 text = Encode([new("CastSpellCleric", Payload(["Dlc"], ["Bane"]))]);
 Check(TryDecode(text, out decoded) && Same(decoded[0].Value, "Dlc", "Bane"), "the hidden spell travels in the command");
 
+// A command whose hero wasn't found yet, held by hero id for the finalization
+var held = new HeldChoices();
+List<KeyValuePair<string, List<string>>> first = [new("CastSpellCleric", ["Bane"])];
+List<KeyValuePair<string, List<string>>> second = [new("CastSpellCleric", ["Aid"])];
+Check(!held.TryTake(7, out _), "nothing is held for a hero without a command");
+held.Hold(7, first);
+Check(!held.TryTake(8, out _) && held.Count == 1, "another hero's finalization doesn't take it");
+Check(held.TryTake(7, out var taken) && ReferenceEquals(taken, first), "the hero's finalization gets the choices");
+Check(!held.TryTake(7, out _) && held.Count == 0, "a held command acts once");
+held.Hold(7, first);
+held.Hold(7, second);
+Check(held.Count == 1 && held.TryTake(7, out taken) && ReferenceEquals(taken, second),
+    "a later command for the hero replaces the held one");
+held.Hold(7, first);
+held.Hold(8, second);
+held.Drop(7);
+Check(!held.TryTake(7, out _) && held.Count == 1, "an aborted or restarted level-up drops only its hero's command");
+held.Clear();
+Check(held.Count == 0 && !held.TryTake(8, out _), "the end of the session drops them all");
+
 Console.WriteLine($"LevelUpPreparationChecks: {count} checks passed");

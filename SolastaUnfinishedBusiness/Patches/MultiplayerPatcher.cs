@@ -451,6 +451,7 @@ public static class MultiplayerPatcher
             MultiplayerContext.Guarded("leaving a room", MultiplayerApprovalContext.Reset);
             MultiplayerContext.Guarded("leaving a room", MultiplayerTurnSpeedContext.OnLeftRoom);
             MultiplayerContext.Guarded("leaving a room", MultiplayerPerfContext.OnLeftRoom);
+            MultiplayerContext.Guarded("leaving a room", LevelUpPreparationContext.OnLeftRoom);
         }
     }
 

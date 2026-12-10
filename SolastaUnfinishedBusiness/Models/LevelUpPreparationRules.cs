@@ -354,4 +354,35 @@ internal static class LevelUpPreparationRules
 
         return true;
     }
+
+    // Choices commands that arrived while their hero couldn't be found on this computer, kept by the hero's id
+    // until the level-up they belong to is finalized (the finalize command looks the hero up again and hands it
+    // over), started again or aborted. One command at most per hero: a level-up sends one, and a later one for the
+    // same hero replaces what an unfinished level-up left. Taking a command removes it, so it acts once.
+    internal sealed class HeldChoices
+    {
+        private readonly Dictionary<ulong, List<KeyValuePair<string, List<string>>>> _byHero = [];
+
+        internal int Count => _byHero.Count;
+
+        internal void Hold(ulong heroGuid, List<KeyValuePair<string, List<string>>> lists)
+        {
+            _byHero[heroGuid] = lists;
+        }
+
+        internal bool TryTake(ulong heroGuid, out List<KeyValuePair<string, List<string>>> lists)
+        {
+            return _byHero.TryGetValue(heroGuid, out lists) && _byHero.Remove(heroGuid);
+        }
+
+        internal void Drop(ulong heroGuid)
+        {
+            _byHero.Remove(heroGuid);
+        }
+
+        internal void Clear()
+        {
+            _byHero.Clear();
+        }
+    }
 }

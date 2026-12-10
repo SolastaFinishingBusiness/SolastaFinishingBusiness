@@ -40,6 +40,10 @@ internal static class LevelUpPreparationContext
     // the choices command received for a hero, waiting for its finalize command
     private static readonly ConditionalWeakTable<RulesetCharacterHero, Received> Pending = new();
 
+    // choices commands whose hero this computer couldn't find when they arrived, by hero id (see ReceiveAsync);
+    // TryGetPending hands one over to Pending when the hero's finalization turns up
+    private static readonly LevelUpPreparationRules.HeldChoices Held = new();
+
     private static readonly SpellPreparePriorityComparer PriorityComparer = new();
 
     private static bool Enabled => Main.Settings.ChooseNewPreparedSpellsAtLevelUp;
@@ -212,6 +216,7 @@ internal static class LevelUpPreparationContext
         Transactions.Remove(hero);
         // a command left from a level-up that was never finalized must not act on this one
         Pending.Remove(hero);
+        Held.Drop(hero.Guid);
 
         try
         {
@@ -241,6 +246,14 @@ internal static class LevelUpPreparationContext
 
         Transactions.Remove(hero);
         Pending.Remove(hero);
+        Held.Drop(hero.Guid);
+    }
+
+    // The multiplayer session ended: commands still held for heroes that never turned up belong to it, and hero ids
+    // are only meaningful inside one session, so none may act on a hero of a later one.
+    internal static void OnLeftRoom()
+    {
+        Held.Clear();
     }
 
     // The steps of the Prepare Spells stage for the hero as its level-up stands now: one for each prepared class
@@ -706,13 +719,8 @@ internal static class LevelUpPreparationContext
 
     private static IEnumerator ReceiveAsync(NetworkingManager networking, long heroGuid, string text)
     {
-        // Without the choices this computer finalizes the hero with the game's own fill. The two ways to get
-        // here differ in what that means for the other computers:
-        // - text that can't be read is the same text everywhere, so every computer ignores the command and all of
-        //   them run the game's fill alike;
-        // - a hero this computer can't find says nothing about the others: they may have found it and applied the
-        //   choices, and then this computer's prepared spells differ from theirs. Nothing here can detect or
-        //   repair that; the log line names the case so a later desync can be traced to it.
+        // Text that can't be read is the same text everywhere, so every computer ignores the command and all of
+        // them finalize the hero with the game's own fill alike.
         if (!LevelUpPreparationRules.TryDecode(text, out var lists))
         {
             Main.Error($"[LevelUpPrepare] command for hero {heroGuid} ignored: text unreadable " +
@@ -723,10 +731,25 @@ internal static class LevelUpPreparationContext
 
         var hero = networking.GetEntityFromGuid<RulesetCharacterHero>(heroGuid, false);
 
+        // A hero this computer can't find now says nothing about the other computers, which may have found it,
+        // nor about this one later: the finalize command that follows looks the hero up again by the same id
+        // (NetworkingManager.FinalizeCharacterAsync IL_0022) and finalizes whatever it finds (IL_0035). Dropping
+        // the choices here would leave this computer on the game's fill while the others apply the choices, so
+        // they are held under the hero's id for that finalization (TryGetPending).
+        // Id 0 is no entity's id (an unregistered one), so no finalization could claim such a command for the right
+        // hero; it is the same id on every computer, and all of them ignore it alike.
+        if (hero == null && heroGuid == 0)
+        {
+            Main.Error("[LevelUpPrepare] command ignored: it names no hero " +
+                       "(the same on every computer; the game fills the free prepared spell slots)");
+
+            yield break;
+        }
+
         if (hero == null)
         {
-            Main.Error($"[LevelUpPrepare] command for hero {heroGuid} ignored: hero not found on this computer " +
-                       "(other computers may have applied it; this one's prepared spells can differ from theirs)");
+            Held.Hold((ulong)heroGuid, lists);
+            Main.Info($"[LevelUpPrepare] command for hero {heroGuid} held: hero not found on this computer yet");
 
             yield break;
         }
@@ -736,15 +759,39 @@ internal static class LevelUpPreparationContext
 
     private static void Receive(RulesetCharacterHero hero, List<KeyValuePair<string, List<string>>> lists)
     {
+        // this command replaces any held one for the same hero
+        Held.Drop(hero.Guid);
         Pending.Remove(hero);
         Pending.Add(hero, new Received { Lists = lists });
+    }
+
+    // The choices waiting for a hero's finalization. A command held because the hero couldn't be found when it
+    // arrived is claimed here by the hero's id, which takes it out of Held: it then waits in Pending like any
+    // other and is used up by ApplyChoices, so it can act on one finalization only.
+    private static bool TryGetPending(RulesetCharacterHero hero, out Received received)
+    {
+        if (Pending.TryGetValue(hero, out received))
+        {
+            return true;
+        }
+
+        if (!Held.TryTake(hero.Guid, out var lists))
+        {
+            return false;
+        }
+
+        received = new Received { Lists = lists };
+        Pending.Add(hero, received);
+        Main.Info($"[LevelUpPrepare] held command for hero {hero.Guid} claimed by {hero.Name}");
+
+        return true;
     }
 
     // Runs on every computer when FinalizeCharacter starts: notes which class lists the hero has before the
     // finalization creates new ones.
     internal static void OnFinalizeStarting(RulesetCharacterHero hero)
     {
-        if (!Pending.TryGetValue(hero, out var received))
+        if (!TryGetPending(hero, out var received))
         {
             return;
         }
@@ -763,7 +810,7 @@ internal static class LevelUpPreparationContext
     // (character creation, which clears first, and level-ups without the command).
     internal static void AutoPrepareSpells(RulesetCharacter character, bool clearPrevious)
     {
-        if (clearPrevious || character is not RulesetCharacterHero hero || !Pending.TryGetValue(hero, out _))
+        if (clearPrevious || character is not RulesetCharacterHero hero || !TryGetPending(hero, out _))
         {
             character.AutoPrepareSpells(clearPrevious);
 
@@ -792,7 +839,7 @@ internal static class LevelUpPreparationContext
     {
         Transactions.Remove(hero);
 
-        if (!Pending.TryGetValue(hero, out var received))
+        if (!TryGetPending(hero, out var received))
         {
             return;
         }
