@@ -447,8 +447,6 @@ internal static class SpectralWeaponContext
             state.AddedThroughWalls = (rulesetCharacter.MotionRangeFlags & RulesetCharacter.MotionRange.ThroughWalls) == 0;
             rulesetCharacter.motionRangeFlags |= RulesetCharacter.MotionRange.ThroughWalls;
         }
-
-        SpectralWeaponDiagnostics.Modes(character, "move modes built");
     }
 
     // Whether the Incorporeal entry in a character's move modes is the mod's.
@@ -505,8 +503,6 @@ internal static class SpectralWeaponContext
 
         if (RuleFor(character))
         {
-            SpectralWeaponDiagnostics.Modes(character, "cell committed");
-
             return;
         }
 
@@ -516,8 +512,6 @@ internal static class SpectralWeaponContext
         {
             rulesetCharacter.RefreshMoveModes();
         }
-
-        SpectralWeaponDiagnostics.Modes(character, "cell committed");
     }
 
     // At startup, once the settings are read: the value everything is built under from here on.
@@ -568,7 +562,6 @@ internal static class SpectralWeaponContext
                 if (IsSpectral(proxy) && proxy.RulesetCharacter != null)
                 {
                     proxy.RulesetCharacter.RefreshMoveModes();
-                    SpectralWeaponDiagnostics.Modes(proxy, "setting changed");
                 }
             }
         }
@@ -784,8 +777,6 @@ internal static class SpectralWeaponContext
 
         state.Rule = rule;
         job.localSearch = state.CallerLocalSearch || rule is { NativeView: false };
-
-        SpectralWeaponDiagnostics.JobStart(job, rule);
     }
 
     // The rule a job's next step runs under (none for any other character's job).
@@ -822,13 +813,6 @@ internal static class SpectralWeaponContext
 
         Previews.Add(iterator,
             new SearchRule { Proxy = character, Mode = mode, Budget = maxMoves, Location = location });
-
-        if (startPosition != character.LocationPosition)
-        {
-            return;
-        }
-
-        SpectralWeaponDiagnostics.Preview(character, mode, maxMoves);
     }
 
     internal static SearchRule RuleOfPreview(object iterator)
@@ -989,7 +973,6 @@ internal static class SpectralWeaponContext
 
             Queued.Remove(action);
             Queued.Add(action, new QueuedMode { Mode = CurrentMode(character) });
-            SpectralWeaponDiagnostics.Queued(character, action);
         }
     }
 
@@ -1056,8 +1039,6 @@ internal static class SpectralWeaponContext
             Classify,
             cell => IsFree(character, cell),
             SpendableBudget(character, action.ActionId));
-
-        SpectralWeaponDiagnostics.Route(character, mode, path, allowed);
 
         if (allowed == path.Count)
         {
@@ -1169,11 +1150,6 @@ internal static class SpectralWeaponContext
             ExitRoutes.Remove(walk);
             ExitRoutes.Add(walk, route);
         }
-
-        if (child != null)
-        {
-            SpectralWeaponDiagnostics.Walk(child, "built");
-        }
     }
 
     private static bool AllowsWalkStep(CharacterActionMoveStepWalk walk, GameLocationCharacter actor, int3 to)
@@ -1216,12 +1192,6 @@ internal static class SpectralWeaponContext
         var added = nativeRoute && Modes.TryGetValue(actor.RulesetCharacter, out var modes) && modes.AddedThroughWalls;
         var exitEdge = !native && AllowsWalkStep(walk, actor, to) && Classify(actor.LocationPosition) == SpectralCell.Solid;
 
-        if (!native)
-        {
-            SpectralWeaponDiagnostics.SideProbe(walk, to, AllowsWalkStep(walk, actor, to),
-                Classify(actor.LocationPosition), Classify(to), exitEdge);
-        }
-
         return SpectralRules.WalkIgnoresSide(native, nativeRoute, added, exitEdge);
     }
 
@@ -1231,11 +1201,6 @@ internal static class SpectralWeaponContext
         System.Collections.IEnumerator inner, bool ownsPermit)
     {
         var nativeRule = NativeRoutes.Contains(walk) ? new SearchRule { Proxy = walk.ActingCharacter, NativeView = true } : null;
-
-        if (ownsPermit)
-        {
-            SpectralWeaponDiagnostics.Walk(walk, "started");
-        }
 
         try
         {
@@ -1271,7 +1236,6 @@ internal static class SpectralWeaponContext
         {
             if (ownsPermit)
             {
-                SpectralWeaponDiagnostics.Walk(walk, "ended");
                 ExitRoutes.Remove(walk);
             }
 
@@ -1293,18 +1257,6 @@ internal static class SpectralWeaponContext
     internal static bool HasWalkPermit(CharacterActionMoveStepWalk walk) =>
         NativeRoutes.Contains(walk) || ExitRoutes.TryGetValue(walk, out _) ||
         (MoveChoices.TryRead(walk, out var throughWalls) && throughWalls);
-
-    // For the development log: what an action holds to walk through solid cells (an exit route with its epoch
-    // against the current one and its edge count, or the game's own route). Reads only.
-    internal static string DescribePermit(CharacterAction action)
-    {
-        if (ExitRoutes.TryGetValue(action, out var route))
-        {
-            return $"exit route, epoch {route.Epoch} (now {_epoch}), {route.Edges.Count} edges";
-        }
-
-        return NativeRoutes.Contains(action) ? "game's own route" : "none";
-    }
 
     // Restore only flags and modes this feature supplied. The live actor remains unchanged across search yields.
     internal static bool NativeThroughWalls(GameLocationCharacter actor)
@@ -1332,7 +1284,6 @@ internal static class SpectralWeaponContext
         Jobs.Clear();
         Queued.Clear();
         ExitRoutes.Clear();
-        SpectralWeaponDiagnostics.ClearLocation();
     }
 
     #endregion

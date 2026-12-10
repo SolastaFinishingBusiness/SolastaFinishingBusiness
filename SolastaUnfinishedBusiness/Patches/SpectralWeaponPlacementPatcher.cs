@@ -333,7 +333,6 @@ public static class SpectralWeaponPlacementPatcher
         {
             if (__instance is CharacterActionMove or CharacterActionMoveStepWalk)
             {
-                SpectralWeaponDiagnostics.Walk(__instance, $"aborted ({interruption})");
                 SpectralWeaponContext.InterruptExit(__instance);
             }
         }
@@ -352,16 +351,9 @@ public static class SpectralWeaponPlacementPatcher
     {
         internal static void Postfix(CharacterActionMoveStepWalk __instance, ref System.Collections.IEnumerator __result)
         {
-            SpectralWeaponDiagnostics.Walk(__instance, "running");
-
             if (SpectralWeaponContext.HasWalkPermit(__instance))
             {
                 __result = SpectralWeaponContext.ScopeWalk(__instance, __result, true);
-            }
-            else
-            {
-                // development builds log the end of a weapon's walk that holds no permit; returns it unchanged otherwise
-                __result = SpectralWeaponDiagnostics.TrackWalk(__instance, __result);
             }
         }
     }
@@ -450,21 +442,6 @@ public static class SpectralWeaponPlacementPatcher
             return __exception;
         }
     }
-
-#if FB_DEVELOPMENT
-    // development builds only: the test hook that interrupts a spectral weapon's move after its first cell
-    [HarmonyPatch(typeof(GameLocationCharacter), nameof(GameLocationCharacter.CanContinueMoving))]
-    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
-    [UsedImplicitly]
-    public static class CanContinueMoving_Patch
-    {
-        [UsedImplicitly]
-        public static void Postfix(GameLocationCharacter __instance, ref bool __result)
-        {
-            SpectralWeaponDiagnostics.AfterCanContinueMoving(__instance, ref __result);
-        }
-    }
-#endif
 
     // What a push solver's prefix hands to its finalizer: the ambient rule to put back. Only made when a push rule
     // was really opened.

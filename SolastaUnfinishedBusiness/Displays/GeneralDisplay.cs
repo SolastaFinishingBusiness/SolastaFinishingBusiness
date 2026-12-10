@@ -184,13 +184,6 @@ internal static class ToolsDisplay
             // development builds only: writes and reads back a hero's spell points elements, results in the log
             UI.ActionButton(Gui.Localize("ModUi/&SpellPointsSerializationCheck"), SpellPointsSerializationCheck.Run,
                 UI.Width(220f));
-
-            // development builds only: test tools for spectral weapons moving through walls, results in the log
-            UI.ActionButton("Spectral: log cells", SpectralWeaponDiagnostics.DumpCells, UI.Width(220f));
-            UI.ActionButton("Spectral: interrupt next move", SpectralWeaponDiagnostics.ArmInterrupt,
-                UI.Width(220f));
-            UI.ActionButton("Spectral: setting off at next order", SpectralWeaponDiagnostics.ArmSwitchOff,
-                UI.Width(220f));
 #endif
 
 #if DEBUG
