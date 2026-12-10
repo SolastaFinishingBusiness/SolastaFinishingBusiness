@@ -4,8 +4,8 @@ using System.Diagnostics;
 using SolastaUnfinishedBusiness.Api.GameExtensions;
 using System.Linq;
 using System.Text;
-using TA;
 #endif
+using TA;
 using PathStep = GameLocationCharacterDefinitions.PathStep;
 
 namespace SolastaUnfinishedBusiness.Models;
@@ -135,12 +135,68 @@ internal static class SpectralWeaponDiagnostics
             return;
         }
 
-        var permit = action is CharacterActionMoveStepWalk walk && SpectralWeaponContext.HasWalkPermit(walk);
+        Log($"{Name(character)} {action.GetType().Name} {what} at {Cell(character.LocationPosition)}, permit " +
+            $"{SpectralWeaponContext.DescribePermit(action)}, setting {Main.Settings.SpectralWeaponsMoveThroughWalls}");
 
-        Log($"{Name(character)} {action.GetType().Name} {what} at {Cell(character.LocationPosition)}, walk permit " +
-            $"{permit}, setting {Main.Settings.SpectralWeaponsMoveThroughWalls}");
+        // a pending interrupt belongs to this move only
+        if (_interruptNow == character && (what == "ended" || what.StartsWith("aborted")))
+        {
+            _interruptNow = null;
+        }
 #endif
     }
+
+    // The walk's side probe toward the next cell under an exit route: whether the route allows this step from where
+    // the weapon stands, the classes of both cells and the answer given. A refused probe stops the walk.
+    [Conditional("FB_DEVELOPMENT")]
+    internal static void SideProbe(CharacterActionMoveStepWalk walk, int3 to, bool routeAllows, SpectralCell from,
+        SpectralCell toClass, bool ignoresSide)
+    {
+#if FB_DEVELOPMENT
+        var character = walk.ActingCharacter;
+
+        if (character == null || !SpectralWeaponContext.IsSpectral(character))
+        {
+            return;
+        }
+
+        Log($"{Name(character)} side probe {Cell(character.LocationPosition)} {from} -> {Cell(to)} {toClass}: " +
+            $"route allows {routeAllows}, sides ignored {ignoresSide}, permit {SpectralWeaponContext.DescribePermit(walk)}");
+#endif
+    }
+
+    // Development builds wrap a weapon's walk that holds no permit, to log when it ends; other builds and other
+    // characters get the walk unchanged.
+    internal static System.Collections.IEnumerator TrackWalk(CharacterActionMoveStepWalk walk,
+        System.Collections.IEnumerator inner)
+    {
+#if FB_DEVELOPMENT
+        return walk.ActingCharacter != null && SpectralWeaponContext.IsSpectral(walk.ActingCharacter)
+            ? Tracked(walk, inner)
+            : inner;
+#else
+        return inner;
+#endif
+    }
+
+#if FB_DEVELOPMENT
+    private static System.Collections.IEnumerator Tracked(CharacterActionMoveStepWalk walk,
+        System.Collections.IEnumerator inner)
+    {
+        try
+        {
+            while (inner.MoveNext())
+            {
+                yield return inner.Current;
+            }
+        }
+        finally
+        {
+            Walk(walk, "ended");
+            (inner as System.IDisposable)?.Dispose();
+        }
+    }
+#endif
 
     [Conditional("FB_DEVELOPMENT")]
     internal static void Route(GameLocationCharacter character, SpectralMode mode, List<PathStep> path, int allowed)
@@ -177,6 +233,7 @@ internal static class SpectralWeaponDiagnostics
 
         _interruptNow = null;
         result = false;
+        Log($"{Name(character)}: CanContinueMoving answered false for the test hook");
     }
 
     // Logs, for each selected character and each spectral weapon on the map: the generation and gameplay flags of

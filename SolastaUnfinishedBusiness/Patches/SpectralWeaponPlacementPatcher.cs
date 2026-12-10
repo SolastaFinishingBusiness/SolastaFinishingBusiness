@@ -329,10 +329,11 @@ public static class SpectralWeaponPlacementPatcher
     [HarmonyPatch(typeof(CharacterAction), nameof(CharacterAction.Abort))]
     internal static class InterruptExit_Patch
     {
-        internal static void Prefix(CharacterAction __instance)
+        internal static void Prefix(CharacterAction __instance, CharacterAction.InterruptionType interruption)
         {
             if (__instance is CharacterActionMove or CharacterActionMoveStepWalk)
             {
+                SpectralWeaponDiagnostics.Walk(__instance, $"aborted ({interruption})");
                 SpectralWeaponContext.InterruptExit(__instance);
             }
         }
@@ -356,6 +357,11 @@ public static class SpectralWeaponPlacementPatcher
             if (SpectralWeaponContext.HasWalkPermit(__instance))
             {
                 __result = SpectralWeaponContext.ScopeWalk(__instance, __result, true);
+            }
+            else
+            {
+                // development builds log the end of a weapon's walk that holds no permit; returns it unchanged otherwise
+                __result = SpectralWeaponDiagnostics.TrackWalk(__instance, __result);
             }
         }
     }

@@ -1073,6 +1073,13 @@ internal static class SpectralWeaponContext
         var nativeRoute = NativeRoutes.Contains(walk);
         var added = nativeRoute && Modes.TryGetValue(actor.RulesetCharacter, out var modes) && modes.AddedThroughWalls;
         var exitEdge = !native && AllowsWalkStep(walk, actor, to) && Classify(actor.LocationPosition) == SpectralCell.Solid;
+
+        if (!native)
+        {
+            SpectralWeaponDiagnostics.SideProbe(walk, to, AllowsWalkStep(walk, actor, to),
+                Classify(actor.LocationPosition), Classify(to), exitEdge);
+        }
+
         return SpectralRules.WalkIgnoresSide(native, nativeRoute, added, exitEdge);
     }
 
@@ -1134,8 +1141,6 @@ internal static class SpectralWeaponContext
     // the directed-edge set, so clearing it revokes the remainder of that order immediately.
     internal static void InterruptExit(CharacterAction action)
     {
-        SpectralWeaponDiagnostics.Walk(action, "aborted");
-
         if (ExitRoutes.TryGetValue(action, out var route))
         {
             route.Edges.Clear();
@@ -1145,6 +1150,18 @@ internal static class SpectralWeaponContext
 
     internal static bool HasWalkPermit(CharacterActionMoveStepWalk walk) =>
         NativeRoutes.Contains(walk) || ExitRoutes.TryGetValue(walk, out _);
+
+    // For the development log: what an action holds to walk through solid cells (an exit route with its epoch
+    // against the current one and its edge count, or the game's own route). Reads only.
+    internal static string DescribePermit(CharacterAction action)
+    {
+        if (ExitRoutes.TryGetValue(action, out var route))
+        {
+            return $"exit route, epoch {route.Epoch} (now {_epoch}), {route.Edges.Count} edges";
+        }
+
+        return NativeRoutes.Contains(action) ? "game's own route" : "none";
+    }
 
     // Restore only flags and modes this feature supplied. The live actor remains unchanged across search yields.
     internal static bool NativeThroughWalls(GameLocationCharacter actor)
