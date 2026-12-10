@@ -140,6 +140,10 @@ internal static class HeroTooltipHealth
                 backing.color = descriptionBacking.color;
                 backing.material = descriptionBacking.material;
                 backing.pixelsPerUnitMultiplier = descriptionBacking.pixelsPerUnitMultiplier;
+                backing.fillCenter = descriptionBacking.fillCenter;
+                backing.preserveAspect = descriptionBacking.preserveAspect;
+                backing.raycastTarget = descriptionBacking.raycastTarget;
+                backing.enabled = true;
             }
             else
             {
