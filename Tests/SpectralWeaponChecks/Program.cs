@@ -12,9 +12,9 @@ static class Program
 
     // in methods of their own, so that no local of Main keeps the dropped object alive
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-    static void AddDroppedSearch(SpectralPreviews<string> previews, object owner)
+    static void AddDroppedSearch(SpectralPreviews<string> previews)
     {
-        previews.Add(new object(), owner, "dropped");
+        previews.Add(new object(), "dropped");
     }
 
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
@@ -268,31 +268,35 @@ static class Program
         Check(SpectralRules.ExecutionMode(SpectralMode.Exit, true) == SpectralMode.Exit,
             "a weapon now exiting solid revalidates under Exit even after a native result");
 
-        // the rules kept for destination searches: gone when the search ends, is cancelled or is dropped
+        // the rules kept for destination searches: gone when the search ends or is dropped, and only then
         var previews = new SpectralPreviews<string>();
-        object searchA = new(), searchB = new(), searchC = new(), mapOne = new(), mapTwo = new();
-        previews.Add(searchA, mapOne, "A");
-        previews.Add(searchB, mapTwo, "B");
+        object searchA = new(), searchB = new(), searchC = new();
+        previews.Add(searchA, "A");
+        previews.Add(searchB, "B");
         Check(previews.Get(searchA) == "A" && previews.Get(searchB) == "B" && previews.Get(searchC) == null,
             "each destination search runs under its own rule");
-        previews.Add(searchA, mapOne, "A2");
+        previews.Add(searchA, "A2");
         Check(previews.Count == 2 && previews.Get(searchA) == "A2", "a rule given again replaces the earlier one");
         previews.Remove(searchA);
         Check(previews.Count == 1 && previews.Get(searchA) == null && previews.Get(searchB) == "B",
             "a search that ended no longer has a rule kept; the others keep theirs");
-        previews.Add(searchA, mapOne, "A");
-        previews.Add(searchC, mapOne, "C");
-        previews.RemoveOwner(mapOne);
-        Check(previews.Count == 1 && previews.Get(searchA) == null && previews.Get(searchC) == null &&
-              previews.Get(searchB) == "B", "cancelling a location's searches drops their rules and no other's");
+        // a suspended search on a location that another search then ran on and reset: both searches of that
+        // location were added in turn, the second ended, and the first is stepped again
+        previews.Add(searchA, "A");
+        previews.Add(searchC, "C");
+        previews.Remove(searchC);
+        Check(previews.Count == 2 && previews.Get(searchA) == "A" && previews.Get(searchB) == "B",
+            "a search still suspended keeps its rule when another search of its location ends");
+        previews.Remove(searchA);
+        Check(previews.Count == 1 && previews.Get(searchA) == null, "and loses it when it ends itself");
         previews.Clear();
         Check(previews.Count == 0 && previews.Get(searchB) == null, "unloading the location drops every rule");
-        AddDroppedSearch(previews, mapOne);
+        AddDroppedSearch(previews);
         GC.Collect();
         GC.WaitForPendingFinalizers();
         GC.Collect();
         Check(previews.Count == 1, "(a dropped search's entry stays until the next search is added)");
-        previews.Add(searchB, mapTwo, "B");
+        previews.Add(searchB, "B");
         Check(previews.Count == 1 && previews.Get(searchB) == "B",
             "a search the game dropped without ending it doesn't keep its rule past the next search");
         GC.KeepAlive(searchA);

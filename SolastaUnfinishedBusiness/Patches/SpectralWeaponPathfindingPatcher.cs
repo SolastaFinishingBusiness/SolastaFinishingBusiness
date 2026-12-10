@@ -94,20 +94,6 @@ public static class SpectralWeaponPathfindingPatcher
         }
     }
 
-    //PATCH: the game cancels a location's destination search by resetting it; the rules the mod kept for that
-    // location's searches are let go with it.
-    [HarmonyPatch(typeof(PathfindingLocation), nameof(PathfindingLocation.ResetComputeValidDestinationsAsync))]
-    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
-    [UsedImplicitly]
-    public static class ResetComputeValidDestinationsAsync_Patch
-    {
-        [UsedImplicitly]
-        public static void Postfix(PathfindingLocation __instance)
-        {
-            SpectralWeaponContext.PreviewsCancelled(__instance);
-        }
-    }
-
     //PATCH: a destination search (the move preview) of a spectral weapon gets its rule when its iterator is made.
     [HarmonyPatch(typeof(PathfindingLocation), nameof(PathfindingLocation.ComputeValidDestinations))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]

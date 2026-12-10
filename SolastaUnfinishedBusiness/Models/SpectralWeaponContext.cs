@@ -131,8 +131,16 @@ internal static class SpectralWeaponContext
     private static readonly WeakKeyTable<PathfindingJob, JobState> Jobs = new();
 
     // The rule of a running destination search, by its iterator. A rule refers to the weapon and to the
-    // PathfindingLocation searched; entries go when the search ends (PreviewStepped, PreviewFailed), when the game
-    // cancels that location's searches (PreviewsCancelled) and when the location is unloaded (ClearLocation).
+    // PathfindingLocation searched; entries go when the search ends (PreviewStepped, PreviewFailed) and when the
+    // location is unloaded (ClearLocation). A reset of the location's search
+    // (PathfindingLocation.ResetComputeValidDestinationsAsync) removes nothing: it only empties the result and
+    // clears the "computing" flag, and a search suspended at that moment can still be stepped. Its next step
+    // resumes after the yield (ComputeValidDestinations MoveNext IL_0436) without looking at that flag, so it
+    // must still find its rule; without one the rest of the search would use ordinary movement, and an Exit
+    // search would end without its solid cells taken out. The game itself resets under a suspended search:
+    // GameLocationItemManager.EnumerateGroundItemsAroundCharacter runs a search of its own to the end and then
+    // resets the shared location (IL_0028-002d, IL_00f6). A search nobody steps again is let go by the weak
+    // reference to its iterator (SpectralPreviews).
     private static readonly SpectralPreviews<SearchRule> Previews = new();
 
     // per weapon; the state is three plain values
@@ -762,7 +770,7 @@ internal static class SpectralWeaponContext
             return;
         }
 
-        Previews.Add(iterator, location,
+        Previews.Add(iterator,
             new SearchRule { Proxy = character, Mode = mode, Budget = maxMoves, Location = location });
 
         if (startPosition != character.LocationPosition)
@@ -805,16 +813,6 @@ internal static class SpectralWeaponContext
     internal static void PreviewFailed(object iterator)
     {
         Previews.Remove(iterator);
-    }
-
-    // After PathfindingLocation.ResetComputeValidDestinationsAsync, the game's way to cancel the destination
-    // search of a location: it empties the result and clears the "computing" flag so the next search can start
-    // (a location runs one such search at a time, PathfindingLocation.ComputeValidDestinations IL_0021-0034), and
-    // whoever was stepping the cancelled search's iterator drops it. The rules of that location's searches go
-    // with it.
-    internal static void PreviewsCancelled(PathfindingLocation location)
-    {
-        Previews.RemoveOwner(location);
     }
 
     // After PathfindingGridNode.GetNeighbours, for a node of a search or check that runs under a rule.

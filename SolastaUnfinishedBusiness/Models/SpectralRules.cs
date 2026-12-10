@@ -276,12 +276,12 @@ internal sealed class SpectralNativeRoutes
 
 // The rules of the destination searches (move previews) that haven't ended, each under its search's iterator.
 //
-// An entry is taken out when its search ends (Remove), when the game cancels the searches of the location it
-// runs on (RemoveOwner), and when the location is unloaded (Clear). The game can also drop a search without
-// telling anyone, by no longer stepping its iterator; the iterator is therefore held by a weak reference, and
-// entries whose iterator has been collected are dropped whenever a new search is added. So the rules kept here,
-// and through them the weapon and the location a rule refers to, never outnumber the searches still alive by
-// more than what was dropped since the last search began.
+// An entry is taken out when its search ends (Remove) and when the location is unloaded (Clear), and at no other
+// time: as long as its iterator can still be stepped, a search must find its rule, or its remaining steps would
+// run as an ordinary creature's. A search the game stops stepping never says so; the iterator is therefore held by
+// a weak reference, and entries whose iterator has been collected are dropped whenever a new search is added. So
+// the rules kept here, and through them the weapon and the location a rule refers to, never outnumber the
+// searches still alive by more than what was dropped since the last search began.
 // A rule must not refer to its iterator, directly or indirectly: the rule is held strongly here, so that would
 // keep a dropped iterator alive and its entry with it.
 internal sealed class SpectralPreviews<TRule> where TRule : class
@@ -291,11 +291,10 @@ internal sealed class SpectralPreviews<TRule> where TRule : class
     // entries held, including any whose iterator has died since the last Add
     internal int Count => _entries.Count;
 
-    // owner: what the game cancels searches by (the location the search runs on)
-    internal void Add(object iterator, object owner, TRule rule)
+    internal void Add(object iterator, TRule rule)
     {
         _entries.RemoveAll(x => !x.Iterator.TryGetTarget(out var target) || ReferenceEquals(target, iterator));
-        _entries.Add(new Entry(new WeakReference<object>(iterator), owner, rule));
+        _entries.Add(new Entry(new WeakReference<object>(iterator), rule));
     }
 
     internal TRule Get(object iterator)
@@ -316,20 +315,14 @@ internal sealed class SpectralPreviews<TRule> where TRule : class
         _entries.RemoveAll(x => x.Iterator.TryGetTarget(out var target) && ReferenceEquals(target, iterator));
     }
 
-    internal void RemoveOwner(object owner)
-    {
-        _entries.RemoveAll(x => ReferenceEquals(x.Owner, owner));
-    }
-
     internal void Clear()
     {
         _entries.Clear();
     }
 
-    private readonly struct Entry(WeakReference<object> iterator, object owner, TRule rule)
+    private readonly struct Entry(WeakReference<object> iterator, TRule rule)
     {
         internal readonly WeakReference<object> Iterator = iterator;
-        internal readonly object Owner = owner;
         internal readonly TRule Rule = rule;
     }
 }
