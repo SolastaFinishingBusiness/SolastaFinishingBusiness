@@ -168,7 +168,17 @@ public class Settings : UnityModManager.ModSettings
     // Issue #163: Spiritual Weapon, Arcane Sword and Soul Blade's pact weapon move through walls and solid
     // obstacles, and may stop inside them (SpectralWeaponContext). Off: the game's own movement, except that a weapon
     // already inside solid may still move out. On by default.
-    public bool SpectralWeaponsMoveThroughWalls { get; set; } = true;
+    public bool SpectralWeaponsMoveThroughWalls
+    {
+        get => _spectralWeaponsMoveThroughWalls;
+        set
+        {
+            _spectralWeaponsMoveThroughWalls = value;
+            MultiplayerSessionContext.SpectralMovementRuleChanged(this);
+        }
+    }
+
+    private bool _spectralWeaponsMoveThroughWalls = true;
     public bool CombineConcentrationChecks { get; set; } = true;
     public bool NoConcentrationChecksFromWildShapeDamage { get; set; }
     public bool NoConcentrationChecksFromTemporaryHitPoints { get; set; }

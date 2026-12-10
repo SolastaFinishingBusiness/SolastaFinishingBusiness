@@ -85,6 +85,23 @@ static class Program
 
     static void Main()
     {
+        var choices = new SpectralMoveChoices<object>();
+        var move = new object();
+        var child = new object();
+        var next = new object();
+        var command = SolastaUnfinishedBusiness.Behaviors.SpectralMovementRuleCommand.Encode(false);
+        Check(SolastaUnfinishedBusiness.Behaviors.SpectralMovementRuleCommand.TryDecode(command, out var changed) && !changed,
+            "ordered movement rule round trip");
+        choices.Begin(move, true);
+        choices.Inherit(move, child);
+        choices.Begin(next, changed);
+        choices.End(move);
+        choices.Begin(child, changed);
+        Check(choices.TryRead(child, out var original) && original, "walk child retains original rule after parent ends");
+        Check(choices.TryRead(next, out var fresh) && !fresh, "independent move sees changed rule");
+        choices.Clear();
+        Check(!choices.TryRead(child, out _), "location teardown releases inherited rules");
+
         const byte filled = 1, unreachable = 2, cameraBlocker = 4, border = 0x80;
         const byte normalMove = 1, flyCorridor = 2, crawlMove = 8, stairs = 0x10;
 

@@ -43,10 +43,8 @@ namespace SolastaUnfinishedBusiness.Models;
 // whole when they start, under the rule then in force: CheckMoveRoute for a move, AllowedPushSteps for a push
 // (called from ForcedMovementContext.PushStarting).
 //
-// Multiplayer. Everything follows from the integer grid, the setting and the game state, which every computer has
-// alike; the host's setting is applied when it arrives (SyncSetting). A change of the setting that arrives while a
-// spectral weapon's move or push is queued or running can be applied at a different point of that action on two
-// computers; nothing orders the two, so the weapon can then end on different cells until the next resync.
+// In multiplayer the host's setting enters the action command queue. A move or push captures that rule at its
+// start; the walk steps and portal continuations it generates keep it even if another command arrives.
 internal static class SpectralWeaponContext
 {
     // What one search, check or push solve of a spectral weapon runs under. Set as the ambient rule only for the
@@ -164,10 +162,57 @@ internal static class SpectralWeaponContext
 
     private static SearchRule _ambient;
 
-    // An exit route expires when either the setting or location changes.
+    // A location change revokes every route. Offline, a setting change revokes routes immediately as well.
     private static int _epoch;
 
-    private static bool SettingOn => Main.Settings.SpectralWeaponsMoveThroughWalls;
+    private static bool SettingOn => MultiplayerSessionContext.SpectralMovementRule;
+    private static readonly SpectralMoveChoices<CharacterAction> MoveChoices = new();
+
+    internal static void MovementStarting(CharacterAction action)
+    {
+        if (!MultiplayerSessionContext.UseRoomSpectralMovementRule ||
+            action is not (CharacterActionMove or CharacterActionMoveStepWalk or
+                CharacterActionPushed or CharacterActionPushedCustom) ||
+            !IsSpectral(action.ActingCharacter))
+        {
+            return;
+        }
+
+        MoveChoices.Begin(action, SettingOn);
+        EnsureModes(action.ActingCharacter);
+    }
+
+    internal static void MovementEnded(CharacterAction action)
+    {
+        if (MoveChoices.End(action) && action.ActingCharacter is { } actor)
+        {
+            EnsureModes(actor);
+        }
+    }
+
+    // UpdateImpl advances actionQueue[0] for this actor. Walks additionally have an explicit
+    // scope for nested enumerators. Only the executing action for this weapon overrides the room rule.
+    private static bool RuleFor(GameLocationCharacter actor)
+    {
+        if (!MultiplayerSessionContext.UseRoomSpectralMovementRule || actor == null)
+        {
+            return SettingOn;
+        }
+
+        if (_walking?.ActingCharacter == actor && MoveChoices.TryRead(_walking, out var walkRule))
+        {
+            return walkRule;
+        }
+
+        if (ServiceRepository.GetService<IGameLocationActionService>() is GameLocationActionManager manager &&
+            manager.actionChainByCharacter != null && manager.actionChainByCharacter.TryGetValue(actor, out var slot) &&
+            slot.actionQueue is { Count: > 0 } queue && MoveChoices.TryRead(queue[0]?.action, out var actionRule))
+        {
+            return actionRule;
+        }
+
+        return SettingOn;
+    }
 
     internal static SearchRule Ambient => _ambient;
 
@@ -244,13 +289,13 @@ internal static class SpectralWeaponContext
     // The mode a spectral weapon is in right now.
     internal static SpectralMode CurrentMode(GameLocationCharacter character)
     {
-        return ModeAt(character.LocationPosition);
+        return ModeAt(character, character.LocationPosition);
     }
 
-    private static SpectralMode ModeAt(int3 cell)
+    private static SpectralMode ModeAt(GameLocationCharacter actor, int3 cell)
     {
         // the cell is only looked at with the setting off
-        return SettingOn ? SpectralMode.Full : SpectralRules.ModeFor(false, Classify(cell));
+        return RuleFor(actor) ? SpectralMode.Full : SpectralRules.ModeFor(false, Classify(cell));
     }
 
     // Whether the placement test accepts a cell for a character although the cell fails the game's "can move
@@ -280,7 +325,7 @@ internal static class SpectralWeaponContext
             return !rule.Push || rule.Mode == SpectralMode.Full || Classify(rule.PushFrom) == SpectralCell.Solid;
         }
 
-        if (SettingOn)
+        if (RuleFor(character))
         {
             return Classify(cell) == SpectralCell.Solid;
         }
@@ -304,7 +349,7 @@ internal static class SpectralWeaponContext
 
         if (masked != 0)
         {
-            var governed = SettingOn || (_ambient?.Proxy == character && _ambient.Mode != SpectralMode.None) ||
+            var governed = RuleFor(character) || (_ambient?.Proxy == character && _ambient.Mode != SpectralMode.None) ||
                            (_walking != null && _walking.ActingCharacter == character);
             return governed && Classify(cell) == SpectralCell.Void ? 0 : masked;
         }
@@ -458,7 +503,7 @@ internal static class SpectralWeaponContext
             return;
         }
 
-        if (SettingOn)
+        if (RuleFor(character))
         {
             SpectralWeaponDiagnostics.Modes(character, "cell committed");
 
@@ -507,7 +552,11 @@ internal static class SpectralWeaponContext
         }
 
         _appliedSetting = value;
-        _epoch++;
+        // An online move retains its validated exit until interrupted or until the location changes.
+        if (!MultiplayerSessionContext.UseRoomSpectralMovementRule)
+        {
+            _epoch++;
+        }
 
         // every live weapon's move modes are rebuilt for the new value
         var characterService = ServiceRepository.GetService<IGameLocationCharacterService>();
@@ -531,7 +580,8 @@ internal static class SpectralWeaponContext
         {
             foreach (var job in pathfindingManager.JobsQueue)
             {
-                if (IsSpectral(job.Character))
+                if (IsSpectral(job.Character) &&
+                    (!Jobs.TryGetValue(job, out var state) || !MoveChoices.TryRead(state.ReceivingMove, out _)))
                 {
                     job.ResetJob();
                 }
@@ -689,7 +739,7 @@ internal static class SpectralWeaponContext
             return false;
         }
 
-        return !spectral || NativeRoutes.Contains(path) == UseNativeRoute(ModeAt(from), from,
+        return !spectral || NativeRoutes.Contains(path) == UseNativeRoute(ModeAt(actor, from), from,
             actor.DestinationPosition, MoveBudget(actor, true, 0), move);
     }
 
@@ -711,7 +761,7 @@ internal static class SpectralWeaponContext
         EnsureModes(character);
 
         var state = JobStateOf(job);
-        var mode = ModeAt(job.Origin);
+        var mode = ModeAt(character, job.Origin);
         SearchRule rule = null;
 
         if (mode != SpectralMode.None)
@@ -763,7 +813,7 @@ internal static class SpectralWeaponContext
             EnsureModes(character);
         }
 
-        var mode = ModeAt(startPosition);
+        var mode = ModeAt(character, startPosition);
 
         if (mode == SpectralMode.None)
         {
@@ -1100,6 +1150,11 @@ internal static class SpectralWeaponContext
     internal static void BindWalk(CharacterActionMove parent)
     {
         var child = parent.ResultingActions.LastOrDefault();
+        if (child is CharacterActionMove or CharacterActionMoveStepWalk)
+        {
+            MoveChoices.Inherit(parent, child);
+        }
+
         if (NativeRoutes.Contains(parent) && child is CharacterActionMove continuation)
         {
             NativeContinuations.Assign(continuation, true);
@@ -1123,7 +1178,7 @@ internal static class SpectralWeaponContext
 
     private static bool AllowsWalkStep(CharacterActionMoveStepWalk walk, GameLocationCharacter actor, int3 to)
     {
-        return walk != null && !SettingOn && walk.ActingCharacter == actor &&
+        return walk != null && !RuleFor(actor) && walk.ActingCharacter == actor &&
                ExitRoutes.TryGetValue(walk, out var route) && route.Epoch == _epoch &&
                route.Edges.Contains((actor.LocationPosition, to));
     }
@@ -1136,7 +1191,7 @@ internal static class SpectralWeaponContext
     // cell it stands on while its route has an edge leaving that cell.
     private static bool AllowsTurnInPlace(CharacterActionMoveStepWalk walk, GameLocationCharacter actor, int3 cell)
     {
-        if (walk == null || SettingOn || walk.ActingCharacter != actor || cell != actor.LocationPosition ||
+        if (walk == null || RuleFor(actor) || walk.ActingCharacter != actor || cell != actor.LocationPosition ||
             !ExitRoutes.TryGetValue(walk, out var route) || route.Epoch != _epoch)
         {
             return false;
@@ -1236,7 +1291,8 @@ internal static class SpectralWeaponContext
     }
 
     internal static bool HasWalkPermit(CharacterActionMoveStepWalk walk) =>
-        NativeRoutes.Contains(walk) || ExitRoutes.TryGetValue(walk, out _);
+        NativeRoutes.Contains(walk) || ExitRoutes.TryGetValue(walk, out _) ||
+        (MoveChoices.TryRead(walk, out var throughWalls) && throughWalls);
 
     // For the development log: what an action holds to walk through solid cells (an exit route with its epoch
     // against the current one and its edge count, or the game's own route). Reads only.
@@ -1271,6 +1327,7 @@ internal static class SpectralWeaponContext
         // started after it, and their entries refer to its weapons and its PathfindingLocation. Exit routes are
         // dead from the epoch change above. (Modes and the native route marks hold plain values under weak keys
         // and go with their weapons and actions.)
+        MoveChoices.Clear();
         Previews.Clear();
         Jobs.Clear();
         Queued.Clear();

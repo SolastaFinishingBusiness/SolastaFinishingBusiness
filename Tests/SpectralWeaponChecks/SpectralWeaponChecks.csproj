@@ -5,6 +5,8 @@
     <LangVersion>13</LangVersion>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../SolastaUnfinishedBusiness/Behaviors/SpectralMovementRuleCommand.cs" Link="SpectralMovementRuleCommand.cs" />
+    <Compile Include="../../SolastaUnfinishedBusiness/Models/SpectralMoveChoices.cs" Link="SpectralMoveChoices.cs" />
     <Compile Include="../../SolastaUnfinishedBusiness/Models/SpectralRules.cs" Link="SpectralRules.cs" />
     <Compile Include="../../SolastaUnfinishedBusiness/Models/WeakKeyTable.cs" Link="WeakKeyTable.cs" />
   </ItemGroup>

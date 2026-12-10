@@ -229,6 +229,8 @@ internal static class ForcedMovementFallContext
     /// </summary>
     internal static void ActionEnded(CharacterAction action)
     {
+        // Queue cancellation also reaches this hook when an action cannot run its normal finalizer.
+        SpectralWeaponContext.MovementEnded(action);
         if (action?.ActingCharacter is not { } actor)
         {
             return;

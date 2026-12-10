@@ -19,7 +19,7 @@ namespace SolastaUnfinishedBusiness.Models;
 // - the host publishes its settings; clients play with them (saved to Settings/Host.xml) without touching their own
 //   Settings.xml, and the mod menu shows them read-only. Settings marked "Requires Restart" can't change mid-session,
 //   so the client is offered to start the next launch with the host's settings.
-internal static class MultiplayerSessionContext
+internal static partial class MultiplayerSessionContext
 {
     private const string VersionKey = "UbV";
     private const string SettingsKey = "UbS";
@@ -173,6 +173,8 @@ internal static class MultiplayerSessionContext
     // command changes them (the snapshot can arrive before or after that command).
     private static void TakeRoomRules(Settings hostSettings)
     {
+        SeedSpectralMovementRule(hostSettings);
+
         if (Gui.Game != null && _roomPaladinLevelOne.HasValue && _roomRangerLevelOne.HasValue)
         {
             return;
@@ -248,6 +250,11 @@ internal static class MultiplayerSessionContext
             return;
         }
 
+        if (changed.ContainsKey(SpectralMovementRuleKey))
+        {
+            SeedSpectralMovementRule(Main.Settings);
+        }
+
         if (changed.ContainsKey(VersionKey))
         {
             RefreshHostVersion();
@@ -286,6 +293,8 @@ internal static class MultiplayerSessionContext
         _publishedCastingMode = null;
         _roomCastingMode = null;
         _roomSettingsApplied = false;
+        _publishedSpectralMovementRule = null;
+        _roomSpectralMovementRule = null;
         _publishedLevelOne = null;
         _roomPaladinLevelOne = null;
         _roomRangerLevelOne = null;
@@ -580,6 +589,7 @@ internal static class MultiplayerSessionContext
 
             PublishCastingMode();
             PublishLevelOneCasting();
+            PublishSpectralMovementRule();
             room.SetCustomProperties(new Hashtable { { SettingsKey, data }, { SettingsHashKey, Hash(data) } });
         }
         catch (Exception ex)
