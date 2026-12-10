@@ -37,7 +37,10 @@ internal static partial class AirTeleportContext
     // the last cell whose refusal was logged, so a cell hovered for many frames is logged once
     private static int3 _lastLoggedCell = new(int.MinValue, int.MinValue, int.MinValue);
 
-    private static bool IsOn => Main.Settings.AllowMistyStepAndDimensionDoorIntoAir;
+    // The aiming cursors and the tooltip line read the rule in force in the room (the host's ordered value online,
+    // this computer's setting otherwise), so a player can only aim at an air cell when a cast started now would
+    // accept it.
+    private static bool IsOn => MultiplayerSessionContext.AirTeleportRule;
 
     /// <summary>
     ///     Whether this effect is one of the two spells, with the setting on. Scroll and feat casts make the same
