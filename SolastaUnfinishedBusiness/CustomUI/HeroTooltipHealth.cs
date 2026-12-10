@@ -262,6 +262,9 @@ internal sealed class TooltipFeatureHeroHealth : TooltipFeature
     // room above and below the text inside the dark bar, plus the bar's own margin in the part
     private const float Padding = 12f + (2 * HeroTooltipHealth.BarMargin);
 
+    // the label's height while its text is measured, more than the two lines ever need
+    private const float MeasureHeight = 10000f;
+
     private GuiLabel _label;
 
     // Found on first use: Unity copies only serialized fields when the panel instantiates this part from its
@@ -310,9 +313,9 @@ internal sealed class TooltipFeatureHeroHealth : TooltipFeature
         var labelRect = text.rectTransform;
         var width = RectTransform.rect.width - (2 * HeroTooltipHealth.BarInset);
 
-        labelRect.sizeDelta = new Vector2(width, labelRect.sizeDelta.y);
-        // the part may not be active yet when the panel binds it, and TextMeshPro skips inactive text by default
-        text.ForceMeshUpdate(true);
+        // laid out with room for every line, so no overflow mode drops lines from the measurement
+        labelRect.sizeDelta = new Vector2(width, MeasureHeight);
+        text.ForceMeshUpdate();
 
         var info = text.textInfo;
         var top = float.MinValue;
@@ -324,7 +327,8 @@ internal sealed class TooltipFeatureHeroHealth : TooltipFeature
             bottom = Mathf.Min(bottom, info.characterInfo[i].descender);
         }
 
-        var height = info.characterCount > 0 ? Mathf.Ceil(top - bottom) : 0f;
+        // with Top alignment the text starts below the label's top margin, so both margins are part of its height
+        var height = info.characterCount > 0 ? Mathf.Ceil(top - bottom + text.margin.y + text.margin.w) : 0f;
 
         labelRect.sizeDelta = new Vector2(width, height);
         RectTransform.sizeDelta = new Vector2(RectTransform.sizeDelta.x, height + Padding);
