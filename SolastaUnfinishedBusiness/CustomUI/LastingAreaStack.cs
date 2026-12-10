@@ -117,8 +117,9 @@ internal static class LastingAreaStack
     private static bool ScrollActive => _overflows && _shownVisible && _shownFrame >= Time.frameCount - 1;
 
     /// <summary>
-    ///     Registers the area panels' tooltip class. It uses the condition tooltip's panel with its description part
-    ///     alone: the text carries its own title.
+    ///     Registers the area panels' tooltip class. It uses the condition tooltip's panel with that tooltip's
+    ///     description part as the heading (the text carries its own title) and, in the detailed view, the parts
+    ///     <see cref="AddDetailParts" /> adds under it.
     /// </summary>
     internal static void Load(GuiManager gui)
     {
@@ -155,7 +156,63 @@ internal static class LastingAreaStack
 
         definition.tooltipFeatures.Clear();
         definition.tooltipFeatures.Add(description);
+        AddDetailParts(gui, definition, conditionClass, description);
         gui.tooltipClassDefinitions.Add(definition.Name, definition);
+    }
+
+    // The parts only the detailed view shows, under the heading part: the game's own separator (the line the spell,
+    // power and condition tooltips draw between their header and their body), then the part that draws the area's
+    // values and condition boxes. Without the game's separator the detail part draws a line of its own. When the
+    // detail part can't be made, the panels show their heading alone.
+    private static void AddDetailParts(
+        GuiManager gui,
+        GuiTooltipClassDefinition definition,
+        GuiTooltipClassDefinition conditionClass,
+        TooltipDefinitions.FeatureInfo description)
+    {
+        const string SeparatorName = "TooltipFeatureSeparatorTop";
+
+        var separator = conditionClass.tooltipFeatures.Find(x =>
+            x.featurePrefab && x.featurePrefab.name == SeparatorName);
+
+        if (!separator.featurePrefab)
+        {
+            foreach (var tooltipClass in gui.tooltipClassDefinitions.Values)
+            {
+                separator = tooltipClass.tooltipFeatures.Find(x =>
+                    x.featurePrefab && x.featurePrefab.name == SeparatorName);
+
+                if (separator.featurePrefab)
+                {
+                    break;
+                }
+            }
+        }
+
+        var hasSeparator = separator.featurePrefab &&
+                           separator.featurePrefab.GetComponent<TooltipFeature>();
+        var template = LastingAreaDetailPart.MakeTemplate(gui, description.featurePrefab, !hasSeparator);
+
+        if (!template)
+        {
+            Main.Error("LastingAreaStack: the detail part could not be made; area panels show their names only");
+
+            return;
+        }
+
+        if (hasSeparator)
+        {
+            separator.scope = TooltipDefinitions.Scope.Detailed;
+            separator.verticalLayout = TooltipDefinitions.VerticalLayout.Continuous;
+            definition.tooltipFeatures.Add(separator);
+        }
+
+        definition.tooltipFeatures.Add(new TooltipDefinitions.FeatureInfo
+        {
+            featurePrefab = template,
+            scope = TooltipDefinitions.Scope.Detailed,
+            verticalLayout = TooltipDefinitions.VerticalLayout.Continuous
+        });
     }
 
     /// <summary>
@@ -493,24 +550,31 @@ internal static class LastingAreaStack
 
         if (item.Entry != null)
         {
-            // the area's own text: its title in bold (marked on the damaging side of a wall), then, in the detailed
-            // view, its rows; the key covers everything the text depends on
+            // the area's own heading text: its title in bold (marked on the damaging side of a wall), then, in the
+            // detailed view, its "Cast by" line; the detail part takes the rest of the detailed view from the
+            // tooltip's context. The key covers everything the panel's texts depend on.
             var gamepad = Gui.GamepadActive;
+            // The detail parts are in the panel when the panel code sets it up for the detailed scope, and the
+            // mod's "invert tooltip behaviour" setting swaps the two scopes inside that set-up
+            // (TooltipPanelPatcher.SetupFeatures_Patch). The heading follows the same swap, so its "Cast by" line
+            // is there exactly when the detail parts are.
+            var full = detailed != SettingsContext.GuiModManagerInstance.InvertTooltipBehavior;
             var side = LastingAreaRows.SideColour(item.Entry) switch
             {
                 LastingAreaRows.AllyColour => 1,
                 LastingAreaRows.EnemyColour => 2,
                 _ => 0
             };
-            var variant = (item.Band ? 1 : 0) | (detailed ? 2 : 0) | (gamepad ? 8 : 0) | (side << 4);
+            var variant = (item.Band ? 1 : 0) | (full ? 2 : 0) | (gamepad ? 8 : 0) | (side << 4);
             var serial = unchecked((item.Entry.RowsSerial * 64L) + variant);
 
             if (slot.Entry != item.Entry || slot.ContentKey != serial || slot.Scope != scope || !slot.Filled)
             {
                 Text.Clear();
-                LastingAreaRows.AppendBlock(Text, new LastingAreaContext.Hit(item.Entry, item.Band), detailed);
+                LastingAreaRows.AppendBlock(Text, new LastingAreaContext.Hit(item.Entry, item.Band), full);
 
                 slot.Own.Content = Text.ToString();
+                slot.Own.Context = item.Entry.RowsDetail;
                 slot.Entry = item.Entry;
                 slot.Native = null;
                 slot.ContentKey = serial;
@@ -742,6 +806,7 @@ internal static class LastingAreaStack
         slot.Entry = null;
         slot.Native = null;
         slot.Own.Content = string.Empty;
+        slot.Own.Context = null;
 
         if (!slot.Panel)
         {
@@ -1471,7 +1536,8 @@ internal static class LastingAreaStack
     }
 
     /// <summary>
-    ///     The tooltip an area panel is filled from: a text, shown by the area tooltip class. The panel's own show
+    ///     The tooltip an area panel is filled from: a heading text and, as its context, the area's detail texts
+    ///     (<see cref="LastingAreaDetail" />), shown by the area tooltip class. The panel's own show
     ///     routine only finishes its layout for a tooltip that has an anchor, so the column's canvas is given as one;
     ///     the routine's placement is overridden afterwards anyway.
     /// </summary>

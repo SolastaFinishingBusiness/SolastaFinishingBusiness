@@ -1180,9 +1180,11 @@ internal static class LastingAreaContext
         // CoverageVersion when the cells were last worked out
         internal int Version;
 
-        // the tooltip's cached text for this area (LastingAreaRows)
-        internal string RowsBody;
+        // the tooltip's cached texts for this area (LastingAreaRows): its title, the texts of its detailed panel,
+        // and the signature that tells whether those texts changed
         internal bool RowsDamaging;
+        internal LastingAreaDetail RowsDetail;
+        internal string RowsSignature;
         internal int RowsSerial;
         internal float RowsTime = -1f;
         internal string RowsTitle;

@@ -12,11 +12,11 @@ using static RuleDefinitions;
 namespace SolastaUnfinishedBusiness.CustomUI;
 
 /// <summary>
-///     Builds the text rows that describe one lasting area in its hover panel: who cast it, who it affects, its
-///     terrain, when it triggers, and one line for what it does to a creature in it (its damage and conditions,
-///     with the saving throw that halves or negates them). Every value comes from the active effect itself; nothing
-///     is worked out for a particular target (resistances, a target's save bonus, effects the caster shapes around
-///     allies).
+///     Builds the texts that describe one lasting area in its hover panel: who cast it, who it affects, its
+///     terrain, when it triggers, one sentence for what it does to a creature in it (its damage and conditions,
+///     with the saving throw that halves or negates them), and the description of each condition that sentence
+///     names without saying what it does. Every value comes from the active effect itself; nothing is worked out
+///     for a particular target (resistances, a target's save bonus, effects the caster shapes around allies).
 /// </summary>
 internal static class LastingAreaRows
 {
@@ -26,10 +26,8 @@ internal static class LastingAreaRows
     internal const string AllyColour = "#5FD068";
     internal const string EnemyColour = "#F05A50";
 
-    private static readonly StringBuilder Builder = new();
     private static readonly List<string> Parts = [];
     private static readonly List<string> SaveParts = [];
-    private static readonly List<string> ConditionDescriptions = [];
     private static readonly List<FeatureDefinition> Features = [];
 
     /// <summary>
@@ -41,7 +39,7 @@ internal static class LastingAreaRows
     {
         var now = Time.unscaledTime;
 
-        if (entry.RowsBody != null &&
+        if (entry.RowsSignature != null &&
             entry.RowsVersion == entry.Version &&
             now - entry.RowsTime < RefreshSeconds)
         {
@@ -52,22 +50,26 @@ internal static class LastingAreaRows
         entry.RowsTime = now;
 
         var title = FormatTitle(entry.Effect);
-        var body = BuildBody(entry, out var damaging);
+        var detail = BuildDetail(entry, out var damaging);
+        var signature = detail.Signature();
 
-        if (title == entry.RowsTitle && body == entry.RowsBody && damaging == entry.RowsDamaging)
+        if (title == entry.RowsTitle && signature == entry.RowsSignature && damaging == entry.RowsDamaging)
         {
             return;
         }
 
         entry.RowsTitle = title;
-        entry.RowsBody = body;
+        entry.RowsDetail = detail;
+        entry.RowsSignature = signature;
         entry.RowsDamaging = damaging;
         entry.RowsSerial++;
     }
 
     /// <summary>
-    ///     Appends one area's block: its title in bold, in its caster's side colour (<see cref="SideColour" />) or
-    ///     the game's highlight colour, then, in the full view, its rows, each on its own indented line.
+    ///     Appends the text of an area panel's heading part: the area's title in bold, in its caster's side colour
+    ///     (<see cref="SideColour" />) or the game's highlight colour, then, in the full view, the "Cast by" subtitle
+    ///     on a line of its own. The rest of the full view is drawn by <see cref="LastingAreaDetailPart" /> from
+    ///     <see cref="LastingAreaContext.Entry.RowsDetail" />.
     /// </summary>
     internal static void AppendBlock(StringBuilder text, LastingAreaContext.Hit hit, bool full)
     {
@@ -88,9 +90,10 @@ internal static class LastingAreaRows
 
         text.Append("</b>");
 
-        if (full)
+        if (full && !string.IsNullOrEmpty(entry.RowsDetail?.CastBy))
         {
-            text.Append(entry.RowsBody);
+            // a little smaller than the title above it
+            text.Append("\n<size=90%>").Append(entry.RowsDetail.CastBy).Append("</size>");
         }
     }
 
@@ -126,8 +129,13 @@ internal static class LastingAreaRows
         return string.IsNullOrEmpty(title) ? effect.Name : title;
     }
 
-    private static string BuildBody(LastingAreaContext.Entry entry, out bool damaging)
+    /// <summary>
+    ///     Works out the texts of the area's detailed panel. A condition's name is written in the combat log's
+    ///     colour for its type (<see cref="ConditionColour" />), in the effect sentence and in its box alike.
+    /// </summary>
+    private static LastingAreaDetail BuildDetail(LastingAreaContext.Entry entry, out bool damaging)
     {
+        var detail = new LastingAreaDetail();
         var effect = entry.Effect;
         var description = effect.EffectDescription;
         var triggers = LastingAreaContext.OngoingTriggersOf(entry);
@@ -149,19 +157,14 @@ internal static class LastingAreaRows
         var terrainHarmful = false;
 
         damaging = false;
-        Builder.Clear();
-        ConditionDescriptions.Clear();
 
         // Cast by
         var castBy = FormatCastBy(entry, casterActor, caster, out var casterNamed);
 
         if (castBy != null)
         {
-            AppendRow(Gui.Format("UI/&LastingAreaCastBy", castBy));
+            detail.CastBy = Gui.Format("UI/&LastingAreaCastBy", castBy);
         }
-
-        // gathered first: the Affects row, which comes before them, needs to know whether they are harmful
-        string terrainRow = null;
 
         Parts.Clear();
 
@@ -202,7 +205,7 @@ internal static class LastingAreaRows
 
         if (Parts.Count > 0)
         {
-            terrainRow = Gui.Format("UI/&LastingAreaTerrain", Join(Parts, "UI/&LastingAreaListJoin"));
+            detail.Terrain = UpperFirst(Join(Parts, "UI/&LastingAreaListJoin"));
         }
 
         // The effect line: what a creature in the area takes or becomes, in form order, as the game applies the
@@ -261,6 +264,7 @@ internal static class LastingAreaRows
                         }
 
                         var condition = conditionForm.ConditionDefinition;
+                        var colour = ConditionColour(condition);
 
                         formsHarmful |= condition.ConditionType == ConditionType.Detrimental;
 
@@ -278,20 +282,16 @@ internal static class LastingAreaRows
 
                         if (IsStandardCondition(condition))
                         {
-                            phrase = Gui.Format("UI/&LastingAreaBecome", name);
+                            phrase = Gui.Format("UI/&LastingAreaBecome", LastingAreaDetail.Coloured(name, colour));
 
                             break;
                         }
 
-                        // any other condition is named as one and its own description follows the effect line,
-                        // since its name alone doesn't say what it does
-                        phrase = Gui.Format("UI/&LastingAreaGainCondition", name);
-
-                        if (!string.IsNullOrEmpty(conditionDescription) &&
-                            !ConditionDescriptions.Contains(conditionDescription))
-                        {
-                            ConditionDescriptions.Add(conditionDescription);
-                        }
+                        // any other condition is named as one and gets a box with its own description under the
+                        // effect sentence, since its name alone doesn't say what it does
+                        phrase = Gui.Format("UI/&LastingAreaGainCondition",
+                            LastingAreaDetail.Coloured(name, colour));
+                        detail.AddBox(name, colour, conditionDescription);
 
                         break;
                     }
@@ -357,13 +357,8 @@ internal static class LastingAreaRows
             _ => "UI/&LastingAreaSideAll"
         };
 
-        AppendRow(Gui.Format("UI/&LastingAreaAffects", Gui.Localize(sideWord),
-            Gui.Localize(harmful ? "UI/&LastingAreaHarmful" : "UI/&LastingAreaSafe")));
-
-        if (terrainRow != null)
-        {
-            AppendRow(terrainRow);
-        }
+        detail.Affects = Gui.Format("UI/&LastingAreaAffectsValue", Gui.Localize(sideWord),
+            Gui.Localize(harmful ? "UI/&LastingAreaHarmful" : "UI/&LastingAreaSafe"));
 
         if (ongoing)
         {
@@ -372,28 +367,50 @@ internal static class LastingAreaRows
             AddTrigger(triggers, RecurrentEffect.OnTurnStart, "UI/&LastingAreaOnTurnStart");
             AddTrigger(triggers, RecurrentEffect.OnTurnEnd, "UI/&LastingAreaOnTurnEnd");
             AddTrigger(triggers, RecurrentEffect.OnMove, "UI/&LastingAreaOnMove");
-            AppendRow(Gui.Format("UI/&LastingAreaTrigger", Join(Parts, "UI/&LastingAreaListJoin")));
+            detail.Trigger = UpperFirst(Join(Parts, "UI/&LastingAreaListJoin"));
         }
 
         if (!string.IsNullOrEmpty(effectLine))
         {
-            AppendRow(Gui.Format("UI/&LastingAreaSentence", UpperFirst(effectLine)));
+            detail.Effect = Gui.Format("UI/&LastingAreaSentence", UpperFirst(effectLine));
         }
-
-        // each named condition's description on its own lines, indented one step further than the effect line
-        foreach (var conditionDescription in ConditionDescriptions)
+        else
         {
-            foreach (var line in conditionDescription.Split('\n'))
-            {
-                AppendRow("\u00A0\u00A0" + line.TrimEnd('\r'));
-            }
+            // a box explains a condition the effect sentence names; without the sentence there is nothing to explain
+            detail.Boxes.Clear();
         }
 
         Parts.Clear();
         SaveParts.Clear();
-        ConditionDescriptions.Clear();
 
-        return Builder.ToString();
+        return detail;
+    }
+
+    /// <summary>
+    ///     The colour a condition's name is written in, as the combat log colours it. GameConsole.ConditionAdded
+    ///     picks the name's style from ConditionDefinition.ConditionType (IL_009d-00c0): the console table's
+    ///     Positive style for a beneficial condition, its Negative style for a detrimental one. The colours are read
+    ///     from that same table (GameConsole.consoleTableDefinition, ConsoleTableDefinition.GetStyle). A neutral
+    ///     condition gets none here and stays in the panel's text colour.
+    /// </summary>
+    private static string ConditionColour(ConditionDefinition condition)
+    {
+        var tone = LastingAreaDetail.ToneOf((int)condition.ConditionType);
+
+        return LastingAreaDetail.ColourOf(tone,
+            ConsoleColour(ConsoleStyleDuplet.ParameterType.Positive, AllyColour),
+            ConsoleColour(ConsoleStyleDuplet.ParameterType.Negative, EnemyColour));
+    }
+
+    // the text colour of one of the combat log's styles as hex; the fallback when no game or style is at hand
+    private static string ConsoleColour(ConsoleStyleDuplet.ParameterType type, string fallback)
+    {
+        var game = Gui.Game;
+        var console = game ? game.GameConsole : null;
+        var table = console != null ? console.consoleTableDefinition : null;
+        var style = table ? table.GetStyle((int)type) : null;
+
+        return style != null ? "#" + ColorUtility.ToHtmlStringRGB(style.TextColor) : fallback;
     }
 
     // "Cast by": the caster's name when the party knows who and where they are, "???" otherwise. An effect from a
@@ -445,9 +462,27 @@ internal static class LastingAreaRows
         return char.ToLower(text[0], CultureInfo.CurrentCulture) + text.Substring(1);
     }
 
+    // The first letter as a capital. A text that begins with a rich text tag (a coloured condition name) has its
+    // first letter after the tag.
     private static string UpperFirst(string text)
     {
-        return char.IsLower(text[0]) ? char.ToUpper(text[0], CultureInfo.CurrentCulture) + text.Substring(1) : text;
+        var at = 0;
+
+        while (at < text.Length && text[at] == '<')
+        {
+            var close = text.IndexOf('>', at);
+
+            if (close < 0)
+            {
+                break;
+            }
+
+            at = close + 1;
+        }
+
+        return at < text.Length && char.IsLower(text[at])
+            ? text.Substring(0, at) + char.ToUpper(text[at], CultureInfo.CurrentCulture) + text.Substring(at + 1)
+            : text;
     }
 
     // "a", "a and b", "a, b and c": commas between all but the last two, which the "and" term joins
@@ -550,12 +585,6 @@ internal static class LastingAreaRows
         return !string.IsNullOrEmpty(term) &&
                term != GuiPresentationBuilder.EmptyString &&
                term != Gui.NoLocalization;
-    }
-
-    private static void AppendRow(string row)
-    {
-        // rows sit under the area's title, indented by two non-breaking spaces
-        Builder.Append('\n').Append("  ").Append(row);
     }
 
     /// <summary>
