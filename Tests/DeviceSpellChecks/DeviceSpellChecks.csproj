@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net481</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Managed>../../SolastaFiles/Solasta_Data/Managed</Managed>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Assembly-CSharp" HintPath="../../lib/Assembly-CSharp_public.dll" Private="false" />
+    <Reference Include="UnityEngine.CoreModule" HintPath="$(Managed)/UnityEngine.CoreModule.dll" Private="false" />
+    <Reference Include="0Harmony" HintPath="$(Managed)/UnityModManager/0Harmony.dll" Private="false" />
+    <Compile Include="../../SolastaUnfinishedBusiness/Models/DeviceSpellSnapshot.cs" Link="DeviceSpellSnapshot.cs" />
+    <Compile Include="../../SolastaUnfinishedBusiness/Models/SaveDependencyClassifier.cs" Link="SaveDependencyClassifier.cs" />
+    <Compile Include="../../SolastaUnfinishedBusiness/Models/SaveDependencyLayouts.cs" Link="SaveDependencyLayouts.cs" />
+  </ItemGroup>
+</Project>
