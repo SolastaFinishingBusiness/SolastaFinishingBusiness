@@ -57,6 +57,30 @@ internal static partial class AirTeleportContext
                 spell == DatabaseHelper.SpellDefinitions.DimensionDoor);
     }
 
+    /// <summary>
+    ///     The TARGET line of a spell tooltip. The game builds it from the effect's target type
+    ///     (GuiEffectDefinition.Target, Gui.FormatEffectTarget with the term Rules/&amp;EffectTarget{type}Title), so
+    ///     Misty Step and Dimension Door read "Ground" though air cells are accepted while the setting is on. With
+    ///     the setting on, that word in the line of either spell is replaced by "Ground or air"; any marks the game
+    ///     adds around it are kept. Read on every tooltip bind, so a change of the setting shows at the next hover.
+    /// </summary>
+    internal static string TooltipTarget(GuiEffectDefinition gui, string target)
+    {
+        if (!IsOn || gui is not GuiSpellDefinition { SpellDefinition: { } spell } ||
+            (spell != DatabaseHelper.SpellDefinitions.MistyStep &&
+             spell != DatabaseHelper.SpellDefinitions.DimensionDoor) ||
+            string.IsNullOrEmpty(target))
+        {
+            return target;
+        }
+
+        var ground = Gui.Localize("Rules/&EffectTargetPositionTitle");
+
+        return string.IsNullOrEmpty(ground) || !target.Contains(ground)
+            ? target
+            : target.Replace(ground, Gui.Localize("UI/&AirTeleportTargetGroundOrAir"));
+    }
+
     /// <summary>Whether the position cursor is aiming one of the two spells' teleport.</summary>
     internal static bool Applies(CursorLocationSelectPosition cursor)
     {

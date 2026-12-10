@@ -7,6 +7,7 @@ UI/&AdditionalActionSource=Accordé par : {0}
 UI/&AirTeleportBlockedBelow=Bloqué en dessous après {0}
 UI/&AirTeleportDropHeight=Chute : {0}
 UI/&AirTeleportNoFloor=Pas de sol en dessous
+UI/&AirTeleportTargetGroundOrAir=Sol ou air
 UI/&Current Party=Fête actuelle
 UI/&DistanceFormat=Distance: {0}
 UI/&Experimental Preview:=Aperçu expérimental <i><color=Jaune>[sauvegarde avant utilisation]</color></i>:

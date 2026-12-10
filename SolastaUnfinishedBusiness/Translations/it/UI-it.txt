@@ -7,6 +7,7 @@ UI/&AdditionalActionSource=Concesso da: {0}
 UI/&AirTeleportBlockedBelow=Bloccato sotto dopo {0}
 UI/&AirTeleportDropHeight=Caduta: {0}
 UI/&AirTeleportNoFloor=Nessun terreno sotto
+UI/&AirTeleportTargetGroundOrAir=Terreno o aria
 UI/&Current Party=Partito attuale
 UI/&DistanceFormat=Distanza: {0}
 UI/&Experimental Preview:=Anteprima sperimentale <i><color=Yellow>[salvataggio di backup prima dell'uso]</color></i>:

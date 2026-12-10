@@ -7,6 +7,7 @@ UI/&AdditionalActionSource=Concedido por: {0}
 UI/&AirTeleportBlockedBelow=Bloqueado abaixo após {0}
 UI/&AirTeleportDropHeight=Queda: {0}
 UI/&AirTeleportNoFloor=Sem chão abaixo
+UI/&AirTeleportTargetGroundOrAir=Chão ou ar
 UI/&Current Party=Partido Atual
 UI/&DistanceFormat=Distância: {0}
 UI/&Experimental Preview:=Visualização experimental <i><color=Yellow>[salvar backup antes de usar]</color></i>:

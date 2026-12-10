@@ -7,6 +7,7 @@ UI/&AdditionalActionSource=付与者: {0}
 UI/&AirTeleportBlockedBelow={0}下で遮られる
 UI/&AirTeleportDropHeight=落下: {0}
 UI/&AirTeleportNoFloor=下に地面なし
+UI/&AirTeleportTargetGroundOrAir=地面または空中
 UI/&Current Party=現在の政党
 UI/&DistanceFormat=距離: {0}
 UI/&Experimental Preview:=実験的プレビュー <i><color=Yellow>[使用前にバックアップ保存]</color></i>:

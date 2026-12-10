@@ -7,6 +7,7 @@ UI/&AdditionalActionSource=Получено от: {0}
 UI/&AirTeleportBlockedBelow=Преграда внизу через {0}
 UI/&AirTeleportDropHeight=Падение: {0}
 UI/&AirTeleportNoFloor=Внизу нет земли
+UI/&AirTeleportTargetGroundOrAir=Земля или воздух
 UI/&Current Party=Текущая группа
 UI/&DistanceFormat=Расстояние: {0}
 UI/&Experimental Preview:=Экспериментальное превью <i><color=Yellow>[сделайте бэкап сохранений перед использованием]</color></i>:
