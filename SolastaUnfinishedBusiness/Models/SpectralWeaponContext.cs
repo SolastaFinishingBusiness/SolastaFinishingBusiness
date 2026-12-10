@@ -266,7 +266,7 @@ internal static class SpectralWeaponContext
         }
 
         // setting off, outside any search: only the cells of the way out it was allowed to take, plus the solid cell
-        // it stands on while that cell starts one of them (a turn in place before the first step)
+        // it stands on while one of them leaves it (a turn or side change in place)
         return (AllowsWalkStep(_walking, character, cell) || AllowsTurnInPlace(_walking, character, cell)) &&
                Classify(cell) == SpectralCell.Solid;
     }
@@ -1068,12 +1068,12 @@ internal static class SpectralWeaponContext
                route.Edges.Contains((actor.LocationPosition, to));
     }
 
-    // CharacterActionMoveStepWalk.BuildMoveSteps (IL_0547-0597) inserts a turning step (MoveStepType 2) whose position
-    // is the actor's current LocationPosition whenever the actor must change side or orientation before the first real
-    // step, and ExecuteImpl checks every step's position with CanCharacterStayAtPosition and CanPlaceCharacter
-    // (IL_040b-0438), aborting the walk as Failed when either refuses. A weapon walking out of solid stands in a Solid
-    // cell that is no edge's destination, so without this the walk aborts before its first move whenever a turn is
-    // needed. Only the cell the actor stands on is allowed, and only while the route has an edge leaving it.
+    // CharacterActionMoveStepWalk.BuildMoveSteps inserts in-place steps at the cell the walk is on before any move step
+    // that needs them: MoveStepType 2 when the standing side changes (IL_0547-0597) and MoveStepType 1 when only the
+    // facing changes beyond its threshold (IL_0649-0699). ExecuteImpl checks every step's position with
+    // CanCharacterStayAtPosition and CanPlaceCharacter (IL_040b-0438) and aborts the walk as Failed when either refuses.
+    // An in-place step's cell is never an edge's destination from itself, so a weapon in a Solid cell is admitted at the
+    // cell it stands on while its route has an edge leaving that cell.
     private static bool AllowsTurnInPlace(CharacterActionMoveStepWalk walk, GameLocationCharacter actor, int3 cell)
     {
         if (walk == null || SettingOn || walk.ActingCharacter != actor || cell != actor.LocationPosition ||
