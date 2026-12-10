@@ -6,5 +6,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../SolastaUnfinishedBusiness/Models/SpectralRules.cs" Link="SpectralRules.cs" />
+    <Compile Include="../../SolastaUnfinishedBusiness/Models/WeakKeyTable.cs" Link="WeakKeyTable.cs" />
   </ItemGroup>
 </Project>

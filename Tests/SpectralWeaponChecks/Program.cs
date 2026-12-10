@@ -10,6 +10,23 @@ static class Program
 {
     static int checks;
 
+    // in methods of their own, so that no local of Main keeps the dropped object alive
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    static void AddDroppedSearch(SpectralPreviews<string> previews, object owner)
+    {
+        previews.Add(new object(), owner, "dropped");
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    static WeakReference<object> MarkDroppedOwner(SpectralNativeRoutes marks)
+    {
+        var owner = new object();
+
+        marks.Assign(owner, true);
+
+        return new WeakReference<object>(owner);
+    }
+
     static void Check(bool result, string name)
     {
         if (!result) throw new Exception(name);
@@ -250,6 +267,48 @@ static class Program
         Check(Follow(new Line("LLLLLLLLLL"), false) == 1, "a bounded spectral path cannot claim a portal hop");
         Check(SpectralRules.ExecutionMode(SpectralMode.Exit, true) == SpectralMode.Exit,
             "a weapon now exiting solid revalidates under Exit even after a native result");
+
+        // the rules kept for destination searches: gone when the search ends, is cancelled or is dropped
+        var previews = new SpectralPreviews<string>();
+        object searchA = new(), searchB = new(), searchC = new(), mapOne = new(), mapTwo = new();
+        previews.Add(searchA, mapOne, "A");
+        previews.Add(searchB, mapTwo, "B");
+        Check(previews.Get(searchA) == "A" && previews.Get(searchB) == "B" && previews.Get(searchC) == null,
+            "each destination search runs under its own rule");
+        previews.Add(searchA, mapOne, "A2");
+        Check(previews.Count == 2 && previews.Get(searchA) == "A2", "a rule given again replaces the earlier one");
+        previews.Remove(searchA);
+        Check(previews.Count == 1 && previews.Get(searchA) == null && previews.Get(searchB) == "B",
+            "a search that ended no longer has a rule kept; the others keep theirs");
+        previews.Add(searchA, mapOne, "A");
+        previews.Add(searchC, mapOne, "C");
+        previews.RemoveOwner(mapOne);
+        Check(previews.Count == 1 && previews.Get(searchA) == null && previews.Get(searchC) == null &&
+              previews.Get(searchB) == "B", "cancelling a location's searches drops their rules and no other's");
+        previews.Clear();
+        Check(previews.Count == 0 && previews.Get(searchB) == null, "unloading the location drops every rule");
+        AddDroppedSearch(previews, mapOne);
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        Check(previews.Count == 1, "(a dropped search's entry stays until the next search is added)");
+        previews.Add(searchB, mapTwo, "B");
+        Check(previews.Count == 1 && previews.Get(searchB) == "B",
+            "a search the game dropped without ending it doesn't keep its rule past the next search");
+        GC.KeepAlive(searchA);
+        GC.KeepAlive(searchC);
+
+        // the native route marks don't keep their owners
+        var marks = new SpectralNativeRoutes();
+        var kept = new object();
+        marks.Assign(kept, true);
+        var droppedOwner = MarkDroppedOwner(marks);
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        Check(!droppedOwner.TryGetTarget(out _) && marks.Contains(kept),
+            "a mark doesn't keep a discarded result or action alive");
+        GC.KeepAlive(kept);
 
         // pushes: the destination is checked too, and a cut push keeps the cells before its new destination
         var oneCell = SpectralRules.PushEntries(new List<int>(), 7);

@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 
 namespace SolastaUnfinishedBusiness.Models;
 
@@ -239,10 +238,12 @@ internal static class SpectralRules
 }
 
 // A native result can move through several different list instances before a walk owns it. Weak
-// ownership lets discarded results and cancelled actions disappear without retaining the map.
+// ownership lets discarded results and cancelled actions disappear without retaining the map: the owners are
+// held by weak references (WeakKeyTable; a ConditionalWeakTable never frees its entries on the game's runtime),
+// and the value is one shared marker, which refers to no owner.
 internal sealed class SpectralNativeRoutes
 {
-    private readonly ConditionalWeakTable<object, object> _owners = new();
+    private readonly WeakKeyTable<object, object> _owners = new();
     private static readonly object Marker = new();
 
     internal bool Contains(object owner) => owner != null && _owners.TryGetValue(owner, out _);
@@ -270,6 +271,66 @@ internal sealed class SpectralNativeRoutes
         }
 
         return copy;
+    }
+}
+
+// The rules of the destination searches (move previews) that haven't ended, each under its search's iterator.
+//
+// An entry is taken out when its search ends (Remove), when the game cancels the searches of the location it
+// runs on (RemoveOwner), and when the location is unloaded (Clear). The game can also drop a search without
+// telling anyone, by no longer stepping its iterator; the iterator is therefore held by a weak reference, and
+// entries whose iterator has been collected are dropped whenever a new search is added. So the rules kept here,
+// and through them the weapon and the location a rule refers to, never outnumber the searches still alive by
+// more than what was dropped since the last search began.
+// A rule must not refer to its iterator, directly or indirectly: the rule is held strongly here, so that would
+// keep a dropped iterator alive and its entry with it.
+internal sealed class SpectralPreviews<TRule> where TRule : class
+{
+    private readonly List<Entry> _entries = [];
+
+    // entries held, including any whose iterator has died since the last Add
+    internal int Count => _entries.Count;
+
+    // owner: what the game cancels searches by (the location the search runs on)
+    internal void Add(object iterator, object owner, TRule rule)
+    {
+        _entries.RemoveAll(x => !x.Iterator.TryGetTarget(out var target) || ReferenceEquals(target, iterator));
+        _entries.Add(new Entry(new WeakReference<object>(iterator), owner, rule));
+    }
+
+    internal TRule Get(object iterator)
+    {
+        foreach (var entry in _entries)
+        {
+            if (entry.Iterator.TryGetTarget(out var target) && ReferenceEquals(target, iterator))
+            {
+                return entry.Rule;
+            }
+        }
+
+        return null;
+    }
+
+    internal void Remove(object iterator)
+    {
+        _entries.RemoveAll(x => x.Iterator.TryGetTarget(out var target) && ReferenceEquals(target, iterator));
+    }
+
+    internal void RemoveOwner(object owner)
+    {
+        _entries.RemoveAll(x => ReferenceEquals(x.Owner, owner));
+    }
+
+    internal void Clear()
+    {
+        _entries.Clear();
+    }
+
+    private readonly struct Entry(WeakReference<object> iterator, object owner, TRule rule)
+    {
+        internal readonly WeakReference<object> Iterator = iterator;
+        internal readonly object Owner = owner;
+        internal readonly TRule Rule = rule;
     }
 }
 

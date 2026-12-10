@@ -66,11 +66,45 @@ public static class SpectralWeaponPathfindingPatcher
         }
 
         [UsedImplicitly]
-        public static Exception Finalizer(Exception __exception, object __state)
+        public static Exception Finalizer(PathfindingJob __instance, Exception __exception, object __state)
         {
             SpectralWeaponContext.Leave(__state as SpectralWeaponContext.SearchRule);
 
+            // the step that completes a job is its last: what the mod kept for the job is let go
+            if (__instance.Complete)
+            {
+                SpectralWeaponContext.JobEnded(__instance);
+            }
+
             return __exception;
+        }
+    }
+
+    //PATCH: an aborted path search job is dropped by the game without another step, so what the mod kept for it is
+    // let go here. The abort itself may call the job's response (with a failure), which doesn't need the table.
+    [HarmonyPatch(typeof(PathfindingJob), nameof(PathfindingJob.AbortJob))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class AbortJob_Patch
+    {
+        [UsedImplicitly]
+        public static void Postfix(PathfindingJob __instance)
+        {
+            SpectralWeaponContext.JobEnded(__instance);
+        }
+    }
+
+    //PATCH: the game cancels a location's destination search by resetting it; the rules the mod kept for that
+    // location's searches are let go with it.
+    [HarmonyPatch(typeof(PathfindingLocation), nameof(PathfindingLocation.ResetComputeValidDestinationsAsync))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class ResetComputeValidDestinationsAsync_Patch
+    {
+        [UsedImplicitly]
+        public static void Postfix(PathfindingLocation __instance)
+        {
+            SpectralWeaponContext.PreviewsCancelled(__instance);
         }
     }
 
@@ -93,7 +127,8 @@ public static class SpectralWeaponPathfindingPatcher
     }
 
     //PATCH: each step of a destination search runs under the rule of that search's iterator, as a job's step does
-    // (UpdateJob_Patch). When the search has ended in Exit mode, its solid cells are taken out of the result.
+    // (UpdateJob_Patch). When the search has ended in Exit mode, its solid cells are taken out of the result. A
+    // search that has ended, by its last step or by a step that threw, no longer has its rule kept.
     [HarmonyPatch]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
     [UsedImplicitly]
@@ -118,13 +153,18 @@ public static class SpectralWeaponPathfindingPatcher
         [UsedImplicitly]
         public static void Postfix(object __instance, bool __result)
         {
-            SpectralWeaponContext.PreviewStepped(SpectralWeaponContext.RuleOfPreview(__instance), __result);
+            SpectralWeaponContext.PreviewStepped(__instance, __result);
         }
 
         [UsedImplicitly]
-        public static Exception Finalizer(Exception __exception, object __state)
+        public static Exception Finalizer(object __instance, Exception __exception, object __state)
         {
             SpectralWeaponContext.Leave(__state as SpectralWeaponContext.SearchRule);
+
+            if (__exception != null)
+            {
+                SpectralWeaponContext.PreviewFailed(__instance);
+            }
 
             return __exception;
         }

@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.CompilerServices;
 using SolastaUnfinishedBusiness.Api;
 using TA;
 using UnityEngine;
@@ -104,14 +103,20 @@ internal static class SpectralWeaponContext
     }
 
     // Only the validated move and the walk children built by that move can use these directed edges.
-    // Weak keys let cancellation abandon an unstarted child without retaining the action or its actor.
+    // Weak keys let cancellation abandon an unstarted child without retaining the action or its actor
+    // (the route holds cells and a number only, so it can't keep its action alive).
     private sealed class ExitRoute
     {
         internal int Epoch;
         internal readonly HashSet<(int3 From, int3 To)> Edges = [];
     }
 
-    private static readonly ConditionalWeakTable<CharacterAction, ExitRoute> ExitRoutes = new();
+    // The tables below are keyed by game objects the mod doesn't own. They are WeakKeyTables, never
+    // ConditionalWeakTables: on the game's Boehm Mono runtime a ConditionalWeakTable keeps every key and value for
+    // the whole launch (see WeakKeyTable). A WeakKeyTable lets an entry go with its key as long as the value
+    // doesn't lead back to the key; the note on each table says why its values can't, or when its entries are
+    // taken out by hand.
+    private static readonly WeakKeyTable<CharacterAction, ExitRoute> ExitRoutes = new();
     // Native provenance belongs to one result list, then to its consuming action and children. Weak keys
     // keep abandoned previews and interrupted actions from retaining actors or maps.
     private static readonly SpectralNativeRoutes NativeRoutes = new();
@@ -120,15 +125,22 @@ internal static class SpectralWeaponContext
 
     private static readonly SpectralRegistry<EffectProxyDefinition> Definitions = new();
 
-    private static readonly ConditionalWeakTable<PathfindingJob, JobState> Jobs = new();
+    // What is kept for a path search job. A state refers to the weapon, the move waiting for the path and the
+    // job's rule, none of which is known to stay clear of the job, so an entry is taken out when its job is
+    // complete or aborted (JobEnded) and all of them when the location is unloaded (ClearLocation).
+    private static readonly WeakKeyTable<PathfindingJob, JobState> Jobs = new();
 
-    // the rule of a running destination search, by its iterator
-    private static readonly ConditionalWeakTable<object, SearchRule> Previews = new();
+    // The rule of a running destination search, by its iterator. A rule refers to the weapon and to the
+    // PathfindingLocation searched; entries go when the search ends (PreviewStepped, PreviewFailed), when the game
+    // cancels that location's searches (PreviewsCancelled) and when the location is unloaded (ClearLocation).
+    private static readonly SpectralPreviews<SearchRule> Previews = new();
 
-    private static readonly ConditionalWeakTable<RulesetCharacter, ModesState> Modes = new();
+    // per weapon; the state is three plain values
+    private static readonly WeakKeyTable<RulesetCharacter, ModesState> Modes = new();
 
-    // the mode in force when a move or push of a spectral weapon was queued
-    private static readonly ConditionalWeakTable<CharacterActionParams, QueuedMode> Queued = new();
+    // The mode in force when a move or push of a spectral weapon was queued; the value is one enum. Emptied when
+    // the location is unloaded, as no queued action outlives it.
+    private static readonly WeakKeyTable<CharacterActionParams, QueuedMode> Queued = new();
 
     // lists for the mod's own GetNeighbours calls: one pair for a step check, one for the game's-rules lookup that
     // can run inside it
@@ -346,7 +358,12 @@ internal static class SpectralWeaponContext
             return;
         }
 
-        var state = Modes.GetOrCreateValue(rulesetCharacter);
+        if (!Modes.TryGetValue(rulesetCharacter, out var state))
+        {
+            state = new ModesState();
+            Modes.Add(rulesetCharacter, state);
+        }
+
         var character = GameLocationCharacter.GetFromActor(rulesetCharacter);
 
         // a weapon not on the map yet (its modes are first built while it is created) stands on no solid cell
@@ -581,7 +598,7 @@ internal static class SpectralWeaponContext
     {
         if (IsSpectral(job.Character))
         {
-            var state = Jobs.GetOrCreateValue(job);
+            var state = JobStateOf(job);
             state.CallerLocalSearch = localSearch;
             var receive = job.Response;
             state.ReceivingMove = receive?.Target as CharacterActionMove;
@@ -608,6 +625,26 @@ internal static class SpectralWeaponContext
                 }
             };
         }
+    }
+
+    private static JobState JobStateOf(PathfindingJob job)
+    {
+        if (!Jobs.TryGetValue(job, out var state))
+        {
+            state = new JobState();
+            Jobs.Add(job, state);
+        }
+
+        return state;
+    }
+
+    // A job the game is done with: complete (GameLocationPathfindingManager.UpdateJobs takes it off its queue
+    // right after the step that completed it, IL_0070-0085, and only then calls the response, which holds the state
+    // itself and no longer needs the table) or aborted (RemoveAnyJobConcerningCharacter leaves it out of the
+    // rebuilt queue, IL_003d-0067). Neither is started or stepped again, so nothing reads its state from here on.
+    internal static void JobEnded(PathfindingJob job)
+    {
+        Jobs.Remove(job);
     }
 
     // Both warming stages copy the producer's list before the move adopts it.
@@ -665,7 +702,7 @@ internal static class SpectralWeaponContext
 
         EnsureModes(character);
 
-        var state = Jobs.GetOrCreateValue(job);
+        var state = JobStateOf(job);
         var mode = ModeAt(job.Origin);
         SearchRule rule = null;
 
@@ -725,8 +762,7 @@ internal static class SpectralWeaponContext
             return;
         }
 
-        Previews.Remove(iterator);
-        Previews.Add(iterator,
+        Previews.Add(iterator, location,
             new SearchRule { Proxy = character, Mode = mode, Budget = maxMoves, Location = location });
 
         if (startPosition != character.LocationPosition)
@@ -739,20 +775,46 @@ internal static class SpectralWeaponContext
 
     internal static SearchRule RuleOfPreview(object iterator)
     {
-        return Previews.TryGetValue(iterator, out var rule) ? rule : null;
+        return Previews.Get(iterator);
     }
 
-    // After a step of a destination search. When the search has ended in Exit mode, the cells inside solid are
-    // taken out of what it offers: the weapon may pass through them on its way out but must stop on legal ground.
-    // (In Full mode solid cells stay; occupied cells were never offered, by the game's own "can't stay" flag.)
-    internal static void PreviewStepped(SearchRule rule, bool more)
+    // After a step of a destination search. When the search has ended, its rule is no longer kept; and when it
+    // ended in Exit mode, the cells inside solid are taken out of what it offers: the weapon may pass through them
+    // on its way out but must stop on legal ground. (In Full mode solid cells stay; occupied cells were never
+    // offered, by the game's own "can't stay" flag.)
+    internal static void PreviewStepped(object iterator, bool more)
     {
-        if (more || rule is not { Mode: SpectralMode.Exit, Location: not null })
+        if (more)
+        {
+            return;
+        }
+
+        var rule = Previews.Get(iterator);
+
+        Previews.Remove(iterator);
+
+        if (rule is not { Mode: SpectralMode.Exit, Location: not null })
         {
             return;
         }
 
         rule.Location.ValidDestinations?.RemoveAll(step => Classify(step.position) != SpectralCell.Legal);
+    }
+
+    // A step of a destination search threw: the search is over, and its rule is no longer kept.
+    internal static void PreviewFailed(object iterator)
+    {
+        Previews.Remove(iterator);
+    }
+
+    // After PathfindingLocation.ResetComputeValidDestinationsAsync, the game's way to cancel the destination
+    // search of a location: it empties the result and clears the "computing" flag so the next search can start
+    // (a location runs one such search at a time, PathfindingLocation.ComputeValidDestinations IL_0021-0034), and
+    // whoever was stepping the cancelled search's iterator drops it. The rules of that location's searches go
+    // with it.
+    internal static void PreviewsCancelled(PathfindingLocation location)
+    {
+        Previews.RemoveOwner(location);
     }
 
     // After PathfindingGridNode.GetNeighbours, for a node of a search or check that runs under a rule.
@@ -1207,6 +1269,14 @@ internal static class SpectralWeaponContext
         ScratchModes.Clear();
         NativeModes.Clear();
         SpectralGrid.Clear();
+        // Searches, jobs and queued actions belong to the location being unloaded: none of them is stepped or
+        // started after it, and their entries refer to its weapons and its PathfindingLocation. Exit routes are
+        // dead from the epoch change above. (Modes and the native route marks hold plain values under weak keys
+        // and go with their weapons and actions.)
+        Previews.Clear();
+        Jobs.Clear();
+        Queued.Clear();
+        ExitRoutes.Clear();
         SpectralWeaponDiagnostics.ClearLocation();
     }
 
