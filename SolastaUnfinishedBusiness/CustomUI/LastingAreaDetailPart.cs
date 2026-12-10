@@ -481,8 +481,8 @@ internal sealed class LastingAreaDetailPart : TooltipFeature
             return;
         }
 
-        // Values and box texts at the "Cast by" subtitle's size instead of the copied spell-tooltip value's 20
-        // points; the headers keep the game's size. Set here, after the label's Awake, whose label styles would
+        // Values and box texts at the game's description text size, like the "Cast by" subtitle, instead of the
+        // copied spell-tooltip value's 20 points; the headers keep the game's size. Set here, after the label's Awake, whose label styles would
         // otherwise put the copied size back.
         if (LastingAreaRows.BodySize > 0f)
         {

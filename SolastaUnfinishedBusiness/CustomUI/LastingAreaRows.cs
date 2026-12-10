@@ -26,12 +26,10 @@ internal static class LastingAreaRows
     internal const string AllyColour = "#5FD068";
     internal const string EnemyColour = "#F05A50";
 
-    // the "Cast by" subtitle's size, relative to the heading label it is written in
-    private const float CaptionScale = 0.9f;
-
     // The panels' font sizes in points, read from the game's tooltip prefabs by SetTextSizes; 0 leaves a text at
     // its label's own size. TitleSize: the area's name, as large as a creature's name in its hover tooltip.
-    // BodySize: the values and condition boxes of the detailed view, as large as the "Cast by" subtitle.
+    // BodySize: the values and condition boxes of the detailed view, at the game's description text size like the
+    // "Cast by" subtitle.
     private static float _titleSize;
 
     internal static float BodySize { get; private set; }
@@ -45,8 +43,8 @@ internal static class LastingAreaRows
     ///             monster header shrinking it only when a name doesn't fit);
     ///         </item>
     ///         <item>
-    ///             the values and box texts take the "Cast by" subtitle's size: the heading label's size (the
-    ///             condition tooltip's description text, 17 points) times <see cref="CaptionScale" />.
+    ///             the values and box texts take the heading label's size, the game's description text size (the
+    ///             condition tooltip's description text, 17 points), which the "Cast by" subtitle is written at.
     ///         </item>
     ///     </list>
     ///     The labels the sizes are read from carry the game's label styles, which set the same sizes when a copy
@@ -63,7 +61,7 @@ internal static class LastingAreaRows
             heading.DescriptionLabel &&
             heading.DescriptionLabel.TryGetComponent<TMPro.TMP_Text>(out var headingText))
         {
-            BodySize = headingText.fontSize * CaptionScale;
+            BodySize = headingText.fontSize;
         }
 
         foreach (var tooltipClass in gui.tooltipClassDefinitions.Values)
@@ -163,13 +161,8 @@ internal static class LastingAreaRows
 
         if (full && !string.IsNullOrEmpty(entry.RowsDetail?.CastBy))
         {
-            // smaller than the heading label's own size; the detail part's values and boxes use the same size
-            // (BodySize)
-            text.Append("\n<size=")
-                .Append((CaptionScale * 100f).ToString("0", CultureInfo.InvariantCulture))
-                .Append("%>")
-                .Append(entry.RowsDetail.CastBy)
-                .Append("</size>");
+            // at the heading label's own size, which the detail part's values and boxes use too (BodySize)
+            text.Append('\n').Append(entry.RowsDetail.CastBy);
         }
     }
 
