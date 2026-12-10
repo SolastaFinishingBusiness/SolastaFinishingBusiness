@@ -1046,7 +1046,9 @@ internal static class LastingAreaStack
         var screen = Gui.GuiService?.GetScreen<GameLocationScreenBattle>();
         var table = screen ? screen.initiativeTable : null;
 
-        if (!table || !table.gameObject.activeInHierarchy || !table.Shown || !table.characterPlatesTable)
+        // Shown turns false as soon as the hide animation starts, while the table is still drawn until it ends
+        if (!table || !table.gameObject.activeInHierarchy || !(table.Shown || table.Hiding) ||
+            !table.characterPlatesTable)
         {
             return ceiling;
         }
@@ -1074,7 +1076,7 @@ internal static class LastingAreaStack
         if (barRight <= barLeft ||
             left >= barRight ||
             left + columnWidth <= barLeft ||
-            under < screenHeight * 0.5f)
+            under - margin < screenHeight * 0.5f)
         {
             return ceiling;
         }
