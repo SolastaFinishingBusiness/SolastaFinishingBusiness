@@ -252,18 +252,26 @@ internal class FeatureDefinitionGrantInvocations : FeatureDefinition
         return true;
     }
 
-    // Gives a loaded hero every invocation its trained feats grant but it doesn't have, as a feat taken at a multiplayer
-    // level-up could be kept without them when the grant went through the network. Runs at load on every computer,
-    // which all load the same save, so they all make the same changes. For each trained feat that grants invocations:
-    // - the feat's spell list is made first if the hero lacks it (EnsureFeatRepertoires): a feat added by an older
-    //   Party Editor came without one, and an invocation made without it would be bound to the hero's first spell list
-    //   with unique level slots, or to none;
+    // Gives a loaded hero what its trained feats grant outside of player choices but it doesn't have: the feat's
+    // spell list, a fixed list's spells, and the granted invocations. A feat taken at a multiplayer level-up could be
+    // kept without its invocations when the grant went through the network, and a feat added by an older Party Editor
+    // came with nothing but its entry in the trained feats (RulesetCharacterHero.TrainFeats only adds the feat,
+    // IL_0011-0018). Runs at load on every computer, which all load the same save, so they all make the same changes.
+    // For each trained feat with an automatic spell list (IsAutomaticFeatSpellList: it grants invocations, or its list
+    // is a fixed one, like Dark Elf Magic's):
+    // - the feat's spell list is made first if the hero lacks it (EnsureFeatRepertoires): an invocation made without
+    //   it would be bound to the hero's first spell list with unique level slots, or to none;
+    // - a fixed list is taught every cantrip and spell it doesn't know yet (GrantFixedFeatSpells), as the level-up
+    //   that takes the feat does; a list that already knows them all is left as it is, so this can run at every load;
+    // Then, for a feat that grants invocations:
     // - each missing invocation is added with AddInvocation, leaving the hero's other invocations and their used state
     //   alone;
     // - the feat's invocations the hero already had are matched to the spell lists again, as one saved while the
     //   feat's list was missing is bound to another list or none. Matching only changes which list an invocation
     //   casts from: whether it is used or active stays as saved.
-    // What is added is recorded against the level that added the feat, so a level down takes it away with the feat.
+    // An invocation or spell list added here is recorded against the level that added the feat, so a level down
+    // takes it away with the feat. A list that only gained spells needs no record: it was on the hero already, and
+    // the level's record removes or keeps it as before.
     // It also moves heroes off the retired Telekinetic invocations (MigrateTelekinesis). Returns whether an added
     // invocation grants a power: that power only gets a usable power from a rebuild (GrantPowers), which the caller
     // then runs. An invocation that grants a spell, and a spell list, need no rebuild.
@@ -277,16 +285,24 @@ internal class FeatureDefinitionGrantInvocations : FeatureDefinition
         {
             var invocations = GetGrantedInvocations(feat).ToArray();
 
-            if (invocations.Length == 0)
-            {
-                continue;
-            }
+            // Before the check for invocations below: a fixed-list feat (Dark Elf Magic) grants none, and its spell
+            // list and spells are repaired here all the same. A feat with neither kind of spell list makes no list
+            // and learns nothing in these two calls.
+            var addedRepertoires = EnsureFeatRepertoires(hero, feat);
 
-            foreach (var repertoire in EnsureFeatRepertoires(hero, feat))
+            GrantFixedFeatSpells(hero, feat);
+
+            // recorded after the spells are in, so the record holds the list as the load leaves it
+            foreach (var repertoire in addedRepertoires)
             {
                 LevelDownContext.RecordGrantedRepertoire(hero, feat, repertoire);
                 Main.Info(
                     $"Hero [{hero.Name}] was missing spell list {repertoire.SpellCastingFeature.Name} of {feat.Name}, adding it");
+            }
+
+            if (invocations.Length == 0)
+            {
+                continue;
             }
 
             foreach (var invocation in invocations)
