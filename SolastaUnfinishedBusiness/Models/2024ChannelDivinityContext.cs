@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.CompilerServices;
 using SolastaUnfinishedBusiness.Api.GameExtensions;
 using SolastaUnfinishedBusiness.Builders;
 using static RuleDefinitions;
@@ -87,8 +86,23 @@ public static partial class Tabletop2024Context
         internal ChannelDivinityRules.Rules PaladinRules;
     }
 
-    private static readonly ConditionalWeakTable<RulesetCharacterHero, ChannelDivinityRecord> ChannelDivinityCounts =
-        new();
+    // Keyed by the hero object without keeping it alive, so a hero's record goes when the hero does (a game left, a
+    // load that replaces the heroes). A WeakKeyTable and not a ConditionalWeakTable, which never frees its entries
+    // on the game's Boehm Mono runtime (see WeakKeyTable). The record holds numbers only, so it can't keep its
+    // hero alive.
+    private static readonly WeakKeyTable<RulesetCharacterHero, ChannelDivinityRecord> ChannelDivinityCounts = new();
+
+    // The hero's record, made empty first when it has none.
+    private static ChannelDivinityRecord GetOrCreateChannelDivinityRecord(RulesetCharacterHero hero)
+    {
+        if (!ChannelDivinityCounts.TryGetValue(hero, out var record))
+        {
+            record = new ChannelDivinityRecord();
+            ChannelDivinityCounts.Add(hero, record);
+        }
+
+        return record;
+    }
 
     private static int PaladinChannelDivinityLevel(RulesetCharacter character)
     {
@@ -302,7 +316,7 @@ public static partial class Tabletop2024Context
         var counts = ProjectChannelDivinity(hero, form);
         var hadRecord = ChannelDivinityCounts.TryGetValue(hero, out var record);
 
-        record ??= ChannelDivinityCounts.GetOrCreateValue(hero);
+        record ??= GetOrCreateChannelDivinityRecord(hero);
         record.PaladinRules = counts.PaladinRules;
         record.ClericRules = counts.ClericRules;
         record.Paladin = counts.Paladin;
@@ -471,7 +485,7 @@ public static partial class Tabletop2024Context
         }
 
         // a record read from a save has nothing pending: the form's old conditions are never read for it
-        var read = ChannelDivinityCounts.GetOrCreateValue(hero);
+        var read = GetOrCreateChannelDivinityRecord(hero);
 
         read.PaladinRules = counts.Value.PaladinRules;
         read.ClericRules = counts.Value.ClericRules;
