@@ -26,6 +26,66 @@ internal static class LastingAreaRows
     internal const string AllyColour = "#5FD068";
     internal const string EnemyColour = "#F05A50";
 
+    // the "Cast by" subtitle's size, relative to the heading label it is written in
+    private const float CaptionScale = 0.9f;
+
+    // The panels' font sizes in points, read from the game's tooltip prefabs by SetTextSizes; 0 leaves a text at
+    // its label's own size. TitleSize: the area's name, as large as a creature's name in its hover tooltip.
+    // BodySize: the values and condition boxes of the detailed view, as large as the "Cast by" subtitle.
+    private static float _titleSize;
+
+    internal static float BodySize { get; private set; }
+
+    /// <summary>
+    ///     Reads the font sizes of the panel texts from the game's tooltip prefabs:
+    ///     <list type="bullet">
+    ///         <item>
+    ///             the title takes the size of the name in a tooltip header part (TooltipFeatureHeader's title, the
+    ///             line that names a hovered creature; every header prefab of the game gives it 20 points, the
+    ///             monster header shrinking it only when a name doesn't fit);
+    ///         </item>
+    ///         <item>
+    ///             the values and box texts take the "Cast by" subtitle's size: the heading label's size (the
+    ///             condition tooltip's description text, 17 points) times <see cref="CaptionScale" />.
+    ///         </item>
+    ///     </list>
+    ///     The labels the sizes are read from carry the game's label styles, which set the same sizes when a copy
+    ///     wakes (GuiStyleEnforcer.ApplyStyles), so the prefab values are the sizes seen on screen. A size that
+    ///     can't be read stays 0, and that text keeps its label's own size.
+    /// </summary>
+    internal static void SetTextSizes(GuiManager gui, GameObject headingPrefab)
+    {
+        _titleSize = 0f;
+        BodySize = 0f;
+
+        if (headingPrefab &&
+            headingPrefab.TryGetComponent<TooltipFeatureDescription>(out var heading) &&
+            heading.DescriptionLabel &&
+            heading.DescriptionLabel.TryGetComponent<TMPro.TMP_Text>(out var headingText))
+        {
+            BodySize = headingText.fontSize * CaptionScale;
+        }
+
+        foreach (var tooltipClass in gui.tooltipClassDefinitions.Values)
+        {
+            foreach (var feature in tooltipClass.tooltipFeatures)
+            {
+                if (!feature.featurePrefab ||
+                    !feature.featurePrefab.TryGetComponent<TooltipFeatureHeader>(out var header) ||
+                    !header.titleLabel ||
+                    !header.titleLabel.TryGetComponent<TMPro.TMP_Text>(out var titleText))
+                {
+                    continue;
+                }
+
+                // an auto-sized title is drawn at its largest size whenever the name fits
+                _titleSize = titleText.enableAutoSizing ? titleText.fontSizeMax : titleText.fontSize;
+
+                return;
+            }
+        }
+    }
+
     private static readonly List<string> Parts = [];
     private static readonly List<string> SaveParts = [];
     private static readonly List<FeatureDefinition> Features = [];
@@ -79,6 +139,12 @@ internal static class LastingAreaRows
 
         text.Append("<b>");
 
+        // the title at a creature name's size, larger than the heading label's own (SetTextSizes)
+        if (_titleSize > 0f)
+        {
+            text.Append("<size=").Append(_titleSize.ToString("0.##", CultureInfo.InvariantCulture)).Append('>');
+        }
+
         if (colour != null)
         {
             text.Append("<color=").Append(colour).Append('>').Append(title).Append("</color>");
@@ -88,12 +154,22 @@ internal static class LastingAreaRows
             text.Append(Gui.Highlight(title));
         }
 
+        if (_titleSize > 0f)
+        {
+            text.Append("</size>");
+        }
+
         text.Append("</b>");
 
         if (full && !string.IsNullOrEmpty(entry.RowsDetail?.CastBy))
         {
-            // a little smaller than the title above it
-            text.Append("\n<size=90%>").Append(entry.RowsDetail.CastBy).Append("</size>");
+            // smaller than the heading label's own size; the detail part's values and boxes use the same size
+            // (BodySize)
+            text.Append("\n<size=")
+                .Append((CaptionScale * 100f).ToString("0", CultureInfo.InvariantCulture))
+                .Append("%>")
+                .Append(entry.RowsDetail.CastBy)
+                .Append("</size>");
         }
     }
 

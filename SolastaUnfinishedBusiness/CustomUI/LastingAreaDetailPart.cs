@@ -82,8 +82,9 @@ internal sealed class LastingAreaDetailPart : TooltipFeature
     ///         </item>
     ///         <item>
     ///             the labels and their values are copies of the range header and range value of the spell
-    ///             tooltip's parameters part (TooltipFeatureBaseMagicParameters), with their font, size and colour;
-    ///             without that prefab, copies of the description text, the labels smaller and fainter.
+    ///             tooltip's parameters part (TooltipFeatureBaseMagicParameters), with their font and colour, and the
+    ///             headers with their size (the values' size is set in Configure); without that prefab, copies of
+    ///             the description text, the labels smaller and fainter.
     ///         </item>
     ///     </list>
     ///     A thin pale line at the part's top divides the heading part above from this part's contents. Null when
@@ -476,6 +477,16 @@ internal sealed class LastingAreaDetailPart : TooltipFeature
         if (header)
         {
             text.fontStyle |= FontStyles.UpperCase;
+
+            return;
+        }
+
+        // Values and box texts at the "Cast by" subtitle's size instead of the copied spell-tooltip value's 20
+        // points; the headers keep the game's size. Set here, after the label's Awake, whose label styles would
+        // otherwise put the copied size back.
+        if (LastingAreaRows.BodySize > 0f)
+        {
+            text.fontSize = LastingAreaRows.BodySize;
         }
     }
 

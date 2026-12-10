@@ -157,6 +157,7 @@ internal static class LastingAreaStack
 
         definition.tooltipFeatures.Clear();
         definition.tooltipFeatures.Add(description);
+        LastingAreaRows.SetTextSizes(gui, description.featurePrefab);
         AddDetailParts(gui, definition, description);
         gui.tooltipClassDefinitions.Add(definition.Name, definition);
     }
