@@ -24,6 +24,11 @@ internal static class SpectralWeaponDiagnostics
 #if FB_DEVELOPMENT
     private static bool _interruptArmed;
     private static GameLocationCharacter _interruptNow;
+
+    // the weapon and the cell it stood on when its move was queued with the interrupt armed: the walk also commits
+    // that start cell before its first step, so the hook waits for a commit on another cell
+    private static GameLocationCharacter _interruptMover;
+    private static int3 _interruptFrom;
     private static bool _switchOffArmed;
 #endif
 
@@ -32,6 +37,7 @@ internal static class SpectralWeaponDiagnostics
     {
 #if FB_DEVELOPMENT
         _interruptNow = null;
+        _interruptMover = null;
         _interruptArmed = false;
         _switchOffArmed = false;
 #endif
@@ -55,9 +61,11 @@ internal static class SpectralWeaponDiagnostics
             $"{rulesetCharacter.MotionRangeFlags}, moves {character.RemainingTacticalMoves}/" +
             $"{character.MaxTacticalMoves} (used {character.UsedTacticalMoves})");
 
-        if (_interruptArmed && when == "cell committed")
+        if (_interruptArmed && when == "cell committed" && _interruptMover == character &&
+            character.LocationPosition != _interruptFrom)
         {
             _interruptArmed = false;
+            _interruptMover = null;
             _interruptNow = character;
             Log($"{Name(character)}: its move is interrupted after this cell (test hook)");
         }
@@ -93,6 +101,13 @@ internal static class SpectralWeaponDiagnostics
         Log($"{Name(character)} queued {action.ActionDefinition?.Id} under mode " +
             $"{SpectralWeaponContext.CurrentMode(character)}");
 
+        if (_interruptArmed && action.ActionDefinition?.Id is
+                ActionDefinitions.Id.TacticalMove or ActionDefinitions.Id.ExplorationMove)
+        {
+            _interruptMover = character;
+            _interruptFrom = character.LocationPosition;
+        }
+
         if (!_switchOffArmed || action.ActionDefinition?.Id is not
                 (ActionDefinitions.Id.TacticalMove or ActionDefinitions.Id.ExplorationMove
                 or ActionDefinitions.Id.Pushed or (ActionDefinitions.Id)ExtraActionId.PushedCustom))
@@ -104,6 +119,26 @@ internal static class SpectralWeaponDiagnostics
         Main.Settings.SpectralWeaponsMoveThroughWalls = false;
         Log("the setting is switched off now, between queuing and running this action (test hook)");
         SpectralWeaponContext.SyncSetting();
+#endif
+    }
+
+    // A step of a weapon's walk: its walk action built, started, ended or aborted, with whether it holds the
+    // permit to walk through solid cells. Explains a move that passed its route check but never committed a cell.
+    [Conditional("FB_DEVELOPMENT")]
+    internal static void Walk(CharacterAction action, string what)
+    {
+#if FB_DEVELOPMENT
+        var character = action?.ActingCharacter;
+
+        if (character == null || !SpectralWeaponContext.IsSpectral(character))
+        {
+            return;
+        }
+
+        var permit = action is CharacterActionMoveStepWalk walk && SpectralWeaponContext.HasWalkPermit(walk);
+
+        Log($"{Name(character)} {action.GetType().Name} {what} at {Cell(character.LocationPosition)}, walk permit " +
+            $"{permit}, setting {Main.Settings.SpectralWeaponsMoveThroughWalls}");
 #endif
     }
 

@@ -1052,6 +1052,11 @@ internal static class SpectralWeaponContext
             ExitRoutes.Remove(walk);
             ExitRoutes.Add(walk, route);
         }
+
+        if (child != null)
+        {
+            SpectralWeaponDiagnostics.Walk(child, "built");
+        }
     }
 
     private static bool AllowsWalkStep(CharacterActionMoveStepWalk walk, GameLocationCharacter actor, int3 to)
@@ -1077,6 +1082,12 @@ internal static class SpectralWeaponContext
         System.Collections.IEnumerator inner, bool ownsPermit)
     {
         var nativeRule = NativeRoutes.Contains(walk) ? new SearchRule { Proxy = walk.ActingCharacter, NativeView = true } : null;
+
+        if (ownsPermit)
+        {
+            SpectralWeaponDiagnostics.Walk(walk, "started");
+        }
+
         try
         {
             while (true)
@@ -1111,6 +1122,7 @@ internal static class SpectralWeaponContext
         {
             if (ownsPermit)
             {
+                SpectralWeaponDiagnostics.Walk(walk, "ended");
                 ExitRoutes.Remove(walk);
             }
 
@@ -1122,6 +1134,8 @@ internal static class SpectralWeaponContext
     // the directed-edge set, so clearing it revokes the remainder of that order immediately.
     internal static void InterruptExit(CharacterAction action)
     {
+        SpectralWeaponDiagnostics.Walk(action, "aborted");
+
         if (ExitRoutes.TryGetValue(action, out var route))
         {
             route.Edges.Clear();

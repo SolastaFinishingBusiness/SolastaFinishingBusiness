@@ -351,6 +351,8 @@ public static class SpectralWeaponPlacementPatcher
     {
         internal static void Postfix(CharacterActionMoveStepWalk __instance, ref System.Collections.IEnumerator __result)
         {
+            SpectralWeaponDiagnostics.Walk(__instance, "running");
+
             if (SpectralWeaponContext.HasWalkPermit(__instance))
             {
                 __result = SpectralWeaponContext.ScopeWalk(__instance, __result, true);
