@@ -213,6 +213,23 @@ internal static class Tooltips
             return;
         }
 
+        // the creature measured from is the one hovered: no distance line, and the header label (set from the
+        // shared description on every Bind) loses the empty line kept for it, so no gap is left
+        if (characterToMeasureFrom == target)
+        {
+            if (label)
+            {
+                label.gameObject.SetActive(false);
+            }
+
+            if (header.text.EndsWith("<br><br>"))
+            {
+                header.text = header.text.Substring(0, header.text.Length - "<br><br>".Length);
+            }
+
+            return;
+        }
+
         if (!label)
         {
             // a copy of the header's text component, one line below the header's top, under the header itself so
