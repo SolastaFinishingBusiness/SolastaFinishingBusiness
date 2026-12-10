@@ -567,18 +567,21 @@ internal static class InventorySlotsContext
             return;
         }
 
-        Fit(container, source);
+        // The bag comes off the game's list, so its deferred fit doesn't fit this bag again at the place the bag had
+        // in that list: a rules-side change to the bag between now and then could raise the target, and the fit would
+        // then happen at a point that may differ between computers.
+        // It comes off before the fit, not after. The fit ends by raising the bag's ContainerContentModified
+        // (RulesetContainer.FitSlotsToContent IL_0047-0052, after ReserveSlots); a listener that changes the bag
+        // there queues it again, and the game leaves out a bag its list already holds
+        // (RulesetItemFactoryManager.DeferredFitSlotsToContent IL_0003-0011). With the entry still present that
+        // request would be dropped and the entry then removed, and the bag would stay at the size fitted before the
+        // listener's change. A fit that throws puts the entry back, so the game's deferred fit still does the bag.
+        // Not while the game is walking that list (a scope run from inside its deferred fit): the game clears the
+        // list itself right after.
+        var factory = ServiceRepository.GetService<IRulesetItemFactoryService>() as RulesetItemFactoryManager;
 
-        // Off the game's list, so its deferred fit doesn't fit this bag again at the place the bag had in that list:
-        // a rules-side change to the bag between now and then could raise the target, and the fit would then happen
-        // at a point that may differ between computers. A later change queues the bag again, at the list's end, like
-        // any other. Not while the game is walking that list (a scope run from inside its deferred fit): the game
-        // clears the list itself right after.
-        if (!Callers.Contains(SourceDeferred) &&
-            ServiceRepository.GetService<IRulesetItemFactoryService>() is RulesetItemFactoryManager factory)
-        {
-            factory.dirtyContainers.Remove(container);
-        }
+        InventorySlotsRules.FitTakingPending(
+            factory?.dirtyContainers, container, Callers.Contains(SourceDeferred), () => Fit(container, source));
     }
 
     // Called by the prefix of each patched caller.

@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Generic;
 using static SolastaUnfinishedBusiness.Models.InventorySlotsRules;
 
-// Checks of a bag's slot count arithmetic (InventorySlotsRules), which has no game types. Run with:
+// Checks of a bag's slot count arithmetic and of a fit's bookkeeping against the list of bags waiting for one
+// (InventorySlotsRules), which have no game types. Run with:
 //   dotnet run --project Tests/InventorySlotsChecks
 var count = 0;
 void Check(bool value, string name)
@@ -76,6 +78,87 @@ Check(SlotsToReserve(15, 15, true) == 15, "a grow-only fit of a fitting bag chan
 
     Check(slots == 30, "the bag kept the largest size it needed (last item at 24)");
     Check(SlotsToReserve(slots, TargetSlotCount(0, Minimum), false) == 10, "the load's fit trims the empty rows");
+}
+
+// A fit that uses up a bag's entry in the list of bags waiting for a fit. Adding to the list leaves out a bag it
+// already holds, as the game's does.
+{
+    object bag = new(), other = new();
+    var pending = new List<object>();
+
+    void Queue(object item)
+    {
+        if (!pending.Contains(item)) { pending.Add(item); }
+    }
+
+    Queue(bag);
+    Queue(other);
+    FitTakingPending(pending, bag, false, () => Check(!pending.Contains(bag), "the entry is off the list while the fit runs"));
+    Check(pending.Count == 1 && pending[0] == other, "a fit uses up its bag's entry and no other");
+
+    Queue(bag);
+    FitTakingPending(pending, bag, false, () => Queue(bag));
+    Check(pending.Count == 2 && pending[1] == bag, "a fit asked for during the fit stays waiting, at the list's end");
+
+    pending.Clear();
+    FitTakingPending(pending, bag, false, () => Queue(bag));
+    Check(pending.Count == 1, "also for a bag that wasn't waiting before");
+
+    pending.Clear();
+    Queue(bag);
+    Queue(other);
+
+    var failed = false;
+
+    try
+    {
+        FitTakingPending<object>(pending, bag, false, () => throw new InvalidOperationException("fit failed"));
+    }
+    catch (InvalidOperationException)
+    {
+        failed = true;
+    }
+
+    Check(failed && pending.Count == 2 && pending.Contains(bag), "a fit that fails passes its error on and leaves the bag waiting");
+
+    pending.Clear();
+    Queue(bag);
+
+    try
+    {
+        FitTakingPending<object>(pending, bag, false, () =>
+        {
+            Queue(bag);
+            throw new InvalidOperationException("fit failed");
+        });
+    }
+    catch (InvalidOperationException)
+    {
+    }
+
+    Check(pending.Count == 1, "a failed fit doesn't put a bag on the list twice");
+
+    pending.Clear();
+
+    try
+    {
+        FitTakingPending<object>(pending, bag, false, () => throw new InvalidOperationException("fit failed"));
+    }
+    catch (InvalidOperationException)
+    {
+    }
+
+    Check(pending.Count == 0, "a failed fit of a bag that wasn't waiting adds nothing");
+
+    Queue(bag);
+    Queue(other);
+    FitTakingPending(pending, bag, true, () => Queue(bag));
+    Check(pending.Count == 2 && pending[0] == bag, "a list its owner is walking is left as it is");
+
+    var ran = false;
+
+    FitTakingPending<object>(null, bag, false, () => ran = true);
+    Check(ran, "without a list the fit still runs");
 }
 
 Console.WriteLine($"{count} checks passed");

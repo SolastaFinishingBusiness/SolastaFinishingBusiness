@@ -1,9 +1,11 @@
 using System;
+using System.Collections.Generic;
 
 namespace SolastaUnfinishedBusiness.Models;
 
-// The arithmetic of a bag's slot count, with no game types so it can be checked without the game
-// (Tests/InventorySlotsChecks). InventorySlotsContext applies it to the game's bags.
+// The arithmetic of a bag's slot count and the bookkeeping of a fit against a list of bags waiting for one, with no
+// game types so they can be checked without the game (Tests/InventorySlotsChecks). InventorySlotsContext applies
+// them to the game's bags.
 internal static class InventorySlotsRules
 {
     // RulesetContainer.SlotsPerRow: bags are shown and sized in rows of five.
@@ -26,5 +28,40 @@ internal static class InventorySlotsRules
     internal static int SlotsToReserve(int currentSlots, int targetSlots, bool growOnly)
     {
         return growOnly ? Math.Max(currentSlots, targetSlots) : targetSlots;
+    }
+
+    // Runs a bag's fit as the one that uses up the bag's entry in a list of bags waiting for a fit. The list takes
+    // a bag once (whoever adds to it leaves out a bag already there), so the entry is taken out before the fit
+    // runs: a fit tells the bag's listeners, and one of them may change the bag again and ask for another fit.
+    // With the entry still there that request would be left out as a repeat, and taking the entry out afterwards
+    // would lose it, leaving the bag at the size fitted before the change. Taken out first, the request adds the bag
+    // again, at the list's end, and it stays.
+    // A fit that throws has not done the entry's work: the entry is put back (at the end, unless a listener already
+    // added the bag again) so the list's owner still fits the bag, and the error is passed on.
+    // listInUse: the list's owner is walking it and clears it itself afterwards; it is then left alone.
+    internal static void FitTakingPending<T>(List<T> pending, T bag, bool listInUse, Action fit) where T : class
+    {
+        if (pending == null || listInUse)
+        {
+            fit();
+
+            return;
+        }
+
+        var wasPending = pending.Remove(bag);
+
+        try
+        {
+            fit();
+        }
+        catch
+        {
+            if (wasPending && !pending.Contains(bag))
+            {
+                pending.Add(bag);
+            }
+
+            throw;
+        }
     }
 }
