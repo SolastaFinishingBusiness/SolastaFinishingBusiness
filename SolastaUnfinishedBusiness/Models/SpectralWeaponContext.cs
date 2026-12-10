@@ -766,7 +766,7 @@ internal static class SpectralWeaponContext
     internal static void AfterNeighbours(
         SearchRule rule, PathfindingGridNode node, List<PathfindingNeighbour> neighbours)
     {
-        // Even special native neighbours (such as a drop) must stay inside the navigation boundary.
+        // Even special native neighbours (such as a drop) must never enter a Void cell.
         if (Classify(node.AbsolutePosition) == SpectralCell.Void)
         {
             neighbours.Clear();

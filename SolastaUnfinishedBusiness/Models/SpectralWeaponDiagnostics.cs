@@ -178,7 +178,7 @@ internal static class SpectralWeaponDiagnostics
                 var flags = "outside every sector";
 
                 if (positioningService != null && positioningService.TryGetSectorFromPosition(cell, out var sector) &&
-                    sector != null)
+                    sector?.gameplayFlagsArray != null && sector.generationFlagsArray != null)
                 {
                     var id = sector.GetIdFromAbsoluteCoords(cell.x, cell.y, cell.z);
 
@@ -234,7 +234,7 @@ internal static class SpectralWeaponDiagnostics
     private static string FlagPair(IGameLocationPositioningService positioningService, int3 cell)
     {
         if (positioningService == null || !positioningService.TryGetSectorFromPosition(cell, out var sector) ||
-            sector == null)
+            sector?.gameplayFlagsArray == null || sector.generationFlagsArray == null)
         {
             return "outside every sector";
         }
