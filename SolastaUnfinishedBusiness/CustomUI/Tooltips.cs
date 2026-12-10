@@ -7,6 +7,7 @@ using SolastaUnfinishedBusiness.Behaviors.Specific;
 using SolastaUnfinishedBusiness.Models;
 using TMPro;
 using UnityEngine;
+using UnityEngine.UI;
 using static RuleDefinitions.EffectDifficultyClassComputation;
 using Object = UnityEngine.Object;
 
@@ -15,6 +16,9 @@ namespace SolastaUnfinishedBusiness.CustomUI;
 internal static class Tooltips
 {
     private const string DistanceTextName = "DistanceTextObject";
+
+    // the empty line a creature's description header ends with in battle, which the distance label is drawn over
+    private const string DistanceLine = "<br><br>";
 
     /// <summary>
     ///     The character whose tooltip is being filled in, or null outside a tooltip feature's Bind. A tooltip's
@@ -157,7 +161,7 @@ internal static class Tooltips
     {
         if (DistanceShown())
         {
-            entityDescription.header += "<br><br>";
+            entityDescription.header += DistanceLine;
         }
     }
 
@@ -189,7 +193,7 @@ internal static class Tooltips
         if (!DistanceShown() ||
             tooltip?.Context is not GameLocationCharacter target ||
             target.Description?.Header == null ||
-            !target.Description.Header.EndsWith("<br><br>") ||
+            !target.Description.Header.EndsWith(DistanceLine) ||
             ServiceRepository.GetService<IGameLocationBattleService>() is not { } battleService)
         {
             if (label)
@@ -222,9 +226,13 @@ internal static class Tooltips
                 label.gameObject.SetActive(false);
             }
 
-            if (header.text.EndsWith("<br><br>"))
+            if (header.text.EndsWith(DistanceLine))
             {
-                header.text = header.text.Substring(0, header.text.Length - "<br><br>".Length);
+                header.text = header.text.Substring(0, header.text.Length - DistanceLine.Length);
+
+                // Bind ends with this rebuild (IL_037d-0383), before this postfix runs, and the panel reads the
+                // part's height straight after Bind to place the parts below it
+                LayoutRebuilder.ForceRebuildLayoutImmediate(feature.RectTransform);
             }
 
             return;
