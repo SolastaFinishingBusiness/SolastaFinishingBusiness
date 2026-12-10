@@ -10,10 +10,17 @@ internal static class DeviceSpellSnapshot
 
     internal static void Capture(RulesetEffectSpell effect, RulesetCharacter caster)
     {
+        // Without the full device description the live roll getters cannot resolve a cast-time pair.
+        var tags = effect.OriginItem?.ItemDefinition?.UsableDeviceDescription?.UsableDeviceTags;
+        if (tags == null)
+        {
+            return;
+        }
+
         // The constructor stores only the caster GUID. A preview can precede entity registration.
         // Seed the same cache the Caster getter normally fills so both live getters see their creator.
         effect.caster = caster;
-        var scroll = effect.OriginItem.ItemDefinition.UsableDeviceDescription.UsableDeviceTags.Contains("Scroll");
+        var scroll = tags.Contains("Scroll");
         // Both getters must run all their live patches before either can recognize a complete snapshot.
         var dc = Scalar(effect.SaveDC);
         var attack = Scalar(effect.MagicAttackBonus);

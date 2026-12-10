@@ -31,14 +31,15 @@ internal static class Checks
         return effect;
     }
 
-    // A nonzero GUID on the sending device and an empty service registry exercise vanilla
-    // TryGetEntity on the receiving side, including its null out parameter on lookup failure.
-    private static RulesetEffectSpell Transfer(RulesetEffectSpell sender, bool persistent)
+    // Switching registries between writing and reading lets each peer resolve the GUID
+    // independently, including the case where the receiver no longer has the item.
+    private static RulesetEffectSpell Transfer(RulesetEffectSpell sender, bool persistent, Action beforeRead = null)
     {
         var stream = new MemoryStream();
         var writer = SerializerFor(stream, Serializer.SerializationMode.Write, persistent);
         writer.SerializeElement("Effect", sender);
         writer.SerializeElement("Next", 73);
+        beforeRead?.Invoke();
         stream.Position = 0;
         var reader = SerializerFor(stream, Serializer.SerializationMode.Read, persistent);
         var result = reader.SerializeElement("Effect", (RulesetEffectSpell)null);
@@ -191,6 +192,18 @@ internal static class Checks
             usableDeviceTags = new List<string> { "Scroll" }, saveDC = 14, magicAttackBonus = 3
         };
         RulesetEffectSpell Cast() => new RulesetEffectSpell(hero, item, spell, 1);
+        var definition = item.itemDefinition;
+        var description = definition.usableDeviceDescription;
+        var tags = description.usableDeviceTags;
+        description.usableDeviceTags = null;
+        Check(Cast().Attributes.Count == 0, "missing device tags skip capture");
+        definition.usableDeviceDescription = null;
+        Check(Cast().Attributes.Count == 0, "missing device description skips capture");
+        item.itemDefinition = null;
+        Check(Cast().Attributes.Count == 0, "missing item definition skips capture");
+        item.itemDefinition = definition;
+        definition.usableDeviceDescription = description;
+        description.usableDeviceTags = tags;
         var orphan = Cast();
         Check(orphan.SaveDC == 10 && orphan.MagicAttackBonus == 0, "no matching repertoire");
 
@@ -228,6 +241,42 @@ internal static class Checks
 
         item.itemDefinition.usableDeviceDescription.usableDeviceTags.Clear();
         var wand = Cast();
+        var database = new Database<SpellDefinition>();
+        database.valuesTable.Add(spell.cachedName, spell);
+        DatabaseRepository.databases.Add(typeof(SpellDefinition), database);
+        try
+        {
+            var restored = Transfer(Cast(), true);
+            Check(restored.SpellDefinition == spell && restored.OriginItem == null &&
+                restored.SaveDC == 14 && restored.MagicAttackBonus == 3, "persistent transfer of a fresh device cast");
+
+            // Use distinct device objects with the same GUID and different bonuses, so reading
+            // the receiver's live device instead of the captured pair would fail the roll check.
+            var receiverItem = Bare<RulesetItemDevice>();
+            item.guid = receiverItem.guid = 121;
+            receiverItem.itemDefinition = Bare<ItemDefinition>();
+            receiverItem.itemDefinition.usableDeviceDescription = new UsableDeviceDescription
+            {
+                usableDeviceTags = new List<string>(), saveDC = 20, magicAttackBonus = 9
+            };
+            var entities = Bare<RulesetEntityManager>();
+            entities.rulesetEntities = new Dictionary<ulong, RulesetEntity> { [item.guid] = item };
+            ServiceRepository.AddService<IRulesetEntityService>(entities);
+            try
+            {
+                var received = Transfer(Cast(), false, () => entities.rulesetEntities[item.guid] = receiverItem);
+                Check(ReferenceEquals(received.OriginItem, receiverItem) && received.SpellDefinition == spell &&
+                    received.SaveDC == 14 && received.MagicAttackBonus == 3, "resolved peer item retains sender rolls");
+            }
+            finally
+            {
+                ServiceRepository.RemoveService<IRulesetEntityService>();
+            }
+        }
+        finally
+        {
+            DatabaseRepository.databases.Remove(typeof(SpellDefinition));
+        }
         Check(wand.SaveDC == 14 && wand.MagicAttackBonus == 3, "fixed device spell");
         item.itemDefinition.usableDeviceDescription.saveDC = -1;
         item.itemDefinition.usableDeviceDescription.magicAttackBonus = -1;

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
@@ -266,6 +266,7 @@ public static class RulesetEffectSpellPatcher
         instructions.ReplaceCalls(typeof(RulesetEffect).GetMethod("get_OriginItem"), "Device spell advancement",
             new CodeInstruction(OpCodes.Call, new Func<RulesetEffectSpell, bool>(DeviceSpellSnapshot.HasDeviceOrigin).Method));
 
+    //PATCH: Exclude device spells from war-list level bonuses after losing the origin item.
     [HarmonyPatch(typeof(RulesetEffectSpell), nameof(RulesetEffectSpell.EffectLevel), MethodType.Getter)]
     internal static class DeviceEffectLevelPatch
     {
@@ -273,6 +274,7 @@ public static class RulesetEffectSpellPatcher
             DeviceAdvancement(instructions);
     }
 
+    //PATCH: Preserve device repertoire selection for form ability bonuses.
     [HarmonyPatch(typeof(RulesetEffectSpell), nameof(RulesetEffectSpell.GetFormAbilityBonus))]
     internal static class DeviceFormAbilityPatch
     {
@@ -294,6 +296,7 @@ public static class RulesetEffectSpellPatcher
         }
     }
 
+    //PATCH: Preserve scroll repertoire selection for source ability bonuses.
     [HarmonyPatch(typeof(RulesetEffectSpell), nameof(RulesetEffectSpell.ComputeSourceAbilityBonus))]
     internal static class ScrollSourceAbilityPatch
     {
@@ -380,7 +383,7 @@ public static class RulesetEffectSpellPatcher
         }
     }
 
-    //PATCH: fix duration determination if spell in any War List (vanilla BUGFIX)
+    //PATCH: correct device spell duration and store the cast-time saving throw DC and attack bonus.
     [HarmonyPatch(typeof(RulesetEffectSpell), MethodType.Constructor,
         typeof(RulesetCharacter), typeof(RulesetItemDevice), typeof(SpellDefinition), typeof(int))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
