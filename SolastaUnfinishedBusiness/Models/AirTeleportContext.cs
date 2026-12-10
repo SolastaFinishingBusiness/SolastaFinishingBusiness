@@ -7,8 +7,8 @@ namespace SolastaUnfinishedBusiness.Models;
 
 /// <summary>
 ///     Misty Step and Dimension Door into the air (issue #159). Gameplay &gt; Rules,
-///     <see cref="Settings.AllowMistyStepAndDimensionDoorIntoAir" />, on by default; read live everywhere, so in
-///     multiplayer the host's value applies like every setting.
+///     <see cref="Settings.AllowMistyStepAndDimensionDoorIntoAir" />, on by default. Each multiplayer cast uses the host rule
+///     in force when the action starts.
 ///     <para>
 ///         What the game does. Its position cursor only accepts a teleport destination on real ground: the mod's
 ///         list of valid cells keeps cells with a floor, and a click needs a cell of that list. The teleport itself

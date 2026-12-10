@@ -225,6 +225,36 @@ internal static partial class AirTeleportContext
 
     #region The cast
 
+    // A magic action can yield before it places its targets. Pin the host rule to that action;
+    // unrelated casts can overlap and their snapshots disappear with their action objects.
+    private sealed class CastRule(bool enabled)
+    {
+        internal readonly bool Enabled = enabled;
+    }
+
+    private static readonly WeakKeyTable<CharacterActionMagicEffect, CastRule> CastRules = new();
+
+    internal static void CaptureCastRule(CharacterAction action)
+    {
+        if (MultiplayerSessionContext.UseRoomAirTeleportRule && action is CharacterActionMagicEffect cast &&
+            IsOneOfTheSpells(cast.ActionParams?.RulesetEffect) && !CastRules.TryGetValue(cast, out _))
+        {
+            CastRules.Add(cast, new CastRule(MultiplayerSessionContext.AirTeleportRule));
+        }
+    }
+
+    private static bool RuleForCast(CharacterActionMagicEffect cast) =>
+        MultiplayerSessionContext.UseRoomAirTeleportRule && CastRules.TryGetValue(cast, out var rule)
+            ? rule.Enabled
+            : MultiplayerSessionContext.AirTeleportRule;
+
+    // TeleportCharacter forwards the cell directly to StartTeleportTo. A queued target that
+    // lost permission before the action started must be refused before the spell spends a use.
+    internal static bool RefusesAirDestination(CharacterActionMagicEffect cast) =>
+        MultiplayerSessionContext.UseRoomAirTeleportRule && !RuleForCast(cast) &&
+        IsOneOfTheSpells(cast.ActionParams.RulesetEffect) && cast.ActionParams.Positions is { Count: > 0 } positions &&
+        IsAirCell(ServiceRepository.GetService<IGameLocationPositioningService>(), cast.ActingCharacter, positions[0]);
+
     /// <summary>
     ///     Whether a cast on positions is one of the two spells aimed at an air cell. Asked once when the cast
     ///     starts; the answer is kept by the cast and passed to <see cref="BeforeApply" />.
@@ -234,7 +264,7 @@ internal static partial class AirTeleportContext
     {
         return positions is { Count: > 0 } &&
                action.ActingCharacter is { } caster &&
-               Applies(action.ActionParams.RulesetEffect) &&
+               RuleForCast(action) && IsOneOfTheSpells(action.ActionParams.RulesetEffect) &&
                IsAirCell(positioningService, caster, positions[0]);
     }
 

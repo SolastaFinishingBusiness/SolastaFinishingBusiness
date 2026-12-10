@@ -449,6 +449,13 @@ public static class CharacterActionMagicEffectPatcher
             var effectDescription = rulesetEffect.EffectDescription;
             var targets = actionParams.TargetCharacters;
 
+            if (AirTeleportContext.RefusesAirDestination(__instance))
+            {
+                actionParams.ReactionValidated = false;
+                FailUnpaidInvocation(__instance, rulesetEffect);
+                yield break;
+            }
+
             //PATCH: a cast paid by an explicit pact slot choice (PactChoiceContext) marks its effect on every computer
             PactChoiceContext.MarkCast(actionParams);
             var targetPositions = actionParams.Positions;

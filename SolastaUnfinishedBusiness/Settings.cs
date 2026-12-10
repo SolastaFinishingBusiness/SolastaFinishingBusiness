@@ -178,8 +178,18 @@ public class Settings : UnityModManager.ModSettings
     // Issue #159: Misty Step and Dimension Door may pick a cell in the air within their range (aimed with the game's
     // height targeting). A creature that arrives there and can't fly or levitate falls once the cast has finished, by
     // the game's own footing check and fall. Off: both spells only reach ground cells, as the game has it. On by
-    // default. Read live wherever it is used (AirTeleportContext).
-    public bool AllowMistyStepAndDimensionDoorIntoAir { get; set; } = true;
+    // default. Each multiplayer cast captures the room rule when its action starts.
+    public bool AllowMistyStepAndDimensionDoorIntoAir
+    {
+        get => _allowMistyStepAndDimensionDoorIntoAir;
+        set
+        {
+            _allowMistyStepAndDimensionDoorIntoAir = value;
+            MultiplayerSessionContext.AirTeleportRuleChanged(this);
+        }
+    }
+
+    private bool _allowMistyStepAndDimensionDoorIntoAir = true;
     [Tag(Type = TagType.T2014)] public bool FullyControlConjurations { get; set; }
     public bool EnableHigherGroundRules { get; set; }
     [Tag(Type = TagType.T2024)] public bool EnableSurprisedToEnforceDisadvantage { get; set; }

@@ -13,6 +13,13 @@ void Check(string name, bool passed)
     failures += passed ? 0 : 1;
 }
 
+foreach (var enabled in new[] { true, false })
+{
+    var command = SolastaUnfinishedBusiness.Behaviors.AirTeleportRuleCommand.Encode(enabled);
+    Check($"air teleport command round trip ({enabled})",
+        SolastaUnfinishedBusiness.Behaviors.AirTeleportRuleCommand.TryDecode(command, out var value) && value == enabled);
+}
+
 // The cells next to the caster's cell, in the order a creature brought along is offered them: the same level,
 // then one level down, then one up; on each level +z, +x, -z, -x, then the diagonals clockwise.
 (int x, int z)[] level = [(0, 1), (1, 0), (0, -1), (-1, 0), (1, 1), (1, -1), (-1, -1), (-1, 1)];

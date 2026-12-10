@@ -5,6 +5,7 @@
     <LangVersion>13</LangVersion>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../SolastaUnfinishedBusiness/Behaviors/AirTeleportRuleCommand.cs" Link="AirTeleportRuleCommand.cs" />
     <Compile Include="../../SolastaUnfinishedBusiness/Models/AirTeleportGeometry.cs" Link="AirTeleportGeometry.cs" />
   </ItemGroup>
 </Project>
