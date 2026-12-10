@@ -1,4 +1,5 @@
 using System.Text;
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 using Object = UnityEngine.Object;
@@ -172,6 +173,11 @@ internal static class HeroTooltipHealth
         {
             Main.Error("HeroTooltipHealth: the hold line prefab has no label");
         }
+        // Bind sizes the label to the text's drawn height, so the text starts at the label's top edge
+        else if (label.GetComponent<GuiLabel>().TMP_Text is { } labelText)
+        {
+            labelText.alignment = TextAlignmentOptions.Top;
+        }
 
         var description = heroClass.tooltipFeatures[descriptionIndex];
 
@@ -287,17 +293,40 @@ internal sealed class TooltipFeatureHeroHealth : TooltipFeature
         Label.Text = HeroTooltipHealth.FormatHealth(character);
 
         // The panel's show routine stacks its parts by their height right after binding them, before Unity's
-        // layout pass (TooltipPanel.DelayedShow), so the part's height is set here from the text itself: its
-        // lines (the numbers and the bar), wrapped at the dark bar's width as the label wraps them (the bar's
-        // layout group, without padding, gives the label the bar's whole width), plus the room around them.
+        // layout pass (TooltipPanel.DelayedShow), so the part's height is set here from the text itself.
+        // TextMeshPro's preferred height doesn't cover everything it draws: the cell bar is drawn as <mark>
+        // highlights, and each highlight spans its characters' ascender to descender (TMP_Text.DrawTextHighlight),
+        // which reached below the preferred height. So the text is laid out at the dark bar's width (the bar's
+        // layout group, without padding, gives the label at most that width) and measured from its characters'
+        // ascenders and descenders; the label takes that height, top-aligned (see Prepare), and the bar's layout
+        // group centres it, with the room around it added to the part.
         var text = Label.TMP_Text;
 
-        if (text)
+        if (!text)
         {
-            var height = text.GetPreferredValues(
-                Label.Text, RectTransform.rect.width - (2 * HeroTooltipHealth.BarInset), float.PositiveInfinity).y;
-
-            RectTransform.sizeDelta = new Vector2(RectTransform.sizeDelta.x, Mathf.Ceil(height + Padding));
+            return;
         }
+
+        var labelRect = text.rectTransform;
+        var width = RectTransform.rect.width - (2 * HeroTooltipHealth.BarInset);
+
+        labelRect.sizeDelta = new Vector2(width, labelRect.sizeDelta.y);
+        // the part may not be active yet when the panel binds it, and TextMeshPro skips inactive text by default
+        text.ForceMeshUpdate(true);
+
+        var info = text.textInfo;
+        var top = float.MinValue;
+        var bottom = float.MaxValue;
+
+        for (var i = 0; i < info.characterCount; i++)
+        {
+            top = Mathf.Max(top, info.characterInfo[i].ascender);
+            bottom = Mathf.Min(bottom, info.characterInfo[i].descender);
+        }
+
+        var height = info.characterCount > 0 ? Mathf.Ceil(top - bottom) : 0f;
+
+        labelRect.sizeDelta = new Vector2(width, height);
+        RectTransform.sizeDelta = new Vector2(RectTransform.sizeDelta.x, height + Padding);
     }
 }
