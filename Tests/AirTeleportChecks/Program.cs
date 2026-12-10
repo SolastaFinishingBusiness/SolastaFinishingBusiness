@@ -72,6 +72,26 @@ for (var radius = 1; radius <= AirTeleportGeometry.MaxRing; radius++)
 Check("the same order every time",
     AirTeleportGeometry.RingOffsets(3).SequenceEqual(AirTeleportGeometry.RingOffsets(3)));
 
+// The replacement search made when a creature's sent cell is taken before the cast resolves: it starts again at
+// the nearest ring. The sent cell is the first cell of that ring that fitted while aiming (+z here, "north"), so
+// with it taken and the next one (+x, "east") free, the creature goes east, not out to the second ring.
+var blocked = new HashSet<(int, int, int)> { (0, 0, 1) };
+
+Check("sent cell taken, the next cell of the nearest ring is free: that cell",
+    AirTeleportGeometry.TryFindNearestOffset(c => !blocked.Contains(c), out var replacement) &&
+    replacement == (1, 0, 0));
+
+blocked = [.. AirTeleportGeometry.RingOffsets(1)];
+Check("the whole nearest ring taken: the first cell of the second ring",
+    AirTeleportGeometry.TryFindNearestOffset(c => !blocked.Contains(c), out replacement) &&
+    replacement == (0, 0, 2));
+
+var asked = new List<(int, int, int)>();
+
+Check("nothing fits: no cell, after every ring out to the farthest was asked once in order",
+    !AirTeleportGeometry.TryFindNearestOffset(c => { asked.Add(c); return false; }, out _) &&
+    asked.SequenceEqual(Enumerable.Range(1, AirTeleportGeometry.MaxRing).SelectMany(AirTeleportGeometry.RingOffsets)));
+
 // size boxes: corners are inclusive
 Check("a Medium creature and its own cell overlap",
     AirTeleportGeometry.BoxesOverlap((2, 5, 2), (2, 5, 2), (2, 5, 2), (2, 5, 2)));

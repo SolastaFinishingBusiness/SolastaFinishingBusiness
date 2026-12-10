@@ -60,6 +60,37 @@ internal static class AirTeleportGeometry
         }
     }
 
+    /// <summary>
+    ///     The first offset that <paramref name="fits" /> accepts, walking the rings from the nearest (1) out to
+    ///     <see cref="MaxRing" />, each in the order of <see cref="RingOffsets" />. The walk never starts farther
+    ///     out: a cell of the nearest ring that was refused earlier, or chosen earlier and since taken, says
+    ///     nothing about that ring's other cells at the moment of asking.
+    /// </summary>
+    /// <param name="fits">Whether a creature can be placed at an offset, judged from the current board.</param>
+    /// <param name="offset">The offset found.</param>
+    /// <returns>False when no offset within reach is accepted.</returns>
+    internal static bool TryFindNearestOffset(Func<(int x, int y, int z), bool> fits, out (int x, int y, int z) offset)
+    {
+        for (var radius = 1; radius <= MaxRing; radius++)
+        {
+            foreach (var candidate in RingOffsets(radius))
+            {
+                if (!fits(candidate))
+                {
+                    continue;
+                }
+
+                offset = candidate;
+
+                return true;
+            }
+        }
+
+        offset = default;
+
+        return false;
+    }
+
     // The cells of the ring that lie on one level. On the ring's top and bottom levels that is the whole square
     // (every distance in the plane up to the radius); on the levels in between, only the square's edge.
     private static IEnumerable<(int x, int y, int z)> LevelOffsets(int radius, int y)

@@ -341,11 +341,11 @@ internal static partial class AirTeleportContext
                 allyCell = positions[index];
                 line = null;
             }
-            else if (TryFindAllyCellWide(action, positioningService, ally, casterCell, origin, taken, hasSent ? 2 : 1,
-                         out var found))
+            else if (TryFindAllyCellWide(action, positioningService, ally, casterCell, origin, taken, out var found))
             {
-                // (b) the wider scan; it starts at the nearest ring when no cell was sent, as that ring hasn't
-                // been looked at from this state
+                // (b) the wider scan. It always starts at the nearest ring: a sent cell was only the first cell
+                // of that ring that fitted while aiming, so its being taken now says nothing about the ring's
+                // other cells, and none of them has been looked at from this state.
                 allyCell = found;
                 line = AllyMovedLine;
             }
@@ -385,10 +385,10 @@ internal static partial class AirTeleportContext
     private static GameLocationActionManager GameLocationActionService =>
         ServiceRepository.GetService<IGameLocationActionService>() as GameLocationActionManager;
 
-    // The scan used when the sent cell no longer fits: rings of growing distance around the caster's cell, each in
-    // the fixed order of AirTeleportGeometry, out to the reach of the game's own placement search (5 cells). Only
-    // placement, occupant and immunity tests on the grid, with no search state shared with anything else, so it
-    // gives the same cell on every computer.
+    // The scan used when the sent cell no longer fits, or none was sent: rings of growing distance around the
+    // caster's cell from the nearest one, each in the fixed order of AirTeleportGeometry, out to the reach of the
+    // game's own placement search (5 cells). Only placement, occupant and immunity tests on the grid, with no
+    // search state shared with anything else, so it gives the same cell on every computer.
     private static bool TryFindAllyCellWide(
         CharacterActionMagicEffect action,
         IGameLocationPositioningService positioningService,
@@ -396,31 +396,22 @@ internal static partial class AirTeleportContext
         int3 casterCell,
         int3 origin,
         List<(GameLocationCharacter, int3)> taken,
-        int firstRing,
         out int3 allyCell)
     {
-        for (var radius = firstRing; radius <= AirTeleportGeometry.MaxRing; radius++)
-        {
-            foreach (var (x, y, z) in AirTeleportGeometry.RingOffsets(radius))
+        // immunity filters while choosing, so a later cell outside the immunity is still found
+        var found = AirTeleportGeometry.TryFindNearestOffset(
+            offset =>
             {
-                var candidate = casterCell + new int3(x, y, z);
+                var candidate = casterCell + new int3(offset.x, offset.y, offset.z);
 
-                // immunity filters while choosing, so a later cell outside the immunity is still found
-                if (!AllyCellFits(positioningService, ally, candidate, taken) ||
-                    action.IsPositionAffectedBySpellImmunity(candidate, origin))
-                {
-                    continue;
-                }
+                return AllyCellFits(positioningService, ally, candidate, taken) &&
+                       !action.IsPositionAffectedBySpellImmunity(candidate, origin);
+            },
+            out var nearest);
 
-                allyCell = candidate;
+        allyCell = found ? casterCell + new int3(nearest.x, nearest.y, nearest.z) : default;
 
-                return true;
-            }
-        }
-
-        allyCell = default;
-
-        return false;
+        return found;
     }
 
     // Whether a creature brought along can appear on a cell: the game's placement test in teleport mode (the cell
