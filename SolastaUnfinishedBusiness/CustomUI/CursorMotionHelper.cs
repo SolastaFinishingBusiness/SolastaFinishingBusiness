@@ -281,7 +281,13 @@ public class CursorMotionHelper : MonoBehaviour
 
         // The creature under the pointer would get the next beam too, while there is one left to aim: so a creature
         // already picked once shows the move for two beams when it is hovered again.
-        if (_hovered == target.Guid && _cursor is CursorLocationSelectTarget { remainingTargets: > 0 })
+        // Whether a beam is left is judged from the picks so far against the cursor's maximum, not from its
+        // remainingTargets: the game raises TargetSelectionChange inside SelectTarget, before OnClickMainPointer
+        // lowers remainingTargets, so on the refresh for the last pick remainingTargets still counts that beam as
+        // unaimed and the preview would show one beam more than the spell has.
+        if (_hovered == target.Guid &&
+            _cursor is CursorLocationSelectTarget selectTarget &&
+            _selectionService.SelectedTargets.Count < selectTarget.maxTargets)
         {
             beams++;
         }
