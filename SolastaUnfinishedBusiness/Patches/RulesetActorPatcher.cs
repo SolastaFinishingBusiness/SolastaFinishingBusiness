@@ -137,7 +137,7 @@ public static class RulesetActorPatcher
 
             var definition = newCondition.ConditionDefinition;
 
-            //PATCH: a blinded creature rolls its 10-cell Perception checks again; only for a condition actually added
+            //PATCH: a blinded creature rolls its close-range Perception checks again; only for a condition actually added
             //(the game returns null when it only refreshes an existing one's duration or doesn't add it)
             if (__result != null)
             {

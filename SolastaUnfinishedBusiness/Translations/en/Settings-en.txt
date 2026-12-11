@@ -125,6 +125,7 @@ ModUi/&AllMagicThrownReturn=All magic thrown weapons return to the thrower <b><i
 ModUi/&AllowAllPlayersOnNarrativeSequences=<i>+ Allow all players on narrative sequences</i>
 ModUi/&DisableCutsceneHeightOrderSmallParties=Keep the game's order for parties of 4 or fewer in cutscenes <i><color=#F0DAA0>[otherwise every party stands by height, the shortest at the centre of the front row]</color></i>
 ModUi/&DevCutsceneHeroLimit=Development build: cutscene heroes <i><color=#F0DAA0>[only the first N party members take part in cutscenes; 0 = everyone; not saved]</color></i>
+ModUi/&DevThrowInNextItemCommand=Development build: fail the next item command <i><color=#F0DAA0>[the next inventory command that changes a bag throws an error after queuing it, to check that nothing is left open; desyncs a multiplayer game; not saved]</color></i>
 ModUi/&AllowAlliesToPerceiveRangerGloomStalkerInNaturalDarkness=Allow allies to perceive <b>GloomStalker</b> when in natural darkness
 ModUi/&AllowAnyClassToWearSylvanArmor=Allow any class to wear <color=#D89555>Sylvan Armor</color> or <color=#D89555>Lightbringer Clothes</color>
 ModUi/&AllowBladeCantripsToUseReach=Allow <color=#D89555>Blade Cantrips</color> to use reach instead of 5ft
@@ -158,6 +159,7 @@ ModUi/&UpdateProgressPreview=Preview the update progress
 ModUi/&SpellPointsSerializationCheck=Check spell points saving
 ModUi/&Character=Character
 ModUi/&CharactersPool=Characters Pool
+ModUi/&ChooseNewPreparedSpellsAtLevelUp=Choose the newly prepared spells yourself during a level up, in a <color=#D89555>Prepare Spells</color> step, instead of having them picked automatically
 ModUi/&Classes=Classes
 ModUi/&ColdImmunityAlsoGrantsImmunityToChilledAndFrozenCondition=<color=#D89555>Cold Immunity</color> also grants immunity to chilled and frozen conditions
 ModUi/&ColdResistanceAlsoGrantsImmunityToChilledCondition=<color=#D89555>Cold Resistance</color> also grants immunity to chilled condition and reduces frozen to chilled
@@ -330,6 +332,7 @@ ModUi/&EnablePreparedSpellsTables2024=Enable all <color=#D89555>Casters</color> 
 ModUi/&EnableProneAction=Enable the <color=#D89555>Fall Prone</color> action <i><color=#F0DAA0>[you can fall prone at no cost]</color></i>
 ModUi/&EnablePullPushOnVerticalDirection=Enable push and pull motion effects to also work on up/down axis
 ModUi/&PushOrPullOncePerHit=Push or pull a creature once for each hit of a spell or power that moves it <i><color=#F0DAA0>[Repelling Blast pushes once for each beam of Eldritch Blast that hits, and Grasp of Hadar pulls once for each; when off, only the first push or pull of a cast moves the creature]</color></i>
+ModUi/&PushSlidesAlongCeiling=Let an upward push that meets a ceiling or the flying height limit carry on level <i><color=#F0DAA0>[from the first ceiling it meets, the rest of the push continues level in its own direction away from the source, each cell counting towards its distance; a push straight up, or one blocked on the level, stops]</color></i>
 ModUi/&CombineConcentrationChecks=Make one concentration saving throw per damage instance, against its total damage <i><color=#F0DAA0>[one weapon hit with the damage added to it, one spell or power hit, or one turn's recurring damage; each Magic Missile dart, Radiant Motes mote and Eldritch Blast beam counts on its own]</color></i>
 ModUi/&NoConcentrationChecksFromWildShapeDamage=Damage to a Wild Shape form doesn't call for concentration saving throws <i><color=#F0DAA0>[only the damage carried over to the druid when the form is reduced to 0 hit points does]</color></i>
 ModUi/&NoConcentrationChecksFromTemporaryHitPoints=Damage absorbed by temporary hit points doesn't count for concentration saving throws <i><color=#F0DAA0>[only the damage beyond them does; a hit they absorb exactly calls for none]</color></i>
@@ -462,7 +465,7 @@ ModUi/&OfficialObscurementRulesInvisibleCreaturesCanBeTarget=<i>+ <color=#D89555
 ModUi/&OfficialObscurementRulesMagicalDarknessAsProjectileBlocker=<i>+ Change <color=#D89555>magically obscured</color> areas to be projectile blockers <color=#F0DAA0>[any source of the <color=#D89555>Darkness</color> spell effect]</color></i>
 ModUi/&OfficialObscurementRulesTweakMonsters=<i>+ Add <color=#D89555>Darkvision</color>, <color=#D89555>BlindSight</color>, and <color=#D89555>TrueSight</color> to monsters and NPCs whenever appropriate</i>
 ModUi/&OfficialObscurementRulesTweakMonstersHelp=<i><color=#F0DAA0>[settings' collections <b>MonstersThatShouldHaveDarkvision</b>, <b>MonstersThatShouldHaveTrueSight</b>, <b>MonstersThatShouldHaveBlindSight</b>]</color></i>
-ModUI/&EnableChanceToPerceiveCloseRange=<i>+ Will roll Perception to notice non-perceived targets within 10 cells (50 ft)</i>
+ModUI/&EnableChanceToPerceiveCloseRange=<i>+ Will roll Perception to notice non-perceived targets within 2 cells (10 ft)</i>
 ModUi/&SyncAiPerceptionChecks=AI waits up to 3 seconds for shared Perception rolls before choosing what to do, then rolls any still missing on the computer running it <i><color=#F0DAA0>[with the Rules option that rolls Perception for non-perceived targets; off: the AI rolls them on the computer running it, as before, and desyncs are very likely unless every player has the game's Game > Gameplay > Preserve Random Seed option set the same (and still possible even then); multiplayer games only]</color></i>
 ModUi/&OneDnd=<color=#F0DAA0>Tabletop <i>[5e 2024]</i>:</color>
 ModUi/&OnlyShowMostPowerfulUpcastConjuredElementalOrFey=<i>+ Only show the most powerful creatures in the conjuration list</i>

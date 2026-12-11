@@ -238,6 +238,31 @@ public static class CharacterBuildingManagerPatcher
 
             //PATCH: registers the hero leveling up
             LevelUpHelper.RegisterHero(hero, true);
+
+            //PATCH: notes each prepared spell list's limit before the level is given, so the Prepare Spells stage
+            //can tell which lists the level-up raises
+            LevelUpPreparationContext.BeginLevelUp(hero);
+        }
+    }
+
+    //PATCH: a hero whose level-up came with the player's own choice of prepared spells doesn't get its free
+    //preparation slots filled by the game when the level-up is finalized
+    [HarmonyPatch(typeof(CharacterBuildingManager), nameof(CharacterBuildingManager.UpdateCharacter))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class UpdateCharacter_Patch
+    {
+        [UsedImplicitly]
+        public static IEnumerable<CodeInstruction> Transpiler([NotNull] IEnumerable<CodeInstruction> instructions)
+        {
+            // the method's one call of RulesetCharacter.AutoPrepareSpells(bool); the replacement takes the same
+            // two values from the stack and decides whether to run the game's method or only its first half
+            var autoPrepareSpellsMethod = typeof(RulesetCharacter).GetMethod(nameof(RulesetCharacter.AutoPrepareSpells));
+            var myAutoPrepareSpellsMethod =
+                new Action<RulesetCharacter, bool>(LevelUpPreparationContext.AutoPrepareSpells).Method;
+
+            return instructions.ReplaceCalls(autoPrepareSpellsMethod, "CharacterBuildingManager.UpdateCharacter",
+                new CodeInstruction(OpCodes.Call, myAutoPrepareSpellsMethod));
         }
     }
 
@@ -282,6 +307,10 @@ public static class CharacterBuildingManagerPatcher
         {
             var buildingData = hero.GetHeroBuildingData();
 
+            //PATCH: notes which spell lists exist before this finalization creates new ones, for the prepared
+            //spells chosen at level-up (applied in the postfix)
+            LevelUpPreparationContext.OnFinalizeStarting(hero);
+
             //PATCH: grants race features
             LevelUpHelper.GrantRaceFeatures(__instance, hero);
 
@@ -318,7 +347,7 @@ public static class CharacterBuildingManagerPatcher
             }
 
             //PATCH: grants custom features
-            LevelUpHelper.GrantCustomFeaturesFromFeats(hero);
+            LevelUpHelper.GrantCustomFeaturesFromFeats(__instance, hero);
             LevelUpHelper.GrantCustomFeatures(hero);
         }
 
@@ -353,6 +382,11 @@ public static class CharacterBuildingManagerPatcher
 
             //PATCH: adds whole list caster spells to KnownSpells collection to improve the MC spell selection UI
             // LevelUpContext.UpdateKnownSpellsForWholeCasters(hero);
+
+            //PATCH: writes the prepared spells the player chose during the level-up to the finished spell lists.
+            //After every grant above, so the lists hold the level's new spells, and before the level is recorded
+            //below, so a level down gives back what was prepared before
+            LevelUpPreparationContext.ApplyChoices(hero);
 
             //PATCH: unregisters the hero leveling up
             LevelUpHelper.UnregisterHero(hero);

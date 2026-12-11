@@ -3,7 +3,7 @@ using System.Linq;
 
 namespace SolastaUnfinishedBusiness.Models;
 
-// Local bookkeeping for 10-cell perception requests: which pairs are waiting for their command, under which request
+// Local bookkeeping for close-range perception requests: which pairs are waiting for their command, under which request
 // (an id unique on this computer, never reused), generation and phase, and which were tried recently without a result.
 // Pure state with explicit times, so it can be tested outside the game. Never part of the shared state: only the ledger
 // is. Commands queued before a load or a location start can't arrive after it: the game empties its delayed command

@@ -1,0 +1,3 @@
+- Lasting spells cast from scrolls, wands and other devices keep their original saving throw DC and spell attack bonus after equipment changes, reloading or joining a multiplayer game. Each new cast uses the current values.
+- Restored device spells keep their extra charges for targeting and use the same ability bonuses as before the item was consumed. Earlier saves that already lost the source item keep their previous rolls.
+- Not tested in game with Reverse Gravity, live multiplayer, or a save loaded and saved again with the mod disabled.

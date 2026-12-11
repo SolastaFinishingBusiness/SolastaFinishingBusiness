@@ -1618,6 +1618,23 @@ internal static class ToolsDisplay
             }
         }
 
+        // Only matters with vertical pushes on, so it is shown under that option while it is on. Read each time a
+        // push is worked out (MotionContext), so it needs no restart and no switch function.
+        if (Main.Settings.EnablePullPushOnVerticalDirection)
+        {
+            using (UI.HorizontalScope())
+            {
+                // indents the option under the one it belongs to
+                UI.Space(20f);
+
+                toggle = Main.Settings.PushSlidesAlongCeiling;
+                if (UI.Toggle(Gui.Localize("ModUi/&PushSlidesAlongCeiling"), ref toggle, UI.AutoWidth()))
+                {
+                    Main.Settings.PushSlidesAlongCeiling = toggle;
+                }
+            }
+        }
+
         toggle = Main.Settings.FullyControlConjurations;
         if (UI.Toggle(Gui.Localize("ModUi/&FullyControlConjurations"), ref toggle, UI.AutoWidth()))
         {

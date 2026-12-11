@@ -32,6 +32,9 @@ namespace SolastaUnfinishedBusiness.Models;
 
 internal static class LightingAndObscurementContext
 {
+    // Reach of the close-range Perception roll (EnableChanceToPerceiveCloseRange), in grid cells: 10 ft.
+    internal const int CloseRangePerceptionCells = 2;
+
     private static string[] MonstersThatShouldHaveDarkvision { get; } =
     [
         "Adam_The_Twelth",
@@ -470,7 +473,7 @@ internal static class LightingAndObscurementContext
                 sensorCharacter.SenseModes.Add(new SenseMode(SenseMode.Type.Truesight, 60, 1));
             // Monsters in MonstersThatShouldNotHaveTremorSense (Aksha) lose Tremorsense with this option
             // (SwitchMonstersOnObscurementRules), so this block doesn't add Tremorsense 60 to them on a perception
-            // check, which would undo that (#55).
+            // check, which would undo that.
         }
 
         if (target != null)
@@ -566,20 +569,41 @@ internal static class LightingAndObscurementContext
                    targetLightingState != additionalBlockedLightingState;
         }
 
+        // Close-range Perception roll: a target no sense perceives can still be noticed within 10 ft (2 cells).
+        // The range is counted in grid cells, as combat ranges are: from the sensor's occupied cell nearest to the
+        // checked cell, with diagonal and vertical steps counting as one cell, so a large sensor measures from its
+        // edge. The checked cell is `cellPosition`, the target's own cell as the caller gives it (its current or a
+        // projected position, or for a large target each occupied cell in turn, useCellPos), not the rounded centre
+        // in `finalCellPosition`. The straight-line `distance` above stays the measure for the senses' own ranges.
+        // The cheap eligibility checks come first, so the footprint search only runs for pairs that could roll.
+        // An invisible target can only be rolled for by a sensor with a sense that sees invisible creatures (the
+        // senses that cancel invisibility under these rules), in range and not prevented by the target: its sense
+        // failed only because of the light, obscurement or the sensor's own blindness, so the target is treated as a
+        // visible one would be. A sensor blinded by magical darkness never rolls.
         if (Main.Settings.EnableChanceToPerceiveCloseRange
-            && distance < 11
             && sensor != null
             && target != null
-            && !targetIsInvisible
+            && (!targetIsInvisible || SensorHasSenseForInvisible())
             && !sourceIsBlindFromDarkness)
         {
+            var gridDistance = (int)DistanceCalculation.GetDistanceFromCharacter(sensor, cellPosition);
+
+            if (gridDistance > CloseRangePerceptionCells)
+            {
+                return false;
+            }
+
             var advantage = RuleDefinitions.AdvantageType.None;
             if (targetLightingState is LightingState.Darkness
                 || targetLightingState is (LightingState)MyLightingState.HeavilyObscured
                 || sourceIsBlindNotFromDarkness) advantage = RuleDefinitions.AdvantageType.Disadvantage;
 
-            // rolled once per pair and kept by PerceptionContext; in multiplayer only at synchronized points
-            var sensorOutcome = PerceptionContext.Resolve(sensor, target, (int)distance + 10, advantage);
+            // DC 10 plus the grid distance (10 to 12). The result is kept once per pair by PerceptionContext, so for
+            // a large target the first of its cells checked within range when the roll is made sets the DC and the
+            // outcome, even if a later cell is nearer. In multiplayer a check asked for by a preview is rolled later,
+            // at a synchronized point, from the creatures' positions at that moment; the host's AI planning can still
+            // roll locally when the sync is off or its wait runs out (see PerceptionContext.Resolve).
+            var sensorOutcome = PerceptionContext.Resolve(sensor, target, gridDistance + 10, advantage);
 
             if (sensorOutcome == RuleDefinitions.RollOutcome.Success)
             {
@@ -588,8 +612,23 @@ internal static class LightingAndObscurementContext
             }
         }
 
-
         return false;
+
+        // Whether the sensor has a sense that sees an invisible target (See Invisibility's DetectInvisibility,
+        // Truesight, Blindsight or Tremorsense, the senses CombatAffinityInvisible is nullified by under these rules)
+        // within that sense's own range and not prevented by the target. Tremorsense only counts for a target that
+        // touches the ground, as in the sense loop above.
+        bool SensorHasSenseForInvisible()
+        {
+            return sensorCharacter.SenseModes.Any(x =>
+                x.SenseType is SenseMode.Type.DetectInvisibility
+                    or SenseMode.Type.Truesight
+                    or SenseMode.Type.Blindsight
+                    or SenseMode.Type.Tremorsense
+                && distance <= x.SenseRange
+                && !senseModesToPrevent.Contains(x.SenseType)
+                && !(x.SenseType is SenseMode.Type.Tremorsense && targetIsNotTouchingGround));
+        }
     }
 
     private static LightingState ComputeLightingStateOnTargetPosition(
