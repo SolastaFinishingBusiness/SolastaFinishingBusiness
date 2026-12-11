@@ -143,7 +143,7 @@ internal static class LastingAreaFilter
         }
 
         if (effect is RulesetEffectSpell levelledSpell && levelledSpell.SpellDefinition != null &&
-            !PassesSpellTargetChecks(levelledSpell, casterActor as RulesetCharacter, character, position))
+            !PassesSpellLevelImmunity(levelledSpell, character, position))
         {
             return false;
         }
@@ -228,37 +228,20 @@ internal static class LastingAreaFilter
     }
 
     /// <summary>
-    ///     The two other checks a recurring spell makes before its forms, read without their notifications:
-    ///     <list type="bullet">
-    ///         <item>
-    ///             the caster's target filters (IFilterRulesetEffectTargets, Sculpt Spells), which the mod's prefix
-    ///             of RulesetEffectSpell.ApplyEffectOnCharacter asks first;
-    ///         </item>
-    ///         <item>
-    ///             spell-level immunity at the creature's cell, as the game asks it there
-    ///             (RulesetActor.IsImmuneToSpellLevel from the spell's caster's cell, IL_0026-0084). That call fills
-    ///             RuleDefinitions.IsPositionImmuneToSpell's two static lists, which it empties before each use; it
-    ///             is skipped while one of the game's own targeting calls is running (GameTargetingDepth), so it never
-    ///             runs inside one, and the spell then counts.
-    ///         </item>
-    ///     </list>
+    ///     Spell-level immunity at the cell the creature is judged on, as the game asks it before a recurring spell's
+    ///     forms (RulesetActor.IsImmuneToSpellLevel from the spell's caster's cell, ApplyEffectOnCharacter
+    ///     IL_004e-0069), without the notification that follows (IL_006b-0084). That call fills
+    ///     RuleDefinitions.IsPositionImmuneToSpell's two static lists, which it empties before each use; it is skipped
+    ///     while one of the game's own targeting calls is running (GameTargetingDepth), and the spell then counts.
+    ///     <para>
+    ///         The caster's target filters (IFilterRulesetEffectTargets, such as Sculpt Spells) are not asked: their
+    ///         answer can depend on a perception check that rolls and is remembered (PerceptionContext), and on where
+    ///         the creature stands now rather than at a previewed destination. Such an area stays listed; it may show
+    ///         for a creature the filter would spare, never hide one it would hit.
+    ///     </para>
     /// </summary>
-    private static bool PassesSpellTargetChecks(
-        RulesetEffectSpell spell, RulesetCharacter source, GameLocationCharacter character, int3 position)
+    private static bool PassesSpellLevelImmunity(RulesetEffectSpell spell, GameLocationCharacter character, int3 position)
     {
-        var sourceCharacter = source != null ? GameLocationCharacter.GetFromActor(source) : null;
-
-        if (sourceCharacter != null)
-        {
-            foreach (var filter in source.GetSubFeaturesByType<IFilterRulesetEffectTargets>())
-            {
-                if (!filter.CanAffectTarget(spell, sourceCharacter, character))
-                {
-                    return false;
-                }
-            }
-        }
-
         var caster = spell.Caster != null ? GameLocationCharacter.GetFromActor(spell.Caster) : null;
 
         return caster == null ||
