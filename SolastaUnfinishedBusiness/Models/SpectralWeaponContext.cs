@@ -1300,7 +1300,8 @@ internal static class SpectralWeaponContext
     }
 
     // The same for a push solved as if the target stood on "from" (the aiming preview follows one beam's push with
-    // the next from the cell the first would leave it on): the rule's first step starts there.
+    // the next from the cell the first would leave it on): the weapon's mode is the one it would have on that cell,
+    // and the rule's first step starts there.
     internal static SearchRule EnterPushScope(GameLocationCharacter target, int3 from, out bool entered)
     {
         entered = false;
@@ -1310,7 +1311,7 @@ internal static class SpectralWeaponContext
             return null;
         }
 
-        var mode = CurrentMode(target);
+        var mode = ModeAt(target, from);
 
         if (mode == SpectralMode.None)
         {
