@@ -249,17 +249,11 @@ internal static class LastingAreaStack
             return;
         }
 
-        // RefreshHover leaves the hovered cell untouched over a menu and resets only the sector, so the sector says
-        // whether the hovered cell is from this frame's hit
         if (cursor.HoveredGUI ||
-            cursor.HoveredLocationSectorID == SectorId.Invalid ||
             ServiceRepository.GetService<INarrativeDirectionService>()?.CurrentSequence != null)
         {
             return;
         }
-
-        Items.Clear();
-        Hits.Clear();
 
         // The on-screen toggle hides the area panels only: the creature and gadget panels still make a column when
         // there are two or more of them, as without any area.
@@ -274,11 +268,26 @@ internal static class LastingAreaStack
             mover = FindMoverSafely(cursor, out moverCell, out moverAnyHeight);
         }
 
+        // RefreshHover leaves the hovered cell untouched over a menu and resets only the sector, so the sector says
+        // whether the hovered cell is from this frame's hit. The Levitate cursor is the exception: it finds its
+        // height on a vertical plane through its target (CursorLocationLevitate.RefreshHover), not from the map
+        // hit, so a valid height can be aimed where the map has nothing under the pointer. Then the mover's cell
+        // alone is looked at; the hovered creatures and gadget are from an earlier hit.
+        var hoverIsCurrent = cursor.HoveredLocationSectorID != SectorId.Invalid;
+
+        if (!hoverIsCurrent && (mover == null || cursor is not CursorLocationLevitate))
+        {
+            return;
+        }
+
+        Items.Clear();
+        Hits.Clear();
+
         // creatures, in the game's hover order, each with the areas on any of its cells
         var selectionService = cursor.SelectionService;
         var creatures = 0;
 
-        if (selectionService != null)
+        if (selectionService != null && hoverIsCurrent)
         {
             foreach (var character in selectionService.HoveredCharacters)
             {
@@ -301,10 +310,8 @@ internal static class LastingAreaStack
 
                 LastingAreaContext.CollectForCreature(character, CreatureHits);
 
-                if (LastingAreaFilterRules.FiltersCreature(choices, character.Side == RuleDefinitions.Side.Ally))
-                {
-                    KeepAffecting(CreatureHits, character);
-                }
+                KeepAffecting(CreatureHits, character,
+                    LastingAreaFilterRules.FiltersCreature(choices, character.Side == RuleDefinitions.Side.Ally));
 
                 MergeHits(CreatureHits);
             }
@@ -313,7 +320,9 @@ internal static class LastingAreaStack
         }
 
         // the gadget, with the areas on the hovered cell
-        var gadgetTooltip = cursor.HoveredWorldGadget ? cursor.HoveredWorldGadget.GraphicsTooltip : null;
+        var gadgetTooltip = hoverIsCurrent && cursor.HoveredWorldGadget
+            ? cursor.HoveredWorldGadget.GraphicsTooltip
+            : null;
         var natives = creatures;
 
         if (gadgetTooltip && !gadgetTooltip.Disabled)
@@ -331,7 +340,7 @@ internal static class LastingAreaStack
             // the areas the mover would stand in on the hovered cell (the cell alone, also for a large mover), and
             // only the ones that can affect it, whatever creatures stand there now
             LastingAreaContext.CollectForCell(moverCell, moverAnyHeight, CreatureHits);
-            KeepAffecting(CreatureHits, mover);
+            KeepAffecting(CreatureHits, mover, true);
             MergeHits(CreatureHits);
             CreatureHits.Clear();
         }
@@ -383,17 +392,25 @@ internal static class LastingAreaStack
         }
     }
 
-    // Takes out of the list the areas that can't affect the creature (LastingAreaFilter.CanAffect). An area whose
+    // With a filter for this creature, takes out of the list the areas that can't affect it
+    // (LastingAreaFilter.CanAffect); without one, keeps them all. An area whose
     // test throws stays listed, and the failure is reported once per launch, so a broken test only shows too much.
-    private static void KeepAffecting(List<LastingAreaContext.Hit> hits, GameLocationCharacter character)
+    private static void KeepAffecting(
+        List<LastingAreaContext.Hit> hits, GameLocationCharacter character, bool filtered)
     {
+        if (!filtered)
+        {
+            return;
+        }
+
         for (var i = hits.Count - 1; i >= 0; i--)
         {
             bool keep;
 
             try
             {
-                keep = LastingAreaFilter.CanAffect(hits[i].Entry, character);
+                keep = LastingAreaFilterRules.KeepsForCreature(
+                    true, LastingAreaFilter.CanAffect(hits[i].Entry, character));
             }
             catch (Exception e)
             {

@@ -156,6 +156,38 @@ internal static class LastingAreaFilterRules
         return targetCount == 1 ? PositionMover.Target : PositionMover.Unknown;
     }
 
+    /// <summary>
+    ///     The side the game observes an area's targets from (the first argument of CellHelpers.FindOccupantsMatchingSide):
+    ///     Neutral for trap and gadget effects, the caster's side for spells and powers, All when the caster no
+    ///     longer exists.
+    /// </summary>
+    internal static ObservingSide ObservingSideOf(bool isEnvironmentEffect, bool casterFound)
+    {
+        if (isEnvironmentEffect)
+        {
+            return ObservingSide.Neutral;
+        }
+
+        return casterFound ? ObservingSide.Caster : ObservingSide.All;
+    }
+
+    /// <summary>
+    ///     Whether an area found on a hovered creature's cells stays listed: always when no filter applies to that
+    ///     creature, otherwise only when it can affect it. The column lists every area kept for any hovered
+    ///     creature, so on a square shared by an ally and an enemy an area kept for either one is listed.
+    /// </summary>
+    internal static bool KeepsForCreature(bool filtered, bool canAffect)
+    {
+        return !filtered || canAffect;
+    }
+
+    internal enum ObservingSide
+    {
+        Caster,
+        Neutral,
+        All
+    }
+
     internal enum PositionMover
     {
         Caster,

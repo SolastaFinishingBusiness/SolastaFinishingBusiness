@@ -99,6 +99,27 @@ Check("creature picked first: the target", LastingAreaFilterRules.MoverOfPositio
 Check("creature picked first, none yet: unknown",
     LastingAreaFilterRules.MoverOfPosition(true, false, 0) == Mover.Unknown);
 
+// the side an area's targets are observed from
+Check("observing side: a trap or gadget effect is Neutral",
+    LastingAreaFilterRules.ObservingSideOf(true, true) == LastingAreaFilterRules.ObservingSide.Neutral);
+Check("observing side: a spell with its caster is the caster's",
+    LastingAreaFilterRules.ObservingSideOf(false, true) == LastingAreaFilterRules.ObservingSide.Caster);
+Check("observing side: a spell whose caster is gone is All",
+    LastingAreaFilterRules.ObservingSideOf(false, false) == LastingAreaFilterRules.ObservingSide.All);
+
+// a square shared by an ally and an enemy, defaults (enemies filtered, allies not): an ally-only aura that can't
+// affect the enemy is dropped for the enemy but kept for the ally, so the column (the union) lists it
+var allyAuraForEnemy = LastingAreaFilterRules.KeepsForCreature(
+    LastingAreaFilterRules.FiltersCreature(defaults, false), false);
+var allyAuraForAlly = LastingAreaFilterRules.KeepsForCreature(
+    LastingAreaFilterRules.FiltersCreature(defaults, true), true);
+
+Check("shared square: the ally-only aura is dropped for the enemy", !allyAuraForEnemy);
+Check("shared square: the union still lists it", allyAuraForEnemy || allyAuraForAlly);
+Check("enemy alone: the ally-only aura isn't listed", !allyAuraForEnemy);
+Check("allies filtered too: an aura that can affect neither is dropped from the union",
+    !(LastingAreaFilterRules.KeepsForCreature(true, false) || LastingAreaFilterRules.KeepsForCreature(true, false)));
+
 Console.WriteLine(failures == 0 ? "all checks passed" : $"{failures} check(s) failed");
 
 return failures == 0 ? 0 : 1;

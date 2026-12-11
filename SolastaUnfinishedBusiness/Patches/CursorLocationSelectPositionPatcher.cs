@@ -338,6 +338,21 @@ public static class CursorLocationSelectPositionPatcher
         {
             actionResult = CursorDefinitions.CursorActionResult.None;
 
+            return PassesModRule(__instance);
+        }
+
+        /// <summary>
+        ///     Whether a main click now would take the hovered cell: the rule of this prefix, and the valid flag the
+        ///     game's own click needs, which its hover set this frame. Read only; the lasting area panels use it to
+        ///     tell a destination that can be chosen from one that can't.
+        /// </summary>
+        internal static bool AcceptsHoveredCell(CursorLocationSelectPosition cursor)
+        {
+            return cursor.hasValidPosition && cursor.ActionParams != null && PassesModRule(cursor);
+        }
+
+        private static bool PassesModRule(CursorLocationSelectPosition __instance)
+        {
             var sourceDefinition = __instance.ActionParams.RulesetEffect?.SourceDefinition;
 
             //PATCH: Misty Step and Dimension Door into the air (issue #159). The click asks the same rule as the

@@ -143,20 +143,44 @@ internal static class CampaignsContext
         var cursorService = ServiceRepository.GetService<ICursorService>();
 
         ResetCamera();
+        _actorMoveSelection = actionParams;
         cursorService.ActivateCursor<CursorLocationSelectPosition>(actionParams);
 
         var position = int3.zero;
 
-        while (cursorService.CurrentCursor is CursorLocationSelectPosition cursorLocationSelectPosition)
+        try
         {
-            position = cursorLocationSelectPosition.hasValidPosition
-                ? cursorLocationSelectPosition.HoveredLocation
-                : actionParams.ActingCharacter.LocationPosition;
+            while (cursorService.CurrentCursor is CursorLocationSelectPosition cursorLocationSelectPosition)
+            {
+                position = cursorLocationSelectPosition.hasValidPosition
+                    ? cursorLocationSelectPosition.HoveredLocation
+                    : actionParams.ActingCharacter.LocationPosition;
 
-            yield return null;
+                yield return null;
+            }
+        }
+        finally
+        {
+            // also when the coroutine is stopped while the cursor is up
+            if (_actorMoveSelection == actionParams)
+            {
+                _actorMoveSelection = null;
+            }
         }
 
         action.actionParams.Positions.SetRange(position);
+    }
+
+    // the position cursor's parameters while SelectPosition is choosing where the acting character moves
+    private static CharacterActionParams _actorMoveSelection;
+
+    /// <summary>
+    ///     Whether these position cursor parameters are SelectPosition's: every caller moves or teleports the acting
+    ///     character to the chosen cell. Read by the lasting area panels to know whose destination is chosen.
+    /// </summary>
+    internal static bool IsActorMoveSelection(CharacterActionParams actionParams)
+    {
+        return actionParams != null && actionParams == _actorMoveSelection;
     }
 
     internal static void ResetCamera()

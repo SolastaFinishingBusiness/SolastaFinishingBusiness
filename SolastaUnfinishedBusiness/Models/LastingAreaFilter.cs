@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using SolastaUnfinishedBusiness.Api.GameExtensions;
 using SolastaUnfinishedBusiness.Interfaces;
+using SolastaUnfinishedBusiness.Patches;
 using TA;
 using static RuleDefinitions;
 
@@ -91,17 +92,16 @@ internal static class LastingAreaFilter
             }
         }
 
-        var observingSide = Side.All;
+        var isEnvironment = effect is RulesetEffectEnvironment;
+        RulesetActor casterActor = null;
         GameLocationCharacter caster = null;
-
-        if (effect is RulesetEffectEnvironment)
+        var casterFound = !isEnvironment && LastingAreaContext.TryGetCaster(effect, out casterActor, out caster);
+        var observingSide = LastingAreaFilterRules.ObservingSideOf(isEnvironment, casterFound) switch
         {
-            observingSide = Side.Neutral;
-        }
-        else if (LastingAreaContext.TryGetCaster(effect, out var casterActor, out caster))
-        {
-            observingSide = casterActor.Side;
-        }
+            LastingAreaFilterRules.ObservingSide.Neutral => Side.Neutral,
+            LastingAreaFilterRules.ObservingSide.Caster => casterActor!.Side,
+            _ => Side.All
+        };
 
         var isCaster = caster != null && caster == character;
 
@@ -133,6 +133,15 @@ internal static class LastingAreaFilter
             ProbeResult.Clear();
         }
 
+        // a spell's effect stops before any form for a creature immune to that spell
+        // (RulesetEffectSpell.ApplyEffectOnCharacter IL_0000-0025); terrain was counted above
+        if (effect is RulesetEffectSpell spell &&
+            spell.SpellDefinition != null &&
+            character.RulesetActor.IsImmuneToSpell(spell.SpellDefinition))
+        {
+            return false;
+        }
+
         var rulesetCharacter = character.RulesetCharacter;
 
         if (description.TargetFilteringTag != TargetFilteringTag.No &&
@@ -154,8 +163,19 @@ internal static class LastingAreaFilter
                     continue;
                 }
 
-                var selfOnly = form.FormType == EffectForm.EffectFormType.Condition &&
-                               form.ConditionForm is { ApplyToSelf: true } or { ForceOnSelf: true };
+                // the forms the game gives the effect's source instead of the creature in the area: a condition
+                // (ApplyConditionForm IL_0141-0157), temporary hit points (ApplyTemporaryHitPointsForm
+                // IL_0191-01ab) and a light (ApplyLightSourceForm IL_002c-0047), each with ApplyToSelf
+                var selfOnly = form.FormType switch
+                {
+                    EffectForm.EffectFormType.Condition => form.ConditionForm is { ApplyToSelf: true },
+                    EffectForm.EffectFormType.TemporaryHitPoints => form.TemporaryHitPointsForm is
+                    {
+                        ApplyToSelf: true
+                    },
+                    EffectForm.EffectFormType.LightSource => form.LightSourceForm is { ApplyToSelf: true },
+                    _ => false
+                };
 
                 Forms.Add(new LastingAreaFilterRules.FormInfo(false, selfOnly, form.FilterId));
             }
@@ -217,17 +237,21 @@ internal static class LastingAreaFilter
     ///             (LastingAreaFilterRules.FormationIndexAt);
     ///         </item>
     ///         <item>
-    ///             the position cursor of a teleport, or of a power that picks a creature and then where it goes, on a
-    ///             valid cell: the creature moved (LastingAreaFilterRules.MoverOfPosition); summon placement is not a
-    ///             move;
+    ///             the position cursor of a teleport, of a power that picks a creature and then where it goes, or of a
+    ///             move of the acting character (CampaignsContext.SelectPosition), on a cell a click would take
+    ///             (OnClickMainPointer_Patch.AcceptsHoveredCell): the creature moved
+    ///             (LastingAreaFilterRules.MoverOfPosition); summon placement is not a move;
     ///         </item>
     ///         <item>the Levitate cursor on a valid height: its target, at the chosen height.</item>
     ///     </list>
     /// </summary>
     internal static GameLocationCharacter FindMover(CursorLocation cursor, out int3 cell, out bool anyHeight)
     {
+        // The mover would stand on exactly this cell, so the areas are looked up among all the cells of each shape,
+        // as for a creature standing there (LastingAreaContext.CollectForCreature): a destination that isn't a
+        // floor cell (a climbable wall, a cell in the air) is found too.
         cell = cursor.HoveredLocation;
-        anyHeight = cursor.PlanarTargettingMode;
+        anyHeight = true;
 
         switch (cursor)
         {
@@ -274,12 +298,18 @@ internal static class LastingAreaFilter
     {
         var actionParams = cursor.ActionParams;
 
-        if (!cursor.hasValidPosition ||
-            actionParams?.ActingCharacter == null ||
+        if (actionParams?.ActingCharacter == null ||
             cursor.summonedMonster != null ||
-            cursor.summonedProxy != null)
+            cursor.summonedProxy != null ||
+            !CursorLocationSelectPositionPatcher.OnClickMainPointer_Patch.AcceptsHoveredCell(cursor))
         {
             return null;
+        }
+
+        // a move of the acting character chosen through the position cursor (CampaignsContext.SelectPosition)
+        if (CampaignsContext.IsActorMoveSelection(actionParams))
+        {
+            return actionParams.ActingCharacter;
         }
 
         var definition = actionParams.activeEffect switch
