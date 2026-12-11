@@ -181,6 +181,20 @@ public static class GameLocationActionManagerPatcher
         {
             ForcedMovementFallContext.ResultingActionsQueued(__instance, action);
         }
+
+        //PATCH: Misty Step and Dimension Door into the air (issue #159, AirTeleportContext, a setting). The creatures
+        // such a cast sent to air cells are held from falling until here: the cast's whole Execute has run, and the
+        // game's method has done its bookkeeping (the cast's resulting actions queued, the caster's next action
+        // announced but not stepped; UpdateImpl only runs it when its loop goes back, which it does when
+        // newChainStarted is set). The footing checks that were skipped are made now, caster first. A fall that
+        // starts here stops the creature's actions as any fall does, and newChainStarted is set if that put another
+        // chain in the place of the caster's, so the loop advances the chain now running once.
+        [UsedImplicitly]
+        public static void Postfix(
+            GameLocationActionManager __instance, CharacterAction action, ref bool newChainStarted)
+        {
+            AirTeleportContext.AfterActionFinished(__instance, action, ref newChainStarted);
+        }
     }
 
     //PATCH: falls put off until an action's last push or pull (issue #39, ForcedMovementFallContext). The game stops
@@ -209,6 +223,16 @@ public static class GameLocationActionManagerPatcher
         }
     }
 
+    // The game discards its action chains, reaction groups and unstoppable coroutines on unloading a location.
+    // Abandoned actions get no completion callback; waiting conversions resume in the next location.
+    [HarmonyPatch(typeof(GameLocationActionManager), nameof(GameLocationActionManager.UnbindServices))]
+    [UsedImplicitly]
+    public static class UnbindDivinityActions_Patch
+    {
+        [UsedImplicitly]
+        public static void Postfix() => MultiplayerSessionContext.DivinityLocationUnbound();
+    }
+
     //PATCH: falls put off until an action's last push or pull (issues #37 and #39, ForcedMovementFallContext, a
     // setting): a creature whose fall was put off is let go here, once it is at rest and nothing more of its action
     // is to come. UpdateImpl is where the game advances every character's actions, so this follows the same steps on
@@ -222,6 +246,14 @@ public static class GameLocationActionManagerPatcher
         public static void Postfix(GameLocationActionManager __instance)
         {
             ForcedMovementFallContext.AfterActionUpdate(__instance);
+            if (MultiplayerSessionContext.IsOnlineRoom && NetworkingDefinitions.CanUpdate())
+            {
+                MultiplayerSessionContext.ResumeDivinityChanges();
+            }
+
+            //PATCH: Misty Step and Dimension Door into the air (issue #159): lets go the arrivals of a cast that
+            // was dropped without being finished, after the push deferral has made the checks it took over
+            AirTeleportContext.AfterActionUpdate(__instance);
         }
     }
 

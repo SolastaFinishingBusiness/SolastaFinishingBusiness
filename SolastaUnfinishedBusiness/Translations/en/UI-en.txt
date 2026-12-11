@@ -2,6 +2,10 @@ Tutorial/&TutorialActionSwitchingDescription=When you have more than one Main or
 Tutorial/&TutorialActionSwitchingTitle=Multiple Actions
 UI/&Add=Add
 UI/&AdditionalActionSource=Granted by: {0}
+UI/&AirTeleportBlockedBelow=Blocked below after {0}
+UI/&AirTeleportDropHeight=Fall: {0}
+UI/&AirTeleportNoFloor=No ground below
+UI/&AirTeleportTargetGroundOrAir=Ground or air
 UI/&Current Party=Current Party
 UI/&DistanceFormat=Distance: {0}
 UI/&Experimental Preview:=Experimental Preview <i><color=Yellow>[backup save before using]</color></i>:

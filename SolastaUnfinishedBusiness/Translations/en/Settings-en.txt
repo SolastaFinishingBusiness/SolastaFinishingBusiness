@@ -137,6 +137,7 @@ ModUi/&AllowFlightSuspend=Allow temporarily suspending flight from items and spe
 ModUi/&AllowGadgetsAndPropsToBePlacedAnywhere=Enable <color=#1E81B0>CTRL</color> click to bypass any check when placing gadgets or props
 ModUi/&AllowHasteCasting=Allow casting spells with extra action from being Hasted <i><color=#F0DAA0>[you are still limited to 1 main action spell per round]</color></i>
 ModUi/&AllowHornsOnAllRaces=Allow horns on all races <i><color=#F0DAA0>[results might look terrible depending on race, head and horn]</color></i>
+ModUi/&AllowMistyStepAndDimensionDoorIntoAir=Allow <color=#D89555>%Spell/&MistyStepTitle%</color> and <color=#D89555>%Spell/&DimensionDoorTitle%</color> to teleport into the air <i><color=#F0DAA0>[aim with the game's height targeting; a creature that can't fly or levitate falls once the spell has finished and can take falling damage, or die if there is no ground below; a creature brought along by Dimension Door appears next to you]</color></i>
 ModUi/&AllowMoreRealStateOnRestPanel=Allow more real state on rest panel <i><color=#F0DAA0>[hide after rest actions on before panel and recovery features on after panel]</color></i>
 ModUi/&AllowStackedMaterialComponent=Allow stacked material component <i><color=#F0DAA0>[e.g. 2x500gp diamond is equivalent to 1000gp diamond]</color></i>
 ModUi/&AllowTargetingSelectionWhenCastingChainLightningSpell=Allow target selection when casting the <color=#D89555>Chain Lightning</color> spell
@@ -649,6 +650,8 @@ ModUi/&LogPerception=Perception <i><color=#F0DAA0>[perception requests and rolls
 ModUi/&LogAiMoves=AI moves <i><color=#F0DAA0>[multiplayer: where each AI-controlled character moves or targets cells, and the stopping cell it chooses; at most 200 lines per battle]</color></i>
 ModUi/&LogEncounterPopup=Travel encounter popup <i><color=#F0DAA0>[when it opens, closes and is clicked, and loads, exits or disconnects while it's open]</color></i>
 ModUi/&LogForcedMovement=Forced movement through areas <i><color=#F0DAA0>[each push or pull of more than one cell: the cells it goes through, the areas the creature is in at each one and its hit points before and after; at most 300 lines per launch]</color></i>
+ModUi/&MultiplayerFailNextSettingsPublish=Refuse the next settings publish <i><color=#F0DAA0>(host, once; development test)</color></i>
+ModUi/&LogAreaTurnLimit=Area effects once per turn <i><color=#F0DAA0>[each time a limited area effect applies to a creature in battle: the effect, the creature, the trigger, the turn, and whether it was allowed or suppressed; at most 400 lines per launch]</color></i>
 ModUi/&MultiplayerMenu=Multiplayer
 ModUi/&MultiplayerDescription=Fixes and changes for multiplayer. Every player must use the same mod build and the same settings, as the game runs the same simulation on every computer.
 ModUi/&MultiplayerAlwaysOnFixes=<color=#F0DAA0>Always applied:</color> Wild Magic random target uses the synced dice, the SHIFT choice of warlock or regular slots is sent to every computer with the cast, reaction or conversion, reaction timestamps are not stored in multiplayer, each hero gets one role per conversation, a hero never says two lines in a row for different roles, and heroes 5 and 6 get their own cutscene placement.

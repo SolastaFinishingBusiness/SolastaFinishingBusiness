@@ -59,6 +59,10 @@ public static class CharacterActionMagicEffectPatcher
             //BEGIN PATCH
             var source = rulesetActiveEffect.SourceDefinition;
             var modifyTeleportEffectBehavior = source.GetFirstSubFeatureOfType<IModifyTeleportEffectBehavior>();
+
+            //PATCH: Misty Step and Dimension Door into the air (issue #159, AirTeleportContext, a setting). Asked
+            // once, before any wait: the answer decides which code places a creature brought along.
+            var isAirTeleport = AirTeleportContext.IsAirCast(actionMagicEffect, positions, service);
             //END PATCH
 
             if (effectDescription.InviteOptionalAlly &&
@@ -119,7 +123,21 @@ public static class CharacterActionMagicEffectPatcher
                     }
                 }
 
-                foreach (var target in actionMagicEffect.ActionParams.TargetCharacters)
+                // For an air destination no place is looked for here: the creature's cell came with the action as
+                // its second position, and AirTeleportContext.BeforeApply checks it again when the effect is
+                // applied. (This search needs ground, and reads a list of destinations shared with any other
+                // search running now.)
+                //
+                // When the cast is not an air one after all (the destination has ground now, or the setting was
+                // switched off after aiming), the cell that was sent for the creature is taken out first: the
+                // search below adds one position per creature, and with the sent cell still in the list there
+                // would be one position more than creatures, which the loop applying the effect can't pair up.
+                if (!isAirTeleport)
+                {
+                    AirTeleportContext.DropSentAllyCells(actionMagicEffect, positions);
+                }
+
+                foreach (var target in isAirTeleport ? [] : actionMagicEffect.ActionParams.TargetCharacters)
                 {
                     var coroutine = new Coroutine();
                     var locationPosition = target.LocationPosition;
@@ -271,12 +289,22 @@ public static class CharacterActionMagicEffectPatcher
 
             actionMagicEffect.ForceApplyConditionOrLightOnSelf();
 
+            //PATCH: Misty Step and Dimension Door into the air (issue #159, AirTeleportContext, a setting). The
+            // cells are settled here from the current state (a creature brought along may get another cell), and
+            // the creatures about to arrive are held from falling until the cast is over. Spell immunity is judged
+            // there for the caster and the creature together, from where the caster stands before it moves; the
+            // game's own test below would judge the creature's cell from the caster's new cell and could move one
+            // of the two without the other.
+            var skipAirTeleport = isAirTeleport && AirTeleportContext.BeforeApply(actionMagicEffect, service);
+
             for (var index = 0; index < actionMagicEffect.ActionParams.Positions.Count; ++index)
             {
                 var position = actionMagicEffect.ActionParams.Positions[index];
 
-                if (actionMagicEffect.IsPositionAffectedBySpellImmunity(position,
-                        actionMagicEffect.ActingCharacter.LocationPosition))
+                if (isAirTeleport
+                        ? skipAirTeleport
+                        : actionMagicEffect.IsPositionAffectedBySpellImmunity(position,
+                            actionMagicEffect.ActingCharacter.LocationPosition))
                 {
                     continue;
                 }
@@ -420,6 +448,13 @@ public static class CharacterActionMagicEffectPatcher
             var rulesetEffect = actionParams.RulesetEffect;
             var effectDescription = rulesetEffect.EffectDescription;
             var targets = actionParams.TargetCharacters;
+
+            if (AirTeleportContext.RefusesAirDestination(__instance))
+            {
+                actionParams.ReactionValidated = false;
+                FailUnpaidInvocation(__instance, rulesetEffect);
+                yield break;
+            }
 
             //PATCH: a cast paid by an explicit pact slot choice (PactChoiceContext) marks its effect on every computer
             PactChoiceContext.MarkCast(actionParams);

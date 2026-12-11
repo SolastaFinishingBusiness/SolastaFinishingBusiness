@@ -165,6 +165,8 @@ internal static partial class SpellBuilders
                             .Build())
                     .SetParticleEffectParameters(BladeBarrierWallLine)
                     .Build())
+            // once per turn for the damage, shared by entering and by starting a turn inside; it has no saving throw
+            .AddCustomSubFeatures(AreaTurnLimit.Create(AreaTurnLimit.Mode.EntryOrTurnStart))
             .AddToDB();
 
         return spell;
@@ -815,6 +817,10 @@ internal static partial class SpellBuilders
                             .SetSummonEffectProxyForm(ProxyPetalStorm)
                             .Build())
                     .Build())
+            // Once per turn for the save and the damage, shared by entering and by starting a turn inside (the
+            // activation at the cast is not counted). The obscurement comes back on every entry.
+            .AddCustomSubFeatures(
+                AreaTurnLimit.Create(AreaTurnLimit.Mode.EntryOrTurnStart, AreaTurnLimit.IsTargetCondition))
             .AddToDB();
 
         return spell;

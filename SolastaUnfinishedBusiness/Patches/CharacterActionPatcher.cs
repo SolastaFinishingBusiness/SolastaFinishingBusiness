@@ -150,6 +150,8 @@ public static class CharacterActionPatcher
             // noted by Execute_FallGroups_Patch below.
             ForcedMovementFallContext.ActionStarting(__instance);
             SpectralWeaponContext.MovementStarting(__instance);
+            MultiplayerSessionContext.DivinityActionStarted(__instance);
+            AirTeleportContext.CaptureCastRule(__instance);
             ForcedMovementContext.CapturePushRule(__instance);
 
             //BUGFIX: vanilla always consume a main action on battle surprise phase even if a bonus power or spell

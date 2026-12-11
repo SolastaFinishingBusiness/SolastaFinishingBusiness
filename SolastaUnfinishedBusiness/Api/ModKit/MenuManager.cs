@@ -86,7 +86,13 @@ internal sealed class MenuManager : INotifyPropertyChanged
         _bottomPages.Sort(Comparison);
 
         modEntry.OnGUI += OnGUI;
-        modEntry.OnHideGUI += _ => UI.EndSearch();
+        modEntry.OnHideGUI += _ =>
+        {
+            UI.EndSearch();
+            // Hiding the window doesn't save the settings (Unity Mod Manager saves from its Save button and on
+            // exit), so a multiplayer host shares its Channel Divinity options with the room here.
+            MultiplayerSessionContext.ModMenuHidden();
+        };
 
         return;
 

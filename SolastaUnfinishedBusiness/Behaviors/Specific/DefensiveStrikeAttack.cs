@@ -108,8 +108,19 @@ internal static class DefensiveStrikeAttack
 
         void ReactionValidated()
         {
+            // The Paladin's pool is worked out again and its remaining uses checked again: the Channel Divinity
+            // rules can have changed between the prompt and the answer, and then the pool chosen above may no
+            // longer be the Paladin's, or may have no use left. Without a use the reaction does nothing.
+            var poolNow = Tabletop2024Context.GetChannelDivinityPool(
+                unitCharacter, DatabaseHelper.CharacterClassDefinitions.Paladin);
+
+            if (Tabletop2024Context.GetChannelDivinityRemaining(unitCharacter, poolNow) <= 0)
+            {
+                return;
+            }
+
             //spend resources
-            Tabletop2024Context.SpendChannelDivinity(unitCharacter, pool);
+            Tabletop2024Context.SpendChannelDivinity(unitCharacter, poolNow);
 
             //create attack mode copy so we won't affect real one
             var attackMode = RulesetAttackMode.AttackModesPool.Get();

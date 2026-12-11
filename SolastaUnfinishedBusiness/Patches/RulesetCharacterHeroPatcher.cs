@@ -1564,6 +1564,11 @@ public static class RulesetCharacterHeroPatcher
                 return;
             }
 
+            //PATCH: the hero's Channel Divinity counts are converted from the rules it was saved under to the rules
+            // in force (a save without the counts takes them from its old pool conditions). Every computer loading
+            // the save does the same; an online client waits for the host's settings.
+            Tabletop2024Context.LoadChannelDivinityCounts(__instance);
+
             // Reconcile the pool before missing-power repair enumerates the hero's active features. False on an
             // online client that hasn't applied the host's settings yet: the hero then keeps every power as loaded
             // until SpellPointsContext.ResolvePending works it out and runs the repair.
@@ -1613,6 +1618,8 @@ public static class RulesetCharacterHeroPatcher
             PatientDefenseSaveContext.SerializeMarker(__instance, serializer);
             // after the marker: a hero's choice of casting system, always written
             SpellPointsContext.SerializeChoice(__instance, serializer);
+            // last: the spent counts of the hero's 2024 Channel Divinity pools and the rules they follow
+            Tabletop2024Context.SerializeChannelDivinityCounts(__instance, serializer);
         }
     }
 

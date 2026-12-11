@@ -569,6 +569,24 @@ internal static class RulesDisplay
         {
             Main.Settings.DeferFallDuringEldritchBlastMoves = toggle;
         }
+        // Misty Step and Dimension Door may pick cells in the air (issue #159). Read live by the aiming cursors and
+        // by the cast (AirTeleportContext): no restart, no switch function.
+        toggle = Main.Settings.AllowMistyStepAndDimensionDoorIntoAir;
+        if (UI.Toggle(Gui.Localize("ModUi/&AllowMistyStepAndDimensionDoorIntoAir"), ref toggle, UI.AutoWidth()))
+        {
+            Main.Settings.AllowMistyStepAndDimensionDoorIntoAir = toggle;
+        }
+
+#if FB_DEVELOPMENT
+        // development builds only: when Dimension Door left two creatures on one cell, the cell the second one is
+        // moved to is one it falls from, if there is one, so that a fall starts inside that move (a test fixture)
+        toggle = AirTeleportContext.DevSeparationIgnoresFooting;
+        if (UI.Toggle("Dev: part creatures left on one cell by Dimension Door onto a cell with no footing",
+                ref toggle, UI.AutoWidth()))
+        {
+            AirTeleportContext.DevSeparationIgnoresFooting = toggle;
+        }
+#endif
 
         toggle = Main.Settings.FullyControlConjurations;
         if (UI.Toggle(Gui.Localize("ModUi/&FullyControlConjurations"), ref toggle, UI.AutoWidth()))

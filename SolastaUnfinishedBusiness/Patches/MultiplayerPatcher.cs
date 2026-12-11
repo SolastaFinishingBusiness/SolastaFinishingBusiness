@@ -73,6 +73,14 @@ public static class MultiplayerPatcher
         }
     }
 
+    [HarmonyPatch(typeof(NetworkingManager), nameof(NetworkingManager.ResetTick))]
+    [UsedImplicitly]
+    public static class ResetDivinityTick_Patch
+    {
+        [UsedImplicitly]
+        public static void Postfix(NetworkingManager __instance) => MultiplayerSessionContext.DivinityTickReset(__instance);
+    }
+
     //PATCH: sends the SHIFT key state with cast commands (MULTIPLAYER)
     [HarmonyPatch(typeof(CharacterActionParams), nameof(CharacterActionParams.SerializeElements))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
@@ -194,6 +202,8 @@ public static class MultiplayerPatcher
         {
             return !MultiplayerSessionContext.TryHandleCastingMode(classDefinitionName, ref __result) &&
                    !MultiplayerSessionContext.TryHandleSpectralMovementRule(classDefinitionName, ref __result) &&
+                   !MultiplayerSessionContext.TryHandleDivinityCommand(classDefinitionName, ref __result) &&
+                   !MultiplayerSessionContext.TryHandleAirTeleportRule(classDefinitionName, ref __result) &&
                    !MultiplayerSessionContext.TryHandleCeilingSlide(classDefinitionName, ref __result) &&
                    !MultiplayerSessionContext.TryHandleLevelOneCasting(classDefinitionName, ref __result) &&
                    !LevelDownContext.TryHandleLevelDownCommand(__instance, heroGuid, classDefinitionName, ref __result) &&

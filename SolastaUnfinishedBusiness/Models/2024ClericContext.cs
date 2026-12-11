@@ -439,7 +439,7 @@ public static partial class Tabletop2024Context
         Cleric.FeatureUnlocks
             .RemoveAll(x => x.FeatureDefinition == PowerClericDivineSpark);
 
-        if (Main.Settings.EnableClericChannelDivinity2024)
+        if (MultiplayerSessionContext.DivinityRules.Cleric)
         {
             Cleric.FeatureUnlocks.Add(new FeatureUnlockByLevel(PowerClericDivineSpark, 2));
             AttributeModifierClericChannelDivinity.modifierValue = 2;

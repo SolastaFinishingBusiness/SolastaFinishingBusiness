@@ -67,6 +67,15 @@ public static class CursorLocationSelectTargetPatcher
                 __result = filterTargetingMagicEffect.IsValid(__instance, target);
             }
 
+            //PATCH: Dimension Door into the air (issue #159, AirTeleportContext, a setting): a creature with no
+            // cell next to an air destination can't be brought along. The mod's click asks this filter (through
+            // IsValidMagicTarget) before it selects anything, so such a creature is refused with nothing changed.
+            if (__result && !AirTeleportContext.AllyHasCell(__instance, target, out var failure))
+            {
+                __instance.actionModifier.FailureFlags.Add(failure);
+                __result = false;
+            }
+
 #if false
             //TODO: need to review below. sounds fishy
             //PATCH: supports Find Familiar specific case for any caster as spell can be granted to other classes
@@ -528,6 +537,16 @@ public static class CursorLocationSelectTargetPatcher
                                 return false;
                             }
 
+                            //PATCH: Dimension Door into the air (issue #159): the filter has just passed in this
+                            // frame, so this only catches a cell lost in between; the selection made above is
+                            // undone and the cursor stays up
+                            if (AirTeleportContext.RefusesProceed(__instance))
+                            {
+                                actionResult = CursorDefinitions.CursorActionResult.None;
+
+                                return false;
+                            }
+
                             Gui.GuiService.GetScreen<CursorCaptionScreen>().ProceedCb();
                         }
                         else
@@ -558,6 +577,22 @@ public static class CursorLocationSelectTargetPatcher
             }
 
             return false;
+        }
+    }
+
+    //PATCH: Dimension Door into the air (issue #159, AirTeleportContext, a setting). ProcessAction clones the
+    // action's parameters and sends them. For an air destination with a creature chosen, the creature's cell is
+    // added first as the action's second position, so every computer casts with the same pair. Never refuses: a
+    // refusal belongs before this method is called (AirTeleportContext.RefusesProceed).
+    [HarmonyPatch(typeof(CursorLocationSelectTarget), nameof(CursorLocationSelectTarget.ProcessAction))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class ProcessAction_Patch
+    {
+        [UsedImplicitly]
+        public static void Prefix(CursorLocationSelectTarget __instance)
+        {
+            AirTeleportContext.BeforeProcessAction(__instance);
         }
     }
 

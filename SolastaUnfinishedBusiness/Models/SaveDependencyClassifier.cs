@@ -213,6 +213,12 @@ internal sealed partial class SaveDependencyClassifier(byte[] bytes, Action<stri
             // Marks a Monk whose stock Patient Defense grant is saved under the game's own name; the game skips the
             // element on load, so it is no dependency either way.
             case ("RulesetCharacterHero", "E", "FbMonkPatientDefenseClassGrant"): return "bool";
+            // The rules a hero's Channel Divinity counts follow and the spent counts of its 2024 pools: four 4-byte
+            // numbers the game skips on load, so they are no dependency.
+            case ("RulesetCharacterHero", "E", "FbChannelDivinityRulesPaladin"): return "4";
+            case ("RulesetCharacterHero", "E", "FbChannelDivinityRulesCleric"): return "4";
+            case ("RulesetCharacterHero", "E", "FbChannelDivinityUsedPaladin"): return "4";
+            case ("RulesetCharacterHero", "E", "FbChannelDivinityUsedCleric"): return "4";
             case ("$", "E", "GameLocation"): return "GameLocation";
             case ("$", "E", "Session"): case ("$", "E", "Game"): case ("$", "E", "GameSaveDescriptor"): return field;
             case ("GameLocationManager", "A", "GameLocationsData"): return "cache";
@@ -235,6 +241,19 @@ internal sealed partial class SaveDependencyClassifier(byte[] bytes, Action<stri
                 return "D:@FeatureDefinitionRegeneration:4";
             }
             if (current == "RulesetCharacter" && kind == "E" && field == "MorphotypeElements") { return "D:text:@MorphotypeElementDefinition"; }
+            // The mod's record of which creatures an area effect already applied its payload to in the current
+            // combat turn (AreaTurnLimitRecord): the round, the turn owner's guid and two lists of creature guids,
+            // written after a spell's or power's own elements. The game skips them on load, so they are no dependency.
+            if (kind == "E" && current is "RulesetEffectSpell" or "RulesetEffectPower")
+            {
+                switch (field)
+                {
+                    case AreaTurnLimitRecord.RoundElement: return "4";
+                    case AreaTurnLimitRecord.OwnerElement: return "8";
+                    case AreaTurnLimitRecord.SharedElement:
+                    case AreaTurnLimitRecord.EntriesElement: return "L:8";
+                }
+            }
             // Effect names the game looks up by name in its databases. Each is matched against every database.
             // An effect proxy's name is always its source definition's (spells, then features, are searched when it
             // is used), so a name in no database makes the save unknown; the other two may hold other text, which
