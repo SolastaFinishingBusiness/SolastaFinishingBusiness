@@ -1,6 +1,7 @@
 ﻿using System.Diagnostics.CodeAnalysis;
 using HarmonyLib;
 using JetBrains.Annotations;
+using SolastaUnfinishedBusiness.CustomUI;
 using SolastaUnfinishedBusiness.Models;
 using UnityEngine;
 
@@ -63,6 +64,11 @@ public static class GraphicsCharacterPatcher
         [UsedImplicitly]
         public static void Postfix(GraphicsCharacter __instance, ref float __result)
         {
+            //PATCH: sizes some lasting areas' proxy visuals to their real areas (ScaleLastingAreaVisuals). The world
+            // bind calls this once the proxy's model is parented and its collider found (WorldLocationCharacter
+            // BindAsync IL_052f), so the model scale the visual's layers are drawn at is set here.
+            LastingAreaVisuals.OnResetScale(__instance);
+
             //PATCH: Allows custom races with different scales
             if (__instance.RulesetCharacter is not RulesetCharacterHero rulesetCharacterHero ||
                 !RacesContext.RaceScaleMap.TryGetValue(rulesetCharacterHero.RaceDefinition, out var scale))

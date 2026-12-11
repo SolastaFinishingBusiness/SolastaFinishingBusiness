@@ -73,7 +73,8 @@ public static class RulesetEffectSpellPatcher
                 new CodeInstruction(OpCodes.Call, myComputeAdditionalDiceBySlotDeltaMethod));
         }
 
-        private static int MyComputeAdditionalDiceBySlotDelta(
+        // internal: the lasting area tooltip shows the dice count this gives (LastingAreaRows)
+        internal static int MyComputeAdditionalDiceBySlotDelta(
             EffectAdvancement effectAdvancement,
             int delta,
             RulesetEffectSpell rulesetEffectSpell)

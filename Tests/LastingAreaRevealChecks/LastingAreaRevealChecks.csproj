@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- the game's serializer is a .NET Framework assembly, so the checks run on the framework the mod targets -->
+    <TargetFramework>net481</TargetFramework>
+    <LangVersion>13</LangVersion>
+    <Nullable>disable</Nullable>
+    <!-- the game's assemblies, as the mod's own build takes them -->
+    <SolastaManaged Condition="'$(SolastaManaged)' == ''">$(MSBuildThisFileDirectory)../../SolastaFiles/Solasta_Data/Managed</SolastaManaged>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../SolastaUnfinishedBusiness/Models/LastingAreaRevealRecord.cs" Link="LastingAreaRevealRecord.cs" />
+    <Compile Include="../../SolastaUnfinishedBusiness/Models/SaveDependencyClassifier.cs" Link="SaveDependencyClassifier.cs" />
+    <Compile Include="../../SolastaUnfinishedBusiness/Models/SaveDependencyLayouts.cs" Link="SaveDependencyLayouts.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <Reference Include="Assembly-CSharp">
+      <HintPath>$(SolastaManaged)/Assembly-CSharp.dll</HintPath>
+    </Reference>
+    <Reference Include="Assembly-CSharp-firstpass">
+      <HintPath>$(SolastaManaged)/Assembly-CSharp-firstpass.dll</HintPath>
+    </Reference>
+    <Reference Include="UnityEngine">
+      <HintPath>$(SolastaManaged)/UnityEngine.dll</HintPath>
+    </Reference>
+    <Reference Include="UnityEngine.CoreModule">
+      <HintPath>$(SolastaManaged)/UnityEngine.CoreModule.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+</Project>

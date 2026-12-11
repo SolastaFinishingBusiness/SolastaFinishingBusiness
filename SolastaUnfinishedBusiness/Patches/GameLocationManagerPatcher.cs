@@ -131,6 +131,9 @@ public static class GameLocationManagerPatcher
             //PATCH: Dungeon Maker campaign commands: take up what the campaign's variables ask for in this location
             DungeonMakerCommandsContext.OnLocationReady();
 
+            //PATCH: lasting area tooltip and fill: the location's effects can be read from here on
+            LastingAreaContext.OnLocationReady();
+
             //PATCH: HideExitsAndTeleportersGizmosIfNotDiscovered
             if (!Main.Settings.HideExitsAndTeleportersGizmosIfNotDiscovered || Gui.GameLocation.UserLocation == null)
             {
@@ -143,6 +146,35 @@ public static class GameLocationManagerPatcher
             {
                 CampaignsContext.SetTeleporterGadgetActiveAnimation(worldGadget);
             }
+        }
+    }
+
+    [HarmonyPatch(typeof(GameLocationManager), nameof(GameLocationManager.UnloadLocationAsync))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class UnloadLocationAsync_Patch
+    {
+        //PATCH: lasting area tooltip and fill: stop reading the location's effects and destroy the fill's particle
+        // objects before the location's own objects go. The prefix runs when the unloading coroutine is created,
+        // which is when the unloading starts.
+        [UsedImplicitly]
+        public static void Prefix()
+        {
+            LastingAreaContext.OnLocationUnloading();
+        }
+    }
+
+    //PATCH: keeps the lasting area panels' reveal record in the save, after the location manager's own elements,
+    //where the game without the mod skips it (LastingAreaRevealRecord.Serialize)
+    [HarmonyPatch(typeof(GameLocationManager), nameof(GameLocationManager.SerializeElements))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class SerializeElements_Patch
+    {
+        [UsedImplicitly]
+        public static void Postfix(GameLocationManager __instance, IElementsSerializer serializer)
+        {
+            LastingAreaReveals.SerializeRecord(__instance, serializer);
         }
     }
 

@@ -421,6 +421,18 @@ internal static class CampaignsDisplay
             Main.Settings.ShowMotionFormPreview = toggle;
         }
 
+        toggle = Main.Settings.ShowLastingAreaNotice;
+        if (UI.Toggle(Gui.Localize("ModUi/&ShowLastingAreaNotice"), ref toggle, UI.AutoWidth()))
+        {
+            Main.Settings.ShowLastingAreaNotice = toggle;
+        }
+
+        toggle = Main.Settings.ScaleLastingAreaVisuals;
+        if (UI.Toggle(Gui.Localize("ModUi/&ScaleLastingAreaVisuals"), ref toggle, UI.AutoWidth()))
+        {
+            Main.Settings.ScaleLastingAreaVisuals = toggle;
+        }
+
         UI.Label();
 
         var color = CampaignsContext.HighContrastColorStrings[Main.Settings.HighContrastTargetingAoeSelectedColor];

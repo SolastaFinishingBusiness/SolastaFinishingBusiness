@@ -406,6 +406,8 @@
     <OutlineGridWidthSpeed>100</OutlineGridWidthSpeed>
     <EnableDistanceOnTooltip>false</EnableDistanceOnTooltip>
     <ShowMotionFormPreview>false</ShowMotionFormPreview>
+    <ShowLastingAreaNotice>true</ShowLastingAreaNotice>
+    <ScaleLastingAreaVisuals>true</ScaleLastingAreaVisuals>
     <HighContrastTargetingAoeSelectedColor>0</HighContrastTargetingAoeSelectedColor>
     <HighContrastTargetingSingleSelectedColor>0</HighContrastTargetingSingleSelectedColor>
     <FormationGridSelectedSet>0</FormationGridSelectedSet>

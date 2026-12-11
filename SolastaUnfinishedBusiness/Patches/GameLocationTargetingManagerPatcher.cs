@@ -1,5 +1,7 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
 using HarmonyLib;
@@ -160,6 +162,63 @@ public static class GameLocationTargetingManagerPatcher
                 __instance.affectedCharacterColor =
                     CampaignsContext.HighContrastColors[Main.Settings.HighContrastTargetingAoeSelectedColor];
             }
+        }
+    }
+
+    /// <summary>
+    ///     Counts how deep the game is inside its area targeting calls, for the lasting area display
+    ///     (LastingAreaContext.GameTargetingDepth). The two overloads that reach ComputeTargetsInBox work on fields of
+    ///     the manager, not on locals: origin, direction, extremity, the geometric parameters, shape, range and
+    ///     target type, the emissive border and its parameter, magnetic targeting, target size, bounds, the
+    ///     preFiltered list and compareCenter; RuleDefinitions.IsPositionImmuneToSpell, used right after them, has
+    ///     static proxy lists of its own.
+    ///     <para>
+    ///         Those values also outlast a call, and the box overload reads two of them without writing them first:
+    ///         it passes on the origin and direction fields, and ComputeTargetsInBox sorts the creatures it found by
+    ///         their distance from the origin field. The display therefore puts every one of these values back after
+    ///         each of its queries (LastingAreaContext.TargetingState), so a completed query leaves the manager as the
+    ///         game's own last call left it. Putting values back is only right when no game call is under way, as it
+    ///         would otherwise undo what that call wrote: the display's queries run from LateUpdate, outside these
+    ///         calls, and this count makes that a checked condition instead of an assumption.
+    ///     </para>
+    ///     <para>
+    ///         The third overload (occupants of a box) touches none of those fields and is not counted.
+    ///     </para>
+    /// </summary>
+    [HarmonyPatch]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class LastingAreaTargetingDepth_Patch
+    {
+        // the two are explicit interface implementations, told apart by their parameter counts: 17 for the shape
+        // given by origin and direction, 12 for a box; the occupants-only overload has 3
+        [UsedImplicitly]
+        public static IEnumerable<MethodBase> TargetMethods()
+        {
+            return AccessTools.GetDeclaredMethods(typeof(GameLocationTargetingManager))
+                .Where(method =>
+                    method.Name.EndsWith(nameof(IGameLocationTargetingService.ComputeTargetsOfAreaOfEffect)) &&
+                    method.GetParameters().Length is 12 or 17);
+        }
+
+        // __state tells the finalizer that this prefix really ran, so the count can't go down without having gone up
+        [UsedImplicitly]
+        public static void Prefix(out bool __state)
+        {
+            LastingAreaContext.GameTargetingDepth++;
+            __state = true;
+        }
+
+        // a finalizer rather than a postfix, so a call that throws still lowers the count
+        [UsedImplicitly]
+        public static Exception Finalizer(Exception __exception, bool __state)
+        {
+            if (__state && LastingAreaContext.GameTargetingDepth > 0)
+            {
+                LastingAreaContext.GameTargetingDepth--;
+            }
+
+            return __exception;
         }
     }
 }

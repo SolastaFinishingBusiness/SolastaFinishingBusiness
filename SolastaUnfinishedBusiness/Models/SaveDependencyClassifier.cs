@@ -236,6 +236,18 @@ internal sealed partial class SaveDependencyClassifier(byte[] bytes, Action<stri
         while (current != null)
         {
             if (kind == "A" && field == current + ".Version") { return "4"; }
+            // The mod's record of whose lasting areas have shown their save DC through a roll
+            // (LastingAreaRevealRecord): creature guids, location and gadget names, effect guids, written after the
+            // location manager's own elements. The game skips them on load, so they are no dependency.
+            if (kind == "E" && current == "GameLocationManager")
+            {
+                switch (field)
+                {
+                    case LastingAreaRevealRecord.CastersElement:
+                    case LastingAreaRevealRecord.EffectsElement: return "L:8";
+                    case LastingAreaRevealRecord.GadgetsElement: return "L:text";
+                }
+            }
             if (current == "RulesetCharacter" && kind == "E" && field == "RegenerationLapseByRegenerationFeatureName")
             {
                 return "D:@FeatureDefinitionRegeneration:4";

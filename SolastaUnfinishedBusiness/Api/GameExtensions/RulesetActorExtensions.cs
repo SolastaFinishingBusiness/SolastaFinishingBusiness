@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using JetBrains.Annotations;
 using SolastaUnfinishedBusiness.Interfaces;
+using SolastaUnfinishedBusiness.Models;
 using SolastaUnfinishedBusiness.Subclasses;
 using static RuleDefinitions;
 
@@ -126,6 +127,11 @@ internal static class RulesetActorExtensions
         var saveRoll = rulesetActorTarget.RollDie(
             DieType.D20, RollContext.SavingThrow, false, ComputeAdvantage(advantageTrends),
             out var firstRoll, out var secondRoll);
+
+        //PATCH: this is where the mod rolls a saving throw; the lasting area panels learn of it here, only once the
+        //die has been rolled (so a hook above that throws leaves nothing recorded); the observer catches and logs its
+        //own failures, so it can't stop the rest of the roll
+        LastingAreaReveals.OnSaveRolled(rulesetActorTarget);
 
         var totalRoll = saveRoll + saveBonus + rollModifier;
         outcomeDelta = totalRoll - saveDC;

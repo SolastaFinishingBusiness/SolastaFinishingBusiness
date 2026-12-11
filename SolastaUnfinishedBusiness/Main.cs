@@ -246,18 +246,57 @@ internal static class Main
     // it and shows those orders without changing the campaign.
     private const string RemovedAssetSortingSetting = "EnableSortingDungeonMakerAssets";
 
-    // Carries a removed setting found on in a settings file over to the settings that replace it. It is read from the
-    // file's XML rather than through a Settings property, so XmlSerializer never writes it back and
-    // AddMissingSettingsToFile never counts it as missing.
+    // Carries a removed or renamed setting found in a settings file over to the settings that replace it. It is read
+    // from the file's XML rather than through a Settings property, so XmlSerializer never writes it back and
+    // AddMissingSettingsToFile never counts it as missing. Used for Settings.xml at startup and for a saved settings
+    // file when it is loaded.
+    // For a renamed setting: the new name takes the old element's value.
     // For the asset sorting: the list bar's categories in title order and its sort by name, the order the palettes
     // had (one choice for the palettes and the campaign editor; the campaign editor's lists are then shown by name,
     // and those the old setting sorted by title keep that order in the campaign itself). True when it changed
     // something.
     private static bool CarryOverRemovedSettings(XmlDocument document, Settings settings)
     {
+        if (settings == null)
+        {
+            return false;
+        }
+
+        var renamed = CarryOverRenamedSettings(document, settings);
+
+        return CarryOverAssetSorting(document, settings) || renamed;
+    }
+
+    // A renamed boolean setting (Models/RenamedSettings) keeps the value its old element had in the file, so an
+    // explicit choice made under the old name survives the rename. True when a value was carried over.
+    private static bool CarryOverRenamedSettings(XmlDocument document, Settings settings)
+    {
+        var changed = false;
+
+        foreach (var (name, value) in RenamedSettings.Find(document))
+        {
+            var property = typeof(Settings).GetProperty(name, BindingFlags.Public | BindingFlags.Instance);
+
+            if (property?.PropertyType != typeof(bool) || !property.CanWrite)
+            {
+                Error($"renamed setting {name} is not a boolean setting; its old value was not carried over");
+
+                continue;
+            }
+
+            property.SetValue(settings, value);
+            changed = true;
+            Info($"renamed setting carried over: {name} = {value}");
+        }
+
+        return changed;
+    }
+
+    private static bool CarryOverAssetSorting(XmlDocument document, Settings settings)
+    {
         var element = document?.DocumentElement?[RemovedAssetSortingSetting];
 
-        if (settings == null || element == null)
+        if (element == null)
         {
             return false;
         }
