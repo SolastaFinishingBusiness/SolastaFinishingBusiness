@@ -3,8 +3,6 @@ using System.Collections.Generic;
 using SolastaUnfinishedBusiness.Api;
 using SolastaUnfinishedBusiness.Models;
 using UnityEngine;
-using UnityEngine.AddressableAssets;
-using UnityEngine.ResourceManagement.AsyncOperations;
 using static RuleDefinitions;
 using Object = UnityEngine.Object;
 
@@ -14,47 +12,16 @@ namespace SolastaUnfinishedBusiness.CustomUI;
 ///     Brings the visuals of some lasting areas to the size of the area the rules use (ScaleLastingAreaVisuals).
 ///     Display only: no rules value, roll, save or network message depends on anything here, and every computer
 ///     works it out from its own copy of the effect.
-///     <list type="bullet">
-///         <item>
-///             Effect proxies whose visual is a fixed size whatever the area (<see cref="SizeProfiles" />): one or more
-///             named particle layers of that proxy instance get a new start size, so the layer's world radius equals
-///             the area's radius. Applied when the proxy's model is bound to the world (GraphicsCharacter.ResetScale,
-///             which sets the model's scale the layers' sizes are multiplied by), and checked again twice a second.
-///         </item>
-///         <item>
-///             Reverse Gravity, which has no area visual of its own: a copy of Moonbeam's column, widened to the
-///             cylinder's radius and height, recoloured, half as opaque, with its moving parts reversed so they rise.
-///             One copy per area, made from the area's own effect and removed when the area ends or the location
-///             unloads.
-///         </item>
-///     </list>
+///     Effect proxies whose visual is a fixed size whatever the area (<see cref="SizeProfiles" />): one or more named
+///     particle layers of that proxy instance get a new start size, so the layer's world radius equals the area's
+///     radius. Applied when the proxy's model is bound to the world (GraphicsCharacter.ResetScale, which sets the
+///     model's scale the layers' sizes are multiplied by), and checked again twice a second.
 ///     Every change is absolute, worked out from the values saved before the first change, so applying it again
-///     never compounds; turning the setting off puts every saved value back and removes the copies.
+///     never compounds; turning the setting off puts every saved value back.
 /// </summary>
 internal static class LastingAreaVisuals
 {
     private const float SweepSeconds = 0.5f;
-
-    private const string ReverseGravityEffect = "ReverseGravity";
-
-    // Moonbeam's effect proxy definition. The database lookup compares names exactly (Database.TryGetElement uses
-    // string equality), and "ProxyMoonBeam" with a capital B is an ActionDefinition, not the proxy.
-    private const string ColumnProxy = "ProxyMoonbeam";
-    private const string ColumnLoop = "Vfx_EVO_MoonBeam_Proxy_Loop";
-    private const string ColumnTop = "Top";
-
-    // the layers that make Moonbeam's beam: their particle Z axis is the beam's length
-    private static readonly HashSet<string> ColumnBeams = ["3D_Beam", "3D_Beam_Dark", "3D_Beam_Aura"];
-
-    // the beam layer whose width defines the column's edge
-    private const string ColumnEdge = "3D_Beam_Aura";
-
-    // shader properties of the game's particle materials that scroll a texture along the beam (V direction)
-    private static readonly string[] ScrollProperties =
-    [
-        "_PanSpeedY", "_PanNoiseSpeedY", "_UvDistortSpeedY", "_PanTextureSpeedY", "_PanColorRampSpeedY",
-        "_VertexSpeedY"
-    ];
 
     #region Calibration
 
@@ -72,39 +39,18 @@ internal static class LastingAreaVisuals
         // Sickening Radiance: Indomitable Light's proxy; its soft glow is the same kind of billboard as Dawn's halo
         new("SickeningRadiance", "Glow", ["Glow"], false, 1f),
         // Moonbeam: the beam's width only (particle X and Y); its length stays as drawn
-        new("MoonBeam", ColumnEdge, ["3D_Beam", "3D_Beam_Dark", "3D_Beam_Aura"], true, 1f)
+        new("MoonBeam", "3D_Beam_Aura", ["3D_Beam", "3D_Beam_Dark", "3D_Beam_Aura"], true, 1f)
     ];
-
-    // Reverse Gravity: on top of the measured width and height of the column, its colour and its opacity relative
-    // to Moonbeam's
-    private const float ColumnWidthCalibration = 1f;
-    private const float ColumnHeightCalibration = 1f;
-    private const float ColumnOpacity = 0.25f;
-    private static readonly Color ColumnTint = new(0.62f, 0.34f, 1f, 1f);
 
     #endregion
 
     private static readonly Dictionary<GraphicsCharacter, ProxyState> Proxies = [];
-    private static readonly Dictionary<RulesetEffect, GameObject> Columns = [];
     private static readonly List<GraphicsCharacter> GoneProxies = [];
-    private static readonly List<RulesetEffect> GoneColumns = [];
     private static readonly List<ParticleSystem> Systems = [];
     private static ParticleSystem.Particle[] _particles = new ParticleSystem.Particle[64];
 
     private static float _nextSweep;
     private static bool _applied;
-
-    private static AsyncOperationHandle<GameObject> _columnHandle;
-    private static bool _columnLoading;
-
-    // goes up with every load and release, so a load's late completion can tell it was given up
-    private static int _columnLoadSerial;
-    private static GameObject _columnPrefab;
-
-    // set when Moonbeam's asset failed to load or has no usable loop: no load or column is tried again until Clear
-    // (the location's load or unload, or the setting turned off), so a failure is reported once, not every frame
-    private static bool _columnFailed;
-    private static GameObject _staging;
 
     private static bool Wanted => Main.Settings.ScaleLastingAreaVisuals;
 
@@ -137,8 +83,8 @@ internal static class LastingAreaVisuals
 
     /// <summary>
     ///     Once per frame from the lasting area runner. With the setting off, puts everything back once. With it on,
-    ///     keeps one Reverse Gravity column per area every frame, and twice a second finds proxies and loops the hooks
-    ///     missed (a bind before the proxy's effect could be read) and drops the ones that are gone.
+    ///     twice a second finds proxies and loops the hooks missed (a bind before the proxy's effect could be read)
+    ///     and drops the ones that are gone.
     /// </summary>
     internal static void Tick()
     {
@@ -153,7 +99,6 @@ internal static class LastingAreaVisuals
         }
 
         _applied = true;
-        SyncColumns();
 
         if (Time.unscaledTime < _nextSweep)
         {
@@ -165,9 +110,9 @@ internal static class LastingAreaVisuals
     }
 
     /// <summary>
-    ///     Puts every saved size back, removes the columns and lets go of Moonbeam's asset. Runs when the setting is
-    ///     turned off and when the location is cleared (its load and unload), so it never throws: each part is
-    ///     guarded on its own and the collections are emptied whatever happens.
+    ///     Puts every saved size back. Runs when the setting is turned off and when the location is cleared (its load
+    ///     and unload), so it never throws: each proxy is guarded on its own and the collections are emptied whatever
+    ///     happens.
     /// </summary>
     internal static void Clear()
     {
@@ -180,30 +125,13 @@ internal static class LastingAreaVisuals
         }
 
         Proxies.Clear();
-
-        foreach (var column in Columns.Values)
-        {
-            LastingAreaCleanup.Run("a column", () => DestroyObject(column), ReportFailure);
-        }
-
-        Columns.Clear();
         GoneProxies.Clear();
-        GoneColumns.Clear();
         Systems.Clear();
-        LastingAreaCleanup.Run("the column asset", ReleaseColumnAsset, ReportFailure);
     }
 
     private static void ReportFailure(string part, Exception exception)
     {
         Main.Error($"LastingAreaVisuals: putting back {part} failed: {exception}");
-    }
-
-    private static void DestroyObject(GameObject gameObject)
-    {
-        if (gameObject)
-        {
-            Object.Destroy(gameObject);
-        }
     }
 
     #endregion
@@ -370,366 +298,6 @@ internal static class LastingAreaVisuals
             TargetType.CylinderWithDiameter or TargetType.Cube or TargetType.CubeWithOffset => parameter / 2f,
             _ => parameter
         };
-    }
-
-    #endregion
-
-    #region Reverse Gravity
-
-    // one column for each Reverse Gravity area in the coverage cache, none for any other
-    private static void SyncColumns()
-    {
-        GoneColumns.Clear();
-
-        foreach (var pair in Columns)
-        {
-            if (!pair.Value || !LastingAreaContext.HasEntry(pair.Key))
-            {
-                GoneColumns.Add(pair.Key);
-            }
-        }
-
-        foreach (var effect in GoneColumns)
-        {
-            DestroyObject(Columns[effect]);
-            Columns.Remove(effect);
-        }
-
-        GoneColumns.Clear();
-
-        if (!LastingAreaContext.Ready)
-        {
-            return;
-        }
-
-        foreach (var entry in LastingAreaContext.AllEntries)
-        {
-            if (entry.Effect?.SourceDefinition?.Name != ReverseGravityEffect || Columns.ContainsKey(entry.Effect))
-            {
-                continue;
-            }
-
-            if (_columnFailed)
-            {
-                return;
-            }
-
-            if (!_columnPrefab)
-            {
-                LoadColumnAsset();
-
-                return;
-            }
-
-            var column = MakeColumn(entry);
-
-            if (column)
-            {
-                Columns.Add(entry.Effect, column);
-            }
-        }
-    }
-
-    // Moonbeam's proxy prefab, loaded the way the game loads a proxy's (GraphicsCharacterFactoryManager:
-    // Addressables.LoadAssetAsync on the definition's PrefabReference) and held until the location is cleared
-    private static void LoadColumnAsset()
-    {
-        if (_columnLoading)
-        {
-            return;
-        }
-
-        // a missing definition or prefab reference won't appear later in the location, so it is reported once and
-        // the column given up on, rather than looked up again every frame without a word
-        if (!DatabaseHelper.TryGetDefinition<EffectProxyDefinition>(ColumnProxy, out var definition) ||
-            definition.PrefabReference == null)
-        {
-            FailColumnAsset($"{ColumnProxy} or its prefab reference is missing; Reverse Gravity has no column");
-
-            return;
-        }
-
-        var serial = ++_columnLoadSerial;
-
-        _columnLoading = true;
-        _columnHandle = Addressables.LoadAssetAsync<GameObject>(definition.PrefabReference);
-        _columnHandle.Completed += handle =>
-        {
-            if (serial != _columnLoadSerial)
-            {
-                // cleared while loading: ReleaseColumnAsset has already let go of this handle
-                return;
-            }
-
-            _columnLoading = false;
-
-            if (handle.Status == AsyncOperationStatus.Succeeded && handle.Result)
-            {
-                _columnPrefab = handle.Result;
-            }
-            else
-            {
-                // the failed handle is let go of here, as nothing else holds it, and the failure is remembered so
-                // the next frame doesn't start another load over it
-                FailColumnAsset("Moonbeam's prefab could not be loaded; Reverse Gravity has no column");
-            }
-        };
-    }
-
-    // gives up on the column for the rest of the location (or until the setting is turned off): reports why once,
-    // lets go of the asset and keeps SyncColumns from loading or making columns again until Clear
-    private static void FailColumnAsset(string reason)
-    {
-        Main.Error($"LastingAreaVisuals: {reason}");
-        ReleaseColumnAsset();
-        _columnFailed = true;
-    }
-
-    // lets go of Moonbeam's asset, if a load was started or finished, and forgets an earlier failure
-    private static void ReleaseColumnAsset()
-    {
-        _columnLoadSerial++;
-        _columnLoading = false;
-        _columnPrefab = null;
-        _columnFailed = false;
-
-        // a handle is set from the start of a load to this release, and stays valid after a failed load too, so its
-        // validity alone says whether there is one to let go of
-        if (_columnHandle.IsValid())
-        {
-            Addressables.Release(_columnHandle);
-        }
-
-        _columnHandle = default;
-    }
-
-    /// <summary>
-    ///     Makes the column for one Reverse Gravity area: Moonbeam's loop alone, without the proxy's model, animator
-    ///     and components. The prefab is made under an inactive object, so none of its components wakes up, and only
-    ///     the loop is kept; it is changed while still inactive, before it emits anything.
-    /// </summary>
-    private static GameObject MakeColumn(LastingAreaContext.Entry entry)
-    {
-        if (ServiceRepository.GetService<IGameLocationPositioningService>() is not { } positioning ||
-            entry.LocationEffect == null)
-        {
-            return null;
-        }
-
-        if (!_staging)
-        {
-            _staging = new GameObject("FinishingBusinessAreaVisualsStaging");
-            _staging.SetActive(false);
-            Object.DontDestroyOnLoad(_staging);
-        }
-
-        var copy = Object.Instantiate(_columnPrefab, _staging.transform);
-        var loop = FindChild(copy.transform, ColumnLoop);
-
-        if (!loop)
-        {
-            Object.Destroy(copy);
-            // the same prefab would lack the loop for every area, so the column is given up on, not retried
-            FailColumnAsset($"Moonbeam's prefab has no {ColumnLoop}; Reverse Gravity has no column");
-
-            return null;
-        }
-
-        var root = new GameObject("FinishingBusinessReverseGravity");
-
-        root.SetActive(false);
-        root.transform.position = positioning.GetWorldPositionFromGridPosition(entry.LocationEffect.Position);
-        loop.SetParent(root.transform, false);
-        loop.localPosition = Vector3.zero;
-        loop.localRotation = Quaternion.identity;
-        loop.localScale = Vector3.one;
-        Object.Destroy(copy);
-
-        ShapeColumn(root.transform, loop, entry.Effect);
-        root.SetActive(true);
-
-        return root;
-    }
-
-    /// <summary>
-    ///     Widens, lengthens, recolours, fades and reverses the column, in its own copies only.
-    ///     <list type="bullet">
-    ///         <item>
-    ///             Width: the edge layer's geometric radius is made the area's radius; every other size and emitter
-    ///             radius follows by the same factor, keeping the column's proportions across.
-    ///         </item>
-    ///         <item>
-    ///             Height: the loop's top (where the beam starts, drawn downward from it) is set to the area's height,
-    ///             and the beams' lengths follow by the same factor.
-    ///         </item>
-    ///         <item>
-    ///             Rising: falling sparks pull up instead (negative gravity); the sparks emitted downward from the top
-    ///             are moved to the base and emitted upward; textures scrolling along the beam scroll the other way.
-    ///             The trails only move with the proxy's animator, which the copy has not, so they are switched off.
-    ///         </item>
-    ///         <item>
-    ///             Opacity: half of Moonbeam's, through the materials' own alpha strength where they have one
-    ///             (a property block on the copy's renderer), and otherwise through the particles' start colour:
-    ///             its alpha, or its brightness for additive materials, which ignore alpha.
-    ///         </item>
-    ///     </list>
-    /// </summary>
-    private static void ShapeColumn(Transform root, Transform loop, RulesetEffect effect)
-    {
-        var radius = AreaRadius(effect) * ColumnWidthCalibration;
-        var height = effect.ComputeTargetParameter2() * ColumnHeightCalibration;
-        var top = FindChild(loop, ColumnTop);
-
-        loop.GetComponentsInChildren(true, Systems);
-
-        ParticleSystem edge = null;
-
-        foreach (var system in Systems)
-        {
-            if (system.gameObject.name == ColumnEdge)
-            {
-                edge = system;
-            }
-        }
-
-        var edgeRadius = edge ? new SizedLayer(edge).BaseRadius() : 0f;
-        var width = edgeRadius > 0f && radius > 0f ? radius / edgeRadius : 1f;
-        var drawnHeight = top ? top.position.y - root.position.y : 0f;
-        var length = drawnHeight > 0f && height > 0f ? height / drawnHeight : 1f;
-
-        if (top)
-        {
-            top.localPosition *= length;
-        }
-
-        var block = new MaterialPropertyBlock();
-
-        foreach (var system in Systems)
-        {
-            var beam = ColumnBeams.Contains(system.gameObject.name);
-
-            new SizedLayer(system).Set(width, width, beam ? length : width);
-
-            var main = system.main;
-            var shape = system.shape;
-
-            shape.radius *= width;
-
-            if (main.gravityModifierMultiplier > 0f)
-            {
-                main.gravityModifierMultiplier = -main.gravityModifierMultiplier;
-            }
-
-            if (system.gameObject.name.EndsWith("_Down", StringComparison.Ordinal) && top &&
-                system.transform.IsChildOf(top))
-            {
-                system.transform.position = root.position;
-                main.startSpeedMultiplier = -main.startSpeedMultiplier;
-            }
-
-            if (system.TryGetComponent<ParticleSystemRenderer>(out var renderer))
-            {
-                ShadeRenderer(renderer, system, block);
-            }
-        }
-
-        Systems.Clear();
-
-        foreach (var trail in loop.GetComponentsInChildren<TrailRenderer>(true))
-        {
-            trail.enabled = false;
-        }
-
-#if FB_DEVELOPMENT
-        Main.Info($"[LastingAreaVisuals] ReverseGravity column: width × {width:0.###} " +
-                  $"({ColumnEdge} radius {edgeRadius:0.###} → {radius:0.###}), height × {length:0.###} " +
-                  $"({drawnHeight:0.###} → {height:0.###})");
-#endif
-    }
-
-    private static void ShadeRenderer(ParticleSystemRenderer renderer, ParticleSystem system,
-        MaterialPropertyBlock block)
-    {
-        var material = renderer.sharedMaterial;
-        var main = system.main;
-        var additive = material && material.HasProperty("_DstBlend") &&
-                       Mathf.Approximately(material.GetFloat("_DstBlend"), (float)UnityEngine.Rendering.BlendMode.One);
-        var colour = Tint(main.startColor, additive ? 1f : ColumnOpacity, additive ? ColumnOpacity : 1f);
-
-        if (!material)
-        {
-            main.startColor = colour;
-
-            return;
-        }
-
-        renderer.GetPropertyBlock(block);
-
-        foreach (var property in ScrollProperties)
-        {
-            if (material.HasProperty(property))
-            {
-                var speed = material.GetFloat(property);
-
-                if (speed != 0f)
-                {
-                    block.SetFloat(property, -speed);
-                }
-            }
-        }
-
-        if (!additive && material.HasProperty("_AlphaStrenght"))
-        {
-            // the shader's own alpha input: the start colour keeps its alpha
-            block.SetFloat("_AlphaStrenght", material.GetFloat("_AlphaStrenght") * ColumnOpacity);
-            colour = Tint(main.startColor, 1f, 1f);
-        }
-
-        main.startColor = colour;
-        renderer.SetPropertyBlock(block);
-        block.Clear();
-    }
-
-    /// <summary>
-    ///     The column's tint for one layer: the tint at the layer's own brightness (so Moonbeam's dark layers, drawn
-    ///     in black for contrast, stay dark) times rgbFactor, with the layer's own alpha times alphaFactor. A layer
-    ///     whose colour varies is read at its middle; the copy then has one constant colour.
-    /// </summary>
-    private static Color Tint(ParticleSystem.MinMaxGradient original, float alphaFactor, float rgbFactor)
-    {
-        var colour = original.mode switch
-        {
-            ParticleSystemGradientMode.Color => original.color,
-            ParticleSystemGradientMode.TwoColors => original.colorMax,
-            ParticleSystemGradientMode.Gradient or ParticleSystemGradientMode.RandomColor =>
-                original.gradient?.Evaluate(0.5f) ?? Color.white,
-            ParticleSystemGradientMode.TwoGradients => original.gradientMax?.Evaluate(0.5f) ?? Color.white,
-            _ => Color.white
-        };
-        var brightness = colour.maxColorComponent * rgbFactor;
-
-        return new Color(ColumnTint.r * brightness, ColumnTint.g * brightness, ColumnTint.b * brightness,
-            colour.a * alphaFactor);
-    }
-
-    private static Transform FindChild(Transform parent, string name)
-    {
-        foreach (Transform child in parent)
-        {
-            if (child.name == name)
-            {
-                return child;
-            }
-
-            var found = FindChild(child, name);
-
-            if (found)
-            {
-                return found;
-            }
-        }
-
-        return null;
     }
 
     #endregion
