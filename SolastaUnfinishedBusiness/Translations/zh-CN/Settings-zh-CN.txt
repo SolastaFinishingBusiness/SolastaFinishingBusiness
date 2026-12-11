@@ -165,6 +165,7 @@ ModUi/&UpdateProgressPreview=预览更新进度
 ModUi/&SpellPointsSerializationCheck=检查法术点的保存
 ModUi/&Character=角色
 ModUi/&CharactersPool=角色池
+ModUi/&ChooseNewPreparedSpellsAtLevelUp=升级时在<color=#D89555>准备法术</color>步骤中自行选择新准备的法术，而不是自动选择
 ModUi/&Classes=职业
 ModUi/&ColdImmunityAlsoGrantsImmunityToChilledAndFrozenCondition=<color=#D89555>寒冷免疫</color>还能使人对寒冷状态和冰冻环境免疫
 ModUi/&ColdResistanceAlsoGrantsImmunityToChilledCondition=<color=#D89555>寒冷抗性</color>还能使人免疫寒冷状态，并将冰冻状态降低为寒冷状态

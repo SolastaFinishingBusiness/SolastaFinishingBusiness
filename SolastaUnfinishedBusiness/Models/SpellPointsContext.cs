@@ -153,7 +153,28 @@ internal static class SpellPointsContext
     internal static List<SlotsByLevelDuplet> GetCapacityTable(FeatureDefinitionCastSpell feature,
         RulesetSpellRepertoire repertoire)
     {
-        if (RepertoireModes.TryGetValue(repertoire, out var mode) && mode.Points)
+        return CapacityTable(feature, RepertoireModes.TryGetValue(repertoire, out var mode) && mode.Points);
+    }
+
+    // The capacity table a spell list of this hero will have once the level-up in progress is finished: the hero's
+    // choice of casting system applied to its classes as they are now, the level being gained included (the mode
+    // RecomputeMode settles on after the level-up). Read by the level-up's Prepare Spells step, whose Auto button
+    // spreads the new prepared spells over the spell levels by their slots; a hero whose new level is the first to
+    // give spell points still holds the slots mode at that point.
+    internal static List<SlotsByLevelDuplet> GetProjectedCapacityTable(
+        RulesetCharacterHero hero, FeatureDefinitionCastSpell feature)
+    {
+        var points = Modes.TryGetValue(hero, out var mode) &&
+                     (mode.Choice == SpellPointsRules.Choice.Waiting
+                         ? mode.Points
+                         : SpellPointsRules.UsesPoints(mode.Choice, QualifiesForSpellPoints(hero)));
+
+        return CapacityTable(feature, points);
+    }
+
+    private static List<SlotsByLevelDuplet> CapacityTable(FeatureDefinitionCastSpell feature, bool usesPoints)
+    {
+        if (usesPoints)
         {
             // A Paladin or Ranger who casts from level 1 follows the half-round-up progression. Its points table
             // unlocks the same levels with one slot each; the ordinary table holds several slots per level, and a

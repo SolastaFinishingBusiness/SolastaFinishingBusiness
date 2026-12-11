@@ -165,6 +165,7 @@ ModUi/&UpdateProgressPreview=Update-Fortschritt ansehen
 ModUi/&SpellPointsSerializationCheck=Speichern der Zauberpunkte prüfen
 ModUi/&Character=Charakter
 ModUi/&CharactersPool=Charaktere-Pool
+ModUi/&ChooseNewPreparedSpellsAtLevelUp=Die neu vorbereiteten Zauber beim Stufenaufstieg selbst wählen, in einem Schritt <color=#D89555>Zauber vorbereiten</color>, statt sie automatisch auswählen zu lassen
 ModUi/&Classes=Klassen
 ModUi/&ColdImmunityAlsoGrantsImmunityToChilledAndFrozenCondition=<color=#D89555>Kälteimmunität</color> verleiht auch Immunität gegen unterkühlte und gefrorene Zustände
 ModUi/&ColdResistanceAlsoGrantsImmunityToChilledCondition=<color=#D89555>Kälteresistenz</color> verleiht außerdem Immunität gegen unterkühlten Zustand und reduziert gefrorenen zu unterkühlten Zustand.

@@ -165,6 +165,7 @@ ModUi/&UpdateProgressPreview=Просмотр хода обновления
 ModUi/&SpellPointsSerializationCheck=Проверить сохранение очков заклинаний
 ModUi/&Character=Персонаж
 ModUi/&CharactersPool=Пул персонажей
+ModUi/&ChooseNewPreparedSpellsAtLevelUp=Самостоятельно выбирать новые подготовленные заклинания при повышении уровня, на шаге <color=#D89555>Подготовка заклинаний</color>, вместо автоматического выбора
 ModUi/&Classes=Классы
 ModUi/&ColdImmunityAlsoGrantsImmunityToChilledAndFrozenCondition=<color=#D89555>Иммунитет к урону холодом</color> также даёт иммунитет к состояниям охлаждения и замерзания
 ModUi/&ColdResistanceAlsoGrantsImmunityToChilledCondition=<color=#D89555>Сопротивление урону холодом</color> также даёт иммунитет к состоянию охлаждения, а состояние замерзания нивелирует до охлаждения

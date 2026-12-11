@@ -199,7 +199,36 @@ public static class MultiplayerPatcher
                    !InfusionTrackingContext.TryHandleEndInfusionCommand(
                        __instance, heroGuid, classDefinitionName, ref __result) &&
                    !PerceptionContext.TryHandleCommand(classDefinitionName, ref __result) &&
-                   !RestCommandContext.TryHandleCommand(__instance, heroGuid, classDefinitionName, ref __result);
+                   !RestCommandContext.TryHandleCommand(__instance, heroGuid, classDefinitionName, ref __result) &&
+                   !LevelUpPreparationContext.TryHandleCommand(
+                       __instance, heroGuid, classDefinitionName, ref __result);
+        }
+    }
+
+    //PATCH: a level-up choices command held for a hero that couldn't be found ends with that hero's finalize command,
+    //however the command ends (MULTIPLAYER)
+    [HarmonyPatch(typeof(NetworkingManager), nameof(NetworkingManager.FinalizeCharacterAsync))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class FinalizeCharacterAsync_Patch
+    {
+        [UsedImplicitly]
+        public static void Postfix(long heroGuid, ref IEnumerator __result)
+        {
+            __result = LevelUpPreparationContext.BindToFinalization(heroGuid, __result);
+        }
+    }
+
+    //PATCH: held level-up choices commands go when the queued network commands are thrown away (MULTIPLAYER)
+    [HarmonyPatch(typeof(NetworkingManager), nameof(NetworkingManager.ResetTick))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class NetworkingManagerResetTick_Patch
+    {
+        [UsedImplicitly]
+        public static void Postfix()
+        {
+            MultiplayerContext.Guarded("resetting the network tick", LevelUpPreparationContext.OnNetworkReset);
         }
     }
 
@@ -450,6 +479,7 @@ public static class MultiplayerPatcher
             MultiplayerContext.Guarded("leaving a room", MultiplayerApprovalContext.Reset);
             MultiplayerContext.Guarded("leaving a room", MultiplayerTurnSpeedContext.OnLeftRoom);
             MultiplayerContext.Guarded("leaving a room", MultiplayerPerfContext.OnLeftRoom);
+            MultiplayerContext.Guarded("leaving a room", LevelUpPreparationContext.OnLeftRoom);
         }
     }
 

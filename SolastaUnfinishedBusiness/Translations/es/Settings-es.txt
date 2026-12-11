@@ -165,6 +165,7 @@ ModUi/&UpdateProgressPreview=Ver el progreso de actualización
 ModUi/&SpellPointsSerializationCheck=Comprobar el guardado de puntos de hechizo
 ModUi/&Character=Personaje
 ModUi/&CharactersPool=Grupo de personajes
+ModUi/&ChooseNewPreparedSpellsAtLevelUp=Elegir tú mismo los nuevos conjuros preparados al subir de nivel, en un paso <color=#D89555>Preparar conjuros</color>, en lugar de que se elijan automáticamente
 ModUi/&Classes=Clases
 ModUi/&ColdImmunityAlsoGrantsImmunityToChilledAndFrozenCondition=<color=#D89555>Inmunidad al frío</color> también otorga inmunidad a condiciones de frío y congelación.
 ModUi/&ColdResistanceAlsoGrantsImmunityToChilledCondition=<color=#D89555>Resistencia al frío</color> también otorga inmunidad a la condición de frío y reduce el estado de congelado a frío.
