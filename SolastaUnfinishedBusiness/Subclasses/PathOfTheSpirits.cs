@@ -116,15 +116,19 @@ public sealed class PathOfTheSpirits : AbstractSubclass
             ConditionSpiritGuardians;
         PowerSpiritGuardians.effectDescription.EffectForms[2].ConditionForm.ConditionDefinition =
             ConditionSpiritGuardiansSelf;
+        // Once per turn for the save and the damage, shared by entering and by starting a turn inside, as for the
+        // spell; the slow comes back on a re-entry. The running effect is the power's, so the power is marked.
         PowerSpiritGuardians.AddCustomSubFeatures(
-            new ModifyEffectDescriptionSpiritGuardians(PowerSpiritGuardians));
+            new ModifyEffectDescriptionSpiritGuardians(PowerSpiritGuardians),
+            AreaTurnLimit.Create(AreaTurnLimit.Mode.EntryOrTurnStart, AreaTurnLimit.IsTargetCondition));
 
         PowerSpiritGuardiansRageCost.effectDescription.EffectForms[1].ConditionForm.ConditionDefinition =
             ConditionSpiritGuardians;
         PowerSpiritGuardiansRageCost.effectDescription.EffectForms[2].ConditionForm.ConditionDefinition =
             ConditionSpiritGuardiansSelf;
         PowerSpiritGuardiansRageCost.AddCustomSubFeatures(
-            new ModifyEffectDescriptionSpiritGuardians(PowerSpiritGuardiansRageCost));
+            new ModifyEffectDescriptionSpiritGuardians(PowerSpiritGuardiansRageCost),
+            AreaTurnLimit.Create(AreaTurnLimit.Mode.EntryOrTurnStart, AreaTurnLimit.IsTargetCondition));
 
         #endregion
 

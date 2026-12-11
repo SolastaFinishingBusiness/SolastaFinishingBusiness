@@ -67,6 +67,14 @@ internal static class LoggingDisplay
             Main.Settings.LogForcedMovement = toggle;
         }
 
+        // each application of a once-per-turn area effect in battle, allowed or suppressed (issue #154,
+        // AreaTurnLimitContext)
+        toggle = Main.Settings.LogAreaTurnLimit;
+        if (UI.Toggle(Gui.Localize("ModUi/&LogAreaTurnLimit"), ref toggle, UI.AutoWidth()))
+        {
+            Main.Settings.LogAreaTurnLimit = toggle;
+        }
+
 #if FB_DEVELOPMENT
         // development builds only: makes the next item command throw after it queued a bag, to check that a failed
         // command leaves nothing open (InventorySlotsContext.DevThrowInNextItemCommand); it switches itself off

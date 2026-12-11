@@ -559,6 +559,9 @@ internal static partial class SpellBuilders
                     .SetCasterEffectParameters(GuardianOfFaith)
                     .SetImpactEffectParameters(PowerSymbolOfHopelessness)
                     .Build())
+            // Once per turn for the whole save (damage and exhaustion), shared by entering and by starting a turn
+            // inside, so leaving and re-entering can't stack exhaustion. Nothing is kept on a repeat.
+            .AddCustomSubFeatures(AreaTurnLimit.Create(AreaTurnLimit.Mode.EntryOrTurnStart))
             .AddToDB();
 
         return spell;

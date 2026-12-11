@@ -129,6 +129,8 @@ internal static class BootContext
             SubclassesContext.LateLoad();
             InventorClass.LateLoadSpellStoringItem();
             LightingAndObscurementContext.LateLoad();
+            // after every context that changes the forms of the spells it marks
+            AreaTurnLimitContext.LateLoad();
             GrappleContext.LateLoad();
             ScrollsData.LateLoad();
             CustomizedWeaponTypesContext.LateLoad();

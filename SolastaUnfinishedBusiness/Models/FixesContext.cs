@@ -623,20 +623,16 @@ internal static class FixesContext
         ConditionDefinitions.ConditionBlinded.Features.Remove(
             SavingThrowAffinityConditionBlinded);
 
+        // Cloudkill keeps the game's own timing (entering it, and a creature's own turn start inside it). The
+        // creatures standing in it when it is cast get this condition from AreaTurnLimitContext.AfterRegistered.
         CloudKill.EffectDescription.EffectForms.TryAdd(
             EffectFormBuilder.ConditionForm(ConditionDefinitions.ConditionHeavilyObscured));
-
-        CloudKill.EffectDescription.recurrentEffect =
-            RecurrentEffect.OnActivation | RecurrentEffect.OnEnter | RecurrentEffect.OnTurnEnd;
 
         Entangle.EffectDescription.EffectForms.Add(
             EffectFormBuilder.TopologyForm(TopologyForm.Type.DangerousZone, false));
 
         IncendiaryCloud.EffectDescription.EffectForms.TryAdd(
             EffectFormBuilder.ConditionForm(ConditionDefinitions.ConditionHeavilyObscured));
-
-        SleetStorm.EffectDescription.recurrentEffect =
-            RecurrentEffect.OnActivation | RecurrentEffect.OnEnter | RecurrentEffect.OnTurnEnd;
 
         //BUGFIX: add an effect to Counterspell
         Counterspell.EffectDescription.effectParticleParameters =
