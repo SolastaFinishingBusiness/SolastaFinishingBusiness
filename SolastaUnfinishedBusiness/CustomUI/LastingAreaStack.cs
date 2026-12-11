@@ -1028,11 +1028,13 @@ internal static class LastingAreaStack
         // "+N more" sits one gap under the lowest panel shown, as "+N above" sits one gap over the first. Only whole
         // panels are shown, so they seldom fill the band down to its bottom row; a note pinned to that row would
         // leave the unused part of the band as an empty gap between the last panel and the note. A tall panel cut
-        // off by the viewport fills the band, so its note lands on the bottom row, as before.
+        // off by the viewport fills the band, so its note lands on the bottom row. The note never goes lower than
+        // that row, whose top is one bar above the screen's bottom margin: on a screen too short for the band
+        // (_available held at its 1-pixel minimum) the band's bottom can lie under the margin.
         var shownBottom = _firstIsTall ? bandTop - _available : ShownBottom(bandTop, gap);
 
-        PlaceNote(gui, ref _noteBelow, _below, "UI/&LastingAreaMoreBelow", left, shownBottom - gap, columnWidth,
-            scale);
+        PlaceNote(gui, ref _noteBelow, _below, "UI/&LastingAreaMoreBelow", left,
+            Mathf.Max(shownBottom - gap, margin + barHeight), columnWidth, scale);
     }
 
     /// <summary>
