@@ -1,4 +1,4 @@
-ModUI/&EnableChanceToPerceiveCloseRange=<i>+ Lance un jet de Perception pour remarquer les cibles non perçues à 10 cases ou moins</i>
+ModUI/&EnableChanceToPerceiveCloseRange=<i>+ Lance un jet de Perception pour remarquer les cibles non perçues à 2 cases (3 m) ou moins</i>
 ModUi/&DungeonMakerCategories=Catégories
 ModUi/&DungeonMakerCategoryArmorClass=Classe d'armure
 ModUi/&DungeonMakerCategoryAuthor=Auteur
@@ -130,6 +130,7 @@ ModUi/&DungeonMakerUninstallWarning=• <b><color=#C04040E0>AVERTISSEMENT :</col
 ModUi/&AllowAllPlayersOnNarrativeSequences=<i>+ Autoriser tous les joueurs sur les séquences narratives</i>
 ModUi/&DisableCutsceneHeightOrderSmallParties=Conserver l'ordre du jeu pour les groupes de 4 ou moins dans les cinématiques <i><color=#F0DAA0>[sinon, chaque groupe se place par taille, les plus petits au centre du premier rang]</color></i>
 ModUi/&DevCutsceneHeroLimit=Version de développement : héros des cinématiques <i><color=#F0DAA0>[seuls les N premiers membres du groupe y participent ; 0 = tous ; non enregistré]</color></i>
+ModUi/&DevThrowInNextItemCommand=Version de développement : faire échouer la prochaine commande d'objet <i><color=#F0DAA0>[la prochaine commande d'inventaire qui modifie un sac déclenche une erreur après l'avoir mis en file, pour vérifier que rien ne reste ouvert ; désynchronise une partie multijoueur ; non enregistré]</color></i>
 ModUi/&AllowAlliesToPerceiveRangerGloomStalkerInNaturalDarkness=Permettre aux alliés de percevoir <b>GloomStalker</b> lorsqu'ils sont dans l'obscurité naturelle
 ModUi/&AllowAnyClassToWearSylvanArmor=Autoriser n'importe quelle classe à porter une <color=#D89555>armure sylvestre</color> ou des <color=#D89555>vêtements de porteur de lumière</color>
 ModUi/&AllowBladeCantripsToUseReach=Autoriser les <color=#D89555>sorties de lame</color> à utiliser la portée au lieu de 1,50 m
@@ -164,6 +165,7 @@ ModUi/&UpdateProgressPreview=Aperçu de la progression
 ModUi/&SpellPointsSerializationCheck=Vérifier l'enregistrement des points de sorts
 ModUi/&Character=Personnage
 ModUi/&CharactersPool=Groupe de personnages
+ModUi/&ChooseNewPreparedSpellsAtLevelUp=Choisir vous-même les nouveaux sorts préparés lors d'un passage de niveau, dans une étape <color=#D89555>Préparer les sorts</color>, au lieu de les laisser choisir automatiquement
 ModUi/&Classes=Cours
 ModUi/&ColdImmunityAlsoGrantsImmunityToChilledAndFrozenCondition=<color=#D89555>L'immunité au froid</color> confère également l'immunité aux conditions de froid et de gel
 ModUi/&ColdResistanceAlsoGrantsImmunityToChilledCondition=<color=#D89555>La résistance au froid</color> confère également l'immunité à l'état froid et réduit l'état gelé à l'état froid
@@ -329,6 +331,7 @@ ModUi/&EnablePreparedSpellsTables2024=Permettre à tous les <color=#D89555>lance
 ModUi/&EnableProneAction=Activer l'action <color=#D89555>Tomber à plat ventre</color> <i><color=#F0DAA0>[vous pouvez tomber à plat ventre sans frais]</color></i>
 ModUi/&EnablePullPushOnVerticalDirection=Activez les effets de mouvement de poussée et de traction pour qu'ils fonctionnent également sur l'axe haut/bas
 ModUi/&PushOrPullOncePerHit=Pousser ou tirer une créature une fois pour chaque coup d'un sort ou pouvoir qui la déplace <i><color=#F0DAA0>[Décharge répulsive pousse une fois pour chaque rayon de Décharge occulte qui touche, et Saisie de Hadar tire une fois pour chacun ; désactivé, seule la première poussée ou traction d'un lancement déplace la créature]</color></i>
+ModUi/&PushSlidesAlongCeiling=Laisser une poussée vers le haut qui rencontre un plafond ou la limite d'altitude de vol continuer à l'horizontale <i><color=#F0DAA0>[à partir du premier plafond rencontré, le reste de la poussée continue à l'horizontale dans sa propre direction en s'éloignant de la source, chaque case comptant dans sa distance ; une poussée droit vers le haut, ou bloquée à l'horizontale, s'arrête]</color></i>
 ModUi/&CombineConcentrationChecks=Faire un seul jet de sauvegarde de concentration par instance de dégâts, contre leur total <i><color=#F0DAA0>[un coup d'arme avec les dégâts qui s'y ajoutent, un coup d'un sort ou d'un pouvoir, ou les dégâts récurrents d'un tour ; chaque fléchette de Projectile magique, chaque particule de Radiant Motes et chaque rayon de Décharge occulte compte séparément]</color></i>
 ModUi/&NoConcentrationChecksFromWildShapeDamage=Les dégâts subis par une forme sauvage n'imposent pas de jet de sauvegarde de concentration <i><color=#F0DAA0>[seuls les dégâts reportés sur le druide quand la forme tombe à 0 point de vie le font]</color></i>
 ModUi/&NoConcentrationChecksFromTemporaryHitPoints=Les dégâts absorbés par les points de vie temporaires ne comptent pas pour les jets de sauvegarde de concentration <i><color=#F0DAA0>[seuls les dégâts au-delà comptent ; un coup qu'ils absorbent exactement n'en impose aucun]</color></i>

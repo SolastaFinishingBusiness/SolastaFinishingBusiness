@@ -1,4 +1,4 @@
-ModUI/&EnableChanceToPerceiveCloseRange=<i>+ Tira Percezione per notare i bersagli non percepiti entro 10 caselle</i>
+ModUI/&EnableChanceToPerceiveCloseRange=<i>+ Tira Percezione per notare i bersagli non percepiti entro 2 caselle (3 m)</i>
 ModUi/&DungeonMakerCategories=Categorie
 ModUi/&DungeonMakerCategoryArmorClass=Classe armatura
 ModUi/&DungeonMakerCategoryAuthor=Autore
@@ -130,6 +130,7 @@ ModUi/&DungeonMakerUninstallWarning=• <b><color=#C04040E0>AVVISO:</color></b> 
 ModUi/&AllowAllPlayersOnNarrativeSequences=<i>+ Consenti a tutti i giocatori di partecipare alle sequenze narrative</i>
 ModUi/&DisableCutsceneHeightOrderSmallParties=Mantieni l'ordine del gioco per i gruppi di 4 o meno nelle scene <i><color=#F0DAA0>[altrimenti ogni gruppo si dispone per altezza, i più bassi al centro della prima fila]</color></i>
 ModUi/&DevCutsceneHeroLimit=Versione di sviluppo: eroi nelle scene <i><color=#F0DAA0>[partecipano solo i primi N membri del gruppo; 0 = tutti; non salvato]</color></i>
+ModUi/&DevThrowInNextItemCommand=Versione di sviluppo: fai fallire il prossimo comando oggetti <i><color=#F0DAA0>[il prossimo comando d'inventario che modifica una borsa genera un errore dopo averla messa in coda, per verificare che nulla resti aperto; desincronizza una partita multigiocatore; non salvato]</color></i>
 ModUi/&AllowAlliesToPerceiveRangerGloomStalkerInNaturalDarkness=Consenti agli alleati di percepire <b>GloomStalker</b> quando si trovano nell'oscurità naturale
 ModUi/&AllowAnyClassToWearSylvanArmor=Consenti a qualsiasi classe di indossare <color=#D89555>Armatura silvana</color> o <color=#D89555>Vestiti del Portatore di Luce</color>
 ModUi/&AllowBladeCantripsToUseReach=Consenti a <color=#D89555>Trucchetti Lama</color> di usare la portata invece di 5 piedi
@@ -164,6 +165,7 @@ ModUi/&UpdateProgressPreview=Anteprima del progresso
 ModUi/&SpellPointsSerializationCheck=Verifica il salvataggio dei punti magia
 ModUi/&Character=Carattere
 ModUi/&CharactersPool=Pool di personaggi
+ModUi/&ChooseNewPreparedSpellsAtLevelUp=Scegli tu stesso i nuovi incantesimi preparati durante il passaggio di livello, in un passaggio <color=#D89555>Prepara incantesimi</color>, invece di farli scegliere automaticamente
 ModUi/&Classes=Lezioni
 ModUi/&ColdImmunityAlsoGrantsImmunityToChilledAndFrozenCondition=<color=#D89555>Immunità al freddo</color> garantisce anche l'immunità alle condizioni di freddo e congelamento
 ModUi/&ColdResistanceAlsoGrantsImmunityToChilledCondition=<color=#D89555>Resistenza al freddo</color> garantisce anche l'immunità alla condizione di freddo e riduce lo stato congelato a freddo
@@ -329,6 +331,7 @@ ModUi/&EnablePreparedSpellsTables2024=Abilita tutti i <color=#D89555>incantatori
 ModUi/&EnableProneAction=Abilita l'azione <color=#D89555>Cadi prono</color> <i><color=#F0DAA0>[puoi cadere prono senza alcun costo]</color></i>
 ModUi/&EnablePullPushOnVerticalDirection=Abilita gli effetti di movimento push e pull per funzionare anche sull'asse su/giù
 ModUi/&PushOrPullOncePerHit=Spingere o tirare una creatura una volta per ogni colpo di un incantesimo o potere che la muove <i><color=#F0DAA0>[Repelling Blast spinge una volta per ogni raggio di Eldritch Blast che colpisce, e Presa di Hadar tira una volta per ciascuno; se disattivato, solo la prima spinta o trazione di un lancio muove la creatura]</color></i>
+ModUi/&PushSlidesAlongCeiling=Lasciare che una spinta verso l'alto che incontra un soffitto o il limite di altezza di volo prosegua in orizzontale <i><color=#F0DAA0>[dal primo soffitto che incontra, il resto della spinta prosegue in orizzontale nella propria direzione allontanandosi dalla fonte, e ogni casella conta per la sua distanza; una spinta dritta verso l'alto, o una bloccata in orizzontale, si ferma]</color></i>
 ModUi/&CombineConcentrationChecks=Effettua un solo tiro salvezza di concentrazione per ogni istanza di danno, contro il danno totale <i><color=#F0DAA0>[un colpo d'arma con i danni che vi si aggiungono, un colpo di un incantesimo o potere, o il danno ricorrente di un turno; ogni dardo di Dardo Incantato, particella di Radiant Motes e raggio di Deflagrazione Occulta conta a sé]</color></i>
 ModUi/&NoConcentrationChecksFromWildShapeDamage=I danni a una forma selvatica non richiedono tiri salvezza di concentrazione <i><color=#F0DAA0>[solo i danni che passano al druido quando la forma scende a 0 punti ferita]</color></i>
 ModUi/&NoConcentrationChecksFromTemporaryHitPoints=I danni assorbiti dai punti ferita temporanei non contano per i tiri salvezza di concentrazione <i><color=#F0DAA0>[contano solo i danni oltre a essi; un colpo assorbito esattamente non ne richiede]</color></i>

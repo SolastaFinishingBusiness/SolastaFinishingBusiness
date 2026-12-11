@@ -458,9 +458,14 @@ public static class RulesetCharacterHeroPatcher
         [UsedImplicitly]
         public static void Postfix(RulesetCharacterHero __instance)
         {
-            foreach (var invocation in __instance.Invocations)
+            MatchRepertoires(__instance, __instance.Invocations);
+        }
+
+        //PATCH: allow customized repertoire matching for invocation
+        internal static void MatchRepertoires(RulesetCharacterHero hero, IEnumerable<RulesetInvocation> invocations)
+        {
+            foreach (var invocation in invocations)
             {
-                //PATCH: allow customized repertoire matching for invocation
                 var matcher = invocation.InvocationDefinition
                     .GetFirstSubFeatureOfType<RepertoireValidForAutoPreparedFeature>();
 
@@ -469,8 +474,8 @@ public static class RulesetCharacterHeroPatcher
                     continue;
                 }
 
-                foreach (var repertoire in __instance.SpellRepertoires
-                             .Where(repertoire => matcher(repertoire, __instance)))
+                foreach (var repertoire in hero.SpellRepertoires
+                             .Where(repertoire => matcher(repertoire, hero)))
                 {
                     invocation.invocationRepertoire = repertoire;
                     invocation.spellCastingFeature = repertoire.spellCastingFeature;
@@ -1536,9 +1541,9 @@ public static class RulesetCharacterHeroPatcher
         }
     }
 
-    //PATCH: works out a loaded hero's spell points mode, then repairs missing usable powers. Runs once the hero's own
-    //PostLoad has finished, since it still completes the spell lists that decide whether the hero's classes give
-    //spell points (FixRangerSpellCasting after the base PostLoad).
+    //PATCH: works out a loaded hero's spell points mode, then adds invocations its feats grant but it lacks and repairs
+    //missing usable powers. Runs once the hero's own PostLoad has finished, since it still completes the spell lists
+    //that decide whether the hero's classes give spell points (FixRangerSpellCasting after the base PostLoad).
     [HarmonyPatch(typeof(RulesetCharacterHero), nameof(RulesetCharacterHero.PostLoad))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
     [UsedImplicitly]
@@ -1572,7 +1577,9 @@ public static class RulesetCharacterHeroPatcher
                 return;
             }
 
-            SpellPointsContext.GrantMissingPowers(__instance);
+            // an added invocation's power only gets a usable power from a rebuild; the refresh works out its save DC
+            SpellPointsContext.GrantMissingPowers(
+                __instance, FeatureDefinitionGrantInvocations.RepairMissingGrantedInvocations(__instance));
             __instance.RefreshAll();
         }
     }
@@ -1738,6 +1745,14 @@ public static class RulesetCharacterHeroPatcher
             { Paladin, PaladinOneDndPreparedSpellsTable },
             { Wizard, WizardOneDndPreparedSpellsTable }
         };
+
+        // Whether this class's limit comes from the tables above, where the spellcasting ability's own modifier
+        // plays no part (only a feature's bonus can add it).
+        internal static bool UsesTable(CharacterClassDefinition classDefinition)
+        {
+            return Main.Settings.EnablePreparedSpellsTables2024 && classDefinition &&
+                   PreparedSpells.ContainsKey(classDefinition);
+        }
 
         [UsedImplicitly]
         public static bool Prefix(

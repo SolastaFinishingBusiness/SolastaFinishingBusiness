@@ -231,6 +231,8 @@ internal static class ForcedMovementFallContext
     {
         // Normal completion and removal from an interrupted action queue both end ownership of the old rules.
         MultiplayerSessionContext.DivinityActionEnded(action);
+        // Both normal completion and queue cancellation reach this hook. Either can be reported first.
+        ForcedMovementContext.ReleasePushRule(action);
         if (action?.ActingCharacter is not { } actor)
         {
             return;

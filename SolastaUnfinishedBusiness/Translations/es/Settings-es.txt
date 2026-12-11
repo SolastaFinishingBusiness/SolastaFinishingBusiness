@@ -1,4 +1,4 @@
-ModUI/&EnableChanceToPerceiveCloseRange=<i>+ Tira Percepción para advertir objetivos no percibidos a 10 casillas o menos</i>
+ModUI/&EnableChanceToPerceiveCloseRange=<i>+ Tira Percepción para advertir objetivos no percibidos a 2 casillas (3 m) o menos</i>
 ModUi/&DungeonMakerCategories=Categorías
 ModUi/&DungeonMakerCategoryArmorClass=Clase de armadura
 ModUi/&DungeonMakerCategoryAuthor=Autor
@@ -130,6 +130,7 @@ ModUi/&DungeonMakerUninstallWarning=• <b><color=#C04040E0>ADVERTENCIA:</color>
 ModUi/&AllowAllPlayersOnNarrativeSequences=<i>+ Permitir a todos los jugadores en secuencias narrativas</i>
 ModUi/&DisableCutsceneHeightOrderSmallParties=Mantener el orden del juego para grupos de 4 o menos en las escenas <i><color=#F0DAA0>[si no, cada grupo se coloca por estatura, los más bajos en el centro de la fila delantera]</color></i>
 ModUi/&DevCutsceneHeroLimit=Versión de desarrollo: héroes en escenas <i><color=#F0DAA0>[solo los primeros N miembros del grupo participan; 0 = todos; no se guarda]</color></i>
+ModUi/&DevThrowInNextItemCommand=Versión de desarrollo: hacer fallar la siguiente orden de objetos <i><color=#F0DAA0>[la siguiente orden de inventario que cambie una bolsa lanza un error tras anotarla, para comprobar que no queda nada abierto; desincroniza una partida multijugador; no se guarda]</color></i>
 ModUi/&AllowAlliesToPerceiveRangerGloomStalkerInNaturalDarkness=Permitir que los aliados perciban a <b>GloomStalker</b> cuando se encuentran en oscuridad natural
 ModUi/&AllowAnyClassToWearSylvanArmor=Permitir que cualquier clase use <color=#D89555>Armadura de Sylvan</color> o <color=#D89555>Ropa de Portador de Luz</color>
 ModUi/&AllowBladeCantripsToUseReach=Permitir que los <color=#D89555>trucos de espada</color> utilicen alcance en lugar de 5 pies
@@ -164,6 +165,7 @@ ModUi/&UpdateProgressPreview=Ver el progreso de actualización
 ModUi/&SpellPointsSerializationCheck=Comprobar el guardado de puntos de hechizo
 ModUi/&Character=Personaje
 ModUi/&CharactersPool=Grupo de personajes
+ModUi/&ChooseNewPreparedSpellsAtLevelUp=Elegir tú mismo los nuevos conjuros preparados al subir de nivel, en un paso <color=#D89555>Preparar conjuros</color>, en lugar de que se elijan automáticamente
 ModUi/&Classes=Clases
 ModUi/&ColdImmunityAlsoGrantsImmunityToChilledAndFrozenCondition=<color=#D89555>Inmunidad al frío</color> también otorga inmunidad a condiciones de frío y congelación.
 ModUi/&ColdResistanceAlsoGrantsImmunityToChilledCondition=<color=#D89555>Resistencia al frío</color> también otorga inmunidad a la condición de frío y reduce el estado de congelado a frío.
@@ -329,6 +331,7 @@ ModUi/&EnablePreparedSpellsTables2024=Permitir que todos los <color=#D89555>lanz
 ModUi/&EnableProneAction=Habilita la acción <color=#D89555>Caer boca abajo</color> <i><color=#F0DAA0>[puedes caer boca abajo sin costo]</color></i>
 ModUi/&EnablePullPushOnVerticalDirection=Habilite los efectos de movimiento de empujar y tirar para que funcionen también en el eje arriba/abajo
 ModUi/&PushOrPullOncePerHit=Empujar o arrastrar a una criatura una vez por cada impacto de un conjuro o poder que la mueva <i><color=#F0DAA0>[Repelling Blast empuja una vez por cada rayo de Eldritch Blast que impacta, y Agarre de Hadar arrastra una vez por cada uno; desactivado, solo el primer empujón o arrastre de un lanzamiento mueve a la criatura]</color></i>
+ModUi/&PushSlidesAlongCeiling=Permitir que un empujón hacia arriba que choca con un techo o con el límite de altura de vuelo continúe en horizontal <i><color=#F0DAA0>[desde el primer techo que encuentra, el resto del empujón continúa en horizontal en su propia dirección alejándose del origen, y cada casilla cuenta para su distancia; un empujón directamente hacia arriba, o uno bloqueado en horizontal, se detiene]</color></i>
 ModUi/&CombineConcentrationChecks=Hacer una sola tirada de salvación de concentración por cada instancia de daño, contra su daño total <i><color=#F0DAA0>[un impacto de arma con el daño que se le añade, un impacto de un conjuro o poder, o el daño recurrente de un turno; cada dardo de Proyectil mágico, mota de Radiant Motes y rayo de Descarga sobrenatural cuenta por separado]</color></i>
 ModUi/&NoConcentrationChecksFromWildShapeDamage=El daño a una forma salvaje no exige tiradas de salvación de concentración <i><color=#F0DAA0>[solo el daño que pasa al druida cuando la forma queda a 0 puntos de golpe]</color></i>
 ModUi/&NoConcentrationChecksFromTemporaryHitPoints=El daño absorbido por los puntos de golpe temporales no cuenta para las tiradas de salvación de concentración <i><color=#F0DAA0>[solo el daño que los supera; un impacto que absorben exactamente no exige ninguna]</color></i>

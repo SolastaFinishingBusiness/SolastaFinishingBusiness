@@ -7,7 +7,7 @@
   "AssemblyName": "SolastaUnfinishedBusiness.dll",
   "EntryMethod": "SolastaUnfinishedBusiness.Main.Load",
   "HomePage": "https://github.com/EnderWiggin/SolastaUnfinishedBusiness/wiki",
-  "Repository": "https://github.com/SolastaFinishingBusiness/SolastaUnfinishedBusiness",
-  "VersionURL": "https://raw.githubusercontent.com/SolastaFinishingBusiness/SolastaUnfinishedBusiness/refs/heads/release/SolastaUnfinishedBusiness/Info.json",
-  "Changelog": "https://github.com/SolastaFinishingBusiness/SolastaUnfinishedBusiness/blob/release/Documentation/ChangelogHistory.md"
+  "Repository": "https://github.com/SolastaFinishingBusiness/SolastaFinishingBusiness",
+  "VersionURL": "https://raw.githubusercontent.com/SolastaFinishingBusiness/SolastaFinishingBusiness/refs/heads/release/SolastaUnfinishedBusiness/Info.json",
+  "Changelog": "https://github.com/SolastaFinishingBusiness/SolastaFinishingBusiness/blob/release/Documentation/ChangelogHistory.md"
 }

@@ -5,6 +5,8 @@ using System.Linq;
 using SolastaUnfinishedBusiness.Api.Helpers;
 using SolastaUnfinishedBusiness.Api.LanguageExtensions;
 using SolastaUnfinishedBusiness.DataViewer;
+using SolastaUnfinishedBusiness.Feats;
+using SolastaUnfinishedBusiness.Patches;
 using UnityEngine;
 using static SolastaUnfinishedBusiness.Api.ModKit.UI;
 
@@ -306,6 +308,31 @@ public static class PartyEditor
                                     {
                                         chr.TrainFeats([feat]);
 
+                                        // TrainFeats only records the feat, so what a level-up adds for it is
+                                        // added here. First its spell lists that hold no player choice: the one
+                                        // the invocations of Fey Teleportation or Touched Magic cast from, which
+                                        // goes before them as an invocation casting a feat spell is matched to
+                                        // it, and a fixed-list one (Dark Elf Magic) with all its spells. A list
+                                        // the hero already has is reused. A spell list whose spells are picked
+                                        // at a level-up (Magic Initiate) is not made: the feat's spells then need
+                                        // that level-up. The invocations' powers come from the GrantPowers call
+                                        // below.
+                                        FeatureDefinitionGrantInvocations.EnsureFeatRepertoires(chr, feat);
+                                        FeatureDefinitionGrantInvocations.GrantFixedFeatSpells(chr, feat);
+
+                                        var granted = FeatureDefinitionGrantInvocations
+                                            .GetGrantedInvocations(feat).ToList();
+
+                                        foreach (var invocation in granted)
+                                        {
+                                            FeatureDefinitionGrantInvocations.AddInvocation(chr, invocation);
+                                        }
+
+                                        // one the hero already had is matched again too, so it casts from the
+                                        // feat's spell list just granted; its used state is kept
+                                        RulesetCharacterHeroPatcher.GrantInvocations_Patch.MatchRepertoires(
+                                            chr, chr.Invocations.Where(x => granted.Contains(x.InvocationDefinition)));
+
                                         foreach (var power in feat.Features.OfType<FeatureDefinitionPower>())
                                         {
                                             var usablePower = new RulesetUsablePower(power, null, null);
@@ -321,6 +348,23 @@ public static class PartyEditor
                                     ? () =>
                                     {
                                         chr.TrainedFeats.Remove(feat);
+
+                                        // its granted invocations go too, unless another trained feat grants them
+                                        foreach (var invocation in FeatureDefinitionGrantInvocations
+                                                     .GetGrantedInvocations(feat)
+                                                     .Where(x => !chr.TrainedFeats
+                                                         .SelectMany(FeatureDefinitionGrantInvocations
+                                                             .GetGrantedInvocations)
+                                                         .Contains(x)))
+                                        {
+                                            FeatureDefinitionGrantInvocations.RemoveInvocation(chr, invocation);
+                                        }
+
+                                        // the spell lists made with the feat (the invocations' one, a fixed
+                                        // list) go with it, unless another trained feat gives the same one;
+                                        // spells still in effect that the hero cast from such a list end. Other
+                                        // feats' spell lists hold the spells chosen at level-up, so they stay.
+                                        FeatureDefinitionGrantInvocations.RemoveFeatRepertoires(chr, feat);
 
                                         foreach (var power in feat.Features.OfType<FeatureDefinitionPower>())
                                         {
@@ -348,7 +392,9 @@ public static class PartyEditor
 
                     if (ch == _selectedCharacter && _selectedToggle == ToggleChoice.Invocations)
                     {
-                        var available = BlueprintDisplay.GetBlueprints()?.OfType<InvocationDefinition>();
+                        // the retired Telekinetic invocations stay in the database only so older saves load
+                        var available = BlueprintDisplay.GetBlueprints()?.OfType<InvocationDefinition>()
+                            .Where(x => !CasterFeats.RetiredTelekineticInvocations.Contains(x));
                         //.Where(x => x is not InvocationDefinitionCustom);
 
                         if (available != null)

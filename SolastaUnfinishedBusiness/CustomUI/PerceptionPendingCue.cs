@@ -6,7 +6,7 @@ using UnityEngine.UI;
 
 namespace SolastaUnfinishedBusiness.CustomUI;
 
-// Multiplayer: a short note beside the cursor while the hovered target's 10-cell Perception roll is on its way to every
+// Multiplayer: a short note beside the cursor while the hovered target's close-range Perception roll is on its way to every
 // computer, so a hover gets an immediate response before the shared result (and the real advantage or targeting) shows.
 // TextMeshPro on a canvas of its own like the FPS overlay: never takes clicks, created on first use.
 internal sealed class PerceptionPendingCue : MonoBehaviour

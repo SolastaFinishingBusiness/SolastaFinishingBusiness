@@ -1,0 +1,2 @@
+- The repository is now named SolastaFinishingBusiness, at https://github.com/SolastaFinishingBusiness/SolastaFinishingBusiness. The mod's links (repository, in-game update check, changelog and release downloads), the README and the issue forms point to the new address; the old address still redirects there, so earlier versions keep finding updates. The mod's ID, folder and DLL keep the name SolastaUnfinishedBusiness.
+- Not tested in game: an in-game update check or download through the new address.

@@ -59,7 +59,7 @@ public static class PerceptionPatcher
         // in place, so they can't be told apart afterwards). Contexts not up to date at that point are built again;
         // they are new objects, so the kept scores still point at the contexts they were scored with. The situational
         // caches kept between packages (threat, relevant enemies, AoE positions) read the game's own perception
-        // (PerceivedFoes, CanSenseTarget), not the 10-cell rule, so they stay.
+        // (PerceivedFoes, CanSenseTarget), not the close-range rule, so they stay.
         private static Action KeepPackageState(Brain brain)
         {
             var scoredResults = AiRetryState.Keep(brain.scoredResults);

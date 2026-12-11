@@ -66,5 +66,13 @@ internal static class LoggingDisplay
         {
             Main.Settings.LogForcedMovement = toggle;
         }
+
+#if FB_DEVELOPMENT
+        // development builds only: makes the next item command throw after it queued a bag, to check that a failed
+        // command leaves nothing open (InventorySlotsContext.DevThrowInNextItemCommand); it switches itself off
+        UI.Label();
+        UI.Toggle(Gui.Localize("ModUi/&DevThrowInNextItemCommand"),
+            ref Models.InventorySlotsContext.DevThrowInNextItemCommand, UI.AutoWidth());
+#endif
     }
 }

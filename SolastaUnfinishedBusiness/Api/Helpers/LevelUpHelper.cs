@@ -526,6 +526,11 @@ internal static class LevelUpHelper
         characterBuildingManager.GrantFeatures(hero, grantedFeatures, $"02Race{characterLevel}", false);
     }
 
+    // Teaches the cantrips and spells of the feats taken at this level-up to the spell lists of those feats' spellcasting
+    // features: the ones picked on the level-up screens, or every entry of a fixed spell list. Each is taught only to a
+    // list that doesn't know it yet (GrantCantripOnce, GrantSpellOnce): a fixed-list feat's spell list can be on the
+    // hero, already filled, before the feat is taken, as GrantCustomFeaturesFromFeats reuses a list left from an
+    // earlier removal of the feat.
     internal static void GrantSpellsOrCantripsFromFeatCastSpell(
         CharacterBuildingManager characterBuildingManager,
         [NotNull] RulesetCharacterHero hero)
@@ -555,7 +560,7 @@ internal static class LevelUpHelper
             {
                 foreach (var cantrip in cantrips)
                 {
-                    hero.GrantCantrip(cantrip, featureDefinitionCastSpell);
+                    GrantCantripOnce(hero, cantrip, featureDefinitionCastSpell);
                 }
             }
             else if (featureDefinitionCastSpell.SpellKnowledge == SpellKnowledge.FixedList)
@@ -564,7 +569,7 @@ internal static class LevelUpHelper
                              .Where(x => x.Level == 0)
                              .SelectMany(x => x.Spells))
                 {
-                    hero.GrantCantrip(spell, featureDefinitionCastSpell);
+                    GrantCantripOnce(hero, spell, featureDefinitionCastSpell);
                 }
             }
 
@@ -575,16 +580,42 @@ internal static class LevelUpHelper
                              .Where(x => x.Level > 0)
                              .SelectMany(x => x.Spells))
                 {
-                    hero.GrantSpell(spell, featureDefinitionCastSpell);
+                    GrantSpellOnce(hero, spell, featureDefinitionCastSpell);
                 }
             }
             else if (heroBuildingData.AcquiredSpells.TryGetValue(finalTag, out var spells))
             {
                 foreach (var spell in spells)
                 {
-                    hero.GrantSpell(spell, featureDefinitionCastSpell);
+                    GrantSpellOnce(hero, spell, featureDefinitionCastSpell);
                 }
             }
+        }
+    }
+
+    // Adds a cantrip to the known cantrips of each of the hero's spell lists of a spellcasting feature, as
+    // RulesetCharacter.GrantCantrip does, but leaves out a list that already knows it: the game's
+    // RulesetSpellRepertoire.GrantCantrip adds to knownCantrips without looking (IL_0008-000f), so a second grant would
+    // list the cantrip twice.
+    private static void GrantCantripOnce(
+        RulesetCharacterHero hero, SpellDefinition cantrip, FeatureDefinitionCastSpell castSpell)
+    {
+        foreach (var repertoire in hero.SpellRepertoires
+                     .Where(x => x.SpellCastingFeature == castSpell && !x.KnownCantrips.Contains(cantrip)))
+        {
+            repertoire.GrantCantrip(cantrip);
+        }
+    }
+
+    // The same for a spell: RulesetSpellRepertoire.GrantSpell adds to knownSpells without looking for the spell
+    // knowledge kinds that keep their spells there (IL_000b-002e).
+    private static void GrantSpellOnce(
+        RulesetCharacterHero hero, SpellDefinition spell, FeatureDefinitionCastSpell castSpell)
+    {
+        foreach (var repertoire in hero.SpellRepertoires
+                     .Where(x => x.SpellCastingFeature == castSpell && !x.KnownSpells.Contains(spell)))
+        {
+            repertoire.GrantSpell(spell);
         }
     }
 
@@ -891,20 +922,36 @@ internal static class LevelUpHelper
         })!;
     }
 
-    public static void GrantCustomFeaturesFromFeats(RulesetCharacterHero hero)
+    public static void GrantCustomFeaturesFromFeats(CharacterBuildingManager manager, RulesetCharacterHero hero)
     {
         var data = hero.GetOrCreateHeroBuildingData();
 
         foreach (var pair in data.levelupTrainedFeats)
         {
-            //Grant invocations from feat features
+            //Grant invocations from feat features, on this computer: this runs inside FinalizeCharacter, which every
+            //computer runs and which commits the pending invocations right after this prefix
             var features = pair.Value.SelectMany(f => f.Features).ToArray();
 
-            FeatureDefinitionGrantInvocations.GrantInvocations(hero, pair.Key, features);
+            FeatureDefinitionGrantInvocations.TrainGrantedInvocations(manager, data, hero, pair.Key, features);
 
-            foreach (var castSpell in features.OfType<FeatureDefinitionCastSpell>())
+            foreach (var feat in pair.Value)
             {
-                hero.GrantSpellRepertoire(castSpell, null, null, null);
+                // a spell list that holds no player choice (a feat granting invocations, a fixed-list feat) is made
+                // only if the hero has none for that feature yet: a hero can have one without the feat (the Party
+                // Editor keeps it in one case, see FeatureDefinitionGrantInvocations.RemoveFeatRepertoires, and
+                // a Party Editor that removed the feat alone left it), and GrantSpellRepertoire would append a
+                // second list for the same feature. A fixed-list one is filled by
+                // GrantSpellsOrCantripsFromFeatCastSpell later in this level-up, which adds only what a reused list
+                // doesn't know yet. A reused list goes with the feat if the level is undone
+                // (LevelDownContext, AdoptReusedFeatRepertoires).
+                FeatureDefinitionGrantInvocations.EnsureFeatRepertoires(hero, feat);
+
+                foreach (var castSpell in feat.Features
+                             .OfType<FeatureDefinitionCastSpell>()
+                             .Where(x => !FeatureDefinitionGrantInvocations.IsAutomaticFeatSpellList(feat, x)))
+                {
+                    hero.GrantSpellRepertoire(castSpell, null, null, null);
+                }
             }
         }
     }
