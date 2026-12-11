@@ -384,26 +384,107 @@ internal static class ForcedMovementContext
 
         Active.Remove(character);
 
-        if (action.ActionParams == null || !Bound.TryGetValue(action.ActionParams, out var route))
+        if (action.ActionParams == null)
         {
             return;
         }
 
-        Bound.Remove(action.ActionParams);
-
-        // The creature isn't where this push was worked out from: a push queued ahead of it has moved it since.
-        // With the setting off (Gameplay > Rules, on by default) the push runs as the game queued it, to its old
-        // destination: for two beams of Repelling Blast that means the second push does nothing, as in the game
-        // without this change.
-        if (Main.Settings.PushOrPullOncePerHit && character.LocationPosition != route.Start)
+        if (Bound.TryGetValue(action.ActionParams, out var route))
         {
-            route = WorkOutAgain(action.ActionParams, character, route);
+            Bound.Remove(action.ActionParams);
+
+            // The creature isn't where this push was worked out from: a push queued ahead of it has moved it
+            // since. With the setting off (Gameplay > Rules, on by default) the push runs as the game queued it,
+            // to its old destination: for two beams of Repelling Blast that means the second push does nothing, as
+            // in the game without this change.
+            if (Main.Settings.PushOrPullOncePerHit && character.LocationPosition != route.Start)
+            {
+                route = WorkOutAgain(action.ActionParams, character, route);
+            }
         }
+
+        // a push of a spectral weapon is checked against the rule in force now, with or without a route
+        route = CheckSpectralPush(action.ActionParams, character, route);
 
         if (route != null)
         {
             Active.Add(character, route);
         }
+    }
+
+    // Spectral weapons through walls (issue #163). A push is worked out when it is made and runs later, as one
+    // move straight to its destination with no test of the cells on the way. The setting may have changed in
+    // between, or the push may have been queued directly, so a push of a spectral weapon that was queued under a
+    // rule, or that a rule applies to now, is checked when it starts, after WorkOutAgain (so from the cell the
+    // weapon is really on) and before the push action reads its destination.
+    //
+    // What is checked: the cells BeforeMoveCommitted will step through (the route's cells when the weapon stands
+    // on the route's start, else the straight line), then the destination itself, each step by the push solvers' own
+    // test under the rule in force now (SpectralWeaponContext.AllowedPushSteps).
+    // - Every step passes: nothing is changed.
+    // - Cut short: the action's destination becomes the last cell reached, and the route is replaced by one to that
+    //   cell through the checked cells before it, so the areas on those cells still act and BeforeMoveCommitted
+    //   doesn't drop the route for going "somewhere else". A push without a route gets none, as before.
+    // - Nothing passes: the action is pointed at the weapon's own cell, which the game's push takes as "nothing to
+    //   do" (as WorkOutAgain does), and no route stays active.
+    // Returns the route to make active, or null.
+    private static Route CheckSpectralPush(
+        CharacterActionParams actionParams, GameLocationCharacter character, Route route)
+    {
+        if (actionParams.Positions.Count == 0 || !SpectralWeaponContext.PushNeedsCheck(actionParams, character))
+        {
+            return route;
+        }
+
+        var start = character.LocationPosition;
+        var destination = actionParams.Positions[0];
+
+        if (destination == start)
+        {
+            return route;
+        }
+
+        // a route that doesn't lead to the action's destination isn't this push's: checked like a push without one
+        if (route != null && route.Destination != destination)
+        {
+            route = null;
+        }
+
+        var cellsBetween = route != null && start == route.Start ? route.Cells : StraightLine(start, destination);
+        var entries = SpectralRules.PushEntries(cellsBetween, destination);
+        var allowed = SpectralWeaponContext.AllowedPushSteps(character, start, entries);
+
+        if (allowed == entries.Count)
+        {
+            return route;
+        }
+
+        if (allowed == 0)
+        {
+            actionParams.Positions[0] = start;
+
+            if (IsLogOn)
+            {
+                Log($"{Name(character)} can't be moved from {Cell(start)} towards {Cell(destination)} under its " +
+                    "current movement rule, so this move does nothing");
+            }
+
+            return null;
+        }
+
+        var (reached, cells) = SpectralRules.TrimPush(entries, allowed);
+
+        actionParams.Positions[0] = reached;
+
+        if (IsLogOn)
+        {
+            Log($"{Name(character)} is stopped at {Cell(reached)} on its way from {Cell(start)} to " +
+                $"{Cell(destination)} by its current movement rule");
+        }
+
+        return route == null
+            ? null
+            : new Route(start, reached, cells, route.SourceCenter, route.Distance, route.Reverse);
     }
 
     // In the game a queued push keeps the destination worked out when it was made (issue #33). The game works every

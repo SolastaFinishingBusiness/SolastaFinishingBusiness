@@ -229,6 +229,8 @@ internal static class ForcedMovementFallContext
     /// </summary>
     internal static void ActionEnded(CharacterAction action)
     {
+        // Queue cancellation also reaches this hook when an action cannot run its normal finalizer.
+        SpectralWeaponContext.MovementEnded(action);
         // Normal completion and removal from an interrupted action queue both end ownership of the old rules.
         MultiplayerSessionContext.DivinityActionEnded(action);
         // Both normal completion and queue cancellation reach this hook. Either can be reported first.

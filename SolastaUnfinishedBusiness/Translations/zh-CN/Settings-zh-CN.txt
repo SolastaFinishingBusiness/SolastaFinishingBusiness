@@ -331,6 +331,7 @@ ModUi/&EnablePreparedSpellsTables2024=允许所有<color=#D89555>施法者</colo
 ModUi/&EnableProneAction=启用<color=#D89555>倒地</color>动作<i><color=#F0DAA0>[你可以无代价倒地]</color></i>
 ModUi/&EnablePullPushOnVerticalDirection=使推拉运动效果也适用于上/下轴
 ModUi/&PushOrPullOncePerHit=移动生物的法术或能力每命中一次，就推离或拉近该生物一次 <i><color=#F0DAA0>[斥力魔爆会为魔能爆每一道命中的光束各推离一次，哈达之攫则各拉近一次；关闭时，一次施放中只有第一次推离或拉近会移动生物]</color></i>
+ModUi/&SpectralWeaponsMoveThroughWalls=<color=#D89555>灵体武器</color>、<color=#D89555>奥术剑刃</color>和咒剑的<color=#D89555>精神契约武器</color>可以穿过墙壁和实心障碍物移动 <i><color=#F0DAA0>[它们也可以停在其中，并且不会显示其后方的任何东西；关闭时，已在墙内的武器仍可移出]</color></i>
 ModUi/&PushSlidesAlongCeiling=让碰到天花板或飞行高度上限的向上推离改为水平继续 <i><color=#F0DAA0>[从碰到的第一处天花板起，推离的剩余部分沿其自身远离来源的方向水平继续，每一格都计入其距离；笔直向上的推离，或在水平方向受阻的推离，则会停止]</color></i>
 ModUi/&CombineConcentrationChecks=每一次伤害只进行一次专注豁免，对抗其总伤害 <i><color=#F0DAA0>[一次武器命中及其附加伤害、一次法术或能力的命中，或一个回合的持续伤害；魔法飞弹的每一枚飞镖、Radiant Motes 的每一颗光点和魔能爆的每一道光束分别计算]</color></i>
 ModUi/&NoConcentrationChecksFromWildShapeDamage=对荒野形态造成的伤害不需要进行专注豁免 <i><color=#F0DAA0>[只有形态生命值降至 0 时转移到德鲁伊身上的伤害需要]</color></i>

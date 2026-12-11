@@ -175,6 +175,7 @@ internal static partial class MultiplayerSessionContext
     {
         // Once play starts, snapshots may arrive on either side of the matching command.
         SeedCeilingSlide(hostSettings);
+        SeedSpectralMovementRule(hostSettings);
         SeedAirTeleportRule(hostSettings);
 
         if (Gui.Game != null && _roomPaladinLevelOne.HasValue && _roomRangerLevelOne.HasValue)
@@ -256,6 +257,11 @@ internal static partial class MultiplayerSessionContext
             return;
         }
 
+        if (changed.ContainsKey(SpectralMovementRuleKey))
+        {
+            SeedSpectralMovementRule(Main.Settings);
+        }
+
         if (_awaitingDivinitySeed && changed.ContainsKey(DivinityAppliedKey))
         {
             ApplyHostSettingsIfChanged();
@@ -314,6 +320,8 @@ internal static partial class MultiplayerSessionContext
         _publishedCastingMode = null;
         _roomCastingMode = null;
         _roomSettingsApplied = false;
+        _publishedSpectralMovementRule = null;
+        _roomSpectralMovementRule = null;
         _publishedAirTeleportRule = null;
         _roomAirTeleportRule = null;
         _publishedCeilingSlide = null;
@@ -656,6 +664,7 @@ internal static partial class MultiplayerSessionContext
 
             PublishCastingMode();
             PublishLevelOneCasting();
+            PublishSpectralMovementRule();
             PublishAirTeleportRule();
             PublishCeilingSlide();
             PublishSettingsSnapshot(data, kind, true,
@@ -997,6 +1006,8 @@ internal static partial class MultiplayerSessionContext
         Tabletop2024Context.SwitchRangerSpellCastingAtOne();
         // sets the Paladin's caster progression, which sizes spell slots and the spell points pool
         Tabletop2024Context.SwitchPaladinSpellCastingAtOne();
+        // rebuilds the move modes of spectral weapons on the map if "move through walls" differs (issue #163)
+        SpectralWeaponContext.SyncSetting();
         // the Channel Divinity class features (number of uses, the Paladin's level 11 unlock, the Cleric's Divine
         // Spark) follow the 2024 options of the settings now in use
         Tabletop2024Context.SwitchPaladinChannelDivinity();

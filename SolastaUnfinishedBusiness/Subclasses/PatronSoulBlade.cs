@@ -128,6 +128,9 @@ public sealed class PatronSoulBlade : AbstractSubclass
                 .AddToDB();
         }
 
+        // the pact weapons move through walls like the Arcane Sword they are copies of (issue #163)
+        SpectralWeaponContext.Register(proxyPactWeapons);
+
         var conditionSummonPactWeapon = ConditionDefinitionBuilder
             .Create(ConditionDefinitions.ConditionDivineFavor, $"Condition{Name}SummonPactWeapon")
             .SetOrUpdateGuiPresentation(Category.Condition)

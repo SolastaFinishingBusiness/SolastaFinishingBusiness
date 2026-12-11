@@ -331,6 +331,7 @@ ModUi/&EnablePreparedSpellsTables2024=모든 <color=#D89555>주문자</color>가
 ModUi/&EnableProneAction=<color=#D89555>엎드려 넘어짐</color> 동작을 활성화하세요 <i><color=#F0DAA0>[비용 없이 엎드려 넘어질 수 있습니다]</color></i>
 ModUi/&EnablePullPushOnVerticalDirection=위/아래 축에서도 푸시 및 풀 모션 효과를 작동하도록 설정
 ModUi/&PushOrPullOncePerHit=크리처를 움직이는 주문이나 능력이 명중할 때마다 한 번씩 밀거나 끌기 <i><color=#F0DAA0>[Repelling Blast는 명중한 Eldritch Blast 광선마다 한 번 밀고, 하다르의 손아귀는 광선마다 한 번 끕니다. 끄면 한 번의 시전에서 첫 번째 밀기나 끌기만 크리처를 움직입니다]</color></i>
+ModUi/&SpectralWeaponsMoveThroughWalls=<color=#D89555>영체 무기</color>, <color=#D89555>비전의 검</color>, 헥스블레이드의 <color=#D89555>영적 서약 무기</color>가 벽과 단단한 장애물을 통과해 이동합니다 <i><color=#F0DAA0>[그 안에서 멈출 수도 있으며, 그 뒤에 있는 것은 보여 주지 않습니다. 끄더라도 이미 벽 안에 있는 무기는 밖으로 나올 수 있습니다]</color></i>
 ModUi/&PushSlidesAlongCeiling=천장이나 비행 고도 한계에 닿은 위쪽 밀기를 수평으로 계속 진행 <i><color=#F0DAA0>[처음 닿은 천장부터 밀기의 나머지는 원점에서 멀어지는 본래 방향으로 수평으로 이어지며, 각 칸은 거리에 포함됩니다. 수직으로 곧장 위로 미는 경우나 수평에서 막힌 경우에는 멈춥니다]</color></i>
 ModUi/&CombineConcentrationChecks=피해 1회마다 그 총 피해에 대해 집중 내성 굴림을 한 번만 굴립니다 <i><color=#F0DAA0>[추가 피해를 포함한 무기 명중 1회, 주문이나 능력의 명중 1회, 또는 한 턴의 지속 피해; 마법 화살의 각 다트, Radiant Motes의 각 입자, 섬뜩한 파동의 각 광선은 따로 계산]</color></i>
 ModUi/&NoConcentrationChecksFromWildShapeDamage=야생 변신 형태가 받은 피해로는 집중 내성 굴림을 하지 않습니다 <i><color=#F0DAA0>[형태의 체력이 0이 될 때 드루이드에게 넘어간 피해만 해당]</color></i>

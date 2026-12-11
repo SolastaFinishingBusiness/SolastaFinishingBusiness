@@ -125,8 +125,17 @@ public static class GameLocationEnvironmentManagerPatcher
             bool reverse,
             IGameLocationPositioningService positioningService,
             ref int3 destination,
-            ref Vector3 direction)
+            ref Vector3 direction,
+            out object __state)
         {
+            //PATCH: spectral weapons through walls (issue #163): a push of a spectral weapon is solved under its
+            // push rule, whichever solver runs below. Opened here, before that choice, and closed in the Finalizer,
+            // which also runs when this prefix skips the game's method or a solver throws. Solves nest (Record
+            // asks for shorter pushes from the Postfix), each with its own entry.
+            var previous = SpectralWeaponContext.EnterPushScope(target, out var entered);
+
+            __state = entered ? new SpectralWeaponPlacementPatcher.PushScopeState(previous) : null;
+
             // The game's solver runs; the Postfix then finds its cells by asking it for shorter pushes.
             if (!PushSolver.UseModSolver())
             {
@@ -150,16 +159,29 @@ public static class GameLocationEnvironmentManagerPatcher
         // solver reports its cells itself; for the game's, they are worked out by asking it for shorter pushes.
         [UsedImplicitly]
         public static void Postfix(
-            bool __result,
+            ref bool __result,
             Vector3 sourceCenter,
             GameLocationCharacter target,
             int distance,
             bool reverse,
             IGameLocationPositioningService positioningService,
-            ref int3 destination) // by reference like the Prefix above; only read here
+            ref int3 destination) // by reference like the Prefix above
         {
+            //PATCH: spectral weapons through walls (issue #163): with the setting off, a push that would leave a
+            // weapon inside solid doesn't happen. Decided on the outermost solve only and before the route is
+            // recorded, so the result, the destination and the recorded route all say "no push".
+            SpectralWeaponContext.RejectExitPush(target, ref __result, ref destination);
+
             ForcedMovementContext.Record(
                 __result, sourceCenter, target, distance, reverse, positioningService, destination);
+        }
+
+        [UsedImplicitly]
+        public static Exception Finalizer(Exception __exception, object __state)
+        {
+            SpectralWeaponPlacementPatcher.PushScopeState.Close(__state);
+
+            return __exception;
         }
     }
 }

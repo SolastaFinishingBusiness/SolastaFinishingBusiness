@@ -42,10 +42,30 @@ internal static class PushSolver
         {
             var trace = new PushTrace();
             var direction = Vector3.zero;
+            bool moved;
 
-            var moved = MotionContext.ComputePushDestinationFrom(
-                sourceCenter, target, from, distance, reverse, positioningService, ref destination,
-                ref direction, trace);
+            // A spectral weapon's push is solved under its push rule, as the patch on the game's entry point does
+            // for real pushes (GameLocationEnvironmentManagerPatcher.ComputePushDestination_Patch), which this direct
+            // call doesn't pass through: the rule decides which solid cells the weapon may cross, and in Exit mode a
+            // push that would leave it inside solid is refused. The rule starts from "from", and the refusal comes
+            // before the route's cells are taken.
+            var previous = SpectralWeaponContext.EnterPushScope(target, from, out var entered);
+
+            try
+            {
+                moved = MotionContext.ComputePushDestinationFrom(
+                    sourceCenter, target, from, distance, reverse, positioningService, ref destination,
+                    ref direction, trace);
+
+                SpectralWeaponContext.RejectExitPush(target, ref moved, ref destination);
+            }
+            finally
+            {
+                if (entered)
+                {
+                    SpectralWeaponContext.Leave(previous);
+                }
+            }
 
             // what the preview was told, for comparison with the real move's log lines (logging only)
             ForcedMovementContext.LogPreviewSolve(
