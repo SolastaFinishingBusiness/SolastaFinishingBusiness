@@ -69,7 +69,7 @@ internal static class LastingAreaFilter
     ///     The side test runs on lists of this class's own; the game's working lists are not touched, and nothing
     ///     random is rolled. When something can't be read, the area counts (it stays listed).
     /// </summary>
-    internal static bool CanAffect(LastingAreaContext.Entry entry, GameLocationCharacter character)
+    internal static bool CanAffect(LastingAreaContext.Entry entry, GameLocationCharacter character, int3 position)
     {
         var effect = entry?.Effect;
         var description = effect?.EffectDescription;
@@ -138,6 +138,12 @@ internal static class LastingAreaFilter
         if (effect is RulesetEffectSpell spell &&
             spell.SpellDefinition != null &&
             character.RulesetActor.IsImmuneToSpell(spell.SpellDefinition))
+        {
+            return false;
+        }
+
+        if (effect is RulesetEffectSpell levelledSpell && levelledSpell.SpellDefinition != null &&
+            !PassesSpellTargetChecks(levelledSpell, casterActor as RulesetCharacter, character, position))
         {
             return false;
         }
@@ -219,6 +225,46 @@ internal static class LastingAreaFilter
             Forms.Clear();
             Filters.Clear();
         }
+    }
+
+    /// <summary>
+    ///     The two other checks a recurring spell makes before its forms, read without their notifications:
+    ///     <list type="bullet">
+    ///         <item>
+    ///             the caster's target filters (IFilterRulesetEffectTargets, Sculpt Spells), which the mod's prefix
+    ///             of RulesetEffectSpell.ApplyEffectOnCharacter asks first;
+    ///         </item>
+    ///         <item>
+    ///             spell-level immunity at the creature's cell, as the game asks it there
+    ///             (RulesetActor.IsImmuneToSpellLevel from the spell's caster's cell, IL_0026-0084). That call fills
+    ///             RuleDefinitions.IsPositionImmuneToSpell's two static lists, which it empties before each use; it
+    ///             is skipped while one of the game's own targeting calls is running (GameTargetingDepth), so it never
+    ///             runs inside one, and the spell then counts.
+    ///         </item>
+    ///     </list>
+    /// </summary>
+    private static bool PassesSpellTargetChecks(
+        RulesetEffectSpell spell, RulesetCharacter source, GameLocationCharacter character, int3 position)
+    {
+        var sourceCharacter = source != null ? GameLocationCharacter.GetFromActor(source) : null;
+
+        if (sourceCharacter != null)
+        {
+            foreach (var filter in source.GetSubFeaturesByType<IFilterRulesetEffectTargets>())
+            {
+                if (!filter.CanAffectTarget(spell, sourceCharacter, character))
+                {
+                    return false;
+                }
+            }
+        }
+
+        var caster = spell.Caster != null ? GameLocationCharacter.GetFromActor(spell.Caster) : null;
+
+        return caster == null ||
+               LastingAreaContext.GameTargetingDepth > 0 ||
+               !character.RulesetActor.IsImmuneToSpellLevel(
+                   position, caster.LocationPosition, spell.SpellDefinition.SpellLevel, out _);
     }
 
     /// <summary>

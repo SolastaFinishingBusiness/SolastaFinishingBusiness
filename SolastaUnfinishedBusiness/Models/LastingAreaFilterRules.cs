@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace SolastaUnfinishedBusiness.Models;
@@ -179,6 +180,52 @@ internal static class LastingAreaFilterRules
     internal static bool KeepsForCreature(bool filtered, bool canAffect)
     {
         return !filtered || canAffect;
+    }
+
+    /// <summary>
+    ///     Adds one hovered creature's (or the mover's) areas to the column: with a filter for that creature, the areas
+    ///     that can't affect it are first taken out of <paramref name="found" />; then each remaining area not yet
+    ///     in the column is appended, and an area already there is replaced when <paramref name="replaces" /> says
+    ///     so (its damaging side). Called once per creature, so the column ends as the union of what each creature
+    ///     kept.
+    /// </summary>
+    internal static void MergeKept<T>(
+        List<T> column,
+        List<T> found,
+        bool filtered,
+        Func<T, bool> canAffect,
+        Func<T, T, bool> sameArea,
+        Func<T, T, bool> replaces)
+    {
+        if (filtered)
+        {
+            for (var i = found.Count - 1; i >= 0; i--)
+            {
+                if (!KeepsForCreature(true, canAffect(found[i])))
+                {
+                    found.RemoveAt(i);
+                }
+            }
+        }
+
+        foreach (var area in found)
+        {
+            var index = 0;
+
+            while (index < column.Count && !sameArea(column[index], area))
+            {
+                index++;
+            }
+
+            if (index == column.Count)
+            {
+                column.Add(area);
+            }
+            else if (replaces(area, column[index]))
+            {
+                column[index] = area;
+            }
+        }
     }
 
     internal enum ObservingSide

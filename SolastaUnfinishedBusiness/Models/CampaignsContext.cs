@@ -143,13 +143,14 @@ internal static class CampaignsContext
         var cursorService = ServiceRepository.GetService<ICursorService>();
 
         ResetCamera();
-        _actorMoveSelection = actionParams;
-        cursorService.ActivateCursor<CursorLocationSelectPosition>(actionParams);
 
         var position = int3.zero;
 
         try
         {
+            ActorMoveSelection.SetTarget(actionParams);
+            cursorService.ActivateCursor<CursorLocationSelectPosition>(actionParams);
+
             while (cursorService.CurrentCursor is CursorLocationSelectPosition cursorLocationSelectPosition)
             {
                 position = cursorLocationSelectPosition.hasValidPosition
@@ -161,18 +162,19 @@ internal static class CampaignsContext
         }
         finally
         {
-            // also when the coroutine is stopped while the cursor is up
-            if (_actorMoveSelection == actionParams)
+            // when the coroutine is disposed; a coroutine dropped without disposal leaves only the weak reference
+            if (ActorMoveSelection.TryGetTarget(out var current) && current == actionParams)
             {
-                _actorMoveSelection = null;
+                ActorMoveSelection.SetTarget(null);
             }
         }
 
         action.actionParams.Positions.SetRange(position);
     }
 
-    // the position cursor's parameters while SelectPosition is choosing where the acting character moves
-    private static CharacterActionParams _actorMoveSelection;
+    // the position cursor's parameters while SelectPosition is choosing where the acting character moves; weak, so
+    // an interrupted selection doesn't keep the action and its effect alive
+    private static readonly WeakReference<CharacterActionParams> ActorMoveSelection = new(null);
 
     /// <summary>
     ///     Whether these position cursor parameters are SelectPosition's: every caller moves or teleports the acting
@@ -180,7 +182,9 @@ internal static class CampaignsContext
     /// </summary>
     internal static bool IsActorMoveSelection(CharacterActionParams actionParams)
     {
-        return actionParams != null && actionParams == _actorMoveSelection;
+        return actionParams != null &&
+               ActorMoveSelection.TryGetTarget(out var current) &&
+               current == actionParams;
     }
 
     internal static void ResetCamera()

@@ -120,6 +120,56 @@ Check("enemy alone: the ally-only aura isn't listed", !allyAuraForEnemy);
 Check("allies filtered too: an aura that can affect neither is dropped from the union",
     !(LastingAreaFilterRules.KeepsForCreature(true, false) || LastingAreaFilterRules.KeepsForCreature(true, false)));
 
+// the column as the hover builds it: one MergeKept per hovered creature, on a square shared by an ally and an enemy.
+// "allyAura" can affect only the ally, "enemyCurse" only the enemy, "both" both of them.
+List<string> Merge((string name, bool isAlly)[] occupants, Choices choices)
+{
+    var column = new List<string>();
+
+    foreach (var (name, isAlly) in occupants)
+    {
+        // every area on the square is found for each occupant
+        var found = new List<string> { "allyAura", "enemyCurse", "both" };
+
+        LastingAreaFilterRules.MergeKept(column, found, LastingAreaFilterRules.FiltersCreature(choices, isAlly),
+            area => area == "both" || (area == "allyAura") == isAlly,
+            (a, b) => a == b, (_, _) => false);
+    }
+
+    return column;
+}
+
+bool Same(List<string> column, params string[] expected)
+{
+    return column.Count == expected.Length && new HashSet<string>(column).SetEquals(expected);
+}
+
+var allyFirst = Merge([("ally", true), ("enemy", false)], defaults);
+var enemyFirst = Merge([("enemy", false), ("ally", true)], defaults);
+
+Check("merge, ally first: every area once (the ally isn't filtered)",
+    Same(allyFirst, "allyAura", "enemyCurse", "both"));
+Check("merge, enemy first: every area once", Same(enemyFirst, "allyAura", "enemyCurse", "both"));
+
+var bothFiltered = new Choices(true, true, true, true);
+
+Check("merge, both filtered, ally first: the union of what each kept",
+    Same(Merge([("ally", true), ("enemy", false)], bothFiltered), "allyAura", "enemyCurse", "both"));
+Check("merge, both filtered, enemy first: the union of what each kept",
+    Same(Merge([("enemy", false), ("ally", true)], bothFiltered), "allyAura", "enemyCurse", "both"));
+Check("merge, enemy alone: the ally aura is left out",
+    Same(Merge([("enemy", false)], defaults), "enemyCurse", "both"));
+Check("merge, ally alone with allies filtered: the enemy curse is left out",
+    Same(Merge([("ally", true)], bothFiltered), "allyAura", "both"));
+Check("merge, parent off: everything for the enemy",
+    Same(Merge([("enemy", false)], parentOff), "allyAura", "enemyCurse", "both"));
+
+var upgraded = new List<(string area, bool band)> { ("wall", false) };
+
+LastingAreaFilterRules.MergeKept(upgraded, [(area: "wall", band: true)], false, _ => true, (a, b) => a.area == b.area,
+    (hit, listed) => hit.band && !listed.band);
+Check("merge: an area already listed becomes its damaging side", upgraded.Count == 1 && upgraded[0].band);
+
 Console.WriteLine(failures == 0 ? "all checks passed" : $"{failures} check(s) failed");
 
 return failures == 0 ? 0 : 1;

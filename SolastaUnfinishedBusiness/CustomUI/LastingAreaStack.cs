@@ -309,11 +309,8 @@ internal static class LastingAreaStack
                 }
 
                 LastingAreaContext.CollectForCreature(character, CreatureHits);
-
-                KeepAffecting(CreatureHits, character,
+                MergeHits(CreatureHits, character, character.LocationPosition,
                     LastingAreaFilterRules.FiltersCreature(choices, character.Side == RuleDefinitions.Side.Ally));
-
-                MergeHits(CreatureHits);
             }
 
             CreatureHits.Clear();
@@ -340,8 +337,7 @@ internal static class LastingAreaStack
             // the areas the mover would stand in on the hovered cell (the cell alone, also for a large mover), and
             // only the ones that can affect it, whatever creatures stand there now
             LastingAreaContext.CollectForCell(moverCell, moverAnyHeight, CreatureHits);
-            KeepAffecting(CreatureHits, mover, true);
-            MergeHits(CreatureHits);
+            MergeHits(CreatureHits, mover, moverCell, true);
             CreatureHits.Clear();
         }
         else if (creatures == 0)
@@ -349,7 +345,7 @@ internal static class LastingAreaStack
             // with the height selector on (flying), the pointer is on a plane in the air: any cell of a shape
             // counts; otherwise the cell is where a creature would stand, looked up among the cells with footing
             LastingAreaContext.CollectForCell(cursor.HoveredLocation, cursor.PlanarTargettingMode, CreatureHits);
-            MergeHits(CreatureHits);
+            MergeHits(CreatureHits, null, default, false);
             CreatureHits.Clear();
         }
 
@@ -392,36 +388,52 @@ internal static class LastingAreaStack
         }
     }
 
-    // With a filter for this creature, takes out of the list the areas that can't affect it
-    // (LastingAreaFilter.CanAffect); without one, keeps them all. An area whose
-    // test throws stays listed, and the failure is reported once per launch, so a broken test only shows too much.
-    private static void KeepAffecting(
-        List<LastingAreaContext.Hit> hits, GameLocationCharacter character, bool filtered)
+    // Adds the areas found for one creature (or the mover, or the hovered cell) to the column
+    // (LastingAreaFilterRules.MergeKept): with a filter, only the ones that can affect that creature standing on
+    // that cell; an area already listed becomes its damaging side when any hit is in the band. The delegates are
+    // cached and read the creature from static fields, so a hover allocates nothing per frame.
+    private static void MergeHits(
+        List<LastingAreaContext.Hit> more, GameLocationCharacter character, int3 cell, bool filtered)
     {
-        if (!filtered)
+        _filterCharacter = character;
+        _filterCell = cell;
+
+        try
         {
-            return;
+            LastingAreaFilterRules.MergeKept(Hits, more, filtered && character != null, CanAffectHit, SameEntry,
+                UpgradesBand);
         }
-
-        for (var i = hits.Count - 1; i >= 0; i--)
+        finally
         {
-            bool keep;
+            _filterCharacter = null;
+        }
+    }
 
-            try
-            {
-                keep = LastingAreaFilterRules.KeepsForCreature(
-                    true, LastingAreaFilter.CanAffect(hits[i].Entry, character));
-            }
-            catch (Exception e)
-            {
-                ReportFilterFailure(e);
-                keep = true;
-            }
+    private static readonly Func<LastingAreaContext.Hit, bool> CanAffectHit = CanAffectFilterCharacter;
 
-            if (!keep)
-            {
-                hits.RemoveAt(i);
-            }
+    private static readonly Func<LastingAreaContext.Hit, LastingAreaContext.Hit, bool> SameEntry =
+        (listed, hit) => listed.Entry == hit.Entry;
+
+    private static readonly Func<LastingAreaContext.Hit, LastingAreaContext.Hit, bool> UpgradesBand =
+        (hit, listed) => hit.Band && !listed.Band;
+
+    // the creature and cell MergeHits is filtering for
+    private static GameLocationCharacter _filterCharacter;
+    private static int3 _filterCell;
+
+    // An area whose test throws stays listed, and the failure is reported once per launch, so a broken test only
+    // shows too much.
+    private static bool CanAffectFilterCharacter(LastingAreaContext.Hit hit)
+    {
+        try
+        {
+            return LastingAreaFilter.CanAffect(hit.Entry, _filterCharacter, _filterCell);
+        }
+        catch (Exception e)
+        {
+            ReportFilterFailure(e);
+
+            return true;
         }
     }
 
@@ -434,29 +446,6 @@ internal static class LastingAreaStack
 
         _filterFailureReported = true;
         Main.Error($"LastingAreaStack: the area filter failed; areas are listed unfiltered: {e}");
-    }
-
-    // adds the areas not listed yet; an area already listed becomes its damaging side when any hit is in the band
-    private static void MergeHits(List<LastingAreaContext.Hit> more)
-    {
-        foreach (var hit in more)
-        {
-            var index = 0;
-
-            while (index < Hits.Count && Hits[index].Entry != hit.Entry)
-            {
-                index++;
-            }
-
-            if (index == Hits.Count)
-            {
-                Hits.Add(hit);
-            }
-            else if (hit.Band && !Hits[index].Band)
-            {
-                Hits[index] = hit;
-            }
-        }
     }
 
     // Drops areas the party hasn't found yet (trap and gadget areas), refreshes each area's cached rows and sorts
