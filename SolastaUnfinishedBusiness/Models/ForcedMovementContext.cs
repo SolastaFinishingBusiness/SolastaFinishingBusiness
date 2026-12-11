@@ -81,6 +81,10 @@ internal static class ForcedMovementContext
 
     private static int _lines;
 
+    // the aiming preview's own lines (LogPreviewSolve), counted apart from the real pushes' lines
+    private const int MaxPreviewLines = 80;
+    private static int _previewLines;
+
     // True only while MoveOccupant changes the creature's cell for a step in between. The patch on
     // GameLocationPositioningManager.FinalizeNewPosition then does nothing, so the step updates the occupant lists and
     // the creature's cell and nothing else.
@@ -723,6 +727,58 @@ internal static class ForcedMovementContext
     {
         return string.Join(", ",
             character.AffectingGlobalEffects.Select(effect => effect.SourceDefinition?.Name ?? effect.GetType().Name));
+    }
+
+    // One solve the aiming preview asked the mod's solver for (PushSolver.Preview): where it would start the creature,
+    // from what point, how far, and the cells it would go through, then the same ceiling line as a real push writes.
+    // Matched against the real pushes' lines, it shows whether a preview that differs from the move the creature
+    // then makes was asked something else (another start cell, source point or distance) or answered something else.
+    // The preview asks again on every hover and aiming change, so these lines have their own small budget and never
+    // use up the real pushes' lines. Logging only: never changes the preview or the game.
+    internal static void LogPreviewSolve(
+        GameLocationCharacter target,
+        Vector3 sourceCenter,
+        int3 from,
+        int distance,
+        bool reverse,
+        bool moved,
+        int3 destination,
+        PushTrace trace)
+    {
+        if (Main.Settings is not { EnableAdditionalLogging: true, LogForcedMovement: true } ||
+            _previewLines > MaxPreviewLines)
+        {
+            return;
+        }
+
+        _previewLines++;
+
+        if (_previewLines > MaxPreviewLines)
+        {
+            Main.Info($"[ForcedMove] {MaxPreviewLines} preview lines this launch; no more");
+
+            return;
+        }
+
+        var source = $"{sourceCenter.x.ToString("0.##", CultureInfo.InvariantCulture)}," +
+                     $"{sourceCenter.y.ToString("0.##", CultureInfo.InvariantCulture)}," +
+                     $"{sourceCenter.z.ToString("0.##", CultureInfo.InvariantCulture)}";
+        var cells = string.Join(" ", trace.Cells.Select(cell => Cell(cell.ToInt3())));
+        var what = trace.Contact switch
+        {
+            PushRefusal.None => "no upward step refused",
+            PushRefusal.FlightCap => $"up refused at {Cell(trace.ContactCell.ToInt3())} (FlightCap cap={trace.FlightCap})",
+            _ => $"up refused at {Cell(trace.ContactCell.ToInt3())} ({trace.Contact})"
+        };
+        var bend = trace.Bent
+            ? $", level after {trace.CellsBeforeBend} cell(s) from {Cell(trace.BendCell.ToInt3())}"
+            : trace.Contact == PushRefusal.None
+                ? string.Empty
+                : $", not slid ({trace.NotSlid})";
+
+        Main.Info($"[ForcedMove] preview {Name(target)} at {Cell(target.LocationPosition)} " +
+                  $"{(reverse ? "pull" : "push")} {distance} from {Cell(from)} source {source}: " +
+                  $"{(moved ? $"to {Cell(destination)}" : "no move")}; cells {cells}; {what}{bend}");
     }
 
     // logging only: never changes what happens in the game

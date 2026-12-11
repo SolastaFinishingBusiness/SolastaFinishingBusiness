@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using SolastaUnfinishedBusiness.Models;
 using TA;
 using UnityEngine;
 
@@ -42,9 +43,15 @@ internal static class PushSolver
             var trace = new PushTrace();
             var direction = Vector3.zero;
 
-            if (!MotionContext.ComputePushDestinationFrom(
-                    sourceCenter, target, from, distance, reverse, positioningService, ref destination,
-                    ref direction, trace))
+            var moved = MotionContext.ComputePushDestinationFrom(
+                sourceCenter, target, from, distance, reverse, positioningService, ref destination,
+                ref direction, trace);
+
+            // what the preview was told, for comparison with the real move's log lines (logging only)
+            ForcedMovementContext.LogPreviewSolve(
+                target, sourceCenter, from, distance, reverse, moved, destination, trace);
+
+            if (!moved)
             {
                 destination = from;
 
