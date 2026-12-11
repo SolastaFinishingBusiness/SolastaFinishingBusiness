@@ -229,6 +229,8 @@ internal static class ForcedMovementFallContext
     /// </summary>
     internal static void ActionEnded(CharacterAction action)
     {
+        // Normal completion and removal from an interrupted action queue both end ownership of the old rules.
+        MultiplayerSessionContext.DivinityActionEnded(action);
         // Both normal completion and queue cancellation reach this hook. Either can be reported first.
         ForcedMovementContext.ReleasePushRule(action);
         if (action?.ActingCharacter is not { } actor)
@@ -300,7 +302,8 @@ internal static class ForcedMovementFallContext
     /// </summary>
     internal static List<CharacterAction> ActionsBeforeStop(GameLocationActionManager.ActionChainSlot slot)
     {
-        if (Running.Count == 0 || slot?.actionQueue is not { Count: > 0 } queue)
+        if ((Running.Count == 0 && !MultiplayerSessionContext.DivinityActionsInProgress) ||
+            slot?.actionQueue is not { Count: > 0 } queue)
         {
             return null;
         }

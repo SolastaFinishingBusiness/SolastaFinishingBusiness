@@ -95,9 +95,10 @@ internal static class Main
         ModEntry.Logger.Log(msg);
     }
 
-    // Writes the settings now, through the same handler as when the mod manager window closes (ModManager's
-    // HandleSaveGUI, which in multiplayer saves this computer's own settings, not the host's). For a choice made
-    // on a game screen rather than in the mod menu, so it isn't lost if the game ends without saving them.
+    // Writes the settings now, through the same handler as the mod manager window's Save button and the game's exit
+    // (ModManager's HandleSaveGUI, which in multiplayer saves this computer's own settings, not the host's; hiding
+    // the window doesn't save). For a choice made on a game screen rather than in the mod menu, so it isn't lost if
+    // the game ends without saving them.
     internal static void SaveSettingsNow()
     {
         ModEntry?.OnSaveGUI?.Invoke(ModEntry);
@@ -343,6 +344,13 @@ internal static class Main
         }
 
         SettingsFilename = string.Empty;
+
+        // The settings object was replaced without running any setting's switch function: the definitions built
+        // from settings are rebuilt from the loaded ones (the same switches a client runs for a host's settings),
+        // and the heroes' Channel Divinity counts are converted to the loaded options (in an online room that waits
+        // for the host's next publish).
+        MultiplayerSessionContext.ReapplyDefinitionSwitches();
+        Tabletop2024Context.ApplyChannelDivinityRuleChange();
     }
 
     internal static void RemoveSettings(string filename)

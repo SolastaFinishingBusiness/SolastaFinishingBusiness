@@ -1403,6 +1403,14 @@ public static class RulesetCharacterPatcher
     [UsedImplicitly]
     public static class UsePower_Patch
     {
+        //PATCH: before the game counts a Channel Divinity power's use, the hero's counts are brought up to date with
+        // the rules in force (#158); does nothing for any other power
+        [UsedImplicitly]
+        public static void Prefix(RulesetCharacter __instance, RulesetUsablePower usablePower)
+        {
+            Tabletop2024Context.PrepareChannelDivinityUse(__instance, usablePower);
+        }
+
         [UsedImplicitly]
         public static void Postfix(RulesetCharacter __instance, RulesetUsablePower usablePower)
         {
@@ -1424,7 +1432,8 @@ public static class RulesetCharacterPatcher
                 }
             }
 
-            //PATCH: a Channel Divinity use of a class on the 2024 rules goes to that class's own pool (#68)
+            //PATCH: a Channel Divinity use of a class on the 2024 rules goes to that class's own pool (#68), and a
+            // use made by a hero's wild shape is counted on the hero, not on the form (#158)
             Tabletop2024Context.MoveChannelDivinityUse(__instance, usablePower);
 
             //PATCH: update usage for power pools 
@@ -2114,15 +2123,44 @@ public static class RulesetCharacterPatcher
         // (Rules/&RateBindChainFormatTitle in the translations) says so.
         //PATCH: notes before the rest whether it gives spell points back, for the list of what the rest recovers
         // (SPELL_POINTS). A real rest has already refilled the pool by the time the postfix runs.
+        //PATCH: Channel Divinity counts follow the rules in force during the rest (#158): a real rest commits the
+        // hero's conversion first; a simulated rest shows the game the shared count the hero would have, for the
+        // length of the call only (Tabletop2024Context.BeginChannelDivinityRest). The state object, a
+        // ChannelDivinityRules.RestScope (passed as object, the type being internal), is shared by the prefix, the
+        // postfix and the finalizer of one call.
         [UsedImplicitly]
-        public static void Prefix(RulesetCharacter __instance, RestType restType, out bool __state)
+        public static void Prefix(RulesetCharacter __instance, RestType restType, bool simulate, out object __state)
         {
-            __state = SpellPointsContext.RestRecoversPoints(__instance, restType);
+            var scope = new ChannelDivinityRules.RestScope
+            {
+                RecoversPoints = SpellPointsContext.RestRecoversPoints(__instance, restType)
+            };
+
+            __state = scope;
+            Tabletop2024Context.BeginChannelDivinityRest(__instance, simulate, scope);
+        }
+
+        // Only matters when the game's ApplyRest threw during a simulated rest: the postfix didn't run, so the
+        // stored shared Channel Divinity count is put back here. After a postfix that ran there is nothing to do.
+        [UsedImplicitly]
+        public static Exception Finalizer(Exception __exception, RulesetCharacter __instance, object __state)
+        {
+            Tabletop2024Context.RestoreChannelDivinityShared(__instance, __state as ChannelDivinityRules.RestScope);
+
+            return __exception;
         }
 
         [UsedImplicitly]
-        public static void Postfix(RulesetCharacter __instance, RestType restType, bool simulate, bool __state)
+        public static void Postfix(RulesetCharacter __instance, RestType restType, bool simulate, object __state)
         {
+            // null only if the prefix didn't run
+            var scope = __state as ChannelDivinityRules.RestScope;
+            var recoversPoints = scope is { RecoversPoints: true };
+
+            //PATCH: first of all the shared Channel Divinity count a simulated rest's prefix replaced is put back,
+            // so everything below reads the stored value
+            Tabletop2024Context.RestoreChannelDivinityShared(__instance, scope);
+
             //PATCH: update usage for power pools
             if (!simulate)
             {
@@ -2154,11 +2192,11 @@ public static class RulesetCharacterPatcher
             // list the rest screens read.
             var listsPool = __instance.RecoveredFeatures.Contains(SpellPointsContext.PowerSpellPoints);
 
-            if (listsPool && !__state)
+            if (listsPool && !recoversPoints)
             {
                 __instance.RecoveredFeatures.Remove(SpellPointsContext.PowerSpellPoints);
             }
-            else if (!listsPool && __state)
+            else if (!listsPool && recoversPoints)
             {
                 __instance.RecoveredFeatures.Add(SpellPointsContext.PowerSpellPoints);
             }
@@ -2178,8 +2216,10 @@ public static class RulesetCharacterPatcher
             }
 
             //PATCH: Channel Divinity pools of classes on the 2024 rules: one use back on a short rest, all on a long
-            // rest; the game's own shared pool (2014 classes) is reset by the game on any rest (#68)
-            Tabletop2024Context.RestChannelDivinityPools(__instance, restType, simulate);
+            // rest; the game's own shared pool (2014 classes) is reset by the game on any rest (#68). Also clears a
+            // shared count the game left, and drops the game's row when the shared pool has no uses (#158). After
+            // the list is tidied, so the rows the game added are still told apart from the ones added here.
+            Tabletop2024Context.RestChannelDivinityPools(__instance, restType, simulate, scope);
 
             //TODO: time to make this an interface to support scenarios like below
             if (restType != RestType.ShortRest)

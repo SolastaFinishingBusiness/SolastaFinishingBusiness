@@ -70,6 +70,11 @@ internal static class ToolsDisplay
         // setting the properties directly skips their switch functions; run the ones a client also runs when it
         // takes these settings from a host, so both computers build the same definitions from them. The preset's
         // other options still take effect after a restart.
+        //
+        // A 2024 preset turns both Channel Divinity options on: with every setting assigned, the heroes' counts are
+        // converted once to the resulting options (nothing changes when they already follow them, and an online
+        // host converts at its next publish instead), before the switches and the redraw below.
+        Tabletop2024Context.ApplyChannelDivinityRuleChange();
         MultiplayerSessionContext.ReapplyDefinitionSwitches();
     }
 
@@ -578,6 +583,9 @@ internal static class ToolsDisplay
         {
             Main.Settings.EnableClericChannelDivinity2024 = toggle;
             Tabletop2024Context.SwitchClericChannelDivinity();
+            Tabletop2024Context.ApplyChannelDivinityRuleChange();
+            // Redraws the selected hero's panel, so its Channel Divinity counter shows the new count at once
+            CampaignsContext.GameHud.RefreshCharacterControlPanel();
         }
 
 #if false
@@ -824,6 +832,9 @@ internal static class ToolsDisplay
         {
             Main.Settings.EnablePaladinChannelDivinity2024 = toggle;
             Tabletop2024Context.SwitchPaladinChannelDivinity();
+            Tabletop2024Context.ApplyChannelDivinityRuleChange();
+            // Redraws the selected hero's panel, so its Channel Divinity counter shows the new count at once
+            CampaignsContext.GameHud.RefreshCharacterControlPanel();
         }
 
         toggle = Main.Settings.EnablePaladinSmite2024;

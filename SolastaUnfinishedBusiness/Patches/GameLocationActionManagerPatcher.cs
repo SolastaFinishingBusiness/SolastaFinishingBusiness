@@ -223,6 +223,16 @@ public static class GameLocationActionManagerPatcher
         }
     }
 
+    // The game discards its action chains, reaction groups and unstoppable coroutines on unloading a location.
+    // Abandoned actions get no completion callback; waiting conversions resume in the next location.
+    [HarmonyPatch(typeof(GameLocationActionManager), nameof(GameLocationActionManager.UnbindServices))]
+    [UsedImplicitly]
+    public static class UnbindDivinityActions_Patch
+    {
+        [UsedImplicitly]
+        public static void Postfix() => MultiplayerSessionContext.DivinityLocationUnbound();
+    }
+
     //PATCH: falls put off until an action's last push or pull (issues #37 and #39, ForcedMovementFallContext, a
     // setting): a creature whose fall was put off is let go here, once it is at rest and nothing more of its action
     // is to come. UpdateImpl is where the game advances every character's actions, so this follows the same steps on
@@ -236,6 +246,10 @@ public static class GameLocationActionManagerPatcher
         public static void Postfix(GameLocationActionManager __instance)
         {
             ForcedMovementFallContext.AfterActionUpdate(__instance);
+            if (MultiplayerSessionContext.IsOnlineRoom && NetworkingDefinitions.CanUpdate())
+            {
+                MultiplayerSessionContext.ResumeDivinityChanges();
+            }
 
             //PATCH: Misty Step and Dimension Door into the air (issue #159): lets go the arrivals of a cast that
             // was dropped without being finished, after the push deferral has made the checks it took over
