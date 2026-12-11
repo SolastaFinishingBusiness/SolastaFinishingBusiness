@@ -4,6 +4,10 @@ Tutorial/&TutorialActionSwitchingDescription=当你有多个主要或附赠动�
 Tutorial/&TutorialActionSwitchingTitle=多重动作
 UI/&Add=添加
 UI/&AdditionalActionSource=来源：{0}
+UI/&AirTeleportBlockedBelow=下方{0}处受阻
+UI/&AirTeleportDropHeight=坠落：{0}
+UI/&AirTeleportNoFloor=下方没有地面
+UI/&AirTeleportTargetGroundOrAir=地面或空中
 UI/&Current Party=当前队伍
 UI/&DistanceFormat=距离: {0}
 UI/&Experimental Preview:=实验预览<i><color=Yellow>[使用前备份存档]</color></i>：

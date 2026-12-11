@@ -4,6 +4,10 @@ Tutorial/&TutorialActionSwitchingDescription=사용할 수 있는 행동 또는 
 Tutorial/&TutorialActionSwitchingTitle=다중 행동
 UI/&Add=추가
 UI/&AdditionalActionSource=다음 요소로 할당됨: {0}
+UI/&AirTeleportBlockedBelow={0} 아래에서 막힘
+UI/&AirTeleportDropHeight=낙하: {0}
+UI/&AirTeleportNoFloor=아래에 땅 없음
+UI/&AirTeleportTargetGroundOrAir=지면 또는 공중
 UI/&Current Party=현재 파티
 UI/&DistanceFormat=거리: {0}
 UI/&Experimental Preview:=시험용 미리보기 <i><color=Yellow>[사용하기 전에 백업을 저장하십시오]</color></i>:

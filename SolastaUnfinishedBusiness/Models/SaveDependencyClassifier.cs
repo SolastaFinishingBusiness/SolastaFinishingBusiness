@@ -241,6 +241,19 @@ internal sealed partial class SaveDependencyClassifier(byte[] bytes, Action<stri
                 return "D:@FeatureDefinitionRegeneration:4";
             }
             if (current == "RulesetCharacter" && kind == "E" && field == "MorphotypeElements") { return "D:text:@MorphotypeElementDefinition"; }
+            // The mod's record of which creatures an area effect already applied its payload to in the current
+            // combat turn (AreaTurnLimitRecord): the round, the turn owner's guid and two lists of creature guids,
+            // written after a spell's or power's own elements. The game skips them on load, so they are no dependency.
+            if (kind == "E" && current is "RulesetEffectSpell" or "RulesetEffectPower")
+            {
+                switch (field)
+                {
+                    case AreaTurnLimitRecord.RoundElement: return "4";
+                    case AreaTurnLimitRecord.OwnerElement: return "8";
+                    case AreaTurnLimitRecord.SharedElement:
+                    case AreaTurnLimitRecord.EntriesElement: return "L:8";
+                }
+            }
             // Effect names the game looks up by name in its databases. Each is matched against every database.
             // An effect proxy's name is always its source definition's (spells, then features, are searched when it
             // is used), so a name in no database makes the save unknown; the other two may hold other text, which

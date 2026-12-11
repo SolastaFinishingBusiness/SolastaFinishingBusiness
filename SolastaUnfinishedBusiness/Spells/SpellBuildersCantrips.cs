@@ -224,6 +224,8 @@ internal static partial class SpellBuilders
                             .Build())
                     .SetCasterEffectParameters(ProduceFlameHold)
                     .Build())
+            // a second entry in the same turn does nothing; the cast and the turn end inside apply as before
+            .AddCustomSubFeatures(AreaTurnLimit.Create(AreaTurnLimit.Mode.EntryOnly))
             .AddToDB();
 
         return spell;

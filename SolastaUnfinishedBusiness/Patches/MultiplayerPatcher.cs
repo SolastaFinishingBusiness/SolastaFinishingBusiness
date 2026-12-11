@@ -202,6 +202,7 @@ public static class MultiplayerPatcher
         {
             return !MultiplayerSessionContext.TryHandleCastingMode(classDefinitionName, ref __result) &&
                    !MultiplayerSessionContext.TryHandleDivinityCommand(classDefinitionName, ref __result) &&
+                   !MultiplayerSessionContext.TryHandleAirTeleportRule(classDefinitionName, ref __result) &&
                    !MultiplayerSessionContext.TryHandleCeilingSlide(classDefinitionName, ref __result) &&
                    !MultiplayerSessionContext.TryHandleLevelOneCasting(classDefinitionName, ref __result) &&
                    !LevelDownContext.TryHandleLevelDownCommand(__instance, heroGuid, classDefinitionName, ref __result) &&

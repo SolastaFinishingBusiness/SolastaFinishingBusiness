@@ -175,6 +175,7 @@ internal static partial class MultiplayerSessionContext
     {
         // Once play starts, snapshots may arrive on either side of the matching command.
         SeedCeilingSlide(hostSettings);
+        SeedAirTeleportRule(hostSettings);
 
         if (Gui.Game != null && _roomPaladinLevelOne.HasValue && _roomRangerLevelOne.HasValue)
         {
@@ -260,6 +261,11 @@ internal static partial class MultiplayerSessionContext
             ApplyHostSettingsIfChanged();
         }
 
+        if (changed.ContainsKey(AirTeleportRuleKey))
+        {
+            SeedAirTeleportRule(Main.Settings);
+        }
+
         if (changed.ContainsKey(CeilingSlideKey))
         {
             SeedCeilingSlide(Main.Settings);
@@ -308,6 +314,8 @@ internal static partial class MultiplayerSessionContext
         _publishedCastingMode = null;
         _roomCastingMode = null;
         _roomSettingsApplied = false;
+        _publishedAirTeleportRule = null;
+        _roomAirTeleportRule = null;
         _publishedCeilingSlide = null;
         _roomCeilingSlide = null;
         _publishedLevelOne = null;
@@ -648,6 +656,7 @@ internal static partial class MultiplayerSessionContext
 
             PublishCastingMode();
             PublishLevelOneCasting();
+            PublishAirTeleportRule();
             PublishCeilingSlide();
             PublishSettingsSnapshot(data, kind, true,
                 (Main.Settings.EnablePaladinChannelDivinity2024, Main.Settings.EnableClericChannelDivinity2024));

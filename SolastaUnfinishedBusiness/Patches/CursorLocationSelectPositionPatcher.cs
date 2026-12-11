@@ -6,6 +6,7 @@ using HarmonyLib;
 using JetBrains.Annotations;
 using SolastaUnfinishedBusiness.Api.GameExtensions;
 using SolastaUnfinishedBusiness.Api.Helpers;
+using SolastaUnfinishedBusiness.CustomUI;
 using SolastaUnfinishedBusiness.Interfaces;
 using SolastaUnfinishedBusiness.Models;
 using TA;
@@ -279,6 +280,49 @@ public static class CursorLocationSelectPositionPatcher
                 ? service.MyIsCellPerceivedByCharacter(cell, character, requireLineOfSight: true)
                 : cursor.validPositionsCache.Contains(cell);
         }
+
+        //PATCH: Misty Step and Dimension Door into the air (issue #159, AirTeleportContext, a setting). For these
+        // two spells the hover is decided again after the game's method, from the game's current state for the
+        // hovered cell alone: ground cells by the rule they had, air cells by the game's teleport placement test.
+        // The prefix only notes the pointer shape requested so far, which is what stays when the game's method
+        // finds no valid cell, so that it can be put back if a cell the game accepted is turned down.
+        [UsedImplicitly]
+        public static void Prefix(CursorLocationSelectPosition __instance, out CursorDefinitions.CursorType __state)
+        {
+            __state = __instance.newCursorType;
+        }
+
+        [UsedImplicitly]
+        public static void Postfix(CursorLocationSelectPosition __instance, CursorDefinitions.CursorType __state)
+        {
+            if (AirTeleportContext.Applies(__instance))
+            {
+                AirTeleportContext.RefreshHover(__instance, __state);
+            }
+            else
+            {
+                // The drop line is only hidden by the mod's own hover and when the cursor closes. If the setting
+                // is switched off while a line is showing, neither runs for this cursor any more (the game's
+                // hover above has already set its own marker and valid flag for this frame), so the line and its
+                // label are hidden here. Does nothing when no line is showing.
+                AirTeleportDropLine.Hide();
+            }
+        }
+
+    }
+
+    //PATCH: Misty Step and Dimension Door into the air (issue #159). The drop line under a hovered air cell is the
+    // mod's own object, so it is hidden here when the cursor closes; the game hides its own marker with the cursor.
+    [HarmonyPatch(typeof(CursorLocationSelectPosition), nameof(CursorLocationSelectPosition.Deactivate))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class Deactivate_Patch
+    {
+        [UsedImplicitly]
+        public static void Prefix()
+        {
+            AirTeleportDropLine.Hide();
+        }
     }
 
     //PATCH: supports `IFilterTargetingPosition`
@@ -295,6 +339,16 @@ public static class CursorLocationSelectPositionPatcher
             actionResult = CursorDefinitions.CursorActionResult.None;
 
             var sourceDefinition = __instance.ActionParams.RulesetEffect?.SourceDefinition;
+
+            //PATCH: Misty Step and Dimension Door into the air (issue #159). The click asks the same rule as the
+            // hover, again and from the current state, whatever the list of valid cells holds (it only has ground
+            // cells, and is empty while it is being worked out). The game's method then still needs its own valid
+            // flag, which the hover set in this same frame.
+            if (AirTeleportContext.Applies(__instance))
+            {
+                return AirTeleportContext.IsValidDestination(__instance, __instance.HoveredLocation, out _);
+            }
+
             var shouldForcePosition =
                 sourceDefinition && sourceDefinition.HasSubFeatureOfType<IFilterTargetingPosition>();
 

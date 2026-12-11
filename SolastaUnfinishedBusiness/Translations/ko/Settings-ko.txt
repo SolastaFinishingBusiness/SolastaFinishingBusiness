@@ -629,6 +629,7 @@ ModUi/&WideScreenBattleUI=와이드 스크린 전투 UI 활성화 <i><color=#F0D
 ModUi/&WildSurgeDieRollThreshold=<color=white><color=#D89555>마법사 야생 마법</color> 확률 주사위 임계값 설정:</color>\n<i><color=#F0DAA0>[임계값 이하로 굴리면 야생 급증이 발동]</color></i>
 ModUi/&AddOriginFeatsToAutoLearn= + 출신 재주를 자동 습득에 추가
 ModUi/&AllMagicThrownReturn=모든 마법 투척 무기가 던진 사람에게 돌아옵니다 <b><i><color=#C04040E0>[해제하려면 재시작 필요]</color></i></b>
+ModUi/&AllowMistyStepAndDimensionDoorIntoAir=<color=#D89555>%Spell/&MistyStepTitle%</color> 및 <color=#D89555>%Spell/&DimensionDoorTitle%</color>(으)로 공중으로 순간이동할 수 있게 허용 <i><color=#F0DAA0>[게임의 높이 조준으로 겨냥합니다. 비행하거나 공중에 뜰 수 없는 생물은 주문이 끝나면 떨어지며 낙하 피해를 입을 수 있고, 아래에 땅이 없으면 죽습니다. %Spell/&DimensionDoorTitle%(으)로 데려가는 생물은 시전자 옆에 나타납니다]</color></i>
 ModUi/&AllowShortRestWithPartySpreadOut=파티가 흩어져 있어도 짧은 휴식 허용 <i><color=#F0DAA0>[파티가 10칸 안에 있어야 한다는 게임 규칙을 바꿈. 전투, 대화, 컷신 중에는 불가하며 다른 휴식 규칙(근처의 적, 위험 지역, 식량)은 그대로 적용. 게임플레이 > 멀티플레이와 게임플레이 > 캠페인에도 있음]</color></i>
 ModUi/&CombineWaitWithLongRest=파티가 오늘 이미 긴 휴식을 했다면 긴 휴식 버튼이 다시 휴식할 수 있을 때까지 기다린 뒤 휴식 <i><color=#F0DAA0>[총 시간이 표시된 확인 한 번, 멀티플레이에서는 승인 한 번, 모닥불에서도 동일. 다른 휴식 규칙은 그대로 적용]</color></i>
 ModUi/&GatherPartyForCampfireRest=모닥불에서 긴 휴식을 하기에 너무 흩어진 파티는 먼저 그곳으로 빠른 이동함: 쓰러진 캐릭터를 포함해 누군가 긴 휴식 범위 밖에 있으면 파티 전원이 모닥불로 빠른 이동함 <i><color=#F0DAA0>[게임은 파티 전원이 10칸 안에 있어야 함. 모닥불에서 5칸 안의 빠른 이동 지점이나 임시 지점을 사용함. 이동할 수 없으면 휴식하지 않음. 멀티플레이에서는 모이기와 휴식을 함께 승인함. 게임플레이 > 멀티플레이와 게임플레이 > 캠페인에도 있음]</color></i>
@@ -692,6 +693,7 @@ ModUi/&LogPerception=지각 <i><color=#F0DAA0>[지각 요청과 굴림을 로그
 ModUi/&LogAiMoves=AI 이동 <i><color=#F0DAA0>[멀티플레이: AI가 조종하는 캐릭터가 이동하거나 노리는 칸과 선택한 정지 칸. 전투당 최대 200줄]</color></i>
 ModUi/&LogEncounterPopup=이동 중 조우 창 <i><color=#F0DAA0>[열림, 닫힘, 클릭, 그리고 열려 있는 동안의 불러오기, 종료, 연결 끊김]</color></i>
 ModUi/&LogForcedMovement=영역을 지나는 강제 이동 <i><color=#F0DAA0>[두 칸 이상의 밀기나 끌기마다: 지나간 칸, 각 칸에서 크리처가 들어 있는 영역, 전후의 히트 포인트. 실행당 최대 300줄]</color></i>
+ModUi/&LogAreaTurnLimit=영역 효과 턴당 1회 <i><color=#F0DAA0>[제한되는 영역 효과가 전투 중 크리처에게 적용될 때마다: 효과, 크리처, 발동 조건, 턴, 허용되었는지 억제되었는지. 실행당 최대 400줄]</color></i>
 ModUi/&MultiplayerMenu=멀티플레이
 ModUi/&MultiplayerMinimumTickBuffer=<color=white>최소 행동 지연(틱)</color> <i><color=#F0DAA0>[게임 기본값 4, 모두의 핑이 허용할 때만 사용]</color></i>
 ModUi/&MultiplayerMovementTitle=<color=#F0DAA0>이동</color> <i><color=#F0DAA0>[멀티플레이 전용, 싱글 플레이는 게임 규칙 유지]</color></i><color=#F0DAA0>:</color>
