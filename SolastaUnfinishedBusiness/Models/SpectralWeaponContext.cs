@@ -1296,6 +1296,13 @@ internal static class SpectralWeaponContext
     // same target, and only the outermost solve decides whether the push happens (RejectExitPush).
     internal static SearchRule EnterPushScope(GameLocationCharacter target, out bool entered)
     {
+        return EnterPushScope(target, target.LocationPosition, out entered);
+    }
+
+    // The same for a push solved as if the target stood on "from" (the aiming preview follows one beam's push with
+    // the next from the cell the first would leave it on): the rule's first step starts there.
+    internal static SearchRule EnterPushScope(GameLocationCharacter target, int3 from, out bool entered)
+    {
         entered = false;
 
         if (!IsSpectral(target))
@@ -1319,7 +1326,7 @@ internal static class SpectralWeaponContext
             Proxy = target,
             Mode = mode,
             Push = true,
-            PushFrom = target.LocationPosition,
+            PushFrom = from,
             OutermostPush = outer is not { Push: true } || outer.Proxy != target
         });
     }
