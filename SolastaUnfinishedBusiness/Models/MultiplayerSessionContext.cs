@@ -256,6 +256,7 @@ internal static partial class MultiplayerSessionContext
         {
             SeedAirTeleportRule(Main.Settings);
         }
+
         if (changed.ContainsKey(CeilingSlideKey))
         {
             SeedCeilingSlide(Main.Settings);
