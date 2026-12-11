@@ -56,11 +56,15 @@ internal static class LastingAreaVisuals
 
     /// <summary>
     ///     After GraphicsCharacter.ResetScale, which the world bind calls once the proxy's model is in place: sizes the
-    ///     proxy's layers when its effect has a profile. Runs inside the game's bind, so nothing may escape.
+    ///     proxy's layers when its effect has a profile. Runs inside the game's bind, so nothing may escape. Only
+    ///     while the location is ready (LastingAreaContext.Ready, which is also false after the runner failed): a
+    ///     proxy bound during a load is sized by the first sweep after it, and none is sized once nothing would put it
+    ///     back.
     /// </summary>
     internal static void OnResetScale(GraphicsCharacter graphics)
     {
-        if (!Wanted || graphics.RulesetCharacter is not RulesetCharacterEffectProxy proxy)
+        if (!Wanted || !LastingAreaContext.Ready ||
+            graphics.RulesetCharacter is not RulesetCharacterEffectProxy proxy)
         {
             return;
         }
@@ -80,19 +84,26 @@ internal static class LastingAreaVisuals
     #region Frame update
 
     /// <summary>
-    ///     Once per frame from the lasting area runner. With the setting off, puts everything back once. With it on,
-    ///     twice a second finds proxies and loops the hooks missed (a bind before the proxy's effect could be read)
-    ///     and drops the ones that are gone.
+    ///     Once per frame from the lasting area runner. With the setting off, puts everything back once, including a
+    ///     proxy the bind hook sized before any sweep ran. With it on and the location ready, twice a second finds
+    ///     proxies and loops the hooks missed (a bind before the proxy's effect could be read) and drops the ones that
+    ///     are gone; while the location loads or unloads nothing is sized, as the location's clean-up puts back what
+    ///     was.
     /// </summary>
     internal static void Tick()
     {
         if (!Wanted)
         {
-            if (_applied)
+            if (_applied || Proxies.Count > 0)
             {
                 Clear();
             }
 
+            return;
+        }
+
+        if (!LastingAreaContext.Ready)
+        {
             return;
         }
 

@@ -69,6 +69,9 @@ internal static class LastingAreaContext
     private static readonly List<RulesetCharacterEffectProxy> SavedTargetProxies = [];
 
     private static bool _ready;
+
+    // set once the cache and the hover panels were emptied for the panels setting being off
+    private static bool _panelsOffCleared;
     private static bool _allDirty;
     private static int _immunityProxiesStamp;
     private static float _nextParameterCheck;
@@ -523,14 +526,19 @@ internal static class LastingAreaContext
 
         if (!Enabled)
         {
-            if (Entries.Count > 0)
+            // Once per switch to off: the panels may hold a hovered creature's or gadget's tooltip even when no
+            // area is cached, so they are reset whether or not the cache had entries.
+            if (!_panelsOffCleared)
             {
+                _panelsOffCleared = true;
                 ClearCoverage();
                 LastingAreaCleanup.Run("the hover panels", LastingAreaStack.Reset, ReportCleanupFailure);
             }
 
             return;
         }
+
+        _panelsOffCleared = false;
 
         if (ServiceRepository.GetService<IGameLocationEnvironmentService>() is not { } environmentService ||
             ServiceRepository.GetService<IGameLocationTargetingService>() is not GameLocationTargetingManager
