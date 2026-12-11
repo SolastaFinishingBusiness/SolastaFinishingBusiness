@@ -875,6 +875,9 @@ internal static class LastingAreaStack
         _shownFrame = -1;
         _shownVisible = false;
         _overflows = false;
+
+        // Whatever is hovered next, even the same areas again, is a new hover and starts both views at the top.
+        _hoverKey = 0;
     }
 
     /// <summary>
@@ -1387,6 +1390,14 @@ internal static class LastingAreaStack
     private static void Scroll(bool forward)
     {
         if (!_overflows || Shown.Count == 0)
+        {
+            return;
+        }
+
+        // A step taken on the frame the hold key switches the view is dropped: the figures it would work from
+        // are the outgoing view's, and the position it would change is the one parked for that view, which the
+        // player would find moved on switching back. The input is still taken, so the camera doesn't zoom.
+        if (ShowsDetails(DetailedHeld()) != (_view == 1))
         {
             return;
         }
