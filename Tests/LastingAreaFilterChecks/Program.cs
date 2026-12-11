@@ -1,0 +1,104 @@
+// Checks the lasting area panels' filter decisions that need no game (LastingAreaFilterRules, issue #157). Run with:
+// dotnet run --project Tests/LastingAreaFilterChecks
+using System;
+using System.Collections.Generic;
+using SolastaUnfinishedBusiness.Models;
+using Choices = SolastaUnfinishedBusiness.Models.LastingAreaFilterRules.Choices;
+using FilterInfo = SolastaUnfinishedBusiness.Models.LastingAreaFilterRules.FilterInfo;
+using FormInfo = SolastaUnfinishedBusiness.Models.LastingAreaFilterRules.FormInfo;
+using Mover = SolastaUnfinishedBusiness.Models.LastingAreaFilterRules.PositionMover;
+
+var failures = 0;
+
+void Check(string name, bool passed)
+{
+    Console.WriteLine($"{(passed ? "pass" : "FAIL")}  {name}");
+    failures += passed ? 0 : 1;
+}
+
+// which filter applies to a hovered creature
+var defaults = new Choices(true, true, false, true);
+
+Check("defaults: an enemy's areas are filtered", LastingAreaFilterRules.FiltersCreature(defaults, false));
+Check("defaults: an ally's areas are not", !LastingAreaFilterRules.FiltersCreature(defaults, true));
+Check("allies on: an ally's areas are filtered",
+    LastingAreaFilterRules.FiltersCreature(new Choices(true, true, true, true), true));
+Check("enemies off: an enemy's areas are not filtered",
+    !LastingAreaFilterRules.FiltersCreature(new Choices(true, false, true, true), false));
+
+var parentOff = new Choices(false, true, true, true);
+
+Check("parent off: no enemy filter", !LastingAreaFilterRules.FiltersCreature(parentOff, false));
+Check("parent off: no ally filter", !LastingAreaFilterRules.FiltersCreature(parentOff, true));
+Check("parent off: no mover rule", !LastingAreaFilterRules.UsesMover(parentOff, true));
+Check("mover rule with a known mover", LastingAreaFilterRules.UsesMover(defaults, true));
+Check("mover rule needs a known mover", !LastingAreaFilterRules.UsesMover(defaults, false));
+Check("mover rule off", !LastingAreaFilterRules.UsesMover(new Choices(true, true, false, false), true));
+
+// whether any form reaches the creature
+FormInfo Damage(int filterId = 0) => new(false, false, filterId);
+FormInfo SelfCondition() => new(false, true, 0);
+FormInfo Terrain() => new(true, false, 0);
+var none = new List<FilterInfo>();
+
+Check("no forms: counts (can't be judged)",
+    LastingAreaFilterRules.FormsCanReach([], false, none, true, false));
+Check("one ordinary form: reaches",
+    LastingAreaFilterRules.FormsCanReach([Damage()], false, none, true, false));
+Check("only a self condition: doesn't reach another creature",
+    !LastingAreaFilterRules.FormsCanReach([SelfCondition()], false, none, true, false));
+Check("only a self condition: reaches the caster",
+    LastingAreaFilterRules.FormsCanReach([SelfCondition()], false, none, true, true));
+Check("a self condition and a damage form: reaches",
+    LastingAreaFilterRules.FormsCanReach([SelfCondition(), Damage()], false, none, true, false));
+Check("terrain only: reaches anyone, even a non-character",
+    LastingAreaFilterRules.FormsCanReach([Terrain()], true, [new FilterInfo(1, false)], false, false));
+
+// Filtered mode: only the forms of valid filters
+List<FormInfo> filteredForms = [Damage(1), Damage(2)];
+
+Check("filtered: a valid filter selecting a form reaches",
+    LastingAreaFilterRules.FormsCanReach(filteredForms, true, [new FilterInfo(1, false), new FilterInfo(2, true)], true,
+        false));
+Check("filtered: no valid filter, nothing reaches",
+    !LastingAreaFilterRules.FormsCanReach(filteredForms, true, [new FilterInfo(1, false), new FilterInfo(2, false)],
+        true, false));
+Check("filtered: a valid filter selecting no form, nothing reaches",
+    !LastingAreaFilterRules.FormsCanReach(filteredForms, true, [new FilterInfo(3, true)], true, false));
+Check("filtered: a target that isn't a character gets nothing",
+    !LastingAreaFilterRules.FormsCanReach(filteredForms, true, [new FilterInfo(1, true)], false, false));
+Check("filtered with no filters: counts (can't be judged)",
+    LastingAreaFilterRules.FormsCanReach(filteredForms, true, none, true, false));
+Check("filtered: a valid filter selecting only a self condition doesn't reach another creature",
+    !LastingAreaFilterRules.FormsCanReach([new FormInfo(false, true, 4)], true, [new FilterInfo(4, true)], true,
+        false));
+Check("not filtered: filters are ignored",
+    LastingAreaFilterRules.FormsCanReach(filteredForms, false, [new FilterInfo(1, false)], true, false));
+
+// the hero an exploration formation places on the hovered cell
+List<(int, int, int)> positions = [(1, 0, 1), (2, 0, 1), (1, 0, 2)];
+
+Check("formation: the second hero's cell",
+    LastingAreaFilterRules.FormationIndexAt(positions, (2, 0, 1), 3) == 1);
+Check("formation: a cell nobody goes to",
+    LastingAreaFilterRules.FormationIndexAt(positions, (9, 0, 9), 3) == -1);
+Check("formation: lists that don't line up",
+    LastingAreaFilterRules.FormationIndexAt(positions, (2, 0, 1), 2) == -1);
+Check("formation: two heroes on one cell is no unique match",
+    LastingAreaFilterRules.FormationIndexAt([(1, 0, 1), (1, 0, 1)], (1, 0, 1), 2) == -1);
+Check("formation: no positions",
+    LastingAreaFilterRules.FormationIndexAt<(int, int, int)>(null, (1, 0, 1), 0) == -1);
+
+// who a position cursor's destination is for
+Check("self teleport: the caster", LastingAreaFilterRules.MoverOfPosition(false, false, 0) == Mover.Caster);
+Check("self teleport with a companion: still the caster",
+    LastingAreaFilterRules.MoverOfPosition(false, false, 1) == Mover.Caster);
+Check("teleport of one other: the target", LastingAreaFilterRules.MoverOfPosition(false, true, 1) == Mover.Target);
+Check("teleport of several others: unknown", LastingAreaFilterRules.MoverOfPosition(false, true, 3) == Mover.Unknown);
+Check("creature picked first: the target", LastingAreaFilterRules.MoverOfPosition(true, false, 1) == Mover.Target);
+Check("creature picked first, none yet: unknown",
+    LastingAreaFilterRules.MoverOfPosition(true, false, 0) == Mover.Unknown);
+
+Console.WriteLine(failures == 0 ? "all checks passed" : $"{failures} check(s) failed");
+
+return failures == 0 ? 0 : 1;

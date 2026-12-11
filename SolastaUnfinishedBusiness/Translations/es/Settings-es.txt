@@ -538,6 +538,10 @@ ModUi/&ShowDescriptions=Mostrar descripciones
 ModUi/&ShowMotionFormPreview=Mostrar vista previa de los efectos <b>Push</b> y <b>Pull</b>
 ModUi/&ShowLastingAreaNotice=Mostrar los efectos de área duraderos en la casilla bajo el puntero o bajo una criatura: a quién afectan, cuándo se activan, su daño, estados y tirada de salvación
 ModUi/&ScaleLastingAreaVisuals=Mostrar a su tamaño real las áreas duraderas cuyo efecto visual es más pequeño o más grande que el área
+ModUi/&SmartLastingAreaContext=Contexto inteligente de efectos de área
+ModUi/&SmartLastingAreasOnEnemies=Sobre una criatura enemiga o neutral, mostrar solo las áreas duraderas que pueden afectarla
+ModUi/&SmartLastingAreasOnAllies=Sobre un aliado, mostrar solo las áreas duraderas que pueden afectarlo
+ModUi/&SmartLastingAreasOnMover=Al elegir adónde se mueve o teletransporta un héroe, mostrar solo las áreas que afectarían a ese héroe
 ModUi/&ShowTranslationPreview=Mostrar Traducciones Recientes
 ModUi/&SpeechScale=<color=white>Modificador de velocidad de narración</color> <i><color=#F0DAA0>[cuanto más bajo, más rápido]</color></i>
 ModUi/&SpeechVolume=<color=white>Volumen de narración</color>

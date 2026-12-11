@@ -340,6 +340,14 @@ public class Settings : UnityModManager.ModSettings
     [Tag(Type = TagType.QoL)] public bool ShowMotionFormPreview { get; set; }
     [Tag(Type = TagType.QoL)] public bool ShowLastingAreaNotice { get; set; } = true;
     [Tag(Type = TagType.QoL)] public bool ScaleLastingAreaVisuals { get; set; } = true;
+
+    // Display choices of the lasting area panels, each read from this computer's own settings
+    // (MultiplayerSessionContext.SettingsToSave), never from the host's copy: see LastingAreaFilter.
+    public bool SmartLastingAreaContext { get; set; } = true;
+    public bool SmartLastingAreasOnEnemies { get; set; } = true;
+    public bool SmartLastingAreasOnAllies { get; set; }
+    public bool SmartLastingAreasOnMover { get; set; } = true;
+    public bool HideLastingAreaPanels { get; set; }
     public int HighContrastTargetingAoeSelectedColor { get; set; }
     public int HighContrastTargetingSingleSelectedColor { get; set; }
 

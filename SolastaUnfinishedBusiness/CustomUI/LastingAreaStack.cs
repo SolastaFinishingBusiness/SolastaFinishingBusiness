@@ -113,6 +113,9 @@ internal static class LastingAreaStack
     private static bool _firstIsTall;
     private static int _below;
 
+    // set once a failure of the area filter was written to the log, so a failing hover doesn't log every frame
+    private static bool _filterFailureReported;
+
     private static bool _pageUpCaptured;
     private static bool _pageDownCaptured;
     private static float _pageRepeatAt;
@@ -219,7 +222,10 @@ internal static class LastingAreaStack
     ///     Called after CursorLocation.DisplayTooltip, which has just forced the hovered gadget's and creature's
     ///     tooltips (in that order, so the creature's wins). Lists what the column would show; when the column has
     ///     something to add, takes back the game's forced tooltip, so the game's own panel stays away, and asks for
-    ///     the column to be drawn this frame (<see cref="Tick" />).
+    ///     the column to be drawn this frame (<see cref="Tick" />). Which areas are listed follows this computer's
+    ///     display choices (<see cref="LastingAreaFilter" />): the areas that can affect each hovered creature, or,
+    ///     while a move or teleport destination is chosen, the ones that would affect the mover on the hovered cell;
+    ///     none while the player has hidden the area panels.
     /// </summary>
     internal static void OnDisplayTooltip(CursorLocation cursor)
     {
@@ -255,6 +261,19 @@ internal static class LastingAreaStack
         Items.Clear();
         Hits.Clear();
 
+        // The on-screen toggle hides the area panels only: the creature and gadget panels still make a column when
+        // there are two or more of them, as without any area.
+        var hideAreas = LastingAreaFilter.PanelsHidden;
+        var choices = LastingAreaFilter.Choices;
+        GameLocationCharacter mover = null;
+        var moverCell = default(int3);
+        var moverAnyHeight = false;
+
+        if (!hideAreas && LastingAreaFilterRules.UsesMover(choices, true))
+        {
+            mover = FindMoverSafely(cursor, out moverCell, out moverAnyHeight);
+        }
+
         // creatures, in the game's hover order, each with the areas on any of its cells
         var selectionService = cursor.SelectionService;
         var creatures = 0;
@@ -273,7 +292,20 @@ internal static class LastingAreaStack
 
                 Items.Add(new Item(tooltip, null, false));
                 creatures++;
+
+                // while a destination is chosen for a mover, the areas come from the hovered cell instead (below)
+                if (hideAreas || mover != null)
+                {
+                    continue;
+                }
+
                 LastingAreaContext.CollectForCreature(character, CreatureHits);
+
+                if (LastingAreaFilterRules.FiltersCreature(choices, character.Side == RuleDefinitions.Side.Ally))
+                {
+                    KeepAffecting(CreatureHits, character);
+                }
+
                 MergeHits(CreatureHits);
             }
 
@@ -290,7 +322,20 @@ internal static class LastingAreaStack
             natives++;
         }
 
-        if (creatures == 0)
+        if (hideAreas)
+        {
+            // no area panels
+        }
+        else if (mover != null)
+        {
+            // the areas the mover would stand in on the hovered cell (the cell alone, also for a large mover), and
+            // only the ones that can affect it, whatever creatures stand there now
+            LastingAreaContext.CollectForCell(moverCell, moverAnyHeight, CreatureHits);
+            KeepAffecting(CreatureHits, mover);
+            MergeHits(CreatureHits);
+            CreatureHits.Clear();
+        }
+        else if (creatures == 0)
         {
             // with the height selector on (flying), the pointer is on a plane in the air: any cell of a shape
             // counts; otherwise the cell is where a creature would stand, looked up among the cells with footing
@@ -317,6 +362,61 @@ internal static class LastingAreaStack
         Hits.Clear();
         gui.forcedTooltip = null;
         _wantedFrame = Time.frameCount;
+    }
+
+    // The move or teleport cursor's mover (LastingAreaFilter.FindMover). The lookup reads cursor fields the game
+    // fills during its own hover update; a failure there must not reach the game's cursor update, so it is reported
+    // and the ordinary hover rules apply.
+    private static GameLocationCharacter FindMoverSafely(CursorLocation cursor, out int3 cell, out bool anyHeight)
+    {
+        try
+        {
+            return LastingAreaFilter.FindMover(cursor, out cell, out anyHeight);
+        }
+        catch (Exception e)
+        {
+            ReportFilterFailure(e);
+            cell = cursor.HoveredLocation;
+            anyHeight = cursor.PlanarTargettingMode;
+
+            return null;
+        }
+    }
+
+    // Takes out of the list the areas that can't affect the creature (LastingAreaFilter.CanAffect). An area whose
+    // test throws stays listed, and the failure is reported once per launch, so a broken test only shows too much.
+    private static void KeepAffecting(List<LastingAreaContext.Hit> hits, GameLocationCharacter character)
+    {
+        for (var i = hits.Count - 1; i >= 0; i--)
+        {
+            bool keep;
+
+            try
+            {
+                keep = LastingAreaFilter.CanAffect(hits[i].Entry, character);
+            }
+            catch (Exception e)
+            {
+                ReportFilterFailure(e);
+                keep = true;
+            }
+
+            if (!keep)
+            {
+                hits.RemoveAt(i);
+            }
+        }
+    }
+
+    private static void ReportFilterFailure(Exception e)
+    {
+        if (_filterFailureReported)
+        {
+            return;
+        }
+
+        _filterFailureReported = true;
+        Main.Error($"LastingAreaStack: the area filter failed; areas are listed unfiltered: {e}");
     }
 
     // adds the areas not listed yet; an area already listed becomes its damaging side when any hit is in the band

@@ -427,6 +427,11 @@ internal static class CampaignsDisplay
             Main.Settings.ShowLastingAreaNotice = toggle;
         }
 
+        if (Main.Settings.ShowLastingAreaNotice)
+        {
+            DisplaySmartLastingAreaContext();
+        }
+
         toggle = Main.Settings.ScaleLastingAreaVisuals;
         if (UI.Toggle(Gui.Localize("ModUi/&ScaleLastingAreaVisuals"), ref toggle, UI.AutoWidth()))
         {
@@ -745,6 +750,74 @@ internal static class CampaignsDisplay
                     UI.Label(Gui.Localize("ModUi/&FormationHelp" + (y + 2)));
                 }
             }
+        }
+    }
+
+    // The lasting area panels' display choices. They are this computer's own (MultiplayerSessionContext.SettingsToSave),
+    // so a multiplayer guest can change them while the rest of the menu shows the host's settings greyed out
+    // (MenuManager sets GUI.enabled to false then); the previous state is put back after these controls.
+    private static void DisplaySmartLastingAreaContext()
+    {
+        var settings = MultiplayerSessionContext.SettingsToSave;
+        var wasEnabled = GUI.enabled;
+
+        GUI.enabled = true;
+
+        try
+        {
+            using (UI.HorizontalScope())
+            {
+                UI.Space(20f);
+
+                var toggle = settings.SmartLastingAreaContext;
+                if (UI.Toggle(Gui.Localize("ModUi/&SmartLastingAreaContext"), ref toggle, UI.AutoWidth()))
+                {
+                    settings.SmartLastingAreaContext = toggle;
+                }
+            }
+
+            // off: none of the filters applies and their own values are kept for when it is turned back on
+            if (!settings.SmartLastingAreaContext)
+            {
+                return;
+            }
+
+            using (UI.HorizontalScope())
+            {
+                UI.Space(40f);
+
+                var toggle = settings.SmartLastingAreasOnEnemies;
+                if (UI.Toggle(Gui.Localize("ModUi/&SmartLastingAreasOnEnemies"), ref toggle, UI.AutoWidth()))
+                {
+                    settings.SmartLastingAreasOnEnemies = toggle;
+                }
+            }
+
+            using (UI.HorizontalScope())
+            {
+                UI.Space(40f);
+
+                var toggle = settings.SmartLastingAreasOnAllies;
+                if (UI.Toggle(Gui.Localize("ModUi/&SmartLastingAreasOnAllies"), ref toggle, UI.AutoWidth()))
+                {
+                    settings.SmartLastingAreasOnAllies = toggle;
+                }
+            }
+
+            using (UI.HorizontalScope())
+            {
+                UI.Space(40f);
+
+                var toggle = settings.SmartLastingAreasOnMover;
+                if (UI.Toggle(Gui.Localize("ModUi/&SmartLastingAreasOnMover"), ref toggle, UI.AutoWidth()))
+                {
+                    settings.SmartLastingAreasOnMover = toggle;
+                }
+            }
+        }
+        finally
+        {
+            GUI.enabled = wasEnabled;
         }
     }
 }

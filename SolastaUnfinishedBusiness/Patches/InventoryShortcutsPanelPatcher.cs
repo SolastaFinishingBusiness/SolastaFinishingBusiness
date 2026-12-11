@@ -4,6 +4,7 @@ using System.Reflection.Emit;
 using HarmonyLib;
 using JetBrains.Annotations;
 using SolastaUnfinishedBusiness.Api.Helpers;
+using SolastaUnfinishedBusiness.CustomUI;
 using UnityEngine;
 using static ActionDefinitions;
 
@@ -46,6 +47,20 @@ public static class InventoryShortcutsPanelPatcher
                 __instance.configurationsTable.GetChild(index).GetComponent<WieldedConfigurationSelector>().Selected =
                     index == rank;
             }
+        }
+    }
+
+    //PATCH: adds the lasting area panels' hide toggle beside the Light button of the main HUD's weapon set row
+    // (LastingAreaHudToggle); once per panel, on its first Bind in the main HUD
+    [HarmonyPatch(typeof(InventoryShortcutsPanel), nameof(InventoryShortcutsPanel.Bind))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class Bind_Patch
+    {
+        [UsedImplicitly]
+        public static void Postfix(InventoryShortcutsPanel __instance)
+        {
+            LastingAreaHudToggle.OnBind(__instance);
         }
     }
 
