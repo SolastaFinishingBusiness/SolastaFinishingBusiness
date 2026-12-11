@@ -500,6 +500,23 @@ internal static class RulesDisplay
             }
         }
 
+        // Only matters with vertical pushes on, so it is shown under that option while it is on. Read each time a
+        // push is worked out (MotionContext), so it needs no restart and no switch function.
+        if (Main.Settings.EnablePullPushOnVerticalDirection)
+        {
+            using (UI.HorizontalScope())
+            {
+                // indents the option under the one it belongs to
+                UI.Space(20f);
+
+                toggle = Main.Settings.PushSlidesAlongCeiling;
+                if (UI.Toggle(Gui.Localize("ModUi/&PushSlidesAlongCeiling"), ref toggle, UI.AutoWidth()))
+                {
+                    Main.Settings.PushSlidesAlongCeiling = toggle;
+                }
+            }
+        }
+
         // one push or pull for each hit of a cast, e.g. Repelling Blast per Eldritch Blast beam (issue #33). Read when
         // a push starts (ForcedMovementContext.PushStarting), so it needs no restart and no switch function.
         toggle = Main.Settings.PushOrPullOncePerHit;

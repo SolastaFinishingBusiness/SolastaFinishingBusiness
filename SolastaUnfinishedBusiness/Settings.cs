@@ -160,6 +160,22 @@ public class Settings : UnityModManager.ModSettings
     public bool FlightSuspendWingedBoots { get; set; }
     [Tag(Type = TagType.T2014)] public bool EnablePullPushOnVerticalDirection { get; set; }
 
+    // Issue #160: with pushes working up and down, an upward push that meets a ceiling (a roof, the flying height
+    // limit, the top of the map) carries on level for the rest of its distance instead of stopping there. Read for
+    // every push as it is worked out (MotionContext), so it needs no restart. On by default, also for a settings
+    // file saved before it existed.
+    public bool PushSlidesAlongCeiling
+    {
+        get => _pushSlidesAlongCeiling;
+        set
+        {
+            _pushSlidesAlongCeiling = value;
+            MultiplayerSessionContext.CeilingSlideChanged(this);
+        }
+    }
+
+    private bool _pushSlidesAlongCeiling = true;
+
     // Issue #33: a creature pushed or pulled more than once in a cast is moved each time (Repelling Blast once per
     // Eldritch Blast beam). Off: as the game does it, where only the first push of a cast moves the creature. On by
     // default.
