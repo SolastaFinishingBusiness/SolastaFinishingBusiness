@@ -430,6 +430,7 @@ Message/&ModErrorWarningDescription=Solasta has detected an instability. Please 
 Message/&ModErrorWarningShowLogs=Show Logs
 Message/&ModErrorWarningTitle=Game Warning!
 Message/&LevelDownConfirmDescription=Take {0} from level {1} back to level {2}?\n\nThis undoes everything chosen or gained when reaching {3} level {4}: features, subclass, spells, feats, invocations, skills and ability scores. Experience is kept, so {0} can level up again. Items and gold received at that level are kept.
+Message/&LevelDownSpellInEffectDescription={0} can't level down while {1} is in effect: the level down removes the spell list {1} was cast from, and the spell can't be ended right now. Try again once {1} has ended.
 Message/&LevelDownTitle=Level Down
 Message/&InfusionEntry=<b>{0}</b> on <b>{1}</b>{2}
 Message/&InfusionItemGone=an item that no longer exists

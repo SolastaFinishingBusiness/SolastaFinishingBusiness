@@ -703,6 +703,7 @@ Message/&InfusionNoneActive=활성화된 주입이 없습니다.
 Message/&InfusionReplace=이것을 교체
 Message/&InfusionReplaceTitle=모든 주입 슬롯이 사용 중입니다
 Message/&LevelDownConfirmDescription={0}을(를) {1}레벨에서 {2}레벨로 되돌릴까요?\n\n{3} {4}레벨에 도달할 때 선택하거나 얻은 모든 것이 취소됩니다: 특성, 하위 직업, 주문, 재주, 영창, 기술, 능력치. 경험치는 유지되므로 {0}은(는) 다시 레벨업할 수 있습니다. 그 레벨에서 받은 아이템과 금화는 유지됩니다.
+Message/&LevelDownSpellInEffectDescription={1}의 효과가 지속되는 동안에는 {0}은(는) 레벨 다운할 수 없습니다: 레벨 다운하면 {1}을(를) 시전한 주문 목록이 제거되는데, 지금은 이 주문을 끝낼 수 없습니다. {1}이(가) 끝난 뒤 다시 시도하세요.
 Message/&LevelDownTitle=레벨 다운
 Message/&LevelDownUnavailableDescription={0}은(는) 여기서 레벨 다운할 수 없습니다: {1}레벨은 레벨업이 기록되기 전에 얻었습니다 (Finishing Business 1.6.1.0 이상에서 기록됩니다). {0}을(를) 더 낮추려면 1레벨부터 영웅을 다시 만드는 재분배만 가능합니다.
 Message/&LongRestWaitDescription=파티는 오늘 이미 긴 휴식을 했습니다. 다시 휴식할 수 있을 때까지 <b>{0}</b> 기다린 뒤 긴 휴식을 할까요?\n\n총 <b>{1}</b>의 게임 내 시간이 흐릅니다.

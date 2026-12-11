@@ -1,4 +1,4 @@
-using System.Collections;
+﻿using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -75,11 +75,27 @@ internal static class LevelDownContext
     {
         var hero = item.Hero;
 
-        if (item.RestActivityDefinition != RestActivityLevelDown || hero == null || TryGetLastRecord(hero, out _))
+        if (item.RestActivityDefinition != RestActivityLevelDown || hero == null)
         {
             return;
         }
 
+        string reason;
+
+        if (!TryGetLastRecord(hero, out var record))
+        {
+            reason = UnavailableDescription(hero);
+        }
+        else if (record.FindSpellBlockingRevert(hero) is { } spell)
+        {
+            reason = SpellInEffectDescription(hero, spell);
+        }
+        else
+        {
+            return;
+        }
+
+        // The button is greyed out and its tooltip gives the reason the level can't be undone
         if (item.button)
         {
             item.button.interactable = false;
@@ -87,7 +103,7 @@ internal static class LevelDownContext
 
         if (item.GuiTooltip)
         {
-            item.GuiTooltip.Content = UnavailableDescription(hero);
+            item.GuiTooltip.Content = reason;
         }
     }
 
@@ -95,6 +111,23 @@ internal static class LevelDownContext
     {
         return Gui.Format("Message/&LevelDownUnavailableDescription",
             hero.Name, hero.ClassesHistory.Count.ToString());
+    }
+
+    private static string SpellInEffectDescription(RulesetCharacterHero hero, RulesetEffectSpell spell)
+    {
+        return Gui.Format("Message/&LevelDownSpellInEffectDescription",
+            hero.Name, spell.SpellDefinition.FormatTitle());
+    }
+
+    // Tells the player on this computer why the level down was not started
+    private static void ShowLevelDownRefused(string description)
+    {
+        Gui.GuiService.ShowMessage(
+            MessageModal.Severity.Informative1,
+            "Message/&LevelDownTitle",
+            description,
+            "Message/&MessageOkTitle", string.Empty,
+            null, null);
     }
 
     #region Recording
@@ -125,6 +158,65 @@ internal static class LevelDownContext
 
         history.Records.RemoveAll(x => x.Level >= record.Level);
         history.Records.Add(record);
+    }
+
+    // Records an invocation added to a loaded hero for a feat it already had
+    // (FeatureDefinitionGrantInvocations.RepairMissingGrantedInvocations) as added by the level that added the feat, so
+    // undoing that level takes the invocation away with the feat. A hero with no record of that level is left as is.
+    internal static void RecordGrantedInvocation(
+        RulesetCharacterHero hero, FeatDefinition feat, InvocationDefinition invocation)
+    {
+        if (!Histories.TryGetValue(hero, out var history))
+        {
+            return;
+        }
+
+        var record = history.Records.LastOrDefault(x => x.Feats.Added.Contains(feat));
+
+        if (record == null || record.Invocations.Added.Contains(invocation))
+        {
+            return;
+        }
+
+        record.Invocations.Added.Add(invocation);
+    }
+
+    // Records a feat's spell list made for a loaded hero that already had the feat
+    // (FeatureDefinitionGrantInvocations.RepairMissingGrantedInvocations) as created by the level that added the feat,
+    // so undoing that level removes the list with the feat. A hero with no record of that level, or whose record
+    // already holds a change to that list, is left as is.
+    internal static void RecordGrantedRepertoire(
+        RulesetCharacterHero hero, FeatDefinition feat, RulesetSpellRepertoire repertoire)
+    {
+        if (!Histories.TryGetValue(hero, out var history))
+        {
+            return;
+        }
+
+        var record = history.Records.LastOrDefault(x => x.Feats.Added.Contains(feat));
+        var key = RepertoireKey(repertoire);
+
+        if (record == null || record.Repertoires.Any(x => x.Key == key))
+        {
+            return;
+        }
+
+        record.Repertoires.Add(RepertoireChange.Create(null, new RepertoireSnapshot(repertoire)));
+    }
+
+    // Drops a retired invocation from every level record of a loaded hero, so a level down neither adds nor removes it.
+    internal static void ForgetInvocation(RulesetCharacterHero hero, InvocationDefinition invocation)
+    {
+        if (!Histories.TryGetValue(hero, out var history))
+        {
+            return;
+        }
+
+        foreach (var record in history.Records)
+        {
+            record.Invocations.Added.Remove(invocation);
+            record.Invocations.Removed.Remove(invocation);
+        }
     }
 
     private static LevelHistory GetOrCreateHistory(RulesetCharacterHero hero)
@@ -162,9 +254,19 @@ internal static class LevelDownContext
 
     #region Level Down
 
+    // Starts the level down from the computer of the player who confirmed it. A level down that a running spell
+    // blocks (LevelRecord.FindSpellBlockingRevert) is refused here with a message naming the spell, so in multiplayer
+    // no command is sent for it; LevelDown makes the same check again on every computer when the command runs.
     private static void RequestLevelDown(RulesetCharacterHero hero)
     {
         var level = hero.ClassesHistory.Count;
+
+        if (TryGetLastRecord(hero, out var record) && record.FindSpellBlockingRevert(hero) is { } spell)
+        {
+            ShowLevelDownRefused(SpellInEffectDescription(hero, spell));
+
+            return;
+        }
 
         if (Global.IsMultiplayer &&
             ServiceRepository.GetService<INetworkingService>() is NetworkingManager { view: not null } networking)
@@ -214,6 +316,45 @@ internal static class LevelDownContext
             ServiceRepository.GetService<ICharacterBuildingService>() is CharacterBuildingManager building &&
             building.IsHeroCurrentlyLevelingUp(hero))
         {
+            return;
+        }
+
+        // Decided before anything is undone: a spell list this level created is removed with the level, and a spell
+        // the hero cast from it that is still in effect has to end first. If one of those spells can't be ended, the
+        // level down is refused as a whole and the hero, its classes and the level record stay as they are. Going on
+        // would keep the list (its spell still needs it to be saved) while the class that gives it goes: when the
+        // undone level is the class's only one, UpgradeSpellRepertoires below then asks
+        // RulesetCharacterHero.GetSpellcastingLevel for a class no longer in ClassesAndLevels, which throws before
+        // the hero's invocations and powers are rebuilt.
+        // In multiplayer this runs on every computer at the same tick (AssignClassLevelRPC), and the check reads only
+        // state they are expected to hold alike (FeatureDefinitionGrantInvocations.CanEndSpell), so they are expected to
+        // all refuse or all go on; the command carries neither the inputs nor the decision, and this isn't verified on
+        // two computers.
+        // The requesting computer normally stops earlier, with a message (RequestLevelDown); this covers a spell that
+        // became unendable between the request and the command.
+        if (record.FindSpellBlockingRevert(hero) is { } blockingSpell)
+        {
+            Main.Info(
+                $"Level down [{hero.Name}] from level {level} refused: spell {blockingSpell.SpellDefinition.Name} can't be ended");
+
+            return;
+        }
+
+        // Every running spell of those lists can be ended, so they are, while the hero still has the level's class,
+        // feats and features: ending a spell refreshes the hero (RulesetCharacter.TerminateSpell ends with
+        // RefreshAll). No spell that would set a proxy's power off passed the check above, but ending a spell still
+        // removes the conditions it tracks (RulesetImplementationManagerLocation.TerminateEffect), which runs the
+        // mod's condition-removal callbacks, and some of those roll dice (Heroic Infusion's ends with a DC 15
+        // Constitution save). So ending spells here can roll.
+        record.EndSpellsOfCreatedRepertoires(hero);
+
+        // Invariant of the check above: no spell from those lists is left. Should the game have kept one all the
+        // same, the level is still not undone, for the reason given above; the spells already ended stay ended.
+        if (record.FindRunningSpellOfCreatedRepertoires(hero) is { } keptSpell)
+        {
+            Main.Error(
+                $"Level down [{hero.Name}] from level {level} stopped: spell {keptSpell.SpellDefinition.Name} did not end");
+
             return;
         }
 
@@ -269,12 +410,15 @@ internal static class LevelDownContext
 
             if (!TryGetLastRecord(hero, out var record))
             {
-                Gui.GuiService.ShowMessage(
-                    MessageModal.Severity.Informative1,
-                    "Message/&LevelDownTitle",
-                    hero == null ? string.Empty : UnavailableDescription(hero),
-                    "Message/&MessageOkTitle", string.Empty,
-                    null, null);
+                ShowLevelDownRefused(hero == null ? string.Empty : UnavailableDescription(hero));
+
+                yield break;
+            }
+
+            // a running spell that can't be ended blocks the level down: explained instead of asking to confirm
+            if (record.FindSpellBlockingRevert(hero) is { } spell)
+            {
+                ShowLevelDownRefused(SpellInEffectDescription(hero, spell));
 
                 yield break;
             }
@@ -678,6 +822,48 @@ internal static class LevelDownContext
             return change;
         }
 
+        // The hero's spell list this change is about when the level created it, which is the list Revert removes;
+        // null for a list the level only changed (it stays on the hero, so its spells keep running) or one the hero
+        // no longer has.
+        private RulesetSpellRepertoire CreatedRepertoire(RulesetCharacterHero hero)
+        {
+            return Created ? hero.SpellRepertoires.FirstOrDefault(x => RepertoireKey(x) == Key) : null;
+        }
+
+        // The first running spell cast from the list this level created that the game would not end
+        // (FeatureDefinitionGrantInvocations.FindSpellThatCannotEnd), or null. Reads state only.
+        internal RulesetEffectSpell FindSpellThatCannotEnd(RulesetCharacterHero hero)
+        {
+            var repertoire = CreatedRepertoire(hero);
+
+            return repertoire == null
+                ? null
+                : FeatureDefinitionGrantInvocations.FindSpellThatCannotEnd(hero, repertoire);
+        }
+
+        // The first spell cast from the list this level created that is still in effect, or null.
+        internal RulesetEffectSpell FindRunningSpell(RulesetCharacterHero hero)
+        {
+            var repertoire = CreatedRepertoire(hero);
+
+            return repertoire == null
+                ? null
+                : hero.SpellsCastByMe.FirstOrDefault(x => x.SpellRepertoire == repertoire);
+        }
+
+        // Ends the spells the hero cast from a spell list this level created and that are still in effect, ahead of
+        // the list's removal in Revert (FeatureDefinitionGrantInvocations.EndSpellsCastFrom has the reason and what
+        // ending a spell does).
+        internal void EndSpellsOfCreatedRepertoire(RulesetCharacterHero hero)
+        {
+            var repertoire = CreatedRepertoire(hero);
+
+            if (repertoire != null)
+            {
+                FeatureDefinitionGrantInvocations.EndSpellsCastFrom(hero, repertoire);
+            }
+        }
+
         internal void Revert(RulesetCharacterHero hero)
         {
             var repertoire = hero.SpellRepertoires.FirstOrDefault(x => RepertoireKey(x) == Key);
@@ -689,7 +875,10 @@ internal static class LevelDownContext
 
             if (Created)
             {
-                hero.SpellRepertoires.Remove(repertoire);
+                // A spell list this level created goes with the level, whether the level made it or took over one
+                // left on the hero (AdoptReusedFeatRepertoires). LevelDown ended its running spells before calling
+                // Revert and doesn't call it while one is left, so no spell holds the list here and it is removed.
+                FeatureDefinitionGrantInvocations.RemoveRepertoireIfUnused(hero, repertoire);
 
                 return;
             }
@@ -839,10 +1028,70 @@ internal static class LevelDownContext
                 }
             }
 
+            record.AdoptReusedFeatRepertoires(before, after);
+
             return record;
         }
 
-        // undoes everything this level changed; the class level itself is removed by the caller
+        // Makes this level the creator of a feat spell list that was on the hero before the level with nothing
+        // giving it, and that a feat taken at this level then took over instead of getting a new one
+        // (LevelUpHelper.GrantCustomFeaturesFromFeats reuses the list of a spellcasting feature that holds no player
+        // choice). Such a list is what a removal of the same feat outside a level-up left behind. The snapshots show
+        // it as unchanged, or as an existing list that only gained spells, so undoing the level would take the feat
+        // away and leave the list on the hero with no feat to cast from it; recorded as created, it is removed with
+        // the feat. A list counts as reused only when it existed before the level and neither a feat nor an active
+        // feature the hero had then carries its spellcasting feature. Any change recorded for the list is replaced:
+        // removing the list covers it.
+        private void AdoptReusedFeatRepertoires(HeroSnapshot before, HeroSnapshot after)
+        {
+            foreach (var feat in Feats.Added)
+            {
+                foreach (var castSpell in feat.Features
+                             .OfType<FeatureDefinitionCastSpell>()
+                             .Where(x => FeatureDefinitionGrantInvocations.IsAutomaticFeatSpellList(feat, x)))
+                {
+                    if (before.Feats.Any(x => x.Features.Contains(castSpell)) ||
+                        before.ActiveFeatures.Values.Any(x => x.Contains(castSpell)))
+                    {
+                        continue;
+                    }
+
+                    foreach (var repertoire in after.Repertoires
+                                 .Where(x => x.Value.Feature == castSpell && before.Repertoires.ContainsKey(x.Key)))
+                    {
+                        Repertoires.RemoveAll(x => x.Key == repertoire.Key);
+                        Repertoires.Add(RepertoireChange.Create(null, repertoire.Value));
+                    }
+                }
+            }
+        }
+
+        // The first running spell, in the order of the level's spell lists, that blocks undoing this level: one the
+        // hero cast from a spell list the level created and that the game would not end. Null when the level can be
+        // undone. Reads state only, so it can be asked for a button's state as well as right before the undo.
+        internal RulesetEffectSpell FindSpellBlockingRevert(RulesetCharacterHero hero)
+        {
+            return Repertoires.Select(x => x.FindSpellThatCannotEnd(hero)).FirstOrDefault(x => x != null);
+        }
+
+        // The first spell still in effect that the hero cast from a spell list this level created, or null.
+        internal RulesetEffectSpell FindRunningSpellOfCreatedRepertoires(RulesetCharacterHero hero)
+        {
+            return Repertoires.Select(x => x.FindRunningSpell(hero)).FirstOrDefault(x => x != null);
+        }
+
+        // Ends the running spells the hero cast from the spell lists this level created. Called before Revert, and
+        // only when FindSpellBlockingRevert found nothing.
+        internal void EndSpellsOfCreatedRepertoires(RulesetCharacterHero hero)
+        {
+            foreach (var repertoire in Repertoires)
+            {
+                repertoire.EndSpellsOfCreatedRepertoire(hero);
+            }
+        }
+
+        // Undoes everything this level changed; the class level itself is removed by the caller, which has ended the
+        // running spells of the spell lists removed here (EndSpellsOfCreatedRepertoires).
         internal void Revert(RulesetCharacterHero hero)
         {
             // targets are computed first, so whatever custom logic changes in these lists is overwritten below

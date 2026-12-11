@@ -703,6 +703,7 @@ Message/&InfusionNoneActive=Não há infusões ativas.
 Message/&InfusionReplace=Substituir esta
 Message/&InfusionReplaceTitle=Todos os espaços de infusão estão em uso
 Message/&LevelDownConfirmDescription=Levar {0} do nível {1} de volta ao nível {2}?\n\nIsto desfaz tudo o que foi escolhido ou ganho ao alcançar o nível {4} de {3}: características, subclasse, magias, talentos, invocações, perícias e valores de atributo. A experiência é mantida, então {0} pode subir de nível novamente. Itens e ouro recebidos nesse nível são mantidos.
+Message/&LevelDownSpellInEffectDescription={0} não pode descer de nível enquanto {1} estiver em efeito: descer de nível remove a lista de magias com a qual {1} foi conjurada, e a magia não pode ser encerrada agora. Tente de novo quando {1} tiver terminado.
 Message/&LevelDownTitle=Descer de nível
 Message/&LevelDownUnavailableDescription={0} não pode descer de nível aqui: o nível {1} foi ganho antes de as subidas de nível serem registradas (Finishing Business 1.6.1.0 ou posterior as registra). Só uma redistribuição pode baixar mais {0}, reconstruindo o herói a partir do nível 1.
 Message/&LongRestWaitDescription=O grupo já fez um descanso longo hoje. Esperar <b>{0}</b> até poder descansar de novo e então fazer um descanso longo?\n\nIsso faz passar <b>{1}</b> de tempo de jogo no total.

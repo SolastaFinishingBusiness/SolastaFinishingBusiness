@@ -318,7 +318,7 @@ public static class CharacterBuildingManagerPatcher
             }
 
             //PATCH: grants custom features
-            LevelUpHelper.GrantCustomFeaturesFromFeats(hero);
+            LevelUpHelper.GrantCustomFeaturesFromFeats(__instance, hero);
             LevelUpHelper.GrantCustomFeatures(hero);
         }
 
