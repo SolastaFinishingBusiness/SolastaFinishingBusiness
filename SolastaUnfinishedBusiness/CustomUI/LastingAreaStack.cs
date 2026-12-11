@@ -909,9 +909,9 @@ internal static class LastingAreaStack
     ///         <item>
     ///             A column taller than that space runs from the ceiling to the bottom edge: as many whole panels as
     ///             fit, starting at the scroll position, under the hold bar's row (shown with the short view), with
-    ///             "+N above" at the top once scrolled and "+N more" at
-    ///             the bottom while panels remain. A panel that alone is taller than the space is shown by itself,
-    ///             cut off by the viewport, and scrolled within.
+    ///             "+N above" at the top once scrolled and "+N more" right under the last panel shown while panels
+    ///             remain. A panel that alone is taller than the space is shown by itself, cut off by the viewport,
+    ///             and scrolled within.
     ///         </item>
     ///     </list>
     /// </summary>
@@ -1024,7 +1024,14 @@ internal static class LastingAreaStack
         PlaceHoldBar(gui, left, ceiling, columnWidth, scale);
         PlaceNote(gui, ref _noteAbove, above, "UI/&LastingAreaMoreAbove", left, ceiling - holdRoom,
             columnWidth, scale);
-        PlaceNote(gui, ref _noteBelow, _below, "UI/&LastingAreaMoreBelow", left, margin + barHeight, columnWidth,
+
+        // "+N more" sits one gap under the lowest panel shown, as "+N above" sits one gap over the first. Only whole
+        // panels are shown, so they seldom fill the band down to its bottom row; a note pinned to that row would
+        // leave the unused part of the band as an empty gap between the last panel and the note. A tall panel cut
+        // off by the viewport fills the band, so its note lands on the bottom row, as before.
+        var shownBottom = _firstIsTall ? bandTop - _available : ShownBottom(bandTop, gap);
+
+        PlaceNote(gui, ref _noteBelow, _below, "UI/&LastingAreaMoreBelow", left, shownBottom - gap, columnWidth,
             scale);
     }
 
@@ -1106,6 +1113,18 @@ internal static class LastingAreaStack
         }
 
         return Mathf.Max(1, fitting);
+    }
+
+    // The screen height of the lower edge of the last whole panel shown, for a column whose first shown panel starts
+    // at the given top; the same steps as PlacePanels.
+    private static float ShownBottom(float top, float gap)
+    {
+        for (var i = _first; i < _first + _shownCount; i++)
+        {
+            top -= Shown[i].Height + (i > _first ? gap : 0f);
+        }
+
+        return top;
     }
 
     private static void PlacePanels(int first, int count, float left, float top, float gap)
