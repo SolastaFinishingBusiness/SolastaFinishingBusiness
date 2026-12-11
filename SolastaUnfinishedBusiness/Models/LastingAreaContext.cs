@@ -11,8 +11,9 @@ namespace SolastaUnfinishedBusiness.Models;
 ///     Keeps, for display only, the cells each lasting area effect of the loaded location covers: the effects the game
 ///     lists as global active effects and applies again when a creature enters, moves in them or starts or ends its
 ///     turn there, the areas that only change the terrain for a while, and the lasting areas left by traps and other
-///     gadgets. The hover panels (<see cref="LastingAreaStack" />) and the area visuals
-///     (<see cref="LastingAreaVisuals" />) read it; nothing here changes rules, saves or what other players see.
+///     gadgets. The hover panels (<see cref="LastingAreaStack" />) read it; nothing here changes rules, saves or what
+///     other players see. The area visuals (<see cref="LastingAreaVisuals" />) read each proxy's own effect, not the
+///     cache, so the cache is kept only while the hover panels are on.
 ///     <para>
 ///         The cells come from the game's own targeting service, asked the way the environment manager asks it
 ///         (GameLocationEnvironmentManager.ComputeCoveredCells and its ComputeTargetsOfAreaOfEffect), but into lists
@@ -96,7 +97,8 @@ internal static class LastingAreaContext
     /// <summary>Goes up whenever any area's cells were worked out again, or an area was added or removed.</summary>
     internal static int CoverageVersion { get; private set; }
 
-    internal static bool Enabled => Main.Settings.ShowLastingAreaNotice || Main.Settings.ScaleLastingAreaVisuals;
+    // the hover panels are the cache's only reader
+    private static bool Enabled => Main.Settings.ShowLastingAreaNotice;
 
     /// <summary>True between the location being ready and its unloading; nothing is read or drawn outside that.</summary>
     internal static bool Ready =>
@@ -104,14 +106,6 @@ internal static class LastingAreaContext
         !_failed &&
         Gui.GameLocation != null &&
         ServiceRepository.GetService<IGameLocationService>() is { LocationShuttingDown: false };
-
-    internal static Dictionary<RulesetEffect, Entry>.ValueCollection AllEntries => Entries.Values;
-
-    /// <summary>Whether this effect is a lasting area the cache tracks now.</summary>
-    internal static bool HasEntry(RulesetEffect effect)
-    {
-        return effect != null && Entries.ContainsKey(effect);
-    }
 
     /// <summary>
     ///     Registers the hover panels' tooltip class and creates the object whose LateUpdate drives the cache, the
@@ -182,6 +176,15 @@ internal static class LastingAreaContext
     /// </summary>
     private static void Clear()
     {
+        ClearCoverage();
+        LastingAreaCleanup.Run("the area visuals", LastingAreaVisuals.Clear, ReportCleanupFailure);
+        LastingAreaCleanup.Run("the hover panels", LastingAreaStack.Reset, ReportCleanupFailure);
+    }
+
+    // Empties the cache alone. The area visuals don't read it, so turning the hover panels off leaves them as they
+    // are.
+    private static void ClearCoverage()
+    {
         Entries.Clear();
         ByFloorCell.Clear();
         By3DCell.Clear();
@@ -190,8 +193,6 @@ internal static class LastingAreaContext
         _immunityProxiesStamp = 0;
         GameTargetingDepth = 0;
         CoverageVersion++;
-        LastingAreaCleanup.Run("the area visuals", LastingAreaVisuals.Clear, ReportCleanupFailure);
-        LastingAreaCleanup.Run("the hover panels", LastingAreaStack.Reset, ReportCleanupFailure);
     }
 
     private static void ReportCleanupFailure(string view, Exception exception)
@@ -505,16 +506,27 @@ internal static class LastingAreaContext
     /// <summary>
     ///     Once per frame, after the game's own updates: finds new and ended areas and works out again the ones whose
     ///     position, size or caster cell changed (a few per frame), each time moving that one area to its new cells
-    ///     in the per-cell lookups. Does nothing with both settings off, and waits while the game itself is inside a
-    ///     targeting call.
+    ///     in the per-cell lookups. Keeps nothing while the hover panels are off, and waits while the game itself is
+    ///     inside a targeting call.
     /// </summary>
     private static void Tick()
     {
-        if (!Enabled || !Ready)
+        if (!Ready)
         {
             if (Entries.Count > 0)
             {
                 Clear();
+            }
+
+            return;
+        }
+
+        if (!Enabled)
+        {
+            if (Entries.Count > 0)
+            {
+                ClearCoverage();
+                LastingAreaCleanup.Run("the hover panels", LastingAreaStack.Reset, ReportCleanupFailure);
             }
 
             return;
