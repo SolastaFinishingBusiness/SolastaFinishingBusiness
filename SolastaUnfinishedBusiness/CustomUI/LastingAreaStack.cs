@@ -99,6 +99,13 @@ internal static class LastingAreaStack
     private static int _first;
     private static float _inner;
 
+    // Each view's own scroll position (index 0 the short view, 1 the detailed view) for the same hover, so
+    // switching views with the hold key and back returns to where that view was left. _first and _inner hold
+    // the position of the view on screen (_view, -1 before the first layout); the other view's is parked here.
+    private static readonly int[] ViewFirst = new int[2];
+    private static readonly float[] ViewInner = new float[2];
+    private static int _view = -1;
+
     // the last layout's figures, which a scroll step works from
     private static bool _overflows;
     private static int _shownCount;
@@ -198,8 +205,7 @@ internal static class LastingAreaStack
     {
         _wantedFrame = -1;
         _hoverKey = 0;
-        _first = 0;
-        _inner = 0f;
+        ClearScroll();
         _overflows = false;
         Items.Clear();
         Hits.Clear();
@@ -418,8 +424,7 @@ internal static class LastingAreaStack
         if (hoverKey != _hoverKey)
         {
             _hoverKey = hoverKey;
-            _first = 0;
-            _inner = 0f;
+            ClearScroll();
         }
 
         // every panel in use is claimed again below; the others are put away afterwards
@@ -440,6 +445,7 @@ internal static class LastingAreaStack
         // kept free for it follow the same swap, so the bar never offers "more info" above panels that already
         // show it.
         _holdShown = !ShowsDetails(detailed);
+        SwitchScroll(ShowsDetails(detailed) ? 1 : 0);
 
         for (var i = 0; i < Items.Count; i++)
         {
@@ -596,6 +602,37 @@ internal static class LastingAreaStack
     private static bool DetailedHeld()
     {
         return Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt) || TooltipFeatureHoldInfo.ConsoleHeld;
+    }
+
+    // Both views back to their top, for a new hover or a cleared column.
+    private static void ClearScroll()
+    {
+        _first = 0;
+        _inner = 0f;
+        ViewFirst[0] = ViewFirst[1] = 0;
+        ViewInner[0] = ViewInner[1] = 0f;
+        _view = -1;
+    }
+
+    // Parks the position of the view leaving the screen and takes up the position the view coming on screen
+    // had when it was last shown for this hover. The layout clamps the restored position to the panels' new
+    // heights, and a view whose panels all fit is shown from its top, which then becomes its parked position.
+    private static void SwitchScroll(int view)
+    {
+        if (view == _view)
+        {
+            return;
+        }
+
+        if (_view >= 0)
+        {
+            ViewFirst[_view] = _first;
+            ViewInner[_view] = _inner;
+        }
+
+        _view = view;
+        _first = ViewFirst[view];
+        _inner = ViewInner[view];
     }
 
     // Whether the panels show their detail parts for this state of the hold key (Alt or the controller's hold
