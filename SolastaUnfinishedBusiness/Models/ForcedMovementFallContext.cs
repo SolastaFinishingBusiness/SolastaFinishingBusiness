@@ -229,6 +229,8 @@ internal static class ForcedMovementFallContext
     /// </summary>
     internal static void ActionEnded(CharacterAction action)
     {
+        // Both normal completion and queue cancellation reach this hook. Either can be reported first.
+        ForcedMovementContext.ReleasePushRule(action);
         if (action?.ActingCharacter is not { } actor)
         {
             return;

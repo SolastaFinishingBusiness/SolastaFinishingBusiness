@@ -173,6 +173,8 @@ internal static partial class MultiplayerSessionContext
     // command changes them (the snapshot can arrive before or after that command).
     private static void TakeRoomRules(Settings hostSettings)
     {
+        // Once play starts, snapshots may arrive on either side of the matching command.
+        SeedCeilingSlide(hostSettings);
         SeedAirTeleportRule(hostSettings);
 
         if (Gui.Game != null && _roomPaladinLevelOne.HasValue && _roomRangerLevelOne.HasValue)
@@ -254,6 +256,10 @@ internal static partial class MultiplayerSessionContext
         {
             SeedAirTeleportRule(Main.Settings);
         }
+        if (changed.ContainsKey(CeilingSlideKey))
+        {
+            SeedCeilingSlide(Main.Settings);
+        }
 
         if (changed.ContainsKey(VersionKey))
         {
@@ -295,6 +301,8 @@ internal static partial class MultiplayerSessionContext
         _roomSettingsApplied = false;
         _publishedAirTeleportRule = null;
         _roomAirTeleportRule = null;
+        _publishedCeilingSlide = null;
+        _roomCeilingSlide = null;
         _publishedLevelOne = null;
         _roomPaladinLevelOne = null;
         _roomRangerLevelOne = null;
@@ -590,6 +598,7 @@ internal static partial class MultiplayerSessionContext
             PublishCastingMode();
             PublishLevelOneCasting();
             PublishAirTeleportRule();
+            PublishCeilingSlide();
             room.SetCustomProperties(new Hashtable { { SettingsKey, data }, { SettingsHashKey, Hash(data) } });
         }
         catch (Exception ex)

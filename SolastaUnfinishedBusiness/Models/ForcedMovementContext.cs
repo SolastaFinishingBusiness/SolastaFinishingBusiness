@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Globalization;
 using SolastaUnfinishedBusiness.Api.GameExtensions;
+using SolastaUnfinishedBusiness.Behaviors;
 using TA;
 using UnityEngine;
 
@@ -66,9 +68,10 @@ internal static class ForcedMovementContext
     //    clears it (PushStarting), so a push without a route never inherits an earlier one's. Held weakly as well.
     private static readonly ConditionalWeakTable<GameLocationCharacter, Route> Active = new();
 
-    // The cells the mod's own solver went through in the run that just ended, handed from the patch that ran it to
-    // Record (see TakeSolverSteps). Null when the game's solver ran.
-    private static List<int3> _solverSteps;
+    // What the mod's own solver reported about the run that just ended (the cells it went through, and what happened
+    // at a ceiling), handed from the patch that ran it to Record (see TakeSolverTrace). Null when the game's solver
+    // ran. It lives for that one solve: Record takes it at once, and the next solve gets a new one.
+    private static PushTrace _solverTrace;
 
     // how many ApplyMotionForm calls are running (they don't nest in practice; a count is simply safe)
     private static int _motionFormDepth;
@@ -77,6 +80,10 @@ internal static class ForcedMovementContext
     private static bool _solvingSteps;
 
     private static int _lines;
+
+    // the aiming preview's own lines (LogPreviewSolve), counted apart from the real pushes' lines
+    private const int MaxPreviewLines = 80;
+    private static int _previewLines;
 
     // True only while MoveOccupant changes the creature's cell for a step in between. The patch on
     // GameLocationPositioningManager.FinalizeNewPosition then does nothing, so the step updates the occupant lists and
@@ -88,8 +95,56 @@ internal static class ForcedMovementContext
 
     // ApplyMotionForm (the game applying a push, pull or other motion to a creature) is starting or has ended. Only
     // pushes worked out inside it are recorded.
-    internal static void EnterMotionForm()
+    // Keep a cast's rule across yields and across every target it pushes. Weak keys also release
+    // snapshots for abandoned actions whose normal completion callback never runs.
+    private sealed class PushRule(bool slide)
     {
+        internal readonly bool Slide = slide;
+        internal int Actions;
+    }
+
+    private static readonly WeakKeyTable<RulesetEffect, PushRule> CastPushRules = new();
+    private static readonly WeakKeyTable<CharacterAction, RulesetEffect> PushEffects = new();
+    private static readonly Stack<bool> MotionRules = new();
+
+    internal static bool CeilingSlide => MultiplayerSessionContext.UseRoomCeilingSlide && MotionRules.Count > 0
+        ? MotionRules.Peek()
+        : MultiplayerSessionContext.CeilingSlide;
+
+    internal static void CapturePushRule(CharacterAction action)
+    {
+        if (!MultiplayerSessionContext.UseRoomCeilingSlide || action.ActionParams?.RulesetEffect is not { } effect ||
+            PushEffects.TryGetValue(action, out _))
+        {
+            return;
+        }
+
+        // A sub-action sharing the effect inherits its first rule until the last participating action ends.
+        if (!CastPushRules.TryGetValue(effect, out var rule))
+        {
+            rule = new PushRule(MultiplayerSessionContext.CeilingSlide);
+            CastPushRules.Add(effect, rule);
+        }
+
+        rule.Actions++;
+        PushEffects.Add(action, effect);
+    }
+
+    internal static void ReleasePushRule(CharacterAction action)
+    {
+        if (PushEffects.TryGetValue(action, out var effect))
+        {
+            PushEffects.Remove(action);
+            if (CastPushRules.TryGetValue(effect, out var rule) && --rule.Actions == 0)
+            {
+                CastPushRules.Remove(effect);
+            }
+        }
+    }
+
+    internal static void EnterMotionForm(RulesetEffect effect)
+    {
+        MotionRules.Push(CastPushRules.TryGetValue(effect, out var rule) ? rule.Slide : MultiplayerSessionContext.CeilingSlide);
         _motionFormDepth++;
     }
 
@@ -97,6 +152,7 @@ internal static class ForcedMovementContext
     {
         if (_motionFormDepth > 0)
         {
+            MotionRules.Pop();
             _motionFormDepth--;
         }
 
@@ -104,26 +160,26 @@ internal static class ForcedMovementContext
         if (_motionFormDepth == 0)
         {
             Solved.Clear();
-            _solverSteps = null;
+            _solverTrace = null;
         }
     }
 
-    // For the patch that runs the mod's own solver (MotionContext.ComputePushDestination, used when vertical pushes and
-    // pulls are enabled): a list for the solver to put each cell it accepts in, or null when this run isn't recorded.
-    // The mod's solver can report its cells itself, which is exact for every distance it supports, including a pull
-    // onto the source's own cell (MotionContext.PullOntoCaster, Gravity Fissure), whose last step no plain distance
-    // asks for.
-    internal static List<int3> TakeSolverSteps()
+    // For the patch that runs the mod's own solver (MotionContext.ComputePushDestinationFrom, used when vertical
+    // pushes and pulls are enabled): a trace for the solver to put each cell it accepts in, or null when this run
+    // isn't recorded. The mod's solver can report its cells itself, which is exact for every distance it supports,
+    // including a pull onto the source's own cell (MotionContext.PullOntoCaster, Gravity Fissure), whose last step no
+    // plain distance asks for, and a push that turns level under a ceiling, whose cells aren't on one line.
+    internal static PushTrace TakeSolverTrace()
     {
-        _solverSteps = _solvingSteps || _motionFormDepth == 0 ? null : [];
+        _solverTrace = _solvingSteps || _motionFormDepth == 0 ? null : new PushTrace();
 
-        return _solverSteps;
+        return _solverTrace;
     }
 
     // Called after every run of the push solver (GameLocationEnvironmentManager.ComputePushDestination with a world
     // position as its source, which the other two forms call; either the game's solver or the mod's vertical one).
     //
-    // The mod's solver hands over the cells it went through (TakeSolverSteps). The game's solver only reports where it
+    // The mod's solver hands over the cells it went through (TakeSolverTrace). The game's solver only reports where it
     // ended. It walks cell by cell, stops at the first cell the creature can't go to, and decides each step from the
     // steps before it alone, so the cell after k steps is what it returns when asked for a distance of k. Asking for
     // 1, 2, ... until the answer is the real destination gives the cells in between without copying the solver here.
@@ -144,10 +200,10 @@ internal static class ForcedMovementContext
             return;
         }
 
-        // the mod's solver, if it ran, left its cells here; taken at once so they can't be used for another run
-        var solverSteps = _solverSteps;
+        // the mod's solver, if it ran, left its trace here; taken at once so it can't be used for another run
+        var solverTrace = _solverTrace;
 
-        _solverSteps = null;
+        _solverTrace = null;
 
         // a new push for this creature in the same call replaces the one before it, also when it turns out to have
         // no cells in between
@@ -155,14 +211,25 @@ internal static class ForcedMovementContext
 
         var start = target.LocationPosition;
 
+        // Before the early return below: a push that a ceiling stopped on the spot moves nothing, and is exactly the
+        // one whose reason is worth a line.
+        if (solverTrace != null && IsLogOn)
+        {
+            LogCeiling(target, distance, reverse, start, solverTrace);
+        }
+
         if (!result || destination == start)
         {
             return;
         }
 
-        if (solverSteps != null)
+        if (solverTrace != null)
         {
-            // every accepted cell in order, the last being the destination (alone, for a push of one cell)
+            // Every accepted cell in order, the last being the destination (alone, for a push of one cell). For a
+            // push that went level these are the cells of the bent route, corner included, so an area on the corner
+            // acts although the straight line from start to destination passes it by.
+            var solverSteps = solverTrace.Cells.Select(cell => cell.ToInt3()).ToList();
+
             if (solverSteps.Count > 0 && solverSteps[solverSteps.Count - 1] == destination)
             {
                 solverSteps.RemoveAt(solverSteps.Count - 1);
@@ -224,6 +291,45 @@ internal static class ForcedMovementContext
         }
 
         Keep(target, start, destination, cells, sourceCenter, distance, reverse);
+    }
+
+    // One line about what an upward step of the mod's solver met: a ceiling the push went level under, or why it
+    // didn't go level. Nothing when no upward step was refused.
+    private static void LogCeiling(
+        GameLocationCharacter target, int distance, bool reverse, int3 start, PushTrace trace)
+    {
+        if (trace.Contact == PushRefusal.None)
+        {
+            return;
+        }
+
+        var what = trace.Contact == PushRefusal.FlightCap
+            ? $"FlightCap cap={trace.FlightCap}"
+            : trace.Contact.ToString();
+        var line = $"{Name(target)} {(reverse ? "pull" : "push")} {distance}: " +
+                   $"up refused at {Cell(trace.ContactCell.ToInt3())} ({what})";
+
+        if (trace.Bent)
+        {
+            var level = trace.LevelDirection;
+
+            Log($"{line}, level " +
+                $"{level.X.ToString("0.##", CultureInfo.InvariantCulture)}," +
+                $"{level.Z.ToString("0.##", CultureInfo.InvariantCulture)} " +
+                $"from {Cell(trace.BendCell.ToInt3())} after {trace.CellsBeforeBend} cell(s) from {Cell(start)}");
+
+            return;
+        }
+
+        var reason = trace.NotSlid switch
+        {
+            PushNotSlid.Pull => "a pull",
+            PushNotSlid.SettingOff => "setting off",
+            PushNotSlid.StraightUp => "straight up",
+            _ => "not a ceiling"
+        };
+
+        Log($"{line}, not slid ({reason})");
     }
 
     private static void Keep(
@@ -332,6 +438,7 @@ internal static class ForcedMovementContext
         Solved.TryGetValue(character, out var waiting);
 
         // the solve is recorded like any push that is really made (Record only records inside this scope)
+        MotionRules.Push(route.Slide);
         _motionFormDepth++;
 
         try
@@ -375,6 +482,8 @@ internal static class ForcedMovementContext
         finally
         {
             _motionFormDepth--;
+
+            MotionRules.Pop();
 
             if (waiting != null)
             {
@@ -620,6 +729,58 @@ internal static class ForcedMovementContext
             character.AffectingGlobalEffects.Select(effect => effect.SourceDefinition?.Name ?? effect.GetType().Name));
     }
 
+    // One solve the aiming preview asked the mod's solver for (PushSolver.Preview): where it would start the creature,
+    // from what point, how far, and the cells it would go through, then the same ceiling line as a real push writes.
+    // Matched against the real pushes' lines, it shows whether a preview that differs from the move the creature
+    // then makes was asked something else (another start cell, source point or distance) or answered something else.
+    // The preview asks again on every hover and aiming change, so these lines have their own small budget and never
+    // use up the real pushes' lines. Logging only: never changes the preview or the game.
+    internal static void LogPreviewSolve(
+        GameLocationCharacter target,
+        Vector3 sourceCenter,
+        int3 from,
+        int distance,
+        bool reverse,
+        bool moved,
+        int3 destination,
+        PushTrace trace)
+    {
+        if (Main.Settings is not { EnableAdditionalLogging: true, LogForcedMovement: true } ||
+            _previewLines > MaxPreviewLines)
+        {
+            return;
+        }
+
+        _previewLines++;
+
+        if (_previewLines > MaxPreviewLines)
+        {
+            Main.Info($"[ForcedMove] {MaxPreviewLines} preview lines this launch; no more");
+
+            return;
+        }
+
+        var source = $"{sourceCenter.x.ToString("0.##", CultureInfo.InvariantCulture)}," +
+                     $"{sourceCenter.y.ToString("0.##", CultureInfo.InvariantCulture)}," +
+                     $"{sourceCenter.z.ToString("0.##", CultureInfo.InvariantCulture)}";
+        var cells = string.Join(" ", trace.Cells.Select(cell => Cell(cell.ToInt3())));
+        var what = trace.Contact switch
+        {
+            PushRefusal.None => "no upward step refused",
+            PushRefusal.FlightCap => $"up refused at {Cell(trace.ContactCell.ToInt3())} (FlightCap cap={trace.FlightCap})",
+            _ => $"up refused at {Cell(trace.ContactCell.ToInt3())} ({trace.Contact})"
+        };
+        var bend = trace.Bent
+            ? $", level after {trace.CellsBeforeBend} cell(s) from {Cell(trace.BendCell.ToInt3())}"
+            : trace.Contact == PushRefusal.None
+                ? string.Empty
+                : $", not slid ({trace.NotSlid})";
+
+        Main.Info($"[ForcedMove] preview {Name(target)} at {Cell(target.LocationPosition)} " +
+                  $"{(reverse ? "pull" : "push")} {distance} from {Cell(from)} source {source}: " +
+                  $"{(moved ? $"to {Cell(destination)}" : "no move")}; cells {cells}; {what}{bend}");
+    }
+
     // logging only: never changes what happens in the game
     private static void Log(string message)
     {
@@ -641,5 +802,6 @@ internal static class ForcedMovementContext
         internal Vector3 SourceCenter { get; } = sourceCenter;
         internal int Distance { get; } = distance;
         internal bool Reverse { get; } = reverse;
+        internal bool Slide { get; } = CeilingSlide;
     }
 }

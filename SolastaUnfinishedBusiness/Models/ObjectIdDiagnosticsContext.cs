@@ -31,6 +31,23 @@ namespace SolastaUnfinishedBusiness.Models;
 // It never changes an ID, the counter or anything else in the game, and it doesn't force counters equal (live
 // references may already point at differently numbered objects). It runs only in a multiplayer room, plus single
 // player in development builds so it can be checked there. Remove once the cause is found.
+//
+// Inventory slots have a second ring of their own (InventoryRingSize entries, the "inv" lines of each file), so that
+// other allocations can't push them out and they can't push out the others. A bag's slots take IDs from the same
+// counter, so a bag resized on one computer alone shifts every later ID there. The inventory records are:
+// - "epoch": the counter was read from a save; every computer starts a load from the same value, so the records after
+//   it can be lined up between computers;
+// - "slot": a new slot with an ID, its bag, the bag's owner, its place in the bag, and a call stack (always, not only
+//   in a window). Slots made while a new bag is built are left out: the bag's "resize" record names their IDs;
+// - "resize": one fit of a bag (see InventorySlotsContext): where it came from, the slot count before, the last filled
+//   place, the smallest count allowed, the count the rule asks for, the count after, and the IDs of the slots it made;
+// - "addsubitem": RulesetContainer.AddSubItem made a slot, or was asked to reserve one (testOnly with
+//   prepareSelectedSlot): its arguments, whether a free slot was there, and the slot it returned;
+// - "rebind": the mod bound an open panel again after its bag grew.
+// Each is marked "shared" (must be equal on every computer, in order), "local" (a screen on this computer, or a bag
+// without an ID: kept to read, never compared) or "noop" (a shared fit that changed nothing: computers may run those at
+// different moments, so they aren't compared either). scripts/compare_object_ids.py --inventory compares two
+// computers' shared records.
 internal static class ObjectIdDiagnosticsContext
 {
     private const int RingSize = 2048;
@@ -38,12 +55,25 @@ internal static class ObjectIdDiagnosticsContext
     private const int StackFrames = 8;
     private const int MaxFilesPerLaunch = 40;
     private const int MaxStaleEffectReports = 64;
+    private const int InventoryRingSize = 1024;
+
+    // the "scope" column of an inventory record
+    private const string ScopeShared = "shared";
+    private const string ScopeLocal = "local";
+    private const string ScopeNoOp = "noop";
 
     private static readonly Record[] Ring = new Record[RingSize];
+    private static readonly InventoryRecord[] InventoryRing = new InventoryRecord[InventoryRingSize];
+
+    // The fits and AddSubItem calls running now on this thread, innermost last: a slot registered meanwhile belongs to
+    // the innermost one's bag. A list because they nest (a reorder adds items and then fits); per thread, like
+    // _countersBefore, so registrations on another thread aren't taken for this one's.
+    [ThreadStatic] private static List<InventoryOperation> _inventoryOperations;
     private static readonly string LaunchStamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
     private static readonly object Lock = new();
 
     private static long _sequence;
+    private static long _inventorySequence;
     private static long _windowStartSequence = -1;
     private static float _windowEnd;
     private static string _windowReason;
@@ -87,6 +117,8 @@ internal static class ObjectIdDiagnosticsContext
 
     private static bool InWindow => _windowStartSequence >= 0;
 
+    private static List<InventoryOperation> InventoryOperations => _inventoryOperations ??= [];
+
     private static ulong Counter => ServiceRepository.GetService<IRulesetEntityService>()?.CurrentGuid ?? 0;
 
     private static long Tick =>
@@ -107,8 +139,17 @@ internal static class ObjectIdDiagnosticsContext
 
         var before = _countersBefore is { Count: > 0 } ? _countersBefore.Pop() : 0;
 
+        // A new inventory slot always gets a call stack, in or out of a window: slots are the allocations under
+        // investigation, and the windows only cover the first minutes after a load.
+        var newSlot = generateGuid && entity is RulesetInventorySlot;
+
         // a kept ID (generateGuid false) allocates nothing: recorded too, so restored objects can be told from new ones
-        Add(generateGuid ? "new" : "keep", before, entity?.Guid ?? 0, entity, generateGuid || InWindow);
+        Add(generateGuid ? "new" : "keep", before, entity?.Guid ?? 0, entity, generateGuid || InWindow, null, newSlot);
+
+        if (newSlot)
+        {
+            SlotCreated((RulesetInventorySlot)entity, before);
+        }
     }
 
     // a GenerateGuid call that didn't come from Register: none is known, so each one is worth a stack
@@ -134,6 +175,12 @@ internal static class ObjectIdDiagnosticsContext
         if (mode == "Read")
         {
             Transition("counter read from save");
+
+            // the value every computer starts this load from: the comparison lines the inventory records up from here
+            AddInventory(new InventoryRecord
+            {
+                Kind = "epoch", Scope = ScopeShared, CounterBefore = Counter, Note = "counter read from save"
+            });
         }
         else
         {
@@ -356,8 +403,9 @@ internal static class ObjectIdDiagnosticsContext
         Add("marker", Counter, 0, null, false, text);
     }
 
+    // alwaysStack: take the call stack outside a window too
     private static void Add(string kind, ulong counterBefore, ulong guid, RulesetEntity entity, bool stack,
-        string note = null)
+        string note = null, bool alwaysStack = false)
     {
         if (!Active)
         {
@@ -377,7 +425,7 @@ internal static class ObjectIdDiagnosticsContext
                 Type = entity?.GetType().Name,
                 Name = NameOf(entity),
                 Note = note,
-                Stack = stack && InWindow ? ShortStack() : null
+                Stack = alwaysStack || (stack && InWindow) ? ShortStack() : null
             };
 
             lock (Lock)
@@ -430,11 +478,312 @@ internal static class ObjectIdDiagnosticsContext
         return string.Join(" < ", frames
             .Select(x => x.GetMethod())
             .Where(x => x != null && x.DeclaringType != typeof(ObjectIdDiagnosticsContext) &&
+                        x.DeclaringType != typeof(InventorySlotsContext) &&
                         x.DeclaringType?.DeclaringType != typeof(Patches.ObjectIdDiagnosticsPatcher) &&
                         !x.Name.Contains("_Patch") &&
                         !(x.DeclaringType?.FullName ?? string.Empty).StartsWith("HarmonyLib"))
             .Take(StackFrames)
             .Select(x => $"{x.DeclaringType?.Name}.{x.Name}"));
+    }
+
+    #endregion
+
+    #region Inventory records
+
+    // A fit of a bag starts (InventorySlotsContext). Slots registered until EndFit belong to this bag. Returns whether a
+    // record is being taken, so the caller can skip working out EndFit's arguments.
+    internal static bool BeginFit(RulesetContainer container, string source)
+    {
+        if (!Active)
+        {
+            return false;
+        }
+
+        InventoryOperations.Add(new InventoryOperation
+        {
+            Container = container, Source = source, CounterBefore = Counter
+        });
+
+        return true;
+    }
+
+    // The fit is over: one "resize" record. local: a fit made for a screen on this computer, never compared; a bag
+    // without an ID is local whatever fitted it (IsLocalBag).
+    // lastFilled is the place of the last slot holding an item (-1: none), minimum the bag's smallest slot count,
+    // target the count the rule asks for, and before and after the bag's real slot counts.
+    internal static void EndFit(RulesetContainer container, bool local, int before, int lastFilled, int minimum,
+        int target, int after)
+    {
+        var operation = PopOperation(container);
+
+        if (operation == null || !Active)
+        {
+            return;
+        }
+
+        var changed = before != after || operation.FirstSlot != 0;
+
+        AddInventory(new InventoryRecord
+        {
+            Kind = "resize",
+            Scope = local || IsLocalBag(container) ? ScopeLocal : changed ? ScopeShared : ScopeNoOp,
+            Source = operation.Source,
+            Container = container,
+            Before = before,
+            LastFilled = lastFilled,
+            Minimum = minimum,
+            Target = target,
+            After = after,
+            CounterBefore = operation.CounterBefore,
+            Note = operation.FirstSlot == 0 ? null : $"slots={operation.FirstSlot}..{operation.LastSlot}",
+            // a fit from a caller the mod doesn't know is worth knowing: who asked for it
+            Stack = operation.Source == InventorySlotsContext.SourceOther && changed ? ShortStack() : null
+        });
+    }
+
+    // A screen showed a bag without resizing it (multiplayer): what the rule would have asked for against what the bag
+    // has. wanted > has means no shared fit gave the bag the room the rule asks for.
+    internal static void ScreenShown(RulesetContainer container, int lastFilled, int minimum, int wanted, int has)
+    {
+        if (!Active)
+        {
+            return;
+        }
+
+        AddInventory(new InventoryRecord
+        {
+            Kind = "resize",
+            Scope = ScopeLocal,
+            Source = InventorySlotsContext.SourceScreen,
+            Container = container,
+            Before = has,
+            LastFilled = lastFilled,
+            Minimum = minimum,
+            Target = wanted,
+            After = has,
+            CounterBefore = Counter,
+            Note = wanted > has ? "wanted more slots than the bag has" : null
+        });
+    }
+
+    // The mod bound an open panel again because its bag's slot count changed under it (local to this computer).
+    internal static void PanelRebound(RulesetContainer container, int boundBefore, int slotsNow)
+    {
+        if (!Active)
+        {
+            return;
+        }
+
+        AddInventory(new InventoryRecord
+        {
+            Kind = "rebind",
+            Scope = ScopeLocal,
+            Source = InventorySlotsContext.SourceScreen,
+            Container = container,
+            Before = boundBefore,
+            After = slotsNow,
+            CounterBefore = Counter
+        });
+    }
+
+    // RulesetContainer.AddSubItem (the eight-argument one, which the others call) starts. Slots registered until
+    // EndAddSubItem belong to this bag. Returns the bag's slot count, or -1 when no record is being taken.
+    internal static int BeginAddSubItem(RulesetContainer container)
+    {
+        if (!Active || container == null)
+        {
+            return -1;
+        }
+
+        InventoryOperations.Add(new InventoryOperation
+        {
+            Container = container, Source = "addsubitem", CounterBefore = Counter
+        });
+
+        return container.InventorySlots.Count;
+    }
+
+    // AddSubItem is over. Recorded when it added a slot to the bag, and whenever it was asked to reserve a slot
+    // (testOnly with prepareSelectedSlot, which adds a real slot when none is free): those reservations must happen on
+    // every computer, so the records show one that didn't. Plain stores into a free slot and plain checks aren't
+    // recorded: they add nothing, and screens run checks on one computer all the time.
+    internal static void EndAddSubItem(RulesetContainer container, int countBefore, bool testOnly,
+        bool prepareSelectedSlot, RulesetInventorySlot selectedSlot, bool stacked, bool result)
+    {
+        if (countBefore < 0)
+        {
+            return;
+        }
+
+        var operation = PopOperation(container);
+
+        if (operation == null || !Active)
+        {
+            return;
+        }
+
+        var after = container.InventorySlots.Count;
+        var grew = after > countBefore;
+
+        if (!grew && !(testOnly && prepareSelectedSlot))
+        {
+            return;
+        }
+
+        AddInventory(new InventoryRecord
+        {
+            Kind = "addsubitem",
+            Scope = IsLocalBag(container) ? ScopeLocal : ScopeShared,
+            Source = operation.Source,
+            Container = container,
+            Slot = selectedSlot?.Guid ?? 0,
+            Index = selectedSlot == null ? -1 : container.InventorySlots.IndexOf(selectedSlot),
+            Before = countBefore,
+            After = after,
+            CounterBefore = operation.CounterBefore,
+            Note = $"testOnly={testOnly} prepareSelectedSlot={prepareSelectedSlot} freeSlot={!grew} " +
+                   $"stacked={stacked} result={result}",
+            Stack = ShortStack()
+        });
+    }
+
+    // Whether a bag's changes belong to this computer alone: a bag without an ID. Its slots never get IDs
+    // (RulesetContainer.ReserveSlots and AddSubItem register a new slot only when the bag's own ID isn't 0), so its
+    // size can't move the counter, and such bags exist per computer: the ground display of the inventory screen is one
+    // (CharacterInspectionScreen and ContainerPanel.ItemCreated fill it through RegisterExistingItem, which calls
+    // AddSubItem), built and grown only where that screen is open. Marked shared, its records would show as a
+    // difference between computers that isn't one.
+    private static bool IsLocalBag(RulesetContainer container)
+    {
+        return container.Guid == 0;
+    }
+
+    // A new slot got an ID (from AfterRegister). Its bag is the one being fitted or added to; a slot registered outside
+    // both has no known bag and is recorded with only its ID and stack.
+    private static void SlotCreated(RulesetInventorySlot slot, ulong counterBefore)
+    {
+        var operation = InventoryOperations.Count > 0 ? InventoryOperations[InventoryOperations.Count - 1] : null;
+
+        if (operation != null)
+        {
+            if (operation.FirstSlot == 0)
+            {
+                operation.FirstSlot = slot.Guid;
+            }
+
+            operation.LastSlot = slot.Guid;
+
+            // A new bag makes its first slots in its constructor: with many bags on a map (every chest) their slot
+            // records alone would fill the ring. The bag's resize record carries the IDs instead.
+            if (operation.Source == InventorySlotsContext.SourceConstructor)
+            {
+                return;
+            }
+        }
+
+        var container = operation?.Container;
+
+        AddInventory(new InventoryRecord
+        {
+            Kind = "slot",
+            Scope = ScopeShared,
+            Source = operation?.Source ?? "unknown",
+            Container = container,
+            Slot = slot.Guid,
+            // both game methods register the slot first and then add it at the end of the bag
+            Index = container?.InventorySlots.Count ?? -1,
+            CounterBefore = counterBefore,
+            Stack = ShortStack()
+        });
+    }
+
+    // Ends the innermost operation on this bag, with anything left above it (an inner one whose end didn't run).
+    private static InventoryOperation PopOperation(RulesetContainer container)
+    {
+        var index = InventoryOperations.FindLastIndex(x => x.Container == container);
+
+        if (index < 0)
+        {
+            return null;
+        }
+
+        var operation = InventoryOperations[index];
+
+        InventoryOperations.RemoveRange(index, InventoryOperations.Count - index);
+
+        return operation;
+    }
+
+    private static void AddInventory(InventoryRecord record)
+    {
+        if (!Active)
+        {
+            return;
+        }
+
+        try
+        {
+            var container = record.Container;
+
+            record.Tick = Tick;
+            record.Frame = Time.frameCount;
+            record.CounterAfter = Counter;
+            record.Actor = PhotonNetwork.LocalPlayer?.ActorNumber ?? 0;
+            record.ContainerId = container?.Guid ?? 0;
+            record.ContainerName = container?.Name;
+            record.Owner = container == null ? null : OwnerOf(container);
+            record.Container = null;
+
+            lock (Lock)
+            {
+                // Records that aren't compared (local and no-op ones) repeat a lot: a screen refreshing, the game
+                // fitting a bag that already fits. The same one again only counts up, so a busy screen can't push the
+                // shared records out of the ring.
+                if (record.Scope != ScopeShared && _inventorySequence > 0)
+                {
+                    var last = InventoryRing[(_inventorySequence - 1) % InventoryRingSize];
+
+                    if (last != null && last.SameAs(record))
+                    {
+                        last.Repeats++;
+
+                        return;
+                    }
+                }
+
+                record.Sequence = _inventorySequence;
+                InventoryRing[_inventorySequence % InventoryRingSize] = record;
+                _inventorySequence++;
+            }
+        }
+        catch (Exception e)
+        {
+            // a diagnostic never interrupts the game
+            Main.Error($"[ObjectIds] inventory record failed: {e.Message}");
+        }
+    }
+
+    // Whose bag it is: the party member (or guest) whose personal container this is. A bag doesn't know its owner, so the
+    // party is searched; chests, merchants' and other bags have none.
+    private static string OwnerOf(RulesetContainer container)
+    {
+        var characters = ServiceRepository.GetService<IGameLocationCharacterService>();
+
+        if (characters == null)
+        {
+            return null;
+        }
+
+        foreach (var character in characters.PartyCharacters.Concat(characters.GuestCharacters))
+        {
+            if (character.RulesetCharacter is RulesetCharacterHero hero &&
+                hero.CharacterInventory?.PersonalContainer == container)
+            {
+                return hero.Name;
+            }
+        }
+
+        return null;
     }
 
     #endregion
@@ -484,7 +833,9 @@ internal static class ObjectIdDiagnosticsContext
         try
         {
             List<Record> records;
+            List<InventoryRecord> inventory;
             long dropped;
+            long inventoryDropped;
 
             lock (Lock)
             {
@@ -496,6 +847,16 @@ internal static class ObjectIdDiagnosticsContext
                 for (var s = first; s < _sequence; s++)
                 {
                     records.Add(Ring[s % RingSize]);
+                }
+
+                // The inventory ring is written whole every time, whatever the window: a bag's history matters from the
+                // last load on, and the comparison lines files up by the loads ("epoch" records) in them.
+                inventoryDropped = Math.Max(0, _inventorySequence - InventoryRingSize);
+                inventory = [];
+
+                for (var s = inventoryDropped; s < _inventorySequence; s++)
+                {
+                    inventory.Add(InventoryRing[s % InventoryRingSize]);
                 }
             }
 
@@ -530,10 +891,30 @@ internal static class ObjectIdDiagnosticsContext
                     .Append(r.Note).Append('\t').Append(r.Stack).AppendLine();
             }
 
+            // The inventory section. Its lines start with "inv" so a reader can tell them from the records above.
+            text.AppendLine($"# inventory records={inventory.Count} dropped={inventoryDropped} " +
+                            "(the ring's own count; dropped > 0: its first records are missing)");
+            text.AppendLine("# inv\tseq\ttick\tframe\tkind\tscope\tsource\tcontainer\tcontainerName\towner\tslot" +
+                            "\tindex\tbefore\tlastFilled\tminimum\ttarget\tafter\tcounterBefore\tcounterAfter" +
+                            "\tactor\trepeats\tnote\tstack");
+
+            foreach (var r in inventory.Where(x => x != null))
+            {
+                text.Append("inv\t").Append(r.Sequence).Append('\t').Append(r.Tick).Append('\t').Append(r.Frame)
+                    .Append('\t').Append(r.Kind).Append('\t').Append(r.Scope).Append('\t').Append(r.Source)
+                    .Append('\t').Append(r.ContainerId).Append('\t').Append(r.ContainerName).Append('\t')
+                    .Append(r.Owner).Append('\t').Append(r.Slot).Append('\t').Append(r.Index).Append('\t')
+                    .Append(r.Before).Append('\t').Append(r.LastFilled).Append('\t').Append(r.Minimum).Append('\t')
+                    .Append(r.Target).Append('\t').Append(r.After).Append('\t').Append(r.CounterBefore).Append('\t')
+                    .Append(r.CounterAfter).Append('\t').Append(r.Actor).Append('\t').Append(r.Repeats).Append('\t')
+                    .Append(r.Note).Append('\t').Append(r.Stack).AppendLine();
+            }
+
             Directory.CreateDirectory(folder);
             File.WriteAllText(file, text.ToString());
             _filesWritten++;
-            Main.Info($"[ObjectIds] {records.Count} records ({label}) written to {file}");
+            Main.Info($"[ObjectIds] {records.Count} records and {inventory.Count} inventory records ({label}) " +
+                      $"written to {file}");
         }
         catch (Exception e)
         {
@@ -554,6 +935,53 @@ internal static class ObjectIdDiagnosticsContext
         private void Update()
         {
             CloseWindowIfDue();
+        }
+    }
+
+    // A fit or an AddSubItem call in progress, and the IDs of the slots registered during it.
+    private sealed class InventoryOperation
+    {
+        internal RulesetContainer Container;
+        internal ulong CounterBefore;
+        internal ulong FirstSlot;
+        internal ulong LastSlot;
+        internal string Source;
+    }
+
+    private sealed class InventoryRecord
+    {
+        internal int Actor;
+        internal int After;
+        internal int Before;
+
+        // only until the record is added: the ring keeps the bag's ID and name, never the bag
+        internal RulesetContainer Container;
+        internal ulong ContainerId;
+        internal string ContainerName;
+        internal ulong CounterAfter;
+        internal ulong CounterBefore;
+        internal int Frame;
+        internal int Index = -1;
+        internal string Kind;
+        internal int LastFilled = -1;
+        internal int Minimum;
+        internal string Note;
+        internal string Owner;
+        internal int Repeats = 1;
+        internal string Scope;
+        internal long Sequence;
+        internal ulong Slot;
+        internal string Source;
+        internal string Stack;
+        internal int Target;
+        internal long Tick;
+
+        // the same thing happening again, for counting repeats of records that aren't compared
+        internal bool SameAs(InventoryRecord other)
+        {
+            return Kind == other.Kind && Scope == other.Scope && Source == other.Source &&
+                   ContainerId == other.ContainerId && Before == other.Before && LastFilled == other.LastFilled &&
+                   Target == other.Target && After == other.After && Note == other.Note;
         }
     }
 

@@ -153,7 +153,28 @@ internal static class SpellPointsContext
     internal static List<SlotsByLevelDuplet> GetCapacityTable(FeatureDefinitionCastSpell feature,
         RulesetSpellRepertoire repertoire)
     {
-        if (RepertoireModes.TryGetValue(repertoire, out var mode) && mode.Points)
+        return CapacityTable(feature, RepertoireModes.TryGetValue(repertoire, out var mode) && mode.Points);
+    }
+
+    // The capacity table a spell list of this hero will have once the level-up in progress is finished: the hero's
+    // choice of casting system applied to its classes as they are now, the level being gained included (the mode
+    // RecomputeMode settles on after the level-up). Read by the level-up's Prepare Spells step, whose Auto button
+    // spreads the new prepared spells over the spell levels by their slots; a hero whose new level is the first to
+    // give spell points still holds the slots mode at that point.
+    internal static List<SlotsByLevelDuplet> GetProjectedCapacityTable(
+        RulesetCharacterHero hero, FeatureDefinitionCastSpell feature)
+    {
+        var points = Modes.TryGetValue(hero, out var mode) &&
+                     (mode.Choice == SpellPointsRules.Choice.Waiting
+                         ? mode.Points
+                         : SpellPointsRules.UsesPoints(mode.Choice, QualifiesForSpellPoints(hero)));
+
+        return CapacityTable(feature, points);
+    }
+
+    private static List<SlotsByLevelDuplet> CapacityTable(FeatureDefinitionCastSpell feature, bool usesPoints)
+    {
+        if (usesPoints)
         {
             // A Paladin or Ranger who casts from level 1 follows the half-round-up progression. Its points table
             // unlocks the same levels with one slot each; the ordinary table holds several slots per level, and a
@@ -313,6 +334,7 @@ internal static class SpellPointsContext
     // Works out every hero left pending by InitializeMode, once the host's settings (rules and default) are applied on
     // this computer. Called whenever they are applied and when the room's default changes; does nothing until then,
     // and each hero is worked out once. The load-time power repair InitializeMode's caller held back runs after it.
+    // Guest heroes are included (EnumerateHeroesWithGuests): they are loaded, and left pending, like party members.
     internal static void ResolvePending()
     {
         if (!MultiplayerSessionContext.HostSettingsApplied || Gui.Game == null)
@@ -320,17 +342,62 @@ internal static class SpellPointsContext
             return;
         }
 
-        var heroes = new List<RulesetCharacterHero>();
-
-        ServiceRepository.GetService<IGameService>()?.EnumerateHeroes(heroes, true);
-
-        foreach (var hero in heroes.Where(x => PendingHeroes.TryGetValue(x, out _)))
+        foreach (var hero in EnumerateHeroesWithGuests().Where(x => PendingHeroes.TryGetValue(x, out _)))
         {
             if (InitializeMode(hero))
             {
-                GrantMissingPowers(hero);
+                // the same load-time repair as RulesetCharacterHeroPatcher.PostLoad_Patch, refresh included: a rebuilt
+                // power's save DC is only worked out by the refresh
+                GrantMissingPowers(hero, FeatureDefinitionGrantInvocations.RepairMissingGrantedInvocations(hero));
+                hero.RefreshAll();
             }
         }
+    }
+
+    // Every hero in the running game: the party's, and those among its guests. The game's own
+    // GameManager.EnumerateHeroes walks the active and inactive party members only (PartyRulesetCharacterHeroes and
+    // InactivePartyCharacters, or the campaign party's CharactersList outside a location) and never the guest lists,
+    // so a hero travelling as a guest is added here. A shape-changed guest is listed as its form, a monster, so the
+    // hero behind it (OriginalFormCharacter) is taken, as the game does for party members. No entry is null or
+    // repeated.
+    private static List<RulesetCharacterHero> EnumerateHeroesWithGuests()
+    {
+        var heroes = new List<RulesetCharacterHero>();
+
+        ServiceRepository.GetService<IGameService>()?.EnumerateHeroes(heroes, true);
+        // the game's list holds a null for a party member that is neither a hero nor a hero's form
+        heroes.RemoveAll(x => x == null);
+
+        var characterService = ServiceRepository.GetService<IGameLocationCharacterService>();
+        IEnumerable<RulesetCharacter> guests;
+
+        if (Gui.GameLocation && characterService != null)
+        {
+            guests = characterService.GuestCharacters
+                .Concat(characterService.InactiveGuestCharacters)
+                .Select(x => x.RulesetCharacter);
+        }
+        else if (Gui.GameCampaign && Gui.GameCampaign.Party != null)
+        {
+            // outside a location (the world map) only the campaign's own party lists exist
+            guests = Gui.GameCampaign.Party.GuestCharactersList.Select(x => x.RulesetCharacter);
+        }
+        else
+        {
+            return heroes;
+        }
+
+        foreach (var guest in guests.ToArray())
+        {
+            var hero = guest as RulesetCharacterHero ?? guest?.OriginalFormCharacter as RulesetCharacterHero;
+
+            if (hero != null && !heroes.Contains(hero))
+            {
+                heroes.Add(hero);
+            }
+        }
+
+        return heroes;
     }
 
     // After the room's level 1 spellcasting rules changed (an ordered command, run on every computer at the same
@@ -364,15 +431,16 @@ internal static class SpellPointsContext
     }
 
     // Rebuilds a hero's usable powers when one of its power features has none (a power added to a class since the
-    // hero was saved), keeping the spell points state just set up.
-    internal static void GrantMissingPowers(RulesetCharacterHero hero)
+    // hero was saved), or always when rebuild is set (invocations were just added to the hero), keeping the spell
+    // points state just set up.
+    internal static void GrantMissingPowers(RulesetCharacterHero hero, bool rebuild = false)
     {
         var featureDefinitionPowers = hero.ActiveFeatures
             .SelectMany(k => k.Value)
             .OfType<FeatureDefinitionPower>()
             .ToArray();
 
-        if (featureDefinitionPowers.All(x => hero.GetPowerFromDefinition(x) != null))
+        if (!rebuild && featureDefinitionPowers.All(x => hero.GetPowerFromDefinition(x) != null))
         {
             return;
         }
