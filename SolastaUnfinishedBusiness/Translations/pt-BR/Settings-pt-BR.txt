@@ -1,4 +1,4 @@
-ModUI/&EnableChanceToPerceiveCloseRange=<i>+ Rola Percepção para notar alvos não percebidos a até 10 casas</i>
+ModUI/&EnableChanceToPerceiveCloseRange=<i>+ Rola Percepção para notar alvos não percebidos a até 2 casas (3 m)</i>
 ModUi/&DungeonMakerCategories=Categorias
 ModUi/&DungeonMakerCategoryArmorClass=Classe de armadura
 ModUi/&DungeonMakerCategoryAuthor=Autor
@@ -130,6 +130,7 @@ ModUi/&DungeonMakerUninstallWarning=• <b><color=#C04040E0>AVISO:</color></b> F
 ModUi/&AllowAllPlayersOnNarrativeSequences=<i>+ Permitir todos os jogadores em sequências narrativas</i>
 ModUi/&DisableCutsceneHeightOrderSmallParties=Manter a ordem do jogo para grupos de 4 ou menos nas cenas <i><color=#F0DAA0>[caso contrário, cada grupo fica por altura, os mais baixos no centro da fileira da frente]</color></i>
 ModUi/&DevCutsceneHeroLimit=Versão de desenvolvimento: heróis nas cenas <i><color=#F0DAA0>[só os primeiros N membros do grupo participam; 0 = todos; não é salvo]</color></i>
+ModUi/&DevThrowInNextItemCommand=Versão de desenvolvimento: fazer falhar o próximo comando de itens <i><color=#F0DAA0>[o próximo comando de inventário que alterar uma bolsa lança um erro depois de enfileirá-la, para verificar que nada fica aberto; dessincroniza um jogo multijogador; não é salvo]</color></i>
 ModUi/&AllowAlliesToPerceiveRangerGloomStalkerInNaturalDarkness=Permitir que aliados percebam <b>GloomStalker</b> quando na escuridão natural
 ModUi/&AllowAnyClassToWearSylvanArmor=Permitir que qualquer classe use <color=#D89555>Armadura Silvestre</color> ou <color=#D89555>Roupas de Portador da Luz</color>
 ModUi/&AllowBladeCantripsToUseReach=Permitir que <color=#D89555>Blade Cantrips</color> usem alcance em vez de 5 pés
@@ -164,6 +165,7 @@ ModUi/&UpdateProgressPreview=Ver o progresso da atualização
 ModUi/&SpellPointsSerializationCheck=Verificar o salvamento dos pontos de magia
 ModUi/&Character=Personagem
 ModUi/&CharactersPool=Personagens Pool
+ModUi/&ChooseNewPreparedSpellsAtLevelUp=Escolher você mesmo as novas magias preparadas ao subir de nível, em uma etapa <color=#D89555>Preparar magias</color>, em vez de deixá-las ser escolhidas automaticamente
 ModUi/&Classes=Aulas
 ModUi/&ColdImmunityAlsoGrantsImmunityToChilledAndFrozenCondition=<color=#D89555>Imunidade ao Frio</color> também concede imunidade a condições de frio e congelamento
 ModUi/&ColdResistanceAlsoGrantsImmunityToChilledCondition=<color=#D89555>Resistência ao Frio</color> também concede imunidade à condição de frio e reduz congelado a resfriado
@@ -330,6 +332,7 @@ ModUi/&EnableProneAction=Habilite a ação <color=#D89555>Cair de bruços</color
 ModUi/&EnablePullPushOnVerticalDirection=Habilitar efeitos de movimento de empurrar e puxar para também funcionarem no eixo para cima/baixo
 ModUi/&PushOrPullOncePerHit=Empurrar ou puxar uma criatura uma vez para cada acerto de uma magia ou poder que a mova <i><color=#F0DAA0>[Explosão Repulsiva empurra uma vez para cada raio de Raio Místico que acerta, e Domínio de Hadar puxa uma vez para cada um; desativado, apenas o primeiro empurrão ou puxão de uma conjuração move a criatura]</color></i>
 ModUi/&SpectralWeaponsMoveThroughWalls=<color=#D89555>Arma Espiritual</color>, <color=#D89555>Arcane Sword</color> e a <color=#D89555>Arma do Pacto Espiritual</color> da lâmina maldita movem-se através de paredes e obstáculos sólidos <i><color=#F0DAA0>[também podem parar dentro deles, e não mostram nada do que está atrás; desativado, uma arma que já esteja dentro de uma parede ainda pode sair dela]</color></i>
+ModUi/&PushSlidesAlongCeiling=Permitir que um empurrão para cima que encontra um teto ou o limite de altura de voo continue na horizontal <i><color=#F0DAA0>[a partir do primeiro teto que encontra, o resto do empurrão continua na horizontal em sua própria direção, afastando-se da origem, e cada casa conta para a sua distância; um empurrão diretamente para cima, ou um bloqueado na horizontal, para]</color></i>
 ModUi/&CombineConcentrationChecks=Fazer um único teste de resistência de concentração por instância de dano, contra o dano total <i><color=#F0DAA0>[um acerto de arma com o dano somado a ele, um acerto de magia ou poder, ou o dano recorrente de um turno; cada dardo de Mísseis Mágicos, partícula de Radiant Motes e raio de Rajada Mística conta separadamente]</color></i>
 ModUi/&NoConcentrationChecksFromWildShapeDamage=O dano a uma forma selvagem não exige testes de resistência de concentração <i><color=#F0DAA0>[apenas o dano repassado ao druida quando a forma chega a 0 pontos de vida]</color></i>
 ModUi/&NoConcentrationChecksFromTemporaryHitPoints=O dano absorvido por pontos de vida temporários não conta para testes de resistência de concentração <i><color=#F0DAA0>[apenas o dano além deles conta; um golpe absorvido exatamente não exige nenhum]</color></i>

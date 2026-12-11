@@ -1,4 +1,4 @@
-ModUI/&EnableChanceToPerceiveCloseRange=<i>+ 인지되지 않은 10칸 이내의 대상을 알아차리기 위해 지각 판정을 굴림</i>
+ModUI/&EnableChanceToPerceiveCloseRange=<i>+ 인지되지 않은 2칸(10피트) 이내의 대상을 알아차리기 위해 지각 판정을 굴림</i>
 ModUi/&DungeonMakerCategories=분류
 ModUi/&DungeonMakerCategoryArmorClass=방어도
 ModUi/&DungeonMakerCategoryAuthor=제작자
@@ -130,6 +130,7 @@ ModUi/&DungeonMakerUninstallWarning=• <b><color=#C04040E0>경고:</color></b> 
 ModUi/&AllowAllPlayersOnNarrativeSequences=<i>+ 내러티브 시퀀스에서 모든 플레이어 허용</i>
 ModUi/&DisableCutsceneHeightOrderSmallParties=컷신에서 4명 이하 파티는 게임 원래 순서 유지 <i><color=#F0DAA0>[끄면 모든 파티가 키 순서로 서며, 가장 작은 캐릭터가 앞줄 가운데에 섭니다]</color></i>
 ModUi/&DevCutsceneHeroLimit=개발 버전: 컷신 영웅 <i><color=#F0DAA0>[파티의 처음 N명만 참여; 0 = 전원; 저장되지 않음]</color></i>
+ModUi/&DevThrowInNextItemCommand=개발 버전: 다음 아이템 명령 실패시키기 <i><color=#F0DAA0>[가방을 변경하는 다음 인벤토리 명령이 가방을 대기열에 넣은 직후 오류를 일으킵니다(열린 상태로 남는 것이 없는지 확인용). 멀티플레이 동기화가 어긋납니다. 저장되지 않음]</color></i>
 ModUi/&AllowAlliesToPerceiveRangerGloomStalkerInNaturalDarkness=자연스러운 어둠 속에서 아군이 <b>GloomStalker</b>를 인식하도록 허용합니다.
 ModUi/&AllowAnyClassToWearSylvanArmor=모든 직업군이 <color=#D89555>실반 갑옷</color> 또는 <color=#D89555>빛을 가져오는 옷</color>을 착용할 수 있도록 허용합니다.
 ModUi/&AllowBladeCantripsToUseReach=<color=#D89555>블레이드 캔트립</color>이 5피트 대신 도달 범위를 사용하도록 허용
@@ -164,6 +165,7 @@ ModUi/&UpdateProgressPreview=업데이트 진행 미리 보기
 ModUi/&SpellPointsSerializationCheck=주문 포인트 저장 확인
 ModUi/&Character=성격
 ModUi/&CharactersPool=캐릭터 풀
+ModUi/&ChooseNewPreparedSpellsAtLevelUp=레벨 업 시 새로 준비하는 주문을 자동 선택 대신 <color=#D89555>주문 준비</color> 단계에서 직접 선택
 ModUi/&Classes=수업
 ModUi/&ColdImmunityAlsoGrantsImmunityToChilledAndFrozenCondition=<color=#D89555>추위 면역</color>은 또한 냉각 및 동결 조건에 대한 면역을 부여합니다.
 ModUi/&ColdResistanceAlsoGrantsImmunityToChilledCondition=<color=#D89555>저온 저항</color>은 냉각 상태에 대한 면역성을 부여하고 동결 상태를 냉각 상태로 줄입니다.
@@ -330,6 +332,7 @@ ModUi/&EnableProneAction=<color=#D89555>엎드려 넘어짐</color> 동작을 �
 ModUi/&EnablePullPushOnVerticalDirection=위/아래 축에서도 푸시 및 풀 모션 효과를 작동하도록 설정
 ModUi/&PushOrPullOncePerHit=크리처를 움직이는 주문이나 능력이 명중할 때마다 한 번씩 밀거나 끌기 <i><color=#F0DAA0>[Repelling Blast는 명중한 Eldritch Blast 광선마다 한 번 밀고, 하다르의 손아귀는 광선마다 한 번 끕니다. 끄면 한 번의 시전에서 첫 번째 밀기나 끌기만 크리처를 움직입니다]</color></i>
 ModUi/&SpectralWeaponsMoveThroughWalls=<color=#D89555>영체 무기</color>, <color=#D89555>비전의 검</color>, 헥스블레이드의 <color=#D89555>영적 서약 무기</color>가 벽과 단단한 장애물을 통과해 이동합니다 <i><color=#F0DAA0>[그 안에서 멈출 수도 있으며, 그 뒤에 있는 것은 보여 주지 않습니다. 끄더라도 이미 벽 안에 있는 무기는 밖으로 나올 수 있습니다]</color></i>
+ModUi/&PushSlidesAlongCeiling=천장이나 비행 고도 한계에 닿은 위쪽 밀기를 수평으로 계속 진행 <i><color=#F0DAA0>[처음 닿은 천장부터 밀기의 나머지는 원점에서 멀어지는 본래 방향으로 수평으로 이어지며, 각 칸은 거리에 포함됩니다. 수직으로 곧장 위로 미는 경우나 수평에서 막힌 경우에는 멈춥니다]</color></i>
 ModUi/&CombineConcentrationChecks=피해 1회마다 그 총 피해에 대해 집중 내성 굴림을 한 번만 굴립니다 <i><color=#F0DAA0>[추가 피해를 포함한 무기 명중 1회, 주문이나 능력의 명중 1회, 또는 한 턴의 지속 피해; 마법 화살의 각 다트, Radiant Motes의 각 입자, 섬뜩한 파동의 각 광선은 따로 계산]</color></i>
 ModUi/&NoConcentrationChecksFromWildShapeDamage=야생 변신 형태가 받은 피해로는 집중 내성 굴림을 하지 않습니다 <i><color=#F0DAA0>[형태의 체력이 0이 될 때 드루이드에게 넘어간 피해만 해당]</color></i>
 ModUi/&NoConcentrationChecksFromTemporaryHitPoints=임시 체력이 흡수한 피해는 집중 내성 굴림에 포함하지 않습니다 <i><color=#F0DAA0>[그것을 넘는 피해만 포함; 정확히 흡수된 공격은 굴림 없음]</color></i>

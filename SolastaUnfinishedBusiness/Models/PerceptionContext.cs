@@ -12,7 +12,7 @@ using static RuleDefinitions;
 
 namespace SolastaUnfinishedBusiness.Models;
 
-// The 10-cell perception roll (EnableChanceToPerceiveCloseRange) in multiplayer: every computer must roll the same
+// The close-range perception roll (EnableChanceToPerceiveCloseRange) in multiplayer: every computer must roll the same
 // checks in the same order. A check is rolled only at a synchronized point: an action step, or a perception command sent
 // through the class level command. In multiplayer both run only in fixed steps (NetworkingDefinitions.CanUpdate is
 // Time.inFixedTimeStep; NetworkingManager.FixedUpdate runs the delayed commands), so they interleave the same way on
@@ -104,7 +104,7 @@ internal static class PerceptionContext
         Ledger.TryResolve(sensor.Guid, target.Guid, CurrentPhase, () => (int)RollOutcome.Success, out _);
     }
 
-    // the 10-cell roll, called by MyIsCellPerceivedByCharacter once ordinary senses failed and the pair is eligible
+    // the close-range roll, called by MyIsCellPerceivedByCharacter once ordinary senses failed and the pair is eligible
     internal static RollOutcome Resolve(
         GameLocationCharacter sensor, GameLocationCharacter target, int dc, AdvantageType advantage)
     {
@@ -551,7 +551,7 @@ internal static class PerceptionContext
     #region Phases, resets and recovery
 
     // a creature that becomes blinded (any condition of the Blinded type, the same test the
-    // 10-cell rule uses) rolls its Perception checks again instead of keeping what it saw earlier this round. Conditions
+    // close-range rule uses) rolls its Perception checks again instead of keeping what it saw earlier this round. Conditions
     // are added and removed in synchronized steps, at the same point on every computer.
     internal static void OnConditionAdded(RulesetActor actor, ConditionDefinition condition)
     {

@@ -1,4 +1,4 @@
-ModUI/&EnableChanceToPerceiveCloseRange=<i>+ Würfelt auf Wahrnehmung, um nicht wahrgenommene Ziele innerhalb von 10 Feldern zu bemerken</i>
+ModUI/&EnableChanceToPerceiveCloseRange=<i>+ Würfelt auf Wahrnehmung, um nicht wahrgenommene Ziele innerhalb von 2 Feldern (3 m) zu bemerken</i>
 ModUi/&DungeonMakerCategories=Kategorien
 ModUi/&DungeonMakerCategoryArmorClass=Rüstungsklasse
 ModUi/&DungeonMakerCategoryAuthor=Autor
@@ -130,6 +130,7 @@ ModUi/&DungeonMakerUninstallWarning=• <b><color=#C04040E0>WARNUNG:</color></b>
 ModUi/&AllowAllPlayersOnNarrativeSequences=<i>+ Alle Spieler in Erzählsequenzen zulassen</i>
 ModUi/&DisableCutsceneHeightOrderSmallParties=Bei Gruppen mit 4 oder weniger Helden in Zwischensequenzen die Reihenfolge des Spiels beibehalten <i><color=#F0DAA0>[sonst steht jede Gruppe nach Größe, die Kleinsten in der Mitte der vorderen Reihe]</color></i>
 ModUi/&DevCutsceneHeroLimit=Entwicklungsversion: Helden in Zwischensequenzen <i><color=#F0DAA0>[nur die ersten N Gruppenmitglieder nehmen teil; 0 = alle; wird nicht gespeichert]</color></i>
+ModUi/&DevThrowInNextItemCommand=Entwicklungsversion: nächsten Gegenstandsbefehl fehlschlagen lassen <i><color=#F0DAA0>[der nächste Inventarbefehl, der eine Tasche ändert, löst nach dem Vormerken einen Fehler aus, um zu prüfen, dass nichts offen bleibt; bringt ein Mehrspielerspiel aus dem Takt; wird nicht gespeichert]</color></i>
 ModUi/&AllowAlliesToPerceiveRangerGloomStalkerInNaturalDarkness=Erlaubt Verbündeten, <b>GloomStalker</b> in natürlicher Dunkelheit wahrzunehmen
 ModUi/&AllowAnyClassToWearSylvanArmor=Erlaubt jeder Klasse, <color=#D89555>Sylvan-Rüstung</color> oder <color=#D89555>Lichtbringer-Kleidung</color> zu tragen
 ModUi/&AllowBladeCantripsToUseReach=Erlaube <color=#D89555>Blade Cantrips</color>, eine Reichweite statt 5 Fuß zu verwenden.
@@ -164,6 +165,7 @@ ModUi/&UpdateProgressPreview=Update-Fortschritt ansehen
 ModUi/&SpellPointsSerializationCheck=Speichern der Zauberpunkte prüfen
 ModUi/&Character=Charakter
 ModUi/&CharactersPool=Charaktere-Pool
+ModUi/&ChooseNewPreparedSpellsAtLevelUp=Die neu vorbereiteten Zauber beim Stufenaufstieg selbst wählen, in einem Schritt <color=#D89555>Zauber vorbereiten</color>, statt sie automatisch auswählen zu lassen
 ModUi/&Classes=Klassen
 ModUi/&ColdImmunityAlsoGrantsImmunityToChilledAndFrozenCondition=<color=#D89555>Kälteimmunität</color> verleiht auch Immunität gegen unterkühlte und gefrorene Zustände
 ModUi/&ColdResistanceAlsoGrantsImmunityToChilledCondition=<color=#D89555>Kälteresistenz</color> verleiht außerdem Immunität gegen unterkühlten Zustand und reduziert gefrorenen zu unterkühlten Zustand.
@@ -330,6 +332,7 @@ ModUi/&EnableProneAction=Aktivieren Sie die Aktion <color=#D89555>In die Hocke g
 ModUi/&EnablePullPushOnVerticalDirection=Aktivieren Sie Push- und Pull-Bewegungseffekte, damit diese auch auf der Auf-/Ab-Achse funktionieren
 ModUi/&PushOrPullOncePerHit=Eine Kreatur für jeden Treffer eines Zaubers oder einer Kraft, die sie bewegt, einmal stoßen oder ziehen <i><color=#F0DAA0>[Zurückdrängender Strahl stößt für jeden treffenden Strahl von Schauriger Strahl einmal, und Griff von Hadar zieht für jeden einmal; wenn aus, bewegt nur der erste Stoß oder Zug eines Zaubers die Kreatur]</color></i>
 ModUi/&SpectralWeaponsMoveThroughWalls=<color=#D89555>Geistige Waffe</color>, <color=#D89555>Arkanes Schwert</color> und die <color=#D89555>Waffe des spirituellen Pakts</color> der Hexenklinge bewegen sich durch Wände und feste Hindernisse <i><color=#F0DAA0>[sie dürfen auch darin stehen bleiben und zeigen nichts von dem, was dahinter liegt; wenn aus, kann sich eine Waffe, die bereits in einer Wand steckt, noch hinausbewegen]</color></i>
+ModUi/&PushSlidesAlongCeiling=Einen Stoß nach oben, der auf eine Decke oder die Flughöhengrenze trifft, waagerecht weiterlaufen lassen <i><color=#F0DAA0>[ab der ersten Decke, auf die er trifft, läuft der Rest des Stoßes waagerecht in seiner eigenen Richtung von der Quelle weg weiter, wobei jedes Feld auf seine Distanz angerechnet wird; ein Stoß senkrecht nach oben oder einer, der in der Waagerechten blockiert ist, endet]</color></i>
 ModUi/&CombineConcentrationChecks=Einen Konzentrationsrettungswurf pro Schadensereignis gegen dessen Gesamtschaden ablegen <i><color=#F0DAA0>[ein Waffentreffer samt dem Schaden, der ihm hinzugefügt wird, ein Treffer eines Zaubers oder einer Kraft oder der wiederkehrende Schaden eines Zuges; jeder Pfeil von Magisches Geschoss, jeder Funke von Radiant Motes und jeder Strahl von Schauerlicher Strahl zählt einzeln]</color></i>
 ModUi/&NoConcentrationChecksFromWildShapeDamage=Schaden an einer Tiergestalt erfordert keine Konzentrationsrettungswürfe <i><color=#F0DAA0>[nur der Schaden, der auf den Druiden übergeht, wenn die Gestalt auf 0 Trefferpunkte sinkt]</color></i>
 ModUi/&NoConcentrationChecksFromTemporaryHitPoints=Von temporären Trefferpunkten aufgefangener Schaden zählt nicht für Konzentrationsrettungswürfe <i><color=#F0DAA0>[nur Schaden darüber hinaus; ein genau aufgefangener Treffer erfordert keinen]</color></i>

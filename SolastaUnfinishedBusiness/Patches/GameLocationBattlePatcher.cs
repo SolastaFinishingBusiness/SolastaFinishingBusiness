@@ -167,7 +167,7 @@ public static class GameLocationBattlePatcher
         [UsedImplicitly]
         public static void Prefix()
         {
-            //PATCH: 10-cell perception checks: round 1 keeps those rolled outside combat, later rounds roll fresh
+            //PATCH: close-range perception checks: round 1 keeps those rolled outside combat, later rounds roll fresh
             PerceptionContext.OnRoundStart(Gui.Battle?.CurrentRound ?? 0);
             if (!Main.Settings.EnableInitiativeRollOnEveryRoundStart ||
                 Gui.Battle == null ||

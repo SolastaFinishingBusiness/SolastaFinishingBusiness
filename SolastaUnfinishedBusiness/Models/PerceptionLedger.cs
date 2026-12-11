@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace SolastaUnfinishedBusiness.Models;
 
-// Completed 10-cell perception checks, by directional (sensor, target) pair, each tagged with the phase it was rolled
+// Completed close-range perception checks, by directional (sensor, target) pair, each tagged with the phase it was rolled
 // in: 0 outside combat, n in combat round n. Reading it never consumes randomness.
 internal sealed class PerceptionLedger
 {

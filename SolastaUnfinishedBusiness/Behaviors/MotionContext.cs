@@ -1,6 +1,6 @@
-﻿using System.Collections.Generic;
-using System.Linq;
+﻿using System.Linq;
 using SolastaUnfinishedBusiness.Api.LanguageExtensions;
+using SolastaUnfinishedBusiness.Models;
 using TA;
 using UnityEngine;
 using static ActionDefinitions;
@@ -11,11 +11,9 @@ namespace SolastaUnfinishedBusiness.Behaviors;
 internal static class MotionContext
 {
     //If this is used as pull distance, it will pull not next to caster, but on top of caster
-    public const int PullOntoCaster = -100;
-    private const double Epsilon = 0.015;
-    private const double StepHigh = 0.4 - Epsilon;
-    private const double StepLow = 0.1 - Epsilon;
+    public const int PullOntoCaster = PushSlideStepper.PullOntoCaster;
 
+    // Works out where a push or pull takes "target" from the cell it stands on. See ComputePushDestinationFrom.
     public static bool ComputePushDestination(
         Vector3 sourceCenter,
         GameLocationCharacter target,
@@ -24,73 +22,72 @@ internal static class MotionContext
         IGameLocationPositioningService positioningService,
         ref int3 destination,
         ref Vector3 direction,
-        // Forced movement through areas (issue #32): when given, every cell the target is moved to is added in
-        // order, the last being the destination. Reporting only; the result is the same with or without it.
-        List<int3> steps = null)
+        PushTrace trace = null)
+    {
+        return ComputePushDestinationFrom(
+            sourceCenter, target, target.LocationPosition, distance, reverse, positioningService,
+            ref destination, ref direction, trace);
+    }
+
+    // The mod's push and pull solver, used when pushes and pulls also work up and down (PushSolver.UseModSolver):
+    // where does a push (or, with "reverse", a pull) of "distance" cells by something at "sourceCenter" take
+    // "target", if it stood on "start"? Returns true when it moves at least one cell.
+    //
+    // "start" is normally the creature's own cell. The aiming preview also asks from cells the creature would be on
+    // after an earlier move of the same cast (the next beam of Eldritch Blast, the pull after a push). The creature's
+    // centre is then moved along with the cell: its offset from the cell is half the creature's size
+    // (GameLocationPositioningManager.ComputeGravityCenterPosition) and doesn't depend on where it stands.
+    //
+    // The walk itself is PushSlideStepper's. Whether an upward push carries on level under a ceiling is the setting
+    // captured for the motion effect's action. A preview or independent solve takes the current room rule.
+    //
+    // "trace", when given, receives the cells in order (the last being the destination) and what happened at a
+    // ceiling. Reporting only: the result is the same with or without it.
+    public static bool ComputePushDestinationFrom(
+        Vector3 sourceCenter,
+        GameLocationCharacter target,
+        int3 start,
+        int distance,
+        bool reverse,
+        IGameLocationPositioningService positioningService,
+        ref int3 destination,
+        ref Vector3 direction,
+        PushTrace trace = null)
     {
         var targetCenter = new Vector3();
         positioningService.ComputeGravityCenterPosition(target, ref targetCenter);
-        direction = targetCenter - sourceCenter;
-        if (reverse)
-        {
-            direction = -direction;
-            var b = (int)direction.ChessboardLength() - 1;
-            if (distance == PullOntoCaster) { b += 1; } //if we have magic number - pull right on top of source
 
-            distance = distance <= 0 ? b : Mathf.Min(distance, b);
-        }
-        else
+        if (start != target.LocationPosition)
         {
-            distance = Mathf.Max(1, distance);
+            targetCenter += (start - target.LocationPosition).ToVector3();
         }
 
-        direction = direction.normalized;
-        destination = target.LocationPosition;
-        var position = target.LocationPosition;
-        var delta = new Vector3();
-        var result = false;
+        var result = PushSlideStepper.Solve(
+            new PushVec(sourceCenter.x, sourceCenter.y, sourceCenter.z),
+            new PushVec(targetCenter.x, targetCenter.y, targetCenter.z),
+            start.ToPushCell(),
+            distance,
+            reverse,
+            ForcedMovementContext.CeilingSlide,
+            new Grid(target, positioningService),
+            out var end,
+            out var pushDirection,
+            trace);
 
-        for (var index = 0; index < distance; ++index)
-        {
-            delta += direction;
-
-            var sides = Step(delta, StepHigh);
-            if (sides == int3.zero)
-            {
-                sides = Step(delta, StepLow);
-            }
-
-            var flag = sides != int3.zero;
-
-            if (flag)
-            {
-                var canMoveThroughWalls = target.CanMoveInSituation(RulesetCharacter.MotionRange.ThroughWalls);
-                var size = target.SizeParameters;
-
-                var slide = Slide(sides, delta, position, canMoveThroughWalls, size, positioningService);
-
-                flag = slide != int3.zero;
-                position += slide;
-
-                //zero delta based on full motion
-                delta.x = sides.x == 0 ? delta.x : 0;
-                delta.y = sides.y == 0 ? delta.y : 0;
-                delta.z = sides.z == 0 ? delta.z : 0;
-            }
-
-            if (flag && positioningService.CanPlaceCharacter(target, position, CellHelpers.PlacementMode.Station))
-            {
-                destination = position;
-                result = true;
-                steps?.Add(position);
-            }
-            else
-            {
-                break;
-            }
-        }
+        destination = end.ToInt3();
+        direction = new Vector3(pushDirection.X, pushDirection.Y, pushDirection.Z);
 
         return result;
+    }
+
+    internal static PushCell ToPushCell(this int3 cell)
+    {
+        return new PushCell(cell.x, cell.y, cell.z);
+    }
+
+    internal static int3 ToInt3(this PushCell cell)
+    {
+        return new int3(cell.X, cell.Y, cell.Z);
     }
 
     public static void ProneTarget(GameLocationCharacter target)
@@ -104,111 +101,181 @@ internal static class MotionContext
         }, null, true);
     }
 
-    private static int3 Slide(int3 sides, Vector3 delta, int3 position, bool canMoveThroughWalls,
-        RulesetActor.SizeParameters size, IGameLocationPositioningService positioningService)
+    // Why the game won't leave "target" standing on "position": its placement checks
+    // (GameLocationPositioningManager.CanPlaceSmallCharacterImpl and CanPlaceCharacterImpl, mode Station) replayed
+    // read-only, cell by cell over the creature's footprint and check by check in the game's order, returning the
+    // first one that fails. A one-cell creature is a footprint of one cell, for which both of the game's methods
+    // make the same checks. Unknown when nothing fails here although the game refused the cell.
+    private static PushRefusal RefusalOf(GameLocationCharacter target, int3 position, out int flightCap)
     {
-        if (CheckDirections(sides, position, canMoveThroughWalls, size, positioningService))
+        flightCap = 0;
+
+        var locationService = ServiceRepository.GetService<IGameLocationService>();
+
+        if (locationService == null)
         {
-            return sides;
+            return PushRefusal.Unknown;
         }
 
-        //TODO: should this have a setting, or always allow sliding?
-        //Full motion didn't succeed, try sliding
-        //try zeroing each direction and pick passing one with shortest zeroed delta
+        var size = target.SizeParameters;
+        var footprint = new BoxInt(position + size.minExtent, position + size.maxExtent);
+        var accessor = new GridAccessor(locationService);
 
-        var d = float.MaxValue;
-        var slide = int3.zero;
-        int3 tmp;
+        // The game checks the flying height limit only for creatures that can fly (Station leaves a creature
+        // standing, a "static" placement mode, which is the other condition).
+        var canFly = target.CanMoveInSituation(RulesetCharacter.MotionRange.AboveGround);
 
-        //Try zeroing X axis
-        if (sides.x != 0 && delta.x < d)
+        foreach (var cell in footprint.EnumerateAllPositionsWithin())
         {
-            tmp = new int3(0, sides.y, sides.z);
-            if (tmp != int3.zero && CheckDirections(tmp, position, canMoveThroughWalls, size, positioningService))
+            var id = accessor.GetCellId(cell);
+
+            if (id.rawId < 0 || id == CellId.Invalid)
             {
-                d = delta.x;
-                slide = tmp;
+                return OutsideKind(footprint, locationService);
+            }
+
+            var flags = accessor.GameplayFlagsUnsafe(id);
+
+            if ((flags & Gameplay.AllCanMoveThrough) == Gameplay.None)
+            {
+                return PushRefusal.NoMoveFlag;
+            }
+
+            if ((flags & Gameplay.CrawlMove) != Gameplay.None)
+            {
+                return PushRefusal.Crawl;
+            }
+
+            // always for the cell the creature is anchored on, whichever cell of the footprint is being looked at
+            if (canFly)
+            {
+                var flight = FlightRefusal(position, out flightCap);
+
+                if (flight != PushRefusal.None)
+                {
+                    return flight;
+                }
+            }
+
+            // a wall inside the footprint: a blocked side that faces another cell of the footprint
+            if ((accessor.SurfaceFlagsUnsafe(id) & Surface.MovementBlocker) != Surface.None)
+            {
+                var sides = accessor.SideFlagsUnsafe(id);
+
+                if ((cell.x < footprint.Max.x && (sides & Side.East) != Side.None) ||
+                    (cell.x > footprint.Min.x && (sides & Side.West) != Side.None) ||
+                    (cell.y < footprint.Max.y && (sides & Side.Top) != Side.None) ||
+                    (cell.y > footprint.Min.y && (sides & Side.Bottom) != Side.None) ||
+                    (cell.z < footprint.Max.z && (sides & Side.North) != Side.None) ||
+                    (cell.z > footprint.Min.z && (sides & Side.South) != Side.None))
+                {
+                    return PushRefusal.InnerSide;
+                }
+            }
+
+            accessor.Occupants_TryGetUnsafe(id, out var occupants);
+
+            if (!CellHelpers.CanPlaceCharacterRegardingOccupants(
+                    target, CellHelpers.PlacementMode.Station, null, occupants, flags))
+            {
+                return PushRefusal.Occupied;
             }
         }
 
-        //Try zeroing Y axis
-        if (sides.y != 0 && delta.y < d)
-        {
-            tmp = new int3(sides.x, 0, sides.z);
-            if (tmp != int3.zero && CheckDirections(tmp, position, canMoveThroughWalls, size, positioningService))
-            {
-                d = delta.y;
-                slide = tmp;
-            }
-        }
-
-        //Try zeroing Z axis
-        if (sides.z != 0 && delta.z < d)
-        {
-            tmp = new int3(sides.x, sides.y, 0);
-            if (tmp != int3.zero && CheckDirections(tmp, position, canMoveThroughWalls, size, positioningService))
-            {
-                d = delta.z;
-                slide = tmp;
-            }
-        }
-
-        //We either got successful slide, or no way to try double slide with Y=0
-        if (slide != int3.zero || sides.x == 0 || sides.z == 0)
-        {
-            return slide;
-        }
-
-        //Last attempt: zero on Y and one of X/Z axis
-
-        //Try zeroing X and Y axis
-        if (delta.x < d)
-        {
-            tmp = new int3(0, 0, sides.z);
-            if (CheckDirections(tmp, position, canMoveThroughWalls, size, positioningService))
-            {
-                d = delta.x;
-                slide = tmp;
-            }
-        }
-
-        //Try zeroing Y and Z axis
-        if (delta.z >= d)
-        {
-            return slide;
-        }
-
-        tmp = new int3(sides.x, 0, 0);
-        if (!CheckDirections(tmp, position, canMoveThroughWalls, size, positioningService))
-        {
-            return slide;
-        }
-
-#pragma warning disable IDE0059
-        // ReSharper disable once RedundantAssignment
-        d = delta.z;
-#pragma warning restore IDE0059
-        slide = tmp;
-
-        return slide;
+        return PushRefusal.Unknown;
     }
 
-    private static bool CheckDirections(int3 sides, int3 position, bool canMoveThroughWalls,
-        RulesetActor.SizeParameters size, IGameLocationPositioningService positioning)
+    // GameLocationPositioningManager.IsValidFlyAltitude for the anchor cell, telling its refusals apart: a column
+    // with no flying range at all (the game refuses before it compares any height), and a height above the column's
+    // limit, which is the higher of its lowest walkable height plus the allowed flying offset and its highest
+    // walkable height. Only the second is a ceiling.
+    private static PushRefusal FlightRefusal(int3 position, out int flightCap)
     {
-        var surfaceSides = DirectionToAllSurfaceSides(sides);
+        flightCap = 0;
 
-        return AllSides
-            .Where(side => (side & surfaceSides) != Side.None)
-            .All(side => positioning.CanCharacterMoveThroughSide(size, position, side, canMoveThroughWalls));
+        var sector = new GridAccessor(position).sector;
+
+        if (sector == null)
+        {
+            return PushRefusal.NoFlightRange;
+        }
+
+        sector.GetValidAltitudeRangeAtPosition(position, out var min, out var max);
+        sector.GetAllowedFlyingElevationOffsetAtPosition(position, out var offset);
+
+        if (min == short.MinValue && max == short.MaxValue)
+        {
+            return PushRefusal.NoFlightRange;
+        }
+
+        var cap = Mathf.Max(min + offset, max);
+
+        if (position.y <= cap)
+        {
+            return PushRefusal.None;
+        }
+
+        flightCap = cap;
+
+        return PushRefusal.FlightCap;
     }
 
-    private static int3 Step(Vector3 delta, double tolerance)
+    // Whether a footprint with a cell outside the map is above the top of the map (GridTop) or outside it in
+    // another way (OutsideGrid). The map's extent is the location's sector boxes, the same boxes
+    // GridAccessor.GetCellId tests a cell against, so each column is judged over its whole height
+    // (PushMapBounds.OutsideKind). With no location loaded there is no map to be above.
+    private static PushRefusal OutsideKind(BoxInt footprint, IGameLocationService locationService)
     {
-        return new int3(
-            (int)Mathf.Sign(delta.x) * (Mathf.Abs(delta.x) < tolerance ? 0 : 1),
-            (int)Mathf.Sign(delta.y) * (Mathf.Abs(delta.y) < tolerance ? 0 : 1),
-            (int)Mathf.Sign(delta.z) * (Mathf.Abs(delta.z) < tolerance ? 0 : 1)
-        );
+        var bounds = locationService.GameLocation?.SectorBounds;
+
+        if (bounds == null)
+        {
+            return PushRefusal.OutsideGrid;
+        }
+
+        var sectors = new PushBox[bounds.Length];
+
+        for (var index = 0; index < bounds.Length; index++)
+        {
+            sectors[index] = new PushBox(bounds[index].Min.ToPushCell(), bounds[index].Max.ToPushCell());
+        }
+
+        return PushMapBounds.OutsideKind(footprint.Min.ToPushCell(), footprint.Max.ToPushCell(), sectors);
+    }
+
+    // The map for one solve, as the game's positioning service answers for this creature.
+    private sealed class Grid(GameLocationCharacter target, IGameLocationPositioningService positioningService)
+        : IPushGrid
+    {
+        private readonly bool _canMoveThroughWalls =
+            target.CanMoveInSituation(RulesetCharacter.MotionRange.ThroughWalls);
+
+        private readonly RulesetActor.SizeParameters _size = target.SizeParameters;
+
+        public bool FacesPass(PushCell step, PushCell position)
+        {
+            var surfaceSides = DirectionToAllSurfaceSides(step.ToInt3());
+            var cell = position.ToInt3();
+
+            return AllSides
+                .Where(side => (side & surfaceSides) != Side.None)
+                .All(side => positioningService.CanCharacterMoveThroughSide(_size, cell, side, _canMoveThroughWalls));
+        }
+
+        public bool TopPasses(PushCell position)
+        {
+            return positioningService.CanCharacterMoveThroughSide(
+                _size, position.ToInt3(), Side.Top, _canMoveThroughWalls);
+        }
+
+        public bool CanPlace(PushCell position)
+        {
+            return positioningService.CanPlaceCharacter(target, position.ToInt3(), CellHelpers.PlacementMode.Station);
+        }
+
+        public PushRefusal RefusalOf(PushCell position, out int flightCap)
+        {
+            return MotionContext.RefusalOf(target, position.ToInt3(), out flightCap);
+        }
     }
 }

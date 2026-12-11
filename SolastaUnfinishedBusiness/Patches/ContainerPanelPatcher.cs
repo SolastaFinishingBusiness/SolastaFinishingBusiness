@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.Linq;
 using System.Reflection.Emit;
 using HarmonyLib;
 using JetBrains.Annotations;
@@ -23,6 +24,52 @@ public static class ContainerPanelPatcher
         return instructions.ReplaceCalls(oldMethod, context,
             new CodeInstruction(OpCodes.Ldarg_0),
             new CodeInstruction(OpCodes.Call, newMethod));
+    }
+
+    //PATCH: showing a bag doesn't resize it in multiplayer. Bind fits the bag it is about to show, on the one computer
+    // showing it; for a bag with an ID that hands out slot IDs there alone. The call is replaced by
+    // InventorySlotsContext.FitOnScreen, which makes the same call in single player and for bags without an ID.
+    [HarmonyPatch(typeof(ContainerPanel), nameof(ContainerPanel.Bind))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class Bind_Patch
+    {
+        [UsedImplicitly]
+        internal static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+        {
+            var fit = typeof(RulesetContainer).GetMethod(nameof(RulesetContainer.FitSlotsToContent));
+            var fitOnScreen = new Action<RulesetContainer, ContainerPanel>(InventorySlotsContext.FitOnScreen).Method;
+            var code = instructions.ToList();
+            var calls = code.Count(x => x.Calls(fit));
+
+            // Bind has exactly one such call. ReplaceCalls would replace every one it finds, so with any other number
+            // (a game update changed Bind) the method is left as it is and the failure is logged.
+            if (calls != 1)
+            {
+                Main.Error($"Failed to apply transpiler patch [ContainerPanel.Bind]: {calls} FitSlotsToContent calls");
+
+                return code;
+            }
+
+            // the bag is already on the stack for the replaced call; the panel is added as the second argument
+            return code.ReplaceCalls(fit, "ContainerPanel.Bind",
+                new CodeInstruction(OpCodes.Ldarg_0),
+                new CodeInstruction(OpCodes.Call, fitOnScreen));
+        }
+    }
+
+    //PATCH: what InventorySlotsContext keeps for a panel bound to a shared bag in multiplayer (the slot count it was
+    // bound with, a rebind asked for it) ends with the bind. Unbind has taken the panel's handler off the bag's slots.
+    [HarmonyPatch(typeof(ContainerPanel), nameof(ContainerPanel.Unbind))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class Unbind_Patch
+    {
+        [UsedImplicitly]
+        internal static void Postfix(ContainerPanel __instance)
+        {
+            InventorySlotsContext.ReleasePanel(__instance);
+        }
     }
 
     //PATCH: Enable Inventory Filtering and Sorting
@@ -74,6 +121,10 @@ public static class ContainerPanelPatcher
         {
             //PATCH: Enable Inventory Filtering and Sorting
             InventoryManagementContext.Refresh(__instance, true);
+
+            //PATCH: in multiplayer, a panel whose bag grew while it is open is bound again shortly after, so that the
+            // new slots get the panel's handler
+            InventorySlotsContext.PanelContentModified(__instance);
         }
     }
 

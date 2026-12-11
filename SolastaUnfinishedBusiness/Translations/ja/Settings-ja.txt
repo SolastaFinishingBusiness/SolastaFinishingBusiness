@@ -1,4 +1,4 @@
-ModUI/&EnableChanceToPerceiveCloseRange=<i>+ 知覚されていない10マス以内の対象に気付くため、知覚判定を行う</i>
+ModUI/&EnableChanceToPerceiveCloseRange=<i>+ 知覚されていない2マス（10フィート）以内の対象に気付くため、知覚判定を行う</i>
 ModUi/&DungeonMakerCategories=カテゴリー
 ModUi/&DungeonMakerCategoryArmorClass=アーマークラス
 ModUi/&DungeonMakerCategoryAuthor=作者
@@ -130,6 +130,7 @@ ModUi/&DungeonMakerUninstallWarning=• <b><color=#C04040E0>警告:</color></b> 
 ModUi/&AllowAllPlayersOnNarrativeSequences=<i>+ ナラティブ シーケンスですべてのプレイヤーを許可する</i>
 ModUi/&DisableCutsceneHeightOrderSmallParties=カットシーンで4人以下のパーティーはゲーム本来の並び順を維持する <i><color=#F0DAA0>[オフの場合、すべてのパーティーが身長順に並び、最も背の低いキャラクターが前列中央に立ちます]</color></i>
 ModUi/&DevCutsceneHeroLimit=開発版: カットシーンの英雄 <i><color=#F0DAA0>[パーティーの最初のN人だけが参加します。0 = 全員。保存されません]</color></i>
+ModUi/&DevThrowInNextItemCommand=開発版: 次のアイテムコマンドを失敗させる <i><color=#F0DAA0>[バッグを変更する次のインベントリコマンドが、バッグを登録した直後にエラーを発生させます（何も開いたまま残らないことの確認用）。マルチプレイでは同期がずれます。保存されません]</color></i>
 ModUi/&AllowAlliesToPerceiveRangerGloomStalkerInNaturalDarkness=自然の暗闇にいるときに味方が<b>GloomStalker</b>を感知できるようにする
 ModUi/&AllowAnyClassToWearSylvanArmor=どのクラスでも <color=#D89555>シルヴァンアーマー</color> または <color=#D89555>ライトブリンガー服</color> を着用できるようにします
 ModUi/&AllowBladeCantripsToUseReach=<color=#D89555>ブレード・カントリップ</color>が5フィートではなくリーチを使用できるようにする
@@ -164,6 +165,7 @@ ModUi/&UpdateProgressPreview=更新の進行状況をプレビュー
 ModUi/&SpellPointsSerializationCheck=スペル ポイントの保存を確認
 ModUi/&Character=キャラクター
 ModUi/&CharactersPool=キャラクタープール
+ModUi/&ChooseNewPreparedSpellsAtLevelUp=レベルアップ時に新しく準備する呪文を、自動選択ではなく<color=#D89555>呪文の準備</color>ステップで自分で選ぶ
 ModUi/&Classes=クラス
 ModUi/&ColdImmunityAlsoGrantsImmunityToChilledAndFrozenCondition=<color=#D89555>寒さ耐性</color>は、冷気や凍結状態に対する耐性も付与します。
 ModUi/&ColdResistanceAlsoGrantsImmunityToChilledCondition=<color=#D89555>耐寒性</color>は、冷気状態に対する耐性も付与し、凍結状態を冷気状態に軽減します。
@@ -330,6 +332,7 @@ ModUi/&EnableProneAction=<color=#D89555>うつ伏せになる</color>アクシ�
 ModUi/&EnablePullPushOnVerticalDirection=プッシュとプルのモーション効果を上下軸でも有効にします
 ModUi/&PushOrPullOncePerHit=クリーチャーを動かす呪文やパワーが命中するたびに、1回ずつ押し出す・引き寄せる <i><color=#F0DAA0>[Repelling Blast は命中した Eldritch Blast の光線ごとに1回押し出し、ハダルの掌握は光線ごとに1回引き寄せる。オフの場合、1回の発動で最初の押し出し・引き寄せだけがクリーチャーを動かす]</color></i>
 ModUi/&SpectralWeaponsMoveThroughWalls=<color=#D89555>スピリチュアル ウェポン</color>、<color=#D89555>アーケイン ソード</color>、ヘックスブレードの<color=#D89555>霊的契約の武器</color>が壁や固い障害物を通り抜けて移動する <i><color=#F0DAA0>[その内部で止まることもでき、向こう側の様子は見えない。オフの場合でも、すでに壁の中にある武器は外へ出ることができる]</color></i>
+ModUi/&PushSlidesAlongCeiling=天井や飛行高度の上限に当たった上向きの押し出しを、水平に続けさせる <i><color=#F0DAA0>[最初に当たった天井から、押し出しの残りは発生源から離れる元の向きのまま水平に続き、各マスは距離に数えられる。真上への押し出しや、水平方向で遮られた押し出しは止まる]</color></i>
 ModUi/&CombineConcentrationChecks=ダメージ 1 回ごとに、その合計ダメージに対して精神集中セーヴィング スローを 1 回行う <i><color=#F0DAA0>[追加ダメージを含む 1 回の武器の命中、呪文やパワーの 1 回の命中、またはターンごとの継続ダメージ。マジック・ミサイルの各ダーツ、Radiant Motes の各光球、エルドリッチ・ブラストの各光線はそれぞれ別に数える]</color></i>
 ModUi/&NoConcentrationChecksFromWildShapeDamage=ワイルド・シェイプ中の姿へのダメージでは精神集中セーヴィング スローを行わない <i><color=#F0DAA0>[姿のヒット・ポイントが 0 になったときにドルイドに持ち越されたダメージのみ]</color></i>
 ModUi/&NoConcentrationChecksFromTemporaryHitPoints=一時的ヒット・ポイントが吸収したダメージは精神集中セーヴィング スローに数えない <i><color=#F0DAA0>[それを超えたダメージのみ。ちょうど吸収された攻撃ではセーヴィング スローを行わない]</color></i>

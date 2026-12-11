@@ -134,27 +134,137 @@ public class CursorMotionHelper : MonoBehaviour
 
         if (_info is { PushThenPull: true })
         {
-            UpdatePushThenPullHelper(helper, target);
+            // the pull can only be worked out from where the push ends by the mod's solver
+            if (PushSolver.UseModSolver())
+            {
+                UpdatePushThenPullChained(helper, target);
+            }
+            else
+            {
+                UpdatePushThenPullHelper(helper, target);
+            }
 
             return;
         }
 
-        var shift = GetTargetShift(target, BeamsOn(target));
+        var plan = PlanMove(target, BeamsOn(target));
 
-        if (shift == int3.zero) { return; }
+        if (plan == null || plan.Cells.Count == 0) { return; }
 
-        var pos = target.LocationPosition + shift;
+        var start = target.LocationPosition;
         var src = _positioningService.ComputeGravityCenterPosition(target);
-        var dst = src + shift.ToVector3();
-        var fall = GetFallShift(target, pos);
-        var willFall = fall != int3.zero;
 
-        helper.PlaceGhostWithoutPath(target, pos, !willFall);
-        helper.PlaceDropLine(src, dst, true);
-        if (willFall)
+        // the ghost stands where the creature is left, marked as not staying there when it falls
+        helper.PlaceGhostWithoutPath(target, plan.End.ToInt3(), !plan.Falls);
+        DrawRoute(helper, src, start, plan.Cells, Vector3.zero);
+
+        if (plan.Falls)
         {
-            helper.PlaceDropLine(dst, dst + fall.ToVector3(), false);
+            DrawFall(helper, target, src, start, plan.FallFrom.ToInt3(), Vector3.zero);
         }
+    }
+
+    // Draws the cells of a move as lines, following the route the creature really takes: cells reached by the same
+    // step in a row are one straight line, and a new line starts where the step changes (a push that goes level
+    // under a ceiling shows its corner). "startCenter" is the creature's centre on "start", where the route begins;
+    // "offset" shifts the whole drawing, to keep two routes apart.
+    private static void DrawRoute(
+        ActionChainHelper helper, Vector3 startCenter, int3 start, List<PushCell> cells, Vector3 offset)
+    {
+        var lineStart = start;
+        var previous = start;
+        var step = int3.zero;
+
+        foreach (var cell in cells.Select(c => c.ToInt3()))
+        {
+            var next = cell - previous;
+
+            if (previous != lineStart && next != step)
+            {
+                Line(lineStart, previous);
+                lineStart = previous;
+            }
+
+            step = next;
+            previous = cell;
+        }
+
+        if (previous != lineStart)
+        {
+            Line(lineStart, previous);
+        }
+
+        return;
+
+        void Line(int3 from, int3 to)
+        {
+            helper.PlaceDropLine(
+                startCenter + (from - start).ToVector3() + offset,
+                startCenter + (to - start).ToVector3() + offset,
+                true);
+        }
+    }
+
+    // Draws the drop of a creature that falls from "from", in the colour of a move that doesn't hold.
+    private void DrawFall(
+        ActionChainHelper helper,
+        GameLocationCharacter target,
+        Vector3 startCenter,
+        int3 start,
+        int3 from,
+        Vector3 offset)
+    {
+        var top = startCenter + (from - start).ToVector3() + offset;
+
+        helper.PlaceDropLine(top, top + GetDropShift(target, from).ToVector3(), false);
+    }
+
+    // The preview's way of asking the solver for one move of "distance" cells caused from "source", from whichever
+    // cell the planner gives.
+    private PushPreviewSolve Solver(GameLocationCharacter target, Vector3 source, int distance)
+    {
+        return Solve;
+
+        bool Solve(PushCell from, bool reverse, List<PushCell> cells, out PushCell end)
+        {
+            var steps = new List<int3>();
+            var moved = PushSolver.Preview(
+                source, target, from.ToInt3(), distance, reverse, _positioningService, _envService, steps,
+                out var destination);
+
+            cells.AddRange(steps.Select(step => step.ToPushCell()));
+            end = destination.ToPushCell();
+
+            return moved;
+        }
+    }
+
+    // Whether the game would make the creature fall after a push leaves it on "cell": the game's own footing test
+    // (GameLocationCharacter.CheckCharacterFooting) answered for that cell, with the creature as it is now. So a
+    // flying or levitating creature shows no fall, a flyer that is down does, and so on. The part of that test that
+    // only applies in the middle of a walking step is left out.
+    private bool WouldFall(GameLocationCharacter target, int3 cell)
+    {
+        var rulesetCharacter = target.RulesetCharacter;
+
+        if (rulesetCharacter == null)
+        {
+            return false;
+        }
+
+        return PushPreviewPlanner.WouldFall(new PushFooting
+        {
+            Skipped = target.loading || target.fastTravelling,
+            HasMoveModes = rulesetCharacter.MoveModes.Count > 0,
+            IsEffectProxy = target.RulesetActor is RulesetCharacterEffectProxy,
+            CanFly = target.CanMoveInSituation(RulesetCharacter.MotionRange.AboveGround),
+            IsDown = target.RulesetActor.IsDeadOrDyingOrUnconscious,
+            InMotionState = target.Falling || target.IsOutOfBounds || target.Climbing || target.Dropping,
+            CanStayOnGround = _positioningService.CanCharacterStayAtPosition(target, cell, true, false, false),
+            Levitating = rulesetCharacter.HasConditionOfType("ConditionLevitate"),
+            CanBePlaced = _positioningService.CanPlaceCharacter(
+                target, cell, CellHelpers.PlacementMode.IgnoreOccupantsStatic)
+        });
     }
 
     // How many beams of the spell being aimed are on this creature: the game lets the same creature be picked
@@ -171,7 +281,13 @@ public class CursorMotionHelper : MonoBehaviour
 
         // The creature under the pointer would get the next beam too, while there is one left to aim: so a creature
         // already picked once shows the move for two beams when it is hovered again.
-        if (_hovered == target.Guid && _cursor is CursorLocationSelectTarget { remainingTargets: > 0 })
+        // Whether a beam is left is judged from the picks so far against the cursor's maximum, not from its
+        // remainingTargets: the game raises TargetSelectionChange inside SelectTarget, before OnClickMainPointer
+        // lowers remainingTargets, so on the refresh for the last pick remainingTargets still counts that beam as
+        // unaimed and the preview would show one beam more than the spell has.
+        if (_hovered == target.Guid &&
+            _cursor is CursorLocationSelectTarget selectTarget &&
+            _selectionService.SelectedTargets.Count < selectTarget.maxTargets)
         {
             beams++;
         }
@@ -181,13 +297,67 @@ public class CursorMotionHelper : MonoBehaviour
         return Math.Max(1, beams);
     }
 
-    // Repelling Blast and Grasp of Hadar together (issue #37): each beam pushes the creature and then pulls it
-    // back, so both moves are drawn, side by side. The push is worked out exactly and the ghost stands where it
-    // ends. The pull that follows can't be worked out from a cell the creature isn't in, so its line shows where
-    // a full pull from there would bring it: the same as one pull from where it stands now, shortened by the cells
-    // the push took it away. However many beams are aimed at the creature, one beam's push and pull are shown.
+    // Repelling Blast and Grasp of Hadar together (issue #37), with the mod's solver: one beam, both at their full
+    // distance, the push first. The push is drawn from where the creature stands, corner included if it goes level
+    // under a ceiling, and the pull from where the push ends, as the real pull runs once the push is over. The two
+    // routes are drawn a little apart. Whether and where the creature falls is the planner's decision
+    // (PushPreviewPlanner.PushThenPull). However many beams are aimed at the creature, one beam's moves are shown.
+    private void UpdatePushThenPullChained(ActionChainHelper helper, GameLocationCharacter target)
+    {
+        var startCell = target.LocationPosition;
+        var start = _positioningService.ComputeGravityCenterPosition(target);
+        var plan = PushPreviewPlanner.PushThenPull(
+            startCell.ToPushCell(),
+            Main.Settings.DeferFallDuringEldritchBlastMoves,
+            Solver(target, _actingCharacterCenter, _info!.Distance),
+            cell => WouldFall(target, cell.ToInt3()));
+
+        if (plan.Cells.Count == 0 && plan.PullCells.Count == 0) { return; }
+
+        // a small step sideways, at right angles to the line from the caster, so the two routes don't hide each other
+        var away = start - _actingCharacterCenter;
+        var side = Vector3.Cross(Vector3.up, away);
+
+        side = side.sqrMagnitude > 0.0001f ? side.normalized * 0.18f : new Vector3(0.18f, 0f, 0f);
+
+        var pushEnd = plan.End.ToInt3();
+
+        // with no pull drawn, a fall is from where the push leaves the creature
+        var fallsAtPushEnd = plan.Falls && plan.PullCells.Count == 0;
+
+        if (plan.Cells.Count > 0)
+        {
+            // the ghost stands where the push ends, marked as not staying there when it falls from that cell
+            helper.PlaceGhostWithoutPath(target, pushEnd, !fallsAtPushEnd);
+            DrawRoute(helper, start, startCell, plan.Cells, side);
+        }
+
+        if (plan.PullCells.Count > 0)
+        {
+            DrawRoute(helper, start + (pushEnd - startCell).ToVector3(), pushEnd, plan.PullCells, -side);
+        }
+
+        if (plan.Falls)
+        {
+            // the drop hangs from the end of the route it follows
+            DrawFall(helper, target, start, startCell, plan.FallFrom.ToInt3(), fallsAtPushEnd ? side : -side);
+        }
+    }
+
+    // Repelling Blast and Grasp of Hadar together (issue #37), with the game's solver: each beam pushes the
+    // creature and then pulls it back, so both moves are drawn, side by side. The push is worked out exactly and
+    // the ghost stands where it ends. The game's solver can't work the pull out from a cell the creature isn't in,
+    // so its line shows where a full pull from there would bring it: the same as one pull from where it stands
+    // now, shortened by the cells the push took it away (exact for the game's solver, whose pushes never bend).
+    // However many beams are aimed at the creature, one beam's push and pull are shown.
+    //
+    // Falls follow the same rule as with the mod's solver (PushPreviewPlanner.PushThenPull), fed with these two end
+    // cells: with falls put off until the cast's moves are over, a push that ends over a gap shows no fall there
+    // and the pull is drawn; footing is tested once, on the cell the pull is predicted to end on, and a drop is
+    // drawn from that cell. With falls not put off, a push that ends without footing shows its fall and no pull.
     private void UpdatePushThenPullHelper(ActionChainHelper helper, GameLocationCharacter target)
     {
+        var startCell = target.LocationPosition;
         var start = _positioningService.ComputeGravityCenterPosition(target);
         var pushShift = int3.zero;
 
@@ -210,6 +380,18 @@ public class CursorMotionHelper : MonoBehaviour
 
         if (pushShift == int3.zero && pullShift == int3.zero) { return; }
 
+        var pushedCell = startCell + pushShift;
+        var pulledCell = startCell + pullShift;
+
+        // The planner decides what falls and whether the pull is shown. Its two questions, the push from where the
+        // creature stands and the pull from where the push ends, are answered with the two end cells worked out
+        // above; each move is one straight line, so it has one cell. A move that ends where it starts didn't happen.
+        var plan = PushPreviewPlanner.PushThenPull(
+            startCell.ToPushCell(),
+            Main.Settings.DeferFallDuringEldritchBlastMoves,
+            EndCells,
+            cell => WouldFall(target, cell.ToInt3()));
+
         var pushEnd = start + pushShift.ToVector3();
         var pullEnd = start + pullShift.ToVector3();
 
@@ -219,34 +401,47 @@ public class CursorMotionHelper : MonoBehaviour
 
         side = side.sqrMagnitude > 0.0001f ? side.normalized * 0.18f : new Vector3(0.18f, 0f, 0f);
 
-        if (pushShift != int3.zero)
+        // with no pull drawn, a fall is from where the push leaves the creature
+        var fallsAtPushEnd = plan.Falls && plan.PullCells.Count == 0;
+
+        if (plan.Cells.Count > 0)
         {
-            // as in the single preview: a push that ends over a drop shows the fall, and the ghost is marked as
-            // not standing there
-            var pushedCell = target.LocationPosition + pushShift;
-            var fall = GetFallShift(target, pushedCell);
-            var willFall = fall != int3.zero;
-
-            helper.PlaceGhostWithoutPath(target, pushedCell, !willFall);
+            // the ghost stands where the push ends, marked as not staying there when it falls from that cell
+            helper.PlaceGhostWithoutPath(target, pushedCell, !fallsAtPushEnd);
             helper.PlaceDropLine(start + side, pushEnd + side, true);
-
-            if (willFall)
-            {
-                // where the pull would then start from isn't known, so no pull line is drawn
-                helper.PlaceDropLine(pushEnd + side, pushEnd + side + fall.ToVector3(), false);
-
-                return;
-            }
         }
 
         // back from where the push ends to where the pull would leave the creature
-        if (pushEnd != pullEnd)
+        if (plan.PullCells.Count > 0)
         {
             helper.PlaceDropLine(pushEnd - side, pullEnd - side, true);
         }
+
+        if (plan.Falls)
+        {
+            // the drop hangs from the end of the line it follows
+            DrawFall(helper, target, start, startCell, plan.FallFrom.ToInt3(), fallsAtPushEnd ? side : -side);
+        }
+
+        return;
+
+        bool EndCells(PushCell from, bool reverse, List<PushCell> cells, out PushCell end)
+        {
+            end = (reverse ? pulledCell : pushedCell).ToPushCell();
+
+            if (end == from)
+            {
+                return false;
+            }
+
+            cells.Add(end);
+
+            return true;
+        }
     }
 
-    private int3 GetFallShift(GameLocationCharacter target, int3 pos)
+    // From "pos" straight down to the first cell that holds the creature up, or to the bottom of the map.
+    private int3 GetDropShift(GameLocationCharacter target, int3 pos)
     {
         var below = pos;
         var accessor = new GridAccessor(_locationService);
@@ -315,12 +510,16 @@ public class CursorMotionHelper : MonoBehaviour
         helpers.Do(DestroyHelper);
     }
 
-    // beams: how many times the move is made (Eldritch Blast with several beams on one creature). It is worked
-    // out as one longer move from where the creature stands; the real moves are made one beam at a time, each from
-    // where the last one left it, which can end differently next to an obstacle.
-    private int3 GetTargetShift(GameLocationCharacter target, int beams = 1)
+    // The move to draw for a creature. beams: how many times the move is made (Eldritch Blast with several beams on
+    // one creature). The real moves are made one beam at a time, each from where the last one left the creature.
+    // - With the mod's solver the preview does the same, beam by beam from the same source point, so it ends where
+    //   the real moves end next to an obstacle or under a ceiling.
+    // - The game's solver only answers for the cell the creature stands on, so there the beams are worked out as
+    //   one longer move.
+    [CanBeNull]
+    private PushPreviewPlan PlanMove(GameLocationCharacter target, int beams)
     {
-        if (_info == null) { return int3.zero; }
+        if (_info == null) { return null; }
 
         var src = _info.Type switch
         {
@@ -331,14 +530,20 @@ public class CursorMotionHelper : MonoBehaviour
         };
 
         var reverse = _info.Type == DirectionType.Pull;
-        var distance = _info.Distance * Math.Max(1, beams);
 
-        if (_envService.ComputePushDestination(src, target, distance, reverse, _positioningService, out var dst, out _))
-        {
-            return dst - target.LocationPosition;
-        }
+        beams = Math.Max(1, beams);
 
-        return int3.zero;
+        // several beams only ever come from the caster (Eldritch Blast), so "src" is the same for each of them
+        var chained = beams > 1 && PushSolver.UseModSolver();
+        var distance = chained ? _info.Distance : _info.Distance * beams;
+
+        return PushPreviewPlanner.Beams(
+            target.LocationPosition.ToPushCell(),
+            chained ? beams : 1,
+            reverse,
+            Main.Settings.DeferFallDuringEldritchBlastMoves,
+            Solver(target, src, distance),
+            cell => WouldFall(target, cell.ToInt3()));
     }
 
     private void HoverChanged(GameLocationCharacterSelection.HoverChangeMode mode, GameLocationCharacter character)

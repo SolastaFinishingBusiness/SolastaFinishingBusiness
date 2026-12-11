@@ -136,16 +136,19 @@ public static class GameLocationEnvironmentManagerPatcher
 
             __state = entered ? new SpectralWeaponPlacementPatcher.PushScopeState(previous) : null;
 
-            if (!Main.Settings.EnablePullPushOnVerticalDirection)
+            // The game's solver runs; the Postfix then finds its cells by asking it for shorter pushes.
+            if (!PushSolver.UseModSolver())
             {
                 return true;
             }
 
             //PATCH: allow push and pull motion effects to change vertical position of a target
-            // the list is only given for a push that is really being made (issue #32); the Postfix picks it up
-            __result = MotionContext.ComputePushDestination(
-                sourceCenter, target, distance, reverse, positioningService, ref destination, ref direction,
-                ForcedMovementContext.TakeSolverSteps());
+            // The mod's solver is called directly, never through the game's method this patch sits on, so it can't
+            // come back in here. The trace is only given for a push that is really being made (issue #32); the
+            // Postfix picks it up.
+            __result = MotionContext.ComputePushDestinationFrom(
+                sourceCenter, target, target.LocationPosition, distance, reverse, positioningService,
+                ref destination, ref direction, ForcedMovementContext.TakeSolverTrace());
 
             return false;
         }

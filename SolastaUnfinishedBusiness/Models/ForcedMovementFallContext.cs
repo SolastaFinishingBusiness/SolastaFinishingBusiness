@@ -231,6 +231,8 @@ internal static class ForcedMovementFallContext
     {
         // Queue cancellation also reaches this hook when an action cannot run its normal finalizer.
         SpectralWeaponContext.MovementEnded(action);
+        // Both normal completion and queue cancellation reach this hook. Either can be reported first.
+        ForcedMovementContext.ReleasePushRule(action);
         if (action?.ActingCharacter is not { } actor)
         {
             return;

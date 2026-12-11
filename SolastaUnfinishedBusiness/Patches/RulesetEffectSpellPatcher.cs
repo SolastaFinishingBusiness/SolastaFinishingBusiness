@@ -114,6 +114,12 @@ public static class RulesetEffectSpellPatcher
         [UsedImplicitly]
         public static void Postfix(RulesetEffectSpell __instance, ref int __result)
         {
+            if (DeviceSpellSnapshot.TryRead(__instance, out _, out var dc, out _))
+            {
+                __result = dc;
+                return;
+            }
+
             //PATCH: allow devices have DC based on user or item summoner stats, instead of static value
             var originItem = __instance.OriginItem;
 
@@ -144,6 +150,12 @@ public static class RulesetEffectSpellPatcher
         [UsedImplicitly]
         public static void Postfix(RulesetEffectSpell __instance, ref int __result)
         {
+            if (DeviceSpellSnapshot.TryRead(__instance, out _, out _, out var attack))
+            {
+                __result = attack;
+                return;
+            }
+
             //PATCH: allow devices have magic attack bonus based on user or item summoner stats, instead of static value
             var originItem = __instance.OriginItem;
 
@@ -183,6 +195,41 @@ public static class RulesetEffectSpellPatcher
     {
         [UsedImplicitly]
         public static void Postfix(RulesetEffectSpell __instance, ref List<TrendInfo> __result)
+        {
+            LiveDeviceTrends(__instance, ref __result);
+
+            //PATCH: keeps the attack breakdown of a device spell equal to its cast-time attack bonus.
+            // MagicAttackBonus_Getter_Patch returns the bonus stored at the cast, but the breakdown is still
+            // rebuilt from the current origin item and caster, and the game returns no breakdown at all once the
+            // item is gone (IL_00d2). When the live breakdown no longer adds up to the stored bonus (the scroll
+            // was used up, the effect was reloaded or received from another computer, or the caster's stats
+            // changed), it is replaced by one entry for the whole stored bonus, labelled with the spell.
+            if (!DeviceSpellSnapshot.TryRead(__instance, out _, out _, out var attack))
+            {
+                return;
+            }
+
+            var total = 0;
+
+            if (__result != null)
+            {
+                foreach (var trend in __result)
+                {
+                    total += trend.value;
+                }
+            }
+
+            if (__result != null && total == attack)
+            {
+                return;
+            }
+
+            var spell = __instance.SpellDefinition;
+
+            __result = [new TrendInfo(attack, FeatureSourceType.Spell, spell.Name, spell)];
+        }
+
+        private static void LiveDeviceTrends(RulesetEffectSpell __instance, ref List<TrendInfo> __result)
         {
             //PATCH: allow devices have magic attack trends based on user or item summoner stats, instead of static value
             var originItem = __instance.OriginItem;
@@ -248,6 +295,66 @@ public static class RulesetEffectSpellPatcher
         }
     }
 
+    // Both vanilla methods branch around war-list bonuses when OriginItem is present. Only widen
+    // that predicate: the target method has already computed the extra charges as a slot delta.
+    private static IEnumerable<CodeInstruction> DeviceAdvancement(IEnumerable<CodeInstruction> instructions) =>
+        instructions.ReplaceCalls(typeof(RulesetEffect).GetMethod("get_OriginItem"), "Device spell advancement",
+            new CodeInstruction(OpCodes.Call, new Func<RulesetEffectSpell, bool>(DeviceSpellSnapshot.HasDeviceOrigin).Method));
+
+    //PATCH: Exclude device spells from war-list level bonuses after losing the origin item.
+    [HarmonyPatch(typeof(RulesetEffectSpell), nameof(RulesetEffectSpell.EffectLevel), MethodType.Getter)]
+    internal static class DeviceEffectLevelPatch
+    {
+        internal static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions) =>
+            DeviceAdvancement(instructions);
+    }
+
+    //PATCH: Preserve device repertoire selection for form ability bonuses.
+    [HarmonyPatch(typeof(RulesetEffectSpell), nameof(RulesetEffectSpell.GetFormAbilityBonus))]
+    internal static class DeviceFormAbilityPatch
+    {
+        // Vanilla selects the first class repertoire on the supplied character for every device.
+        // Keep the loop and its zero fallback, replacing only the origin field used as its condition.
+        internal static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+        {
+            var origin = AccessTools.Field(typeof(RulesetEffectSpell), "originItem");
+            foreach (var instruction in instructions)
+            {
+                if (instruction.opcode == OpCodes.Ldfld && Equals(instruction.operand, origin))
+                {
+                    instruction.opcode = OpCodes.Call;
+                    instruction.operand = new Func<RulesetEffectSpell, bool>(DeviceSpellSnapshot.HasDeviceOrigin).Method;
+                }
+
+                yield return instruction;
+            }
+        }
+    }
+
+    //PATCH: Preserve scroll repertoire selection for source ability bonuses.
+    [HarmonyPatch(typeof(RulesetEffectSpell), nameof(RulesetEffectSpell.ComputeSourceAbilityBonus))]
+    internal static class ScrollSourceAbilityPatch
+    {
+        internal static void Postfix(RulesetEffectSpell __instance, RulesetCharacter source, ref int __result)
+        {
+            if (__instance.OriginItem != null || !DeviceSpellSnapshot.TryRead(__instance, out var scroll, out _, out _) ||
+                !scroll)
+            {
+                return;
+            }
+
+            // Unlike the DC getter, vanilla visits every spell list (no auto-prepared match)
+            // and uses the LAST matching ability. The original result already covers no match.
+            var repertoire = source.SpellRepertoires.LastOrDefault(r =>
+                r.SpellCastingFeature.SpellListDefinition.ContainsSpell(__instance.SpellDefinition));
+            if (repertoire != null)
+            {
+                __result = AttributeDefinitions.ComputeAbilityScoreModifier(
+                    source.GetAttribute(repertoire.SpellCastingAbility).CurrentValue);
+            }
+        }
+    }
+
     //PATCH: enforces cantrips to be cast at character level
     [HarmonyPatch(typeof(RulesetEffectSpell), nameof(RulesetEffectSpell.ComputeTargetParameter))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
@@ -263,7 +370,7 @@ public static class RulesetEffectSpellPatcher
             var spellCastingLevel =
                 new Func<RulesetSpellRepertoire, RulesetEffectSpell, int>(MulticlassContext.SpellCastingLevel).Method;
 
-            return instructions.ReplaceCalls(spellCastingLevelMethod, "RulesetEffectSpell.ComputeTargetParameter",
+            return DeviceAdvancement(instructions).ReplaceCalls(spellCastingLevelMethod, "RulesetEffectSpell.ComputeTargetParameter",
                 new CodeInstruction(OpCodes.Ldarg_0),
                 new CodeInstruction(OpCodes.Call, spellCastingLevel));
         }
@@ -311,7 +418,7 @@ public static class RulesetEffectSpellPatcher
         }
     }
 
-    //PATCH: fix duration determination if spell in any War List (vanilla BUGFIX)
+    //PATCH: correct device spell duration and store the cast-time saving throw DC and attack bonus.
     [HarmonyPatch(typeof(RulesetEffectSpell), MethodType.Constructor,
         typeof(RulesetCharacter), typeof(RulesetItemDevice), typeof(SpellDefinition), typeof(int))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
@@ -319,9 +426,10 @@ public static class RulesetEffectSpellPatcher
     public static class RulesetEffectSpell_Constructor4_Patch
     {
         [UsedImplicitly]
-        public static void Postfix(RulesetEffectSpell __instance)
+        public static void Postfix(RulesetEffectSpell __instance, RulesetCharacter caster)
         {
             __instance.RemainingRounds = __instance.EffectDescription.ComputeRoundsDuration(__instance.EffectLevel);
+            DeviceSpellSnapshot.Capture(__instance, caster);
         }
     }
 }

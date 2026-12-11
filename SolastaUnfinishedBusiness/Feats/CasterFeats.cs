@@ -230,8 +230,16 @@ internal static class CasterFeats
         return [spellFeature, grant];
     }
 
+    // Telekinetic invocations from before the feats granted their powers directly. Saves can still hold them, so they
+    // stay in the database; FeatureDefinitionGrantInvocations.RepairMissingGrantedInvocations removes them from loaded heroes.
+    internal static readonly HashSet<InvocationDefinition> RetiredTelekineticInvocations = [];
+
+    // The Telekinetic push or pull: a bonus-action, at-will power granted by the feat itself, so it is listed under Use
+    // Power like any feat power. The game builds a hero's usable powers from its trained feats' current features
+    // (RulesetCharacterHero.EnumerateFeaturesToBrowse reads trainedFeats), so heroes saved before this change get the
+    // power at their next power rebuild.
     [NotNull]
-    private static FeatureDefinitionGrantInvocations BuildTelekinesis(
+    private static FeatureDefinitionPower BuildTelekinesis(
         string savingThrowDifficultyAbility, MotionForm.MotionType motionType)
     {
         const string NAME = "FeatTelekinetic";
@@ -254,7 +262,6 @@ internal static class CasterFeats
         var power = FeatureDefinitionPowerBuilder
             .Create($"Power{NAME}{savingThrowDifficultyAbility}{motionTypeName}")
             .SetGuiPresentation($"{NAME}{motionTypeName}", Category.Feature, sprite)
-            .AddCustomSubFeatures(ModifyPowerFromInvocation.Marker)
             .SetUsesFixed(ActivationTime.BonusAction)
             .SetEffectDescription(
                 EffectDescriptionBuilder
@@ -276,6 +283,7 @@ internal static class CasterFeats
                     .Build())
             .AddToDB();
 
+        // retired definitions, kept only so older saves that reference them still load
         var invocation = CustomInvocationDefinitionBuilder
             .Create($"CustomInvocation{NAME}{savingThrowDifficultyAbility}{motionTypeName}")
             .SetGuiPresentation(power.GuiPresentation)
@@ -283,10 +291,14 @@ internal static class CasterFeats
             .SetGrantedFeature(power)
             .AddToDB();
 
-        return FeatureDefinitionGrantInvocationsBuilder
+        FeatureDefinitionGrantInvocationsBuilder
             .Create($"GrantInvocations{NAME}{savingThrowDifficultyAbility}{motionTypeName}")
             .SetGuiPresentationNoContent(true)
             .SetInvocations(invocation)
             .AddToDB();
+
+        RetiredTelekineticInvocations.Add(invocation);
+
+        return power;
     }
 }
