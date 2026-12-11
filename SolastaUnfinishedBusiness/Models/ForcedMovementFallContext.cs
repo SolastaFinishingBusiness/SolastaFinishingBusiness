@@ -710,8 +710,21 @@ internal static class ForcedMovementFallContext
     ///     falls (after a move, when the creature or the ground changes, when a condition ends).
     /// </summary>
     /// <returns>False when the check is put off: the game's method must not run now.</returns>
-    internal static bool BeforeFootingCheck(GameLocationCharacter character, bool forceFeatherFall)
+    /// <param name="character">The creature whose footing is being checked.</param>
+    /// <param name="forceFeatherFall">
+    ///     The game's argument, by reference: when the check that runs now also stands for one taken over from a
+    ///     teleport into the air (<see cref="AdoptOwedCheck" />), the Feather Fall that check was asked with is
+    ///     added to it.
+    /// </param>
+    /// <param name="adopted">
+    ///     What the patch has to undo and report once the game's method has returned
+    ///     (<see cref="AfterAdoptedFootingCheck" />); default when there is nothing.
+    /// </param>
+    internal static bool BeforeFootingCheck(
+        GameLocationCharacter character, ref bool forceFeatherFall, out AdoptedCheck adopted)
     {
+        adopted = default;
+
         if (Holds.Count == 0 || !Holds.TryGetValue(character, out var hold))
         {
             return true;
@@ -722,6 +735,26 @@ internal static class ForcedMovementFallContext
             // The check at the end of the action's last push, or one made when nothing of the action is left: the
             // game's own, at the game's own moment. Nothing is owed any more.
             hold.Deferred = false;
+
+            if (!hold.Adopted)
+            {
+                return true;
+            }
+
+            // This check also stands for the one taken over from a teleport into the air. It can be any footing
+            // check that gets here, not only the last push's own: a refresh of the creature or a change of the
+            // ground after the last queued push was dropped arrives with Pushed off. So both things the adopted
+            // check was asked with are applied for the length of the game's method: Feather Fall through the
+            // argument, and Pushed, which decides whether wall support counts, raised here and put back by
+            // AfterAdoptedFootingCheck.
+            hold.Adopted = false;
+            forceFeatherFall |= hold.DeferredFeatherFall;
+            adopted = new AdoptedCheck(character, character.Pushed);
+
+            if (hold.DeferredWhilePushed)
+            {
+                character.Pushed = true;
+            }
 
             return true;
         }
@@ -741,6 +774,58 @@ internal static class ForcedMovementFallContext
     }
 
     /// <summary>
+    ///     Called once the game's footing check has returned, or thrown, after <see cref="BeforeFootingCheck" />
+    ///     applied an adopted check to it: puts Pushed back and only then reports the adopted check as made, so
+    ///     that saving stays blocked until the game's method is really over.
+    /// </summary>
+    internal static void AfterAdoptedFootingCheck(AdoptedCheck adopted)
+    {
+        if (adopted.Character == null)
+        {
+            return;
+        }
+
+        adopted.Character.Pushed = adopted.PushedBefore;
+        AirTeleportContext.ObligationEnded(adopted.Character);
+    }
+
+    /// <summary>
+    ///     Takes over a footing check that a teleport into the air (issue #159, AirTeleportContext) put off, for a
+    ///     creature this context holds because a push or pull of another action is still to come for it. The check
+    ///     becomes this hold's own put-off check, with what it was asked with, and is made when the hold ends: by
+    ///     the last push's own check or any other check that finds nothing more to come
+    ///     (<see cref="BeforeFootingCheck" />), or by <see cref="Release" />. A hold dropped without a check (its
+    ///     creature or location is gone) drops it too. Each of these tells AirTeleportContext, which blocks saving
+    ///     until then.
+    /// </summary>
+    /// <returns>False when the creature isn't held here: the caller makes the check itself.</returns>
+    internal static bool AdoptOwedCheck(GameLocationCharacter character, bool featherFall, bool whilePushed)
+    {
+        if (Holds.Count == 0 || !Holds.TryGetValue(character, out var hold))
+        {
+            return false;
+        }
+
+        hold.Deferred = true;
+        hold.DeferredFeatherFall |= featherFall;
+        hold.DeferredWhilePushed |= whilePushed;
+        hold.Adopted = true;
+
+        if (IsLogOn)
+        {
+            Log($"{Name(character)} at {Cell(character)}: footing check of a teleport into the air taken over");
+        }
+
+        return true;
+    }
+
+    /// <summary>Whether a check taken over with <see cref="AdoptOwedCheck" /> is still to be made for the creature.</summary>
+    internal static bool HasAdoptedCheck(GameLocationCharacter character)
+    {
+        return Holds.Count > 0 && Holds.TryGetValue(character, out var hold) && hold.Adopted;
+    }
+
+    /// <summary>
     ///     Stands in for GameLocationCharacter.Falling in the game's push action, at the point where a push that
     ///     has just landed decides whether to wait for the creature's "back on its feet" animation event.
     ///     <para>
@@ -755,6 +840,13 @@ internal static class ForcedMovementFallContext
     internal static bool IsFallingOrLeftInAir(GameLocationCharacter character)
     {
         if (character.Falling)
+        {
+            return true;
+        }
+
+        // A creature a teleport into the air holds back from falling (issue #159) and that this push left over a
+        // drop: the same case as a fall put off here, whether or not this context holds the creature too.
+        if (AirTeleportContext.IsHeldOverDrop(character))
         {
             return true;
         }
@@ -811,6 +903,7 @@ internal static class ForcedMovementFallContext
             // the location is going: nothing is owed to creatures that are about to be destroyed, and its actions
             // won't end normally
             Holds.Clear();
+            AirTeleportContext.ObligationsCleared();
             GroupByParams.Clear();
             Running.Clear();
             RunningDrags.Clear();
@@ -834,6 +927,7 @@ internal static class ForcedMovementFallContext
             if (hold.Manager != manager)
             {
                 Holds.Remove(target);
+                AirTeleportContext.ObligationEnded(target);
 
                 continue;
             }
@@ -841,6 +935,7 @@ internal static class ForcedMovementFallContext
             if (!target.Valid || target.RulesetCharacter == null)
             {
                 Holds.Remove(target);
+                AirTeleportContext.ObligationEnded(target);
 
                 continue;
             }
@@ -863,6 +958,9 @@ internal static class ForcedMovementFallContext
 
             Holds.Remove(target);
             Release(hold);
+
+            // a check taken over from a teleport into the air has been made by Release, or was already made
+            AirTeleportContext.ObligationEnded(target);
         }
     }
 
@@ -986,6 +1084,9 @@ internal static class ForcedMovementFallContext
         // (see BeforeFootingCheck). The creature is where a push left it, so it is judged the same way now. The
         // flag is only raised for the length of the check.
         target.Pushed = pushed || hold.DeferredWhilePushed;
+
+        // an adopted check is made by this one (the caller reports it once this returns)
+        hold.Adopted = false;
 
         try
         {
@@ -1235,5 +1336,19 @@ internal static class ForcedMovementFallContext
         // what the checks that were put off were asked with
         internal bool DeferredWhilePushed { get; set; }
         internal bool DeferredFeatherFall { get; set; }
+
+        // the put-off check includes one taken over from a teleport into the air (AdoptOwedCheck) that hasn't
+        // been made yet
+        internal bool Adopted { get; set; }
+    }
+
+    /// <summary>
+    ///     What <see cref="BeforeFootingCheck" /> changed for an adopted check: the creature, and its Pushed flag
+    ///     before it was raised. Default (no creature) when nothing was changed.
+    /// </summary>
+    internal readonly struct AdoptedCheck(GameLocationCharacter character, bool pushedBefore)
+    {
+        internal GameLocationCharacter Character { get; } = character;
+        internal bool PushedBefore { get; } = pushedBefore;
     }
 }

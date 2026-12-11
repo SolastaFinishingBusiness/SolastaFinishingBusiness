@@ -149,6 +149,7 @@ public static class CharacterActionPatcher
             // join a power started in the middle of another action of its character to that action. Its end is
             // noted by Execute_FallGroups_Patch below.
             ForcedMovementFallContext.ActionStarting(__instance);
+            AirTeleportContext.CaptureCastRule(__instance);
             ForcedMovementContext.CapturePushRule(__instance);
 
             //BUGFIX: vanilla always consume a main action on battle surprise phase even if a bonus power or spell

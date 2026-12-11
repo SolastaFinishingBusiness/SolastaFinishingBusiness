@@ -4,6 +4,10 @@ Tutorial/&TutorialActionSwitchingDescription=Wenn Ihnen mehr als eine Haupt- ode
 Tutorial/&TutorialActionSwitchingTitle=Mehrere Aktionen
 UI/&Add=Add
 UI/&AdditionalActionSource=Gewährt durch: {0}
+UI/&AirTeleportBlockedBelow=Darunter blockiert nach {0}
+UI/&AirTeleportDropHeight=Fall: {0}
+UI/&AirTeleportNoFloor=Kein Boden darunter
+UI/&AirTeleportTargetGroundOrAir=Boden oder Luft
 UI/&Current Party=Aktuelle Partei
 UI/&DistanceFormat=Entfernung: {0}
 UI/&Experimental Preview:=Experimentelle Vorschau <i><color=Yellow>[vor Verwendung eine Sicherungskopie erstellen]</color></i>:

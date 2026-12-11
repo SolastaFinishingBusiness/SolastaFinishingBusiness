@@ -24,6 +24,25 @@ namespace SolastaUnfinishedBusiness.Patches;
 [UsedImplicitly]
 public static class CharacterActionPanelPatcher
 {
+    //PATCH: Dimension Door into the air (issue #159, AirTeleportContext, a setting). The caption's Proceed button
+    // ends here: for a target cursor this calls the cursor's ProcessAction (IL_0134) and then clears the panel's
+    // action id and parameters whatever happened in it (IL_0212-0219). So a creature chosen to be brought along that
+    // no longer has a cell next to the air destination is refused before any of that: the choice is undone, the
+    // player is told why, and the panel keeps its action, so another creature can be picked or the spell cast alone.
+    [HarmonyPatch(typeof(CharacterActionPanel), nameof(CharacterActionPanel.CursorCaptionProceeded))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class CursorCaptionProceeded_Patch
+    {
+        [UsedImplicitly]
+        public static bool Prefix()
+        {
+            return ServiceRepository.GetService<ICursorService>()?.CurrentCursor is not CursorLocationSelectTarget
+                       cursor ||
+                   !AirTeleportContext.RefusesProceed(cursor);
+        }
+    }
+
     //PATCH: a cast started from the casting panel's pact slot entry carries PactChoiceContext.PactCastMark
     // The entry was picked in SpellsByLevelBox.OnActivateAdvancedBox (or a variant of it in the subspell window right
     // after). The mark goes in the action parameters before the game builds the cast, as SpellcastEngaged can confirm

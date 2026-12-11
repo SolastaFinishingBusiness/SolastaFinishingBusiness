@@ -193,6 +193,7 @@ public static class MultiplayerPatcher
             NetworkingManager __instance, long heroGuid, string classDefinitionName, ref IEnumerator __result)
         {
             return !MultiplayerSessionContext.TryHandleCastingMode(classDefinitionName, ref __result) &&
+                   !MultiplayerSessionContext.TryHandleAirTeleportRule(classDefinitionName, ref __result) &&
                    !MultiplayerSessionContext.TryHandleCeilingSlide(classDefinitionName, ref __result) &&
                    !MultiplayerSessionContext.TryHandleLevelOneCasting(classDefinitionName, ref __result) &&
                    !LevelDownContext.TryHandleLevelDownCommand(__instance, heroGuid, classDefinitionName, ref __result) &&
