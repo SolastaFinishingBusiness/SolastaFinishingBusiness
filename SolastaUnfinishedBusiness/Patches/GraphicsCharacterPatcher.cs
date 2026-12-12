@@ -104,9 +104,24 @@ public static class GraphicsCharacterPatcher
             var oldMethod = typeof(IGameLocationCharacterService).GetMethod(
                 nameof(IGameLocationCharacterService.PartyHasCharacter));
             var newMethod = typeof(EnableGhostEffect_Patch).GetMethod(nameof(PartyHasCharacterOrSpectral));
+            var allyGhost = typeof(IGraphicsCharacterFactoryService).GetProperty(
+                nameof(IGraphicsCharacterFactoryService.AllyGhostMaterial))!.GetGetMethod();
+            var enemyGhost = typeof(IGraphicsCharacterFactoryService).GetProperty(
+                nameof(IGraphicsCharacterFactoryService.EnemyGhostMaterial))!.GetGetMethod();
+            var ghostFor = typeof(EnableGhostEffect_Patch).GetMethod(nameof(SpectralGhostFor));
 
-            return instructions.ReplaceCall(oldMethod, 1, "GraphicsCharacter.EnableGhostEffect",
-                new CodeInstruction(OpCodes.Call, newMethod));
+            // the side's ghost material, as the game reads it (IL_0077 / IL_0080), goes through SpectralGhostFor
+            return instructions
+                .ReplaceCall(oldMethod, 1, "GraphicsCharacter.EnableGhostEffect",
+                    new CodeInstruction(OpCodes.Call, newMethod))
+                .ReplaceCall(allyGhost, 1, "GraphicsCharacter.EnableGhostEffect.AllyGhostMaterial",
+                    new CodeInstruction(OpCodes.Callvirt, allyGhost),
+                    new CodeInstruction(OpCodes.Ldarg_0),
+                    new CodeInstruction(OpCodes.Call, ghostFor))
+                .ReplaceCall(enemyGhost, 1, "GraphicsCharacter.EnableGhostEffect.EnemyGhostMaterial",
+                    new CodeInstruction(OpCodes.Callvirt, enemyGhost),
+                    new CodeInstruction(OpCodes.Ldarg_0),
+                    new CodeInstruction(OpCodes.Call, ghostFor));
         }
 
         // Same arguments as the interface call it replaces (the service is the call's target, so it comes first).
@@ -121,89 +136,50 @@ public static class GraphicsCharacterPatcher
         // The game's ghost fills a hidden model at a low opacity, which shows a whole hero but leaves a thin weapon
         // such as the Spiritual Weapon's hammer almost invisible. Spectral weapons get their own copy of the side's
         // ghost material (same shader, so the game's removal and highlight code, which compare shaders, treat it as the
-        // ghost) with a much stronger fill and a full outline. One copy per game material, kept for the launch.
+        // ghost) with a much stronger fill and a full outline. The copy is handed to the game in place of its own
+        // material, so it is appended, stored in ghostMaterial and compared on the next call like the game's: an
+        // unchanged weapon keeps the game's no-change shortcut. One copy per game material, kept for the launch.
         private const float SpectralGhostFillAlpha = 0.6f;
         private static readonly int FillAlphaId = Shader.PropertyToID("_FillAlpha");
         private static readonly int OutlineAlphaId = Shader.PropertyToID("_OutlineAlpha");
         private static readonly Dictionary<Material, Material> SpectralGhosts = new();
-        private static readonly List<Material> MaterialBuffer = [];
 
-        [UsedImplicitly]
-        public static void Postfix(GraphicsCharacter __instance)
+        public static Material SpectralGhostFor(Material source, GraphicsCharacter graphics)
         {
-            UseSpectralGhost(__instance);
-#if FB_DEVELOPMENT
-            AttachProbe(__instance);
-#endif
-        }
-
-        // After the game has appended its ghost material (its ghostMaterial field holds it while the ghost is on),
-        // swaps it for the spectral copy on every renderer and in that field. The next call of the game's method sees
-        // a field that differs from its own material, so it removes the copy (matched by shader) and appends its own
-        // again, and this swaps it once more; turning the ghost off removes the copy the same way.
-        private static void UseSpectralGhost(GraphicsCharacter graphics)
-        {
-            var source = graphics ? graphics.ghostMaterial : null;
-
-            if (!source || graphics.renderers == null || SpectralGhosts.ContainsValue(source))
+            if (!source || !graphics)
             {
-                return;
+                return source;
             }
 
             var character = GameLocationCharacter.GetFromActor(graphics.rulesetCharacter);
 
             if (character == null || !SpectralWeaponContext.IsSpectral(character))
             {
-                return;
+                return source;
             }
 
-            if (!SpectralGhosts.TryGetValue(source, out var spectral) || !spectral)
+            if (SpectralGhosts.TryGetValue(source, out var spectral) && spectral)
             {
-                spectral = new Material(source) { name = $"{source.name} (spectral weapon)" };
-
-                if (spectral.HasProperty(FillAlphaId))
-                {
-                    spectral.SetFloat(FillAlphaId, Mathf.Max(spectral.GetFloat(FillAlphaId), SpectralGhostFillAlpha));
-                }
-
-                if (spectral.HasProperty(OutlineAlphaId))
-                {
-                    spectral.SetFloat(OutlineAlphaId, 1f);
-                }
-
-                SpectralGhosts[source] = spectral;
+                return spectral;
             }
 
-            foreach (var renderer in graphics.renderers)
+            spectral = new Material(source) { name = $"{source.name} (spectral weapon)" };
+
+            // the shader fills with _FillAlpha or outlines with _OutlineAlpha by the surface's angle (_Step), both
+            // multiplied by _Color's alpha
+            if (spectral.HasProperty(FillAlphaId))
             {
-                if (!renderer)
-                {
-                    continue;
-                }
-
-                MaterialBuffer.Clear();
-                renderer.GetSharedMaterials(MaterialBuffer);
-
-                var changed = false;
-
-                for (var i = 0; i < MaterialBuffer.Count; i++)
-                {
-                    if (MaterialBuffer[i] != source)
-                    {
-                        continue;
-                    }
-
-                    MaterialBuffer[i] = spectral;
-                    changed = true;
-                }
-
-                if (changed)
-                {
-                    renderer.sharedMaterials = MaterialBuffer.ToArray();
-                }
+                spectral.SetFloat(FillAlphaId, Mathf.Max(spectral.GetFloat(FillAlphaId), SpectralGhostFillAlpha));
             }
 
-            graphics.ghostMaterial = spectral;
+            if (spectral.HasProperty(OutlineAlphaId))
+            {
+                spectral.SetFloat(OutlineAlphaId, 1f);
+            }
+
+            SpectralGhosts[source] = spectral;
+
+            return spectral;
         }
 
 #if FB_DEVELOPMENT
@@ -260,7 +236,8 @@ public static class GraphicsCharacterPatcher
         // removed the ghost. A pooled model bound to another character gets its probe rebound or released.
         private static SpectralGhostProbe _heroProbe;
 
-        private static void AttachProbe(GraphicsCharacter __instance)
+        [UsedImplicitly]
+        public static void Postfix(GraphicsCharacter __instance)
         {
             if (!__instance || __instance.renderers == null)
             {
