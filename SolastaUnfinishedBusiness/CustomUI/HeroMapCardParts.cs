@@ -438,7 +438,9 @@ internal sealed class HeroMapCardStatsLines : MonoBehaviour
             // activated before the text is set, as the distance label is, so nothing the label does on enabling
             // replaces the text
             _lines.gameObject.SetActive(true);
-            _lines.text = Text.ToString().TrimEnd();
+            // a blank line first, in the label's own line height, so the statistics read as a block of their own
+            // below the relationship and distance lines
+            _lines.text = "<br>" + Text.ToString().TrimEnd();
         }
         else
         {

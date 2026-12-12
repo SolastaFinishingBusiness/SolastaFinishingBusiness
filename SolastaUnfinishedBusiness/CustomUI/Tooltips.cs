@@ -15,9 +15,7 @@ namespace SolastaUnfinishedBusiness.CustomUI;
 
 internal static class Tooltips
 {
-    private const string DistanceTextName = "DistanceTextObject";
-
-    // the empty line a creature's description header ends with in battle, which the distance label is drawn over
+    // the empty line a creature's description header ends with in battle, replaced by the distance line
     private const string DistanceLine = "<br><br>";
 
     /// <summary>
@@ -155,8 +153,8 @@ internal static class Tooltips
         }
     }
 
-    // In battle, with the distance setting on, a creature's description header ends with an empty line, which the
-    // distance label of each description part (BindDistanceLabel) is drawn over.
+    // In battle, with the distance setting on, a creature's description header ends with an empty line, which each
+    // description part (BindDistanceLabel) replaces with its own distance line.
     internal static void AddDistanceToTooltip(EntityDescription entityDescription)
     {
         if (DistanceShown())
@@ -172,93 +170,50 @@ internal static class Tooltips
     }
 
     /// <summary>
-    ///     Called after TooltipFeatureCharacterDescription.Bind. Each description part (the game's tooltip and every
-    ///     copy the lasting area column makes) has its own distance label, made under its own header label and
-    ///     showing the distance to the creature that part shows (the tooltip's Context), so a label is never left on
-    ///     a panel that shows another creature or none.
+    ///     Called after TooltipFeatureCharacterDescription.Bind, for every description part (the creature card, the
+    ///     hero tooltip and hero card, and any other tooltip with that part). The game's Bind sets the header label
+    ///     from the creature's shared description, whose header ends with an empty line in battle
+    ///     (<see cref="AddDistanceToTooltip" />). That empty line is replaced in this part's own label with the
+    ///     distance to the creature the part shows (the tooltip's Context), measured from the player's acting or next
+    ///     character, so each part shows its own creature's distance. The line is part of the header text: it has
+    ///     the header's font, size, colour and case, wraps within the part's width like the rest of the header, and
+    ///     the part's layout grows with it. Without a distance to show, the empty line is removed.
     /// </summary>
     internal static void BindDistanceLabel(TooltipFeatureCharacterDescription feature, ITooltip tooltip)
     {
         var header = feature.headerLabel ? feature.headerLabel.TMP_Text as TextMeshProUGUI : null;
 
-        if (!header)
+        if (!header || !header.text.EndsWith(DistanceLine))
         {
             return;
         }
 
-        var label = header.transform.Find(DistanceTextName);
-
-        // the label is drawn over the header's empty last line; a description made outside battle or with the
-        // setting off has none (the game keeps a creature's description until it changes), so then no label
-        if (!DistanceShown() ||
-            tooltip?.Context is not GameLocationCharacter target ||
-            target.Description?.Header == null ||
-            !target.Description.Header.EndsWith(DistanceLine) ||
-            ServiceRepository.GetService<IGameLocationBattleService>() is not { } battleService)
-        {
-            if (label)
-            {
-                label.gameObject.SetActive(false);
-            }
-
-            return;
-        }
-
+        var text = header.text.Substring(0, header.text.Length - DistanceLine.Length);
         GameLocationCharacter characterToMeasureFrom = null;
-        var distance = GetDistanceFromCharacter(target, ref characterToMeasureFrom, battleService);
 
-        if (characterToMeasureFrom is null)
+        // a description made outside battle or with the setting off has no empty line (the game keeps a creature's
+        // description until it changes, so a stale one can still have it); the creature measured from being the one
+        // hovered shows no distance either
+        if (DistanceShown() &&
+            tooltip?.Context is GameLocationCharacter target &&
+            ServiceRepository.GetService<IGameLocationBattleService>() is { } battleService)
         {
-            if (label)
-            {
-                label.gameObject.SetActive(false);
-            }
+            var distance = GetDistanceFromCharacter(target, ref characterToMeasureFrom, battleService);
 
-            return;
+            if (characterToMeasureFrom != null && characterToMeasureFrom != target)
+            {
+                // the whole name: the line wraps onto further lines instead of being cut short
+                text += "<br>" + Gui.Format("UI/&DistanceFormat", Gui.FormatDistance(distance))
+                               + $" {Gui.Localize("UI/&From")} " + characterToMeasureFrom.Name;
+                header.enableWordWrapping = true;
+            }
         }
 
-        // the creature measured from is the one hovered: no distance line, and the header label (set from the
-        // shared description on every Bind) loses the empty line kept for it, so no gap is left
-        if (characterToMeasureFrom == target)
-        {
-            if (label)
-            {
-                label.gameObject.SetActive(false);
-            }
+        header.text = text;
 
-            if (header.text.EndsWith(DistanceLine))
-            {
-                header.text = header.text.Substring(0, header.text.Length - DistanceLine.Length);
-
-                // Bind ends with this rebuild (IL_037d-0383), before this postfix runs, and the panel reads the
-                // part's height straight after Bind to place the parts below it
-                LayoutRebuilder.ForceRebuildLayoutImmediate(feature.RectTransform);
-            }
-
-            return;
-        }
-
-        if (!label)
-        {
-            // a copy of the header's text component, one line below the header's top, under the header itself so
-            // it moves, shows and hides with its own part
-            var copy = Object.Instantiate(header.gameObject, header.transform, false);
-
-            foreach (Transform child in copy.transform)
-            {
-                Object.Destroy(child.gameObject);
-            }
-
-            copy.name = DistanceTextName;
-            copy.transform.localPosition = new Vector3(0, -10, 0);
-            label = copy.transform;
-        }
-
-        label.gameObject.SetActive(true);
-        label.GetComponent<TextMeshProUGUI>().text =
-            Gui.Format("UI/&DistanceFormat", Gui.FormatDistance(distance))
-            + $" {Gui.Localize("UI/&From")} "
-            + GetReducedName(characterToMeasureFrom.Name);
+        // Bind ends with this rebuild (IL_037d-0383), before this postfix runs, and the panel reads the part's
+        // height straight after Bind to place the parts below it
+        LayoutRebuilder.ForceRebuildLayoutImmediate(feature.RectTransform);
     }
 
     private static int GetDistanceFromCharacter(
@@ -294,13 +249,6 @@ internal static class Tooltips
             && character.lastInitiative < actingCharacter.lastInitiative) ?? initiativeSortedContenders.Find(
             character =>
                 character.controllerId == activePlayerController.controllerId);
-    }
-
-    private static string GetReducedName(string characterName)
-    {
-        return characterName.Length >= 12
-            ? characterName.Substring(0, 9) + "..."
-            : characterName;
     }
 
     internal static void ModifyWidth<TMod, TParent>(TParent parent)
