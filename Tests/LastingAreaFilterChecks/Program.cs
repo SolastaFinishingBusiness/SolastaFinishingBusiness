@@ -249,6 +249,67 @@ Check("lanes, full edge: a thirteenth leaves out only the full edge",
 Check("lanes, full edge: an edge left out takes no lane, so the next outline gets the next lane on its other edge",
     whole[13] == LastingAreaLayoutRules.PerEdge && perEdge[13].Count == 1 && perEdge[13]["y"] == 1);
 
+// edge lines of an outline drawn edge by edge; sides: 0 +X, 1 -X, 2 +Z, 3 -Z
+bool Near((float fromX, float fromZ, float toX, float toZ) line, float fromX, float fromZ, float toX, float toZ) =>
+    Math.Abs(line.fromX - fromX) < 0.001f && Math.Abs(line.fromZ - fromZ) < 0.001f &&
+    Math.Abs(line.toX - toX) < 0.001f && Math.Abs(line.toZ - toZ) < 0.001f;
+
+Func<int, int, bool> Area(params (int x, int z)[] cells) => (x, z) => Array.IndexOf(cells, (x, z)) >= 0;
+
+Func<int, int, int, float?> Insets(params (int x, int z, int side, float inset)[] edges) =>
+    (x, z, side) =>
+    {
+        foreach (var edge in edges)
+        {
+            if (edge.x == x && edge.z == z && edge.side == side)
+            {
+                return edge.inset;
+            }
+        }
+
+        return null;
+    };
+
+// a single cell, its +X and +Z sides in the same lane (inset 0.22): both stop at the crossing (0.78, 0.78), as the
+// game's corner 0.5 + (0.5 - 0.22) on both axes
+var single = Area((0, 0));
+var sameLane = Insets((0, 0, 0, 0.22f), (0, 0, 2, 0.22f));
+
+Check("edge line, convex corner: the +X side runs from (0.78, 0.22) to (0.78, 0.78)",
+    Near(LastingAreaLayoutRules.EdgeLine(0, 0, 0, 0.22f, single, sameLane), 0.78f, 0.22f, 0.78f, 0.78f));
+Check("edge line, convex corner: the +Z side runs from (0.22, 0.78) to (0.78, 0.78)",
+    Near(LastingAreaLayoutRules.EdgeLine(0, 0, 2, 0.22f, single, sameLane), 0.22f, 0.78f, 0.78f, 0.78f));
+
+// a 3 x 3 ring around a hole at (1, 1): the side of (0, 1) facing the hole and the side of (1, 2) facing it meet at
+// the hole's corner, past the cell boundary by the inset: (0.78, 2.22)
+var ring = Area((0, 0), (1, 0), (2, 0), (0, 1), (2, 1), (0, 2), (1, 2), (2, 2));
+var hole = Insets((0, 1, 0, 0.22f), (1, 2, 3, 0.22f), (1, 0, 2, 0.22f), (2, 1, 1, 0.22f));
+
+Check("edge line, hole corner: the hole side of (0, 1) runs from (0.78, 0.78) to (0.78, 2.22)",
+    Near(LastingAreaLayoutRules.EdgeLine(0, 1, 0, 0.22f, ring, hole), 0.78f, 0.78f, 0.78f, 2.22f));
+Check("edge line, hole corner: the hole side of (1, 2) runs from (2.22, 2.22) to (0.78, 2.22)",
+    Near(LastingAreaLayoutRules.EdgeLine(1, 2, 3, 0.22f, ring, hole), 2.22f, 2.22f, 0.78f, 2.22f));
+
+// a straight run: two cells side by side, the +Z sides continue into each other at the cell boundary x = 1
+var pair = Area((0, 0), (1, 0));
+var run = Insets((0, 0, 2, 0.04f), (1, 0, 2, 0.04f), (0, 0, 1, 0.04f), (1, 0, 0, 0.04f));
+
+Check("edge line, straight run: the +Z side of (0, 0) ends at the cell boundary",
+    Near(LastingAreaLayoutRules.EdgeLine(0, 0, 2, 0.04f, pair, run), 0.04f, 0.96f, 1f, 0.96f));
+
+// mixed lanes at a convex corner: the +X side at inset 0.04 and the +Z side at 0.22 meet where their lines cross,
+// (0.96, 0.78); their other ends have no listed edge, so they use their own insets
+var mixed = Insets((0, 0, 0, 0.04f), (0, 0, 2, 0.22f));
+
+Check("edge line, mixed lanes: the +X side ends on the +Z side's line",
+    Near(LastingAreaLayoutRules.EdgeLine(0, 0, 0, 0.04f, single, mixed), 0.96f, 0.04f, 0.96f, 0.78f));
+Check("edge line, mixed lanes: the +Z side ends on the +X side's line",
+    Near(LastingAreaLayoutRules.EdgeLine(0, 0, 2, 0.22f, single, mixed), 0.22f, 0.78f, 0.96f, 0.78f));
+
+// an adjoining edge left out (no inset): this edge's own inset is used
+Check("edge line, adjoining edge left out: the end uses this edge's inset",
+    Near(LastingAreaLayoutRules.EdgeLine(0, 0, 0, 0.22f, single, Insets()), 0.78f, 0.22f, 0.78f, 0.78f));
+
 Console.WriteLine(failures == 0 ? "all checks passed" : $"{failures} check(s) failed");
 
 return failures == 0 ? 0 : 1;

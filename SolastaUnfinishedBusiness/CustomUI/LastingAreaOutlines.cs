@@ -307,6 +307,12 @@ internal static class LastingAreaOutlines
         return 0;
     }
 
+    // how far inside the cell edges a lane's line runs; the patterns repeat the same insets
+    private static float LaneInset(int lane)
+    {
+        return FirstLaneInset + (lane % LaneCount * LaneStep);
+    }
+
     // A pooled renderer set up for one line of an outline: its layer, material, width and colour.
     private static LineRenderer TakeLine(Material material, float width, Color color)
     {
@@ -401,7 +407,8 @@ internal static class LastingAreaOutlines
     // One column position's outline: the loops of one area, one renderer per loop.
     private sealed class Outline
     {
-        // the four X/Z neighbours, in the order an edge's side is numbered
+        // the four X/Z neighbours, in the order an edge's side is numbered (LastingAreaLayoutRules.EdgeSides has
+        // the same order, as EdgeLine reads side numbers from the edges worked out here)
         private static readonly int3[] Sides = [new(1, 0, 0), new(-1, 0, 0), new(0, 0, 1), new(0, 0, -1)];
 
         // The outline's edges: each cell side whose neighbour at the same height is not one of its cells. The line
@@ -487,10 +494,7 @@ internal static class LastingAreaOutlines
             {
                 if (edgeLanes != null)
                 {
-                    foreach (var pair in edgeLanes)
-                    {
-                        DrawEdge(pair.Key.cell, pair.Key.side, pair.Value, color);
-                    }
+                    DrawEdges(CellsFor(hit), edgeLanes, color);
                 }
             }
             else
@@ -520,8 +524,7 @@ internal static class LastingAreaOutlines
 
             var pattern = lane / LaneCount;
 
-            CursorDefinitions.GetBoundingLimits(cells, HeightOffset,
-                FirstLaneInset + (lane % LaneCount * LaneStep), ref _loops);
+            CursorDefinitions.GetBoundingLimits(cells, HeightOffset, LaneInset(lane), ref _loops);
 
             foreach (var loop in _loops)
             {
@@ -556,36 +559,55 @@ internal static class LastingAreaOutlines
             }
         }
 
-        // One edge in its own lane, for an outline drawn edge by edge: a line just inside the cell's side, at the
-        // lane's inset, over the side's whole length. The point is placed as the game's contour routine places its
-        // corners (GenerateGroupContour: the cell's position plus (0.5, heightOffset, 0.5), plus (0.5 - inset)
-        // towards the corner), so the line lies on the same lane as a whole outline's would. Neighbouring edges
-        // in other lanes don't meet at the corners; that is the price of keeping every edge that has room visible.
-        private void DrawEdge(int3 cell, int side, int lane, Color color)
+        // An outline drawn edge by edge: each drawn edge is a line in its own lane, just inside the cell's side, its
+        // ends worked out by LastingAreaLayoutRules.EdgeLine from the adjoining edges, so edges meet at corners
+        // (at the crossing of their inset lines) and run on at the cell boundary along straight runs. The cells and
+        // the lanes are looked up at the edge's own height: cells at other heights are never X/Z neighbours.
+        private void DrawEdges(
+            ICollection<int3> cells,
+            Dictionary<(int3 cell, int side), int> edgeLanes,
+            Color color)
         {
-            var inset = FirstLaneInset + (lane % LaneCount * LaneStep);
-            var outward = Sides[side];
-            var normal = new Vector3(outward.x, 0f, outward.z);
-            var along = new Vector3(outward.z, 0f, outward.x);
-            var middle = new Vector3(cell.x + 0.5f, cell.y + HeightOffset, cell.z + 0.5f) + (normal * (0.5f - inset));
-            var from = middle - (along * 0.5f);
-            var to = middle + (along * 0.5f);
-            var pattern = lane / LaneCount;
+            var y = 0;
 
-            if (pattern > 0)
+            bool InArea(int x, int z)
             {
-                AddDashes(from, to, pattern == 1 ? 0f : DashLength, color);
-
-                return;
+                return cells.Contains(new int3(x, y, z));
             }
 
-            var line = TakeLine(_material, LineWidth, color);
+            float? InsetOf(int x, int z, int side)
+            {
+                return edgeLanes.TryGetValue((new int3(x, y, z), side), out var lane) ? LaneInset(lane) : null;
+            }
 
-            line.positionCount = 2;
-            line.SetPosition(0, from);
-            line.SetPosition(1, to);
-            line.enabled = true;
-            _lines.Add(line);
+            foreach (var pair in edgeLanes)
+            {
+                var (cell, side) = pair.Key;
+                var lane = pair.Value;
+
+                y = cell.y;
+
+                var (fromX, fromZ, toX, toZ) =
+                    LastingAreaLayoutRules.EdgeLine(cell.x, cell.z, side, LaneInset(lane), InArea, InsetOf);
+                var from = new Vector3(fromX, cell.y + HeightOffset, fromZ);
+                var to = new Vector3(toX, cell.y + HeightOffset, toZ);
+                var pattern = lane / LaneCount;
+
+                if (pattern > 0)
+                {
+                    AddDashes(from, to, pattern == 1 ? 0f : DashLength, color);
+
+                    continue;
+                }
+
+                var line = TakeLine(_material, LineWidth, color);
+
+                line.positionCount = 2;
+                line.SetPosition(0, from);
+                line.SetPosition(1, to);
+                line.enabled = true;
+                _lines.Add(line);
+            }
         }
 
         // Draws the dashes of one contour segment, one short line each. The dashes are placed by world position

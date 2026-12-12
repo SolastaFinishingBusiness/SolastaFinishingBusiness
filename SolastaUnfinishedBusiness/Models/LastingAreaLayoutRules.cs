@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace SolastaUnfinishedBusiness.Models;
@@ -6,8 +7,8 @@ namespace SolastaUnfinishedBusiness.Models;
 ///     The decisions of the lasting area column's layout (CustomUI/LastingAreaStack) and of the map outlines
 ///     (CustomUI/LastingAreaOutlines) that need no game object: the least height a scrolling column needs, which
 ///     stretch of the screen it takes when it can't stand beside the game's tooltip panel, and the lanes of outlines
-///     that share edges. Kept apart so the headless checks (Tests/LastingAreaFilterChecks) can run them
-///     without the game.
+///     that share edges, and where a line drawn for one edge on its own starts and ends. Kept apart so the headless
+///     checks (Tests/LastingAreaFilterChecks) can run them without the game.
 /// </summary>
 internal static class LastingAreaLayoutRules
 {
@@ -112,6 +113,92 @@ internal static class LastingAreaLayoutRules
             whole.Add(PerEdge);
             perEdge.Add(lanes);
         }
+    }
+
+    /// <summary>
+    ///     The X/Z steps to a cell's four neighbours, in the order an edge's side is numbered (the same order as the
+    ///     outlines' own side table).
+    /// </summary>
+    internal static readonly (int x, int z)[] EdgeSides = [(1, 0), (-1, 0), (0, 1), (0, -1)];
+
+    /// <summary>
+    ///     The line drawn for one edge of an outline drawn edge by edge, in world X/Z: a line just inside the cell's
+    ///     side at <paramref name="inset" />, placed as the game's contour routine places its points
+    ///     (CursorDefinitions.GenerateGroupContour: a corner is the cell's position plus 0.5 on X and Z, plus
+    ///     0.5 - inset towards the corner on both axes). Each end stops where the boundary edge that adjoins it at
+    ///     that corner has its line:
+    ///     <list type="bullet">
+    ///         <item>
+    ///             a convex corner (the next cell along the side isn't in the area): the cell's own side at that end
+    ///             adjoins, and the line ends on that side's inset line, 0.5 - its inset past the side's middle;
+    ///         </item>
+    ///         <item>
+    ///             a straight continuation (the next cell is in the area and the cell beyond it outwards isn't): the
+    ///             next cell's same side adjoins, and the line ends at the cell boundary, 0.5 past the middle;
+    ///         </item>
+    ///         <item>
+    ///             a concave corner (the cell diagonally outwards along the side is in the area, as at a hole's
+    ///             corner): that cell's side facing back adjoins, and the line ends on its inset line, 0.5 + its inset
+    ///             past the middle.
+    ///         </item>
+    ///     </list>
+    ///     The adjoining edge's inset comes from <paramref name="insetOf" />; an edge it has no inset for (one left
+    ///     out) counts as having this edge's inset. So two edges at a corner always meet at the crossing of their
+    ///     inset lines, in the same lane (where this matches the game's corner) or in different lanes; along a
+    ///     straight run in different lanes the lines step sideways at the cell boundary.
+    /// </summary>
+    /// <param name="x">the cell's X</param>
+    /// <param name="z">the cell's Z</param>
+    /// <param name="side">the side's index in <see cref="EdgeSides" /></param>
+    /// <param name="inset">this edge's inset</param>
+    /// <param name="inArea">whether the cell at X, Z (at this edge's height) is one of the outline's cells</param>
+    /// <param name="insetOf">
+    ///     the inset of the edge of the cell at X, Z on the given side, or null when that edge isn't drawn
+    /// </param>
+    internal static (float fromX, float fromZ, float toX, float toZ) EdgeLine(
+        int x,
+        int z,
+        int side,
+        float inset,
+        Func<int, int, bool> inArea,
+        Func<int, int, int, float?> insetOf)
+    {
+        var (outX, outZ) = EdgeSides[side];
+        // the direction the line runs in: the outward step turned a quarter (X and Z swapped)
+        var alongX = outZ;
+        var alongZ = outX;
+        var middleX = x + 0.5f + (outX * (0.5f - inset));
+        var middleZ = z + 0.5f + (outZ * (0.5f - inset));
+        var back = EndOffset(-1);
+        var ahead = EndOffset(1);
+
+        return (middleX - (alongX * back), middleZ - (alongZ * back), middleX + (alongX * ahead),
+            middleZ + (alongZ * ahead));
+
+        // how far from the middle, along the line, the end in direction sign stops
+        float EndOffset(int sign)
+        {
+            var stepX = sign * alongX;
+            var stepZ = sign * alongZ;
+
+            if (!inArea(x + stepX, z + stepZ))
+            {
+                return 0.5f - (insetOf(x, z, SideOf(stepX, stepZ)) ?? inset);
+            }
+
+            if (inArea(x + stepX + outX, z + stepZ + outZ))
+            {
+                return 0.5f + (insetOf(x + stepX + outX, z + stepZ + outZ, SideOf(-stepX, -stepZ)) ?? inset);
+            }
+
+            return 0.5f;
+        }
+    }
+
+    // the index in EdgeSides of a one-cell X/Z step
+    private static int SideOf(int stepX, int stepZ)
+    {
+        return Array.IndexOf(EdgeSides, (stepX, stepZ));
     }
 
     // the lowest lane whose bit isn't set, or maxLanes when all are
