@@ -135,9 +135,10 @@ internal static class LastingAreaLayoutRules
     ///         <item>
     ///             a checkerboard corner (the next cell along the side is empty and the cell diagonally outwards is
     ///             in the area) whose outward cell is a hole of the cell's group
-    ///             (<see cref="EdgeShape.IsHoleBeside" />): the edge belongs to that hole's contour, which the game traces around the empty cells (an enclosed
-    ///             empty group, with a negated inset), so it turns around the outward cell instead: the diagonal
-    ///             cell's side facing back adjoins, as at a concave corner below. Where the outward cell is outside
+    ///             (<see cref="EdgeShape.IsHoleBeside" />): the edge belongs to that hole's contour, which the game
+    ///             traces around the empty cells (an enclosed empty group, with a negated inset), so it turns around
+    ///             the outward cell instead: the diagonal cell's side facing back adjoins, as at a concave corner
+    ///             below. Where the outward cell is outside
     ///             the group, the edge is on the group's own contour, which turns around the cell: a convex corner;
     ///         </item>
     ///         <item>
