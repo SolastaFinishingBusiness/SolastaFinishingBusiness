@@ -169,7 +169,7 @@ public static class GraphicsCharacterPatcher
 
         // Development builds only: makes sure every spectral weapon's model, and one party member's model for
         // comparison, carries a SpectralGhostProbe bound to its current character, after the game has applied or
-        // removed the ghost. A pooled model that is bound to another character gets its probe rebound.
+        // removed the ghost. A pooled model bound to another character gets its probe rebound or released.
         private static SpectralGhostProbe _heroProbe;
 
         [UsedImplicitly]
@@ -181,20 +181,16 @@ public static class GraphicsCharacterPatcher
             }
 
             var character = GameLocationCharacter.GetFromActor(__instance.rulesetCharacter);
-
-            if (character == null)
-            {
-                return;
-            }
-
-            var spectral = SpectralWeaponContext.IsSpectral(character);
+            var spectral = character != null && SpectralWeaponContext.IsSpectral(character);
             var service = ServiceRepository.GetService<IGameLocationCharacterService>();
-            var partyMember = !spectral && service != null && service.PartyHasCharacter(character, false, false);
+            var partyMember = character != null && !spectral && service != null &&
+                              service.PartyHasCharacter(character, false, false);
             var probe = __instance.GetComponent<SpectralGhostProbe>();
 
-            // A pooled model can be bound to another character: its probe is kept only while the model still shows a
-            // watched character (a spectral weapon, or the comparison party member), and the comparison slot is freed
-            // when its model now shows anything else.
+            // A pooled model can be bound to another character (or to an actor with no location character). Its
+            // probe stays bound only while the model still shows a watched character: a spectral weapon, or the
+            // comparison party member. Otherwise the probe is released (idle, logging nothing) rather than destroyed,
+            // so a later bind in the same frame can reuse it, and the comparison slot is freed.
             if (probe)
             {
                 if (spectral || (probe == _heroProbe && partyMember))
@@ -214,16 +210,21 @@ public static class GraphicsCharacterPatcher
                     _heroProbe = null;
                 }
 
-                Object.Destroy(probe);
+                probe.Release();
             }
 
-            // a destroyed comparison probe compares equal to null, so another party member can take its place
+            // a comparison probe destroyed with its model compares equal to null, so another party member can take
+            // its place
             if (!spectral && (!partyMember || _heroProbe))
             {
                 return;
             }
 
-            probe = __instance.gameObject.AddComponent<SpectralGhostProbe>();
+            if (!probe)
+            {
+                probe = __instance.gameObject.AddComponent<SpectralGhostProbe>();
+            }
+
             probe.Setup(__instance, character, spectral);
 
             if (!spectral)
@@ -315,6 +316,15 @@ public static class GraphicsCharacterPatcher
             _spectral = spectral;
         }
 
+        // Unbinds the probe from its character: with no character, Update and the lifecycle callbacks log nothing,
+        // so a model that now shows an unwatched character reports no samples or switches under the old name.
+        internal void Release()
+        {
+            _character = null;
+            _lastSignature = 0;
+            _lastVisibility = -1;
+        }
+
         private bool TakeLine()
         {
             if (_spectral)
@@ -358,6 +368,7 @@ public static class GraphicsCharacterPatcher
             LogLifecycle("switched off");
         }
 
+        // probes are only released, never destroyed on their own, so this runs when the model itself is destroyed
         private void OnDestroy()
         {
             LogLifecycle("destroyed");
