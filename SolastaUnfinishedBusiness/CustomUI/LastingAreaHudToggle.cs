@@ -20,8 +20,9 @@ internal static class LastingAreaHudToggle
 {
     private const string ObjectName = "FinishingBusinessAreaPanelsToggle";
 
-    // the gap between the Light button's right edge and the toggle, in the panel's units
-    private const float Gap = 4f;
+    // the weapon set row's own spacing (the HorizontalLayoutGroup on the main HUD's ConfigurationsTable), used when
+    // that layout group can't be found
+    private const float FallbackGap = 5f;
 
     private static Sprite _icon;
 
@@ -48,7 +49,7 @@ internal static class LastingAreaHudToggle
         rect.anchorMax = new Vector2(1f, 0f);
         rect.pivot = new Vector2(0f, 0f);
         rect.sizeDelta = sourceRect.sizeDelta;
-        rect.anchoredPosition = new Vector2(Gap, sourceRect.anchoredPosition.y);
+        rect.anchoredPosition = new Vector2(RowSpacing(panel), sourceRect.anchoredPosition.y);
 
         // a fresh click event: the copied one carries the prefab's persistent call to OnCastLightCb
         var button = copy.GetComponent<Button>();
@@ -65,6 +66,16 @@ internal static class LastingAreaHudToggle
         }
 
         copy.AddComponent<ToggleView>().Setup(copy, icon);
+    }
+
+    // The gap between the Light button and the toggle matches the gap between the row's weapon sets: the spacing of
+    // the ConfigurationsTable's layout group.
+    private static float RowSpacing(InventoryShortcutsPanel panel)
+    {
+        var table = panel.ConfigurationsTable;
+        var layout = table ? table.GetComponent<HorizontalLayoutGroup>() : null;
+
+        return layout ? layout.spacing : FallbackGap;
     }
 
     private static void Flip()
