@@ -133,13 +133,15 @@ public static class GraphicsCharacterPatcher
                    SpectralWeaponContext.IsSpectral(character);
         }
 
-        // The game's ghost fills a hidden model at a low opacity, which shows a whole hero but leaves a thin weapon
-        // such as the Spiritual Weapon's hammer almost invisible. Spectral weapons get their own copy of the side's
-        // ghost material (same shader, so the game's removal and highlight code, which compare shaders, treat it as the
-        // ghost) with a much stronger fill and a full outline. The copy is handed to the game in place of its own
+        // The game's ghost draws a hidden model at its fill (0.5) or outline (1) opacity times its colour's alpha
+        // (0.133 on the ally ghost), so a hidden part shows at about 7% fill: enough to make out a whole hero, but a
+        // thin weapon such as the Spiritual Weapon's hammer is almost invisible. Spectral weapons get their own copy
+        // of the side's ghost material (same shader, so the game's removal and highlight code, which compare shaders,
+        // treat it as the ghost) with the colour's alpha raised to 1, so the fill draws at 0.6 and the outline fully. The copy is handed to the game in place of its own
         // material, so it is appended, stored in ghostMaterial and compared on the next call like the game's: an
         // unchanged weapon keeps the game's no-change shortcut. One copy per game material, kept for the launch.
         private const float SpectralGhostFillAlpha = 0.6f;
+        private static readonly int ColorId = Shader.PropertyToID("_Color");
         private static readonly int FillAlphaId = Shader.PropertyToID("_FillAlpha");
         private static readonly int OutlineAlphaId = Shader.PropertyToID("_OutlineAlpha");
         private static readonly Dictionary<Material, Material> SpectralGhosts = new();
@@ -166,7 +168,15 @@ public static class GraphicsCharacterPatcher
             spectral = new Material(source) { name = $"{source.name} (spectral weapon)" };
 
             // the shader fills with _FillAlpha or outlines with _OutlineAlpha by the surface's angle (_Step), both
-            // multiplied by _Color's alpha
+            // multiplied by _Color's alpha; the side's colour itself is kept
+            if (spectral.HasProperty(ColorId))
+            {
+                var color = spectral.GetColor(ColorId);
+
+                color.a = 1f;
+                spectral.SetColor(ColorId, color);
+            }
+
             if (spectral.HasProperty(FillAlphaId))
             {
                 spectral.SetFloat(FillAlphaId, Mathf.Max(spectral.GetFloat(FillAlphaId), SpectralGhostFillAlpha));
