@@ -39,8 +39,8 @@ internal static class LastingAreaFilterRules
     ///             EffectFormId of a filter valid for the target (IL_0226-0254);
     ///         </item>
     ///         <item>
-    ///             a condition form with ApplyToSelf or ForceOnSelf lands on the caster, not on the creature in the
-    ///             area, so it counts only when the creature is the caster.
+    ///             a form marked self-only (a condition, temporary hit points or a light with ApplyToSelf) lands on
+    ///             the caster, not on the creature in the area, so it counts only when the creature is the caster.
     ///         </item>
     ///     </list>
     ///     An effect with no forms, or Filtered with no filters, can't be judged this way and counts (the area stays
