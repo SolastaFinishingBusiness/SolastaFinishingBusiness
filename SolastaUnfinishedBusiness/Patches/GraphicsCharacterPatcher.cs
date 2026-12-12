@@ -449,6 +449,23 @@ public static class GraphicsCharacterPatcher
                       $"{gameObject.GetInstanceID()} {what}");
         }
 
+        // a material's name, shader and queue, and for a ghost material the values that set how strongly it draws
+        // (its fill and outline opacities, both multiplied by _Color's alpha)
+        private static string Describe(Material material)
+        {
+            var text = $"{material.name} ({(material.shader ? material.shader.name : "none")}@{material.renderQueue})";
+
+            if (material.HasProperty("_FillAlpha"))
+            {
+                text += $" fill {material.GetFloat("_FillAlpha"):0.###} outline " +
+                        $"{(material.HasProperty("_OutlineAlpha") ? material.GetFloat("_OutlineAlpha") : -1f):0.###}" +
+                        $" step {(material.HasProperty("_Step") ? material.GetFloat("_Step") : -1f):0.###}" +
+                        $" color {(material.HasProperty("_Color") ? material.GetColor("_Color") : Color.clear)}";
+            }
+
+            return text;
+        }
+
         private bool CanTakeGhost(Renderer renderer)
         {
             var material = renderer.sharedMaterial;
@@ -546,9 +563,7 @@ public static class GraphicsCharacterPatcher
 
                 foreach (var material in Materials)
                 {
-                    slots.Add(material
-                        ? $"{(material.shader ? material.shader.name : "none")}@{material.renderQueue}"
-                        : "null");
+                    slots.Add(material ? Describe(material) : "null");
                 }
 
                 parts.Add($"{renderer.name} on {renderer.enabled} active {renderer.gameObject.activeInHierarchy} " +
