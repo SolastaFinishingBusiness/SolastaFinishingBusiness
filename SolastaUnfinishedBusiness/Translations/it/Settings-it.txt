@@ -377,6 +377,7 @@ ModUi/&EnableSpeechVoiceHelp=• Seleziona una voce e una velocità di narrazion
 ModUi/&EnableStackableArtItems=Abilita l'impilamento di <color=#D89555>Oggetti artistici</color> <i><color=#F0DAA0>[non può essere diviso mentre questa impostazione è disabilitata]</color></i>
 ModUi/&EnableStackableAxesAndDaggers=Abilita l'accumulo di <color=#D89555>Pugnali</color> e <color=#D89555>Asce a mano</color> <i><color=#F0DAA0>[non può essere diviso mentre questa impostazione è disabilitata]</color></i>
 ModUi/&EnableStatsOnHeroTooltip=Visualizza le statistiche nel tooltip dell'eroe <i><color=#F0DAA0>[ad esempio: colpi critici, fallimenti critici, ecc.]</color></i>
+ModUi/&EnableHeroCardOnMapHover=Mostra una scheda in stile creatura passando il cursore su un eroe del gruppo sulla mappa <i><color=#F0DAA0>[ritratto, taglia e tipo; con Alt: classe armatura, punti ferita, movimento e le statistiche sopra]</color></i>
 ModUi/&EnableSumD20OnAlternateVotingSystem=<i>+ Inoltre ogni eroe aggiunge un tiro di D20 al peso per un po' di casualità <color=#F0DAA0>[peso della scelta = voti * modificatore del Carisma dell'eroe + tiro di D20]</color></i>
 ModUi/&EnableSurprisedToEnforceDisadvantage=Abilita la condizione <color=#D89555>Sorpreso</color> per imporre lo svantaggio dell'iniziativa invece di saltare un round
 ModUi/&EnableTeleportToRemoveRestrained=Abilita <color=#D89555>Teletrasporto</color> per rimuovere tutte le condizioni <color=#D89555>limitate</color> dal bersaglio

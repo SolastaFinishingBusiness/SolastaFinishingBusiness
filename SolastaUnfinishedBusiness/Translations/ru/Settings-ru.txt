@@ -377,6 +377,7 @@ ModUi/&EnableSpeechVoiceHelp=• Выберите голос и скорость
 ModUi/&EnableStackableArtItems=Включить возможность стакать <color=#D89555>Художественные предметы</color> <i><color=#F0DAA0>[нельзя разделить, пока эта настройка отключена]</color></i>
 ModUi/&EnableStackableAxesAndDaggers=Включить возможность стакать <color=#D89555>Кинжалы</color> и <color=#D89555>Топорики</color> <i><color=#F0DAA0>[нельзя разделить, пока эта настройка отключена]</color></i>
 ModUi/&EnableStatsOnHeroTooltip=Отображать статистику на всплывающей подсказке о герое <i><color=#F0DAA0>[например: критические удары, критические промахи и т.д.]</color></i>
+ModUi/&EnableHeroCardOnMapHover=Показывать карточку в стиле существ при наведении на героя отряда на карте <i><color=#F0DAA0>[портрет, размер и тип; с Alt: класс доспеха, хиты, скорость и статистика выше]</color></i>
 ModUi/&EnableSumD20OnAlternateVotingSystem=<i>+ Также каждый герой добавляет к весомости результат броска D20 для привнесения элемента случайности <color=#F0DAA0>[весомость выбора = голоса * модификатор Харизмы героя + бросок D20]</color></i>
 ModUi/&EnableSurprisedToEnforceDisadvantage=Включить изменения для состояния <color=#D89555>Застигнут врасплох</color>: бросок инициативы совершается с помехой вместо пропуска раунда
 ModUi/&EnableTeleportToRemoveRestrained=Включить возможность <color=#D89555>Телепортации</color> снимать все состояния <color=#D89555>задержки</color> с цели

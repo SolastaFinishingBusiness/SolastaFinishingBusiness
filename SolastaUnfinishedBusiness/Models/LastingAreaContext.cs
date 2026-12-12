@@ -124,6 +124,8 @@ internal static class LastingAreaContext
         if (ServiceRepository.GetService<IGuiService>() is GuiManager gui)
         {
             LastingAreaStack.Load(gui);
+            // the hero card on the map registers its tooltip class at the same moment, when the GUI is up
+            HeroMapCard.Load(gui);
         }
 
 #if FB_DEVELOPMENT

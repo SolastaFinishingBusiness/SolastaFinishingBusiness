@@ -377,6 +377,7 @@ ModUi/&EnableSpeechVoiceHelp=• 音声とナレーションの速度を選択�
 ModUi/&EnableStackableArtItems=スタッキングを有効にする <color=#D89555>アートアイテム</color> <i><color=#F0DAA0>[この設定が無効になっていると分割できません]</color></i>
 ModUi/&EnableStackableAxesAndDaggers=<color=#D89555>ダガー</color>と<color=#D89555>ハンドアックス</color>のスタックを有効にする <i><color=#F0DAA0>[この設定が無効になっている間は分割できません]</color></i>
 ModUi/&EnableStatsOnHeroTooltip=ヒーローのツールチップに統計情報を表示します <i><color=#F0DAA0>[例: クリティカルヒット、クリティカル失敗など]</color></i>
+ModUi/&EnableHeroCardOnMapHover=マップ上でパーティーのヒーローにカーソルを合わせると、クリーチャー風のカードを表示します <i><color=#F0DAA0>[肖像、サイズと種別。Alt押下時：アーマークラス、ヒットポイント、移動力、上記の統計情報]</color></i>
 ModUi/&EnableSumD20OnAlternateVotingSystem=<i>+ また、各ヒーローはランダム性を高めるために D20 ロールを重みに追加します <color=#F0DAA0>[選択重み = 投票数 * ヒーローのカリスマ修正値 + D20 ロール]</color></i>
 ModUi/&EnableSurprisedToEnforceDisadvantage=<color=#D89555>驚き</color>状態を有効にして、ラウンドをスキップする代わりにイニシアチブの不利を強制します。
 ModUi/&EnableTeleportToRemoveRestrained=<color=#D89555>テレポート</color>を有効にすると、ターゲットからすべての<color=#D89555>拘束</color>状態が解除されます。

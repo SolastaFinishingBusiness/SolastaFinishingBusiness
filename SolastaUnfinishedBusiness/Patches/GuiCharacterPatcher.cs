@@ -369,22 +369,11 @@ public static class GuiCharacterPatcher
             }
 
             var sb = new StringBuilder();
-            var totalAttacks = (float)hero.successfulAttacks + hero.failedAttacks;
-            var hitAccuracy = totalAttacks > 0 ? hero.successfulAttacks / totalAttacks : 0;
 
             sb.AppendLine(hero.Name);
             sb.AppendLine();
-            sb.AppendLine($"<b>{Gui.Localize("Modal/&StatHitAccuracyTitle")}</b> {hitAccuracy:P2}");
-            sb.AppendLine($"<b>{Gui.Localize("Modal/&StatCriticalHitsTitle")}</b> {hero.criticalHits:N0}");
-            sb.AppendLine($"<b>{Gui.Localize("Modal/&StatCriticalFailuresTitle")}</b> {hero.criticalFailures:N0}");
-            sb.AppendLine($"<b>{Gui.Localize("Modal/&StatInflictedDamageTitle")}</b> {hero.inflictedDamage:N0}");
-            sb.AppendLine($"<b>{Gui.Localize("Modal/&StatSlainEnemiesTitle")}</b> {hero.slainEnemies:N0}");
-            sb.AppendLine($"<b>{Gui.Localize("Modal/&StatSustainedInjuriesTitle")}</b> {hero.sustainedInjuries:N0}");
-            sb.AppendLine($"<b>{Gui.Localize("Modal/&StatRestoredHealthTitle")}</b> {hero.restoredHealth:N0}");
-            sb.AppendLine($"<b>{Gui.Localize("Modal/&StatUsedMagicAndPowersTitle")}</b> {hero.usedMagicAndPowers:N0}");
-            sb.AppendLine($"<b>{Gui.Localize("Modal/&StatKnockOutsTitle")}</b> {hero.knockOuts:N0}");
-            // the plain cell count, as on the game's end-of-adventure screen (HeroStatsColumn.Bind) and as this row's title says.
-            sb.AppendLine($"<b>{Gui.Localize("Modal/&StatTravelledCellsTitle")}</b> {hero.travelledCells:N0}");
+            // the statistics rows, shared with the hero card on the map
+            HeroStatsText.AppendRows(sb, hero);
 
             tooltip.Content = sb.ToString();
             tooltip.TooltipClass = string.Empty;

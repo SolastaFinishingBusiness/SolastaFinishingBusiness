@@ -315,6 +315,16 @@ internal static class CampaignsDisplay
         if (UI.Toggle(Gui.Localize("ModUi/&EnableStatsOnHeroTooltip"), ref toggle, UI.AutoWidth()))
         {
             Main.Settings.EnableStatsOnHeroTooltip = toggle;
+            // the hero card's statistics rows follow this setting
+            HeroMapCard.Refresh();
+        }
+
+        toggle = Main.Settings.EnableHeroCardOnMapHover;
+        if (UI.Toggle(Gui.Localize("ModUi/&EnableHeroCardOnMapHover"), ref toggle, UI.AutoWidth()))
+        {
+            Main.Settings.EnableHeroCardOnMapHover = toggle;
+            // a hero hovered on the map is shown again with or without the card at once
+            HeroMapCard.Refresh();
         }
 
         toggle = Main.Settings.EnableAdditionalBackstoryDisplay;
