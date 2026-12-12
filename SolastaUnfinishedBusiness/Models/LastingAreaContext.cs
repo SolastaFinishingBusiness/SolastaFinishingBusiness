@@ -43,6 +43,9 @@ internal static class LastingAreaContext
     private const float SourceGadgetRetrySeconds = 0.5f;
 
     private static readonly Dictionary<RulesetEffect, Entry> Entries = [];
+
+    // each listed area's colour, given back when the area leaves the cache (SyncEntries) or the cache is emptied
+    private static readonly LastingAreaColourRules.Assigner<Entry> AreaColours = new();
     private static readonly List<RulesetEffect> Gone = [];
 
     // exact cell to the areas covering it: the cells a creature can stand on, and every cell of the shapes. Each
@@ -193,6 +196,7 @@ internal static class LastingAreaContext
     private static void ClearCoverage()
     {
         Entries.Clear();
+        AreaColours.Clear();
         ByFloorCell.Clear();
         By3DCell.Clear();
         SpareCellLists.Clear();
@@ -711,6 +715,7 @@ internal static class LastingAreaContext
         foreach (var effect in Gone)
         {
             Unindex(Entries[effect]);
+            AreaColours.Release(Entries[effect]);
             Entries.Remove(effect);
             CoverageVersion++;
         }
@@ -793,6 +798,16 @@ internal static class LastingAreaContext
         return IsTracked(effect, out _) &&
                ServiceRepository.GetService<IGameLocationEnvironmentService>() is { } environmentService &&
                environmentService.GlobalActiveEffects.Contains(effect);
+    }
+
+    /// <summary>
+    ///     The area's own colour as hex, from its caster's side family (<see cref="LastingAreaColourRules" />):
+    ///     given the first time it is asked for and kept while the area is in the cache, so its outline and its
+    ///     panel's side marks always match.
+    /// </summary>
+    internal static string AreaColour(Entry entry, LastingAreaColourRules.Family family)
+    {
+        return LastingAreaColourRules.Hex(family, AreaColours.Assign(entry, family));
     }
 
     /// <summary>The triggers on which the effect's forms are applied again; none for an area that only carries terrain.</summary>

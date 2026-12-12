@@ -669,7 +669,7 @@ internal static class LastingAreaStack
             Fill(slot, slot.Own, scope);
         }
 
-        SetSideMarks(slot, LastingAreaRows.SideColour(item.Entry));
+        SetSideMarks(slot, LastingAreaRows.AreaColour(item.Entry));
 
         return slot;
     }
@@ -719,8 +719,8 @@ internal static class LastingAreaStack
         return held != SettingsContext.GuiModManagerInstance.InvertTooltipBehavior;
     }
 
-    // An area panel's side marks: a bar along its left edge and a faint wash over its left part, in its caster's
-    // side colour; hidden for no colour.
+    // An area panel's side marks: a bar along its left edge and a faint wash over its left part, in the area's own
+    // colour (LastingAreaRows.AreaColour, the colour of its outline on the map); hidden for no colour.
     private static void SetSideMarks(Slot slot, string colour)
     {
         var show = colour != null && ColorUtility.TryParseHtmlString(colour, out _);

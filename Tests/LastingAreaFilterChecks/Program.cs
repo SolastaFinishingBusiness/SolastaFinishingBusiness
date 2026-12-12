@@ -1,5 +1,5 @@
 // Checks the lasting area panels' filter and layout decisions that need no game
-// (LastingAreaFilterRules, LastingAreaLayoutRules). Run with:
+// (LastingAreaFilterRules, LastingAreaLayoutRules, LastingAreaColourRules). Run with:
 // dotnet run --project Tests/LastingAreaFilterChecks
 using System;
 using System.Collections.Generic;
@@ -365,6 +365,63 @@ Check("edge line, mixed lanes: the +Z side ends on the +X side's line",
 // an adjoining edge left out (no inset): this edge's own inset is used
 Check("edge line, adjoining edge left out: the end uses this edge's inset",
     Near(LastingAreaLayoutRules.EdgeLine(0, 0, 0, 0.22f, single, Insets()), 0.78f, 0.22f, 0.78f, 0.78f));
+
+// area colours: each area its own shade of its side's family, kept while it exists
+var colours = new LastingAreaColourRules.Assigner<string>();
+var allyShades = LastingAreaColourRules.ShadeCount(LastingAreaColourRules.Family.Ally);
+
+Check("colours: the first ally area gets the ally side colour",
+    LastingAreaColourRules.Hex(LastingAreaColourRules.Family.Ally,
+        colours.Assign("ally1", LastingAreaColourRules.Family.Ally)) == "#5FD068");
+Check("colours: the first enemy area gets the enemy side colour",
+    LastingAreaColourRules.Hex(LastingAreaColourRules.Family.Enemy,
+        colours.Assign("enemy1", LastingAreaColourRules.Family.Enemy)) == "#F05A50");
+Check("colours: a second ally area gets another shade",
+    colours.Assign("ally2", LastingAreaColourRules.Family.Ally) == 1);
+Check("colours: an area asked again keeps its shade, whatever order it is asked in",
+    colours.Assign("ally2", LastingAreaColourRules.Family.Ally) == 1 &&
+    colours.Assign("ally1", LastingAreaColourRules.Family.Ally) == 0);
+
+var familyHexes = new HashSet<string>();
+
+foreach (var family in new[]
+         {
+             LastingAreaColourRules.Family.Neutral, LastingAreaColourRules.Family.Ally,
+             LastingAreaColourRules.Family.Enemy
+         })
+{
+    for (var shade = 0; shade < LastingAreaColourRules.ShadeCount(family); shade++)
+    {
+        familyHexes.Add(LastingAreaColourRules.Hex(family, shade));
+    }
+}
+
+Check("colours: no shade is in two families", familyHexes.Count ==
+    LastingAreaColourRules.ShadeCount(LastingAreaColourRules.Family.Neutral) + allyShades +
+    LastingAreaColourRules.ShadeCount(LastingAreaColourRules.Family.Enemy));
+
+colours.Release("ally1");
+Check("colours: a released shade is the first free one again",
+    colours.Assign("ally3", LastingAreaColourRules.Family.Ally) == 0);
+
+colours.Clear();
+
+var distinct = new HashSet<int>();
+
+for (var area = 0; area < allyShades; area++)
+{
+    distinct.Add(colours.Assign("a" + area, LastingAreaColourRules.Family.Ally));
+}
+
+Check("colours: as many ally areas as shades all differ", distinct.Count == allyShades);
+Check("colours: a full family repeats the shade given out least recently",
+    colours.Assign("extra1", LastingAreaColourRules.Family.Ally) == 0 &&
+    colours.Assign("extra2", LastingAreaColourRules.Family.Ally) == 1);
+Check("colours: the families are independent",
+    colours.Assign("neutral1", LastingAreaColourRules.Family.Neutral) == 0);
+Check("colours: an area whose caster changed sides takes a shade of the new family",
+    colours.Assign("a0", LastingAreaColourRules.Family.Enemy) == 0 &&
+    colours.Assign("a0", LastingAreaColourRules.Family.Enemy) == 0);
 
 Console.WriteLine(failures == 0 ? "all checks passed" : $"{failures} check(s) failed");
 

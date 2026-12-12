@@ -7,5 +7,6 @@
   <ItemGroup>
     <Compile Include="../../SolastaUnfinishedBusiness/Models/LastingAreaFilterRules.cs" Link="LastingAreaFilterRules.cs" />
     <Compile Include="../../SolastaUnfinishedBusiness/Models/LastingAreaLayoutRules.cs" Link="LastingAreaLayoutRules.cs" />
+    <Compile Include="../../SolastaUnfinishedBusiness/Models/LastingAreaColourRules.cs" Link="LastingAreaColourRules.cs" />
   </ItemGroup>
 </Project>

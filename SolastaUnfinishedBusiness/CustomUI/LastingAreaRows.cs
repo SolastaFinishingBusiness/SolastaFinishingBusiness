@@ -173,18 +173,40 @@ internal static class LastingAreaRows
     /// </summary>
     internal static string SideColour(LastingAreaContext.Entry entry)
     {
+        return SideFamily(entry) switch
+        {
+            LastingAreaColourRules.Family.Ally => AllyColour,
+            LastingAreaColourRules.Family.Enemy => EnemyColour,
+            _ => null
+        };
+    }
+
+    /// <summary>
+    ///     The area's own colour as hex (<see cref="LastingAreaContext.AreaColour" />), shared by its outline and its
+    ///     panel's side marks: a shade of its caster's side family, the neutral family for a neutral caster or an
+    ///     area without one.
+    /// </summary>
+    internal static string AreaColour(LastingAreaContext.Entry entry)
+    {
+        return LastingAreaContext.AreaColour(entry, SideFamily(entry));
+    }
+
+    // the colour family of the side of the area's caster: Ally for a caster on the player's side, Enemy for an
+    // enemy, Neutral for a neutral caster or an area without one (an environment effect such as a trap)
+    private static LastingAreaColourRules.Family SideFamily(LastingAreaContext.Entry entry)
+    {
         if (entry.Effect is RulesetEffectEnvironment ||
             !LastingAreaContext.TryGetCaster(entry.Effect, out var casterActor, out _) ||
             casterActor == null)
         {
-            return null;
+            return LastingAreaColourRules.Family.Neutral;
         }
 
         return casterActor.Side switch
         {
-            Side.Ally => AllyColour,
-            Side.Enemy => EnemyColour,
-            _ => null
+            Side.Ally => LastingAreaColourRules.Family.Ally,
+            Side.Enemy => LastingAreaColourRules.Family.Enemy,
+            _ => LastingAreaColourRules.Family.Neutral
         };
     }
 

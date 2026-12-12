@@ -44,19 +44,11 @@ internal static class LastingAreaOutlines
     // Dash pieces shorter than this (where a dash is cut at a corner) are left out, as they would only show as dots.
     private const float MinDashPiece = 0.05f;
 
-    // Colours an area keeps for as long as it exists (chosen from its effect's id). Blue and cyan are left out: the
-    // game draws its own targeting and movement previews in those.
-    private static readonly Color[] Palette =
-    [
-        new(1f, 0.78f, 0.25f, 0.95f), // amber
-        new(0.95f, 0.35f, 0.75f, 0.95f), // magenta
-        new(0.45f, 0.9f, 0.35f, 0.95f), // green
-        new(1f, 0.42f, 0.3f, 0.95f), // red-orange
-        new(0.75f, 0.5f, 1f, 0.95f), // violet
-        new(1f, 0.95f, 0.45f, 0.95f), // yellow
-        new(1f, 0.6f, 0.65f, 0.95f), // pink
-        new(0.7f, 0.95f, 0.6f, 0.95f) // pale green
-    ];
+    // the outlines' opacity, slightly see-through over the ground
+    private const float LineAlpha = 0.95f;
+
+    // the area colours parsed from their hex form, which is what the colour rules give out
+    private static readonly Dictionary<string, Color> ParsedColours = [];
 
     // what is drawn for each column position, in column order
     private static readonly List<Outline> Shown = [];
@@ -371,13 +363,20 @@ internal static class LastingAreaOutlines
         Spare.Add(line);
     }
 
-    // The colour an area keeps: picked from its effect's id, so it doesn't change as the column reorders.
+    // The area's own colour (LastingAreaRows.AreaColour), the one its panel's side marks use; white if the hex
+    // can't be read.
     private static Color ColorFor(LastingAreaContext.Entry entry)
     {
-        var id = entry.Effect != null ? entry.Effect.Guid : (ulong)entry.GetHashCode();
-        var mixed = id ^ (id >> 29) ^ (id >> 13);
+        var hex = LastingAreaRows.AreaColour(entry);
 
-        return Palette[(int)(mixed % (ulong)Palette.Length)];
+        if (!ParsedColours.TryGetValue(hex, out var colour))
+        {
+            colour = ColorUtility.TryParseHtmlString(hex, out var parsed) ? parsed : Color.white;
+            colour.a = LineAlpha;
+            ParsedColours[hex] = colour;
+        }
+
+        return colour;
     }
 
     // The cells an outline goes around. In air mode, the shape's cells at the slice's height: the game's contour
@@ -426,6 +425,7 @@ internal static class LastingAreaOutlines
 
         // what is drawn; _drawn also covers an outline whose every edge was left out, which has no renderer
         private bool _air;
+        private Color _color;
         private bool _drawn;
         private Dictionary<(int3 cell, int side), int> _edgeLanes;
         private LastingAreaContext.Entry _entry;
@@ -477,18 +477,19 @@ internal static class LastingAreaOutlines
         internal void Show(LastingAreaContext.Hit hit, int lane, Dictionary<(int3 cell, int side), int> edgeLanes)
         {
             var sliceY = hit.Air ? hit.Cell.y : 0;
+            // the area keeps its colour while it exists, but takes another when its caster changes sides
+            var color = ColorFor(hit.Entry);
 
-            // the same area with the same cells, slice, mode and lanes (a new per-edge map is made whenever the
-            // lanes are assigned again), and no renderer destroyed from outside: what is drawn is still right
+            // the same area with the same cells, slice, mode, lanes (a new per-edge map is made whenever the lanes
+            // are assigned again) and colour, and no renderer destroyed from outside: what is drawn is still right
             if (_drawn && _entry == hit.Entry && _version == hit.Entry.Version && _air == hit.Air &&
-                _sliceY == sliceY && _lane == lane && _edgeLanes == edgeLanes && (_lines.Count == 0 || _lines[0]))
+                _sliceY == sliceY && _lane == lane && _edgeLanes == edgeLanes && _color == color &&
+                (_lines.Count == 0 || _lines[0]))
             {
                 return;
             }
 
             ReleaseLines();
-
-            var color = ColorFor(hit.Entry);
 
             if (lane == LastingAreaLayoutRules.PerEdge)
             {
@@ -509,6 +510,7 @@ internal static class LastingAreaOutlines
             _sliceY = sliceY;
             _lane = lane;
             _edgeLanes = edgeLanes;
+            _color = color;
         }
 
         // The whole outline in one lane: the loops the game's contour routine traces around the cells at the lane's
