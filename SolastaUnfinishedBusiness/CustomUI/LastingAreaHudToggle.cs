@@ -20,9 +20,10 @@ internal static class LastingAreaHudToggle
 {
     private const string ObjectName = "FinishingBusinessAreaPanelsToggle";
 
-    // the weapon set row's own spacing (the HorizontalLayoutGroup on the main HUD's ConfigurationsTable), used when
-    // that layout group can't be found
-    private const float FallbackGap = 5f;
+    // The Light button's gap from the last weapon set in the main HUD's three-set row, in panel units: each 84-wide
+    // selector keeps a third of the table's 14 spare units after it, and the table ends 3 units before the Light
+    // button. Used only until the row can be measured (ToggleView.Place).
+    private const float InitialGap = 23f / 3f;
 
     private static Sprite _icon;
 
@@ -49,7 +50,7 @@ internal static class LastingAreaHudToggle
         rect.anchorMax = new Vector2(1f, 0f);
         rect.pivot = new Vector2(0f, 0f);
         rect.sizeDelta = sourceRect.sizeDelta;
-        rect.anchoredPosition = new Vector2(RowSpacing(panel), sourceRect.anchoredPosition.y);
+        rect.anchoredPosition = new Vector2(InitialGap, sourceRect.anchoredPosition.y);
 
         // a fresh click event: the copied one carries the prefab's persistent call to OnCastLightCb
         var button = copy.GetComponent<Button>();
@@ -65,17 +66,7 @@ internal static class LastingAreaHudToggle
             icon.sprite = Icon() ?? icon.sprite;
         }
 
-        copy.AddComponent<ToggleView>().Setup(copy, icon);
-    }
-
-    // The gap between the Light button and the toggle matches the gap between the row's weapon sets: the spacing of
-    // the ConfigurationsTable's layout group.
-    private static float RowSpacing(InventoryShortcutsPanel panel)
-    {
-        var table = panel.ConfigurationsTable;
-        var layout = table ? table.GetComponent<HorizontalLayoutGroup>() : null;
-
-        return layout ? layout.spacing : FallbackGap;
+        copy.AddComponent<ToggleView>().Setup(panel, copy, icon);
     }
 
     private static void Flip()
@@ -112,17 +103,27 @@ internal static class LastingAreaHudToggle
         return _icon;
     }
 
-    /// <summary>Keeps the toggle's visibility, look and hover text in step with the settings, every frame.</summary>
+    /// <summary>
+    ///     Keeps the toggle's visibility, look and hover text in step with the settings, and its place in step with the
+    ///     row's layout, every frame.
+    /// </summary>
     private sealed class ToggleView : MonoBehaviour
     {
+        private static readonly Vector3[] Corners = new Vector3[4];
+
+        private InventoryShortcutsPanel _panel;
+        private RectTransform _rect;
         private CanvasGroup _group;
         private CanvasGroup _inner;
         private GuiTooltip _tooltip;
         private Image _icon;
         private bool? _shownHidden;
 
-        internal void Setup(GameObject root, Image icon)
+        internal void Setup(InventoryShortcutsPanel panel, GameObject root, Image icon)
         {
+            _panel = panel;
+            _rect = (RectTransform)root.transform;
+
             // the whole toggle is shown or hidden through this group, so its Update keeps running while hidden
             _group = root.GetComponent<CanvasGroup>();
 
@@ -147,9 +148,98 @@ internal static class LastingAreaHudToggle
             Refresh();
         }
 
-        private void Update()
+        private void LateUpdate()
         {
             Refresh();
+            Place();
+        }
+
+        // Puts the toggle as far right of the Light button as the Light button is right of the last weapon set. The
+        // toggle is anchored on the panel's right edge with its pivot on its left side, so its x is the Light button's
+        // right edge (relative to that panel edge) plus the gap. Measured from the rects in the panel's own space, as
+        // the weapon set frames and the Light button frames fill their roots; the table's layout runs after
+        // LateUpdate, so a change in the row (another hero's weapon sets) is picked up on the next frame. Keeps the
+        // last place while the row has nothing to measure.
+        private void Place()
+        {
+            if (!_panel || !_rect)
+            {
+                return;
+            }
+
+            var panelRect = (RectTransform)_panel.transform;
+            var light = ActiveLight();
+            var selectorRight = RightmostSelectorEdge(panelRect);
+
+            if (!light || selectorRight == null)
+            {
+                return;
+            }
+
+            HorizontalEdges(light, panelRect, out var lightLeft, out var lightRight);
+
+            var x = lightRight - panelRect.rect.xMax + (lightLeft - selectorRight.Value);
+
+            if (Mathf.Abs(_rect.anchoredPosition.x - x) > 0.01f)
+            {
+                _rect.anchoredPosition = new Vector2(x, _rect.anchoredPosition.y);
+            }
+        }
+
+        // the game shows either the Cast Light or the Stop Light button in the same place, both 42 units square
+        private RectTransform ActiveLight()
+        {
+            if (_panel.StopLightButton && _panel.StopLightButton.gameObject.activeInHierarchy)
+            {
+                return (RectTransform)_panel.StopLightButton.transform;
+            }
+
+            return _panel.CastLightButton ? (RectTransform)_panel.CastLightButton.transform : null;
+        }
+
+        // the right edge of the rightmost shown weapon set selector in the ConfigurationsTable, in panel space
+        private float? RightmostSelectorEdge(RectTransform panelRect)
+        {
+            var table = _panel.ConfigurationsTable;
+
+            if (!table)
+            {
+                return null;
+            }
+
+            float? right = null;
+
+            for (var i = 0; i < table.childCount; i++)
+            {
+                if (table.GetChild(i) is not RectTransform child || !child.gameObject.activeSelf)
+                {
+                    continue;
+                }
+
+                HorizontalEdges(child, panelRect, out _, out var childRight);
+
+                if (right == null || childRight > right)
+                {
+                    right = childRight;
+                }
+            }
+
+            return right;
+        }
+
+        private static void HorizontalEdges(RectTransform rect, Transform space, out float left, out float right)
+        {
+            rect.GetWorldCorners(Corners);
+            left = float.MaxValue;
+            right = float.MinValue;
+
+            foreach (var corner in Corners)
+            {
+                var x = space.InverseTransformPoint(corner).x;
+
+                left = Mathf.Min(left, x);
+                right = Mathf.Max(right, x);
+            }
         }
 
         private void Refresh()
