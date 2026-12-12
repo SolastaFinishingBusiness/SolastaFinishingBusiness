@@ -310,11 +310,13 @@ internal static class LastingAreaContext
 
     /// <summary>
     ///     Lists the areas covering the cell, each marked as its damaging side when the cell is in a wall's band. The
-    ///     cell itself is each hit's outline cell: a slice of the shape at its height when it is a cell of the shape
-    ///     in the air (looked up with <paramref name="anyHeight" />, and not one a creature can stand on), otherwise
-    ///     the ground the area covers.
+    ///     cell itself is each hit's outline cell. With <paramref name="anyHeight" /> off it is looked up among the
+    ///     cells with footing and outlines the ground the area covers. With it on it is looked up among every cell of
+    ///     the shapes, and outlines the shape's slice at the cell's height; with <paramref name="sliceOnlyInAir" />
+    ///     also on, a cell the area covers on the ground (where a creature would stand) outlines that ground instead,
+    ///     which suits a creature's destination, while a plane chosen with the height selector keeps its slice.
     /// </summary>
-    internal static void CollectForCell(int3 cell, bool anyHeight, List<Hit> hits)
+    internal static void CollectForCell(int3 cell, bool anyHeight, bool sliceOnlyInAir, List<Hit> hits)
     {
         hits.Clear();
 
@@ -345,8 +347,9 @@ internal static class LastingAreaContext
         {
             var border = anyHeight ? entry.Border3D : entry.BorderFloor;
 
-            hits.Add(new Hit(entry, border != null && border.Contains(cell), cell,
-                anyHeight && !entry.CoveredFloor.Contains(cell)));
+            var air = anyHeight && !(sliceOnlyInAir && entry.CoveredFloor.Contains(cell));
+
+            hits.Add(new Hit(entry, border != null && border.Contains(cell), cell, air));
         }
     }
 

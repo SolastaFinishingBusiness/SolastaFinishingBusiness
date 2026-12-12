@@ -1,4 +1,5 @@
-// Checks the lasting area panels' filter decisions that need no game (LastingAreaFilterRules, issue #157). Run with:
+// Checks the lasting area panels' filter and layout decisions that need no game
+// (LastingAreaFilterRules, LastingAreaLayoutRules). Run with:
 // dotnet run --project Tests/LastingAreaFilterChecks
 using System;
 using System.Collections.Generic;
@@ -175,6 +176,31 @@ var kept = new List<(string area, bool band)> { ("wall", true) };
 LastingAreaFilterRules.MergeKept(kept, [(area: "wall", band: false)], false, _ => true, (a, b) => a.area == b.area,
     (listed, hit) => (listed.area, listed.band || hit.band));
 Check("merge: a later hit outside the band keeps the damaging side", kept.Count == 1 && kept[0].band);
+
+// the column beside the game's tooltip panel: a bar of 24 and a gap of 4 make a row of 28
+const float bar = 24f;
+const float gap = 4f;
+var noHold = LastingAreaLayoutRules.MinScrollingHeight(bar, gap, 0f);
+var withHold = LastingAreaLayoutRules.MinScrollingHeight(bar, gap, bar + gap);
+
+Check("dock: the least scrolling height is both notes' rows and a bar of panel while the hold bar is hidden",
+    Math.Abs(noHold - ((2f * (bar + gap)) + bar)) < 0.001f);
+Check("dock: the hold bar's row adds to it while shown", Math.Abs(withHold - noHold - (bar + gap)) < 0.001f);
+Check("dock: three rows with the hold bar hidden is room to scroll",
+    LastingAreaLayoutRules.BesideDock(3f * (bar + gap), 10f, false, 1000f, noHold) ==
+    LastingAreaLayoutRules.DockSide.Above);
+Check("dock: three rows with the hold bar shown is too short",
+    LastingAreaLayoutRules.BesideDock(3f * (bar + gap), 10f, false, 1000f, withHold) ==
+    LastingAreaLayoutRules.DockSide.None);
+Check("dock: four rows with the hold bar shown is room to scroll",
+    LastingAreaLayoutRules.BesideDock(10f, 4f * (bar + gap), true, 1000f, withHold) ==
+    LastingAreaLayoutRules.DockSide.Below);
+Check("dock: the pointer's side when the whole column fits there",
+    LastingAreaLayoutRules.BesideDock(300f, 500f, true, 200f, noHold) == LastingAreaLayoutRules.DockSide.Above);
+Check("dock: the other side when only it fits the whole column",
+    LastingAreaLayoutRules.BesideDock(100f, 500f, true, 200f, noHold) == LastingAreaLayoutRules.DockSide.Below);
+Check("dock: the strip the layout keeps fits in the least scrolling height with the hold bar shown",
+    withHold - (bar + gap) - (2f * (bar + gap)) >= LastingAreaLayoutRules.MinPanelStrip(bar));
 
 Console.WriteLine(failures == 0 ? "all checks passed" : $"{failures} check(s) failed");
 

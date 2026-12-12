@@ -326,16 +326,20 @@ internal static class LastingAreaStack
         if (mover != null)
         {
             // the areas the mover would stand in on the destination cell (the cell alone, also for a large mover),
-            // whatever creatures stand there now; with the mover filter on, only the ones that can affect it
-            LastingAreaContext.CollectForCell(moverCell, moverAnyHeight, CreatureHits);
+            // whatever creatures stand there now; with the mover filter on, only the ones that can affect it. A
+            // destination looked up at any height (a levitated or air-teleported mover) outlines the shape's slice
+            // only when the mover would hang in the air there, and the ground the area covers when it would stand
+            LastingAreaContext.CollectForCell(moverCell, moverAnyHeight, true, CreatureHits);
             MergeHits(CreatureHits, mover, moverCell, filterMover);
             CreatureHits.Clear();
         }
         else if (creatures == 0)
         {
             // with the height selector on (flying), the pointer is on a plane in the air: any cell of a shape
-            // counts; otherwise the cell is where a creature would stand, looked up among the cells with footing
-            LastingAreaContext.CollectForCell(cursor.HoveredLocation, cursor.PlanarTargettingMode, CreatureHits);
+            // counts and the outline is the shape's slice on that plane, even where the plane meets the ground;
+            // otherwise the cell is where a creature would stand, looked up among the cells with footing
+            LastingAreaContext.CollectForCell(cursor.HoveredLocation, cursor.PlanarTargettingMode, false,
+                CreatureHits);
             MergeHits(CreatureHits, null, default, false);
             CreatureHits.Clear();
         }
@@ -1089,7 +1093,7 @@ internal static class LastingAreaStack
             }
             else
             {
-                ChooseBesideDock(dock, pointer.y, total, margin, gap, barHeight, screenCeiling, ref floor,
+                ChooseBesideDock(dock, pointer.y, total, margin, gap, barHeight, holdRoom, screenCeiling, ref floor,
                     ref ceiling);
             }
         }
@@ -1121,10 +1125,11 @@ internal static class LastingAreaStack
         }
 
         // the notes' rows are kept free at both ends whether or not a note is there, so a scroll step never
-        // changes how many panels fit; the hold bar's row, when shown, comes on top of them
+        // changes how many panels fit; the hold bar's row, when shown, comes on top of them. The panels' strip
+        // never drops under its minimum, the same one the choice beside the dock counts in MinScrollingHeight
         var noteRoom = barHeight + gap;
 
-        _available = Mathf.Max(1f, full - holdRoom - (2f * noteRoom));
+        _available = Mathf.Max(LastingAreaLayoutRules.MinPanelStrip(barHeight), full - holdRoom - (2f * noteRoom));
         _first = Mathf.Clamp(_first, 0, LastStart(gap));
         _firstIsTall = Shown[_first].Height > _available;
 
@@ -1174,8 +1179,8 @@ internal static class LastingAreaStack
         // leave the unused part of the band as an empty gap between the last panel and the note. A tall panel cut
         // off by the viewport fills the band, so its note lands on the bottom row. The note never goes lower than
         // that row, whose top is one bar above the column's floor (the screen's bottom margin, or the top of the
-        // game's tooltip panel): on a screen too short for the band (_available held at its 1-pixel minimum) the
-        // band's bottom can lie under the floor.
+        // game's tooltip panel): on a screen too short for the band (_available held at its minimum) the band's
+        // bottom can lie under the floor.
         var shownBottom = _firstIsTall ? bandTop - _available : ShownBottom(bandTop, gap);
 
         PlaceNote(gui, ref _noteBelow, _below, "UI/&LastingAreaMoreBelow", left,
@@ -1194,8 +1199,10 @@ internal static class LastingAreaStack
     ///         </item>
     ///         <item>the other side, when the whole column fits there;</item>
     ///         <item>
-    ///             the taller of the two, when it holds at least the scrolling column's fixed rows (the hold bar,
-    ///             both notes) and a strip of panel, so the column scrolls there;
+    ///             the taller of the two, when it holds the scrolling column's least height
+    ///             (<see cref="LastingAreaLayoutRules.MinScrollingHeight" />: both notes' rows, the hold bar's row
+    ///             only while it is shown, and the panels' minimum strip, the same strip Layout keeps), so the column
+    ///             scrolls there;
     ///         </item>
     ///         <item>otherwise neither: the column keeps the whole screen height and is drawn over the panel.</item>
     ///     </list>
@@ -1208,6 +1215,7 @@ internal static class LastingAreaStack
         float margin,
         float gap,
         float barHeight,
+        float holdRoom,
         float screenCeiling,
         ref float floor,
         ref float ceiling)
@@ -1216,29 +1224,15 @@ internal static class LastingAreaStack
         var aboveRoom = screenCeiling - aboveFloor;
         var belowCeiling = Mathf.Min(screenCeiling, dock.yMin - gap);
         var belowRoom = belowCeiling - margin;
-        var pointerAbove = pointerY >= dock.center.y;
-        var pointerRoom = pointerAbove ? aboveRoom : belowRoom;
-        var otherRoom = pointerAbove ? belowRoom : aboveRoom;
-        bool useAbove;
+        var side = LastingAreaLayoutRules.BesideDock(aboveRoom, belowRoom, pointerY >= dock.center.y, total,
+            LastingAreaLayoutRules.MinScrollingHeight(barHeight, gap, holdRoom));
 
-        if (pointerRoom >= total)
-        {
-            useAbove = pointerAbove;
-        }
-        else if (otherRoom >= total)
-        {
-            useAbove = !pointerAbove;
-        }
-        else if (Mathf.Max(aboveRoom, belowRoom) >= 4f * (barHeight + gap))
-        {
-            useAbove = aboveRoom >= belowRoom;
-        }
-        else
+        if (side == LastingAreaLayoutRules.DockSide.None)
         {
             return;
         }
 
-        if (useAbove)
+        if (side == LastingAreaLayoutRules.DockSide.Above)
         {
             floor = aboveFloor;
         }

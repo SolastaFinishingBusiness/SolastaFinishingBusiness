@@ -11,7 +11,7 @@ namespace SolastaUnfinishedBusiness.CustomUI;
 ///     Outlines on the map for the lasting areas listed in the hover column (<see cref="LastingAreaStack" />): one
 ///     outline per listed area, scrolled out of view or not, traced around the area's cells by the game's own
 ///     contour routine (<see cref="CursorDefinitions.GetBoundingLimits" />). Local display only: it reads the coverage
-///     cache (<see cref="LastingAreaContext" />) and owns its renderers, materials and texture; no game object,
+///     cache (<see cref="LastingAreaContext" />) and owns its renderers and materials; no game object,
 ///     effect proxy, cursor or network state is touched.
 /// </summary>
 internal static class LastingAreaOutlines
@@ -30,8 +30,20 @@ internal static class LastingAreaOutlines
     private const float LaneStep = 0.06f;
     private const int LaneCount = 4;
 
-    // dash and gap lengths along the line, in world units
-    private const float DashPeriod = 0.5f;
+    // Line patterns, each used at every inset: solid, dashes on the first half of each world unit along the edge's
+    // axis, and dashes on the second half (falling exactly in the first pattern's gaps).
+    private const int PatternCount = 3;
+
+    // The lanes that are drawn. A position that would need a lane past these (a thirteenth outline on one edge)
+    // gets NoLane and draws no outline; its panel is still listed.
+    private const int MaxLanes = LaneCount * PatternCount;
+    private const int NoLane = MaxLanes;
+
+    // Dash length along the edge; dashes repeat once per world unit (one cell).
+    private const float DashLength = 0.5f;
+
+    // Dash pieces shorter than this (where a dash is cut at a corner) are left out, as they would only show as dots.
+    private const float MinDashPiece = 0.05f;
 
     // Colours an area keeps for as long as it exists (chosen from its effect's id). Blue and cyan are left out: the
     // game draws its own targeting and movement previews in those.
@@ -62,12 +74,9 @@ internal static class LastingAreaOutlines
 
     private static GameObject _root;
 
-    // the solid lines, and the two dash patterns (the second one's dashes fall in the first one's gaps); drawn in
-    // that order, so dashes lie over solid lines
+    // the solid lines and the dashes, drawn in that order, so dashes lie over solid lines
     private static Material _material;
     private static Material _dashMaterial;
-    private static Material _shiftedDashMaterial;
-    private static Texture2D _dashTexture;
 
     private static Camera _camera;
     private static int _layer;
@@ -150,7 +159,7 @@ internal static class LastingAreaOutlines
     }
 
     /// <summary>
-    ///     Destroys every renderer, the materials and the dash texture. Part of the coverage cache's teardown on
+    ///     Destroys every renderer and the materials. Part of the coverage cache's teardown on
     ///     location load and unload (<see cref="LastingAreaContext" />), so nothing of the old location's outlines
     ///     outlives it. The objects live outside any scene (<see cref="UnityEngine.Object.DontDestroyOnLoad" />), so
     ///     only this removes them.
@@ -164,7 +173,7 @@ internal static class LastingAreaOutlines
 
         foreach (var item in new UnityEngine.Object[]
                  {
-                     _root, _material, _dashMaterial, _shiftedDashMaterial, _dashTexture
+                     _root, _material, _dashMaterial
                  })
         {
             if (item)
@@ -176,14 +185,13 @@ internal static class LastingAreaOutlines
         _root = null;
         _material = null;
         _dashMaterial = null;
-        _shiftedDashMaterial = null;
-        _dashTexture = null;
     }
 
     // Gives each column position a lane: the lowest lane none of the earlier positions whose outline shares an edge
     // with it uses (shares: the same cell side at the same height, so their lines would lie on one another at one
     // inset). Areas that share no edge all keep the first lane. Lanes past the insets (LaneCount) are drawn dashed
-    // (see Outline.Show), so every listed area's outline stays visible however many coincide.
+    // (see Outline.Show), so up to MaxLanes outlines on one edge each stay visible; a position past that gets NoLane
+    // and isn't drawn, and occupies no lane.
     private static void AssignLanes(int count)
     {
         Lanes.Clear();
@@ -194,7 +202,7 @@ internal static class LastingAreaOutlines
 
             for (var earlier = 0; earlier < index; earlier++)
             {
-                if (Lanes[earlier] < 64 && Shown[earlier].SharesEdgeWith(Shown[index]))
+                if (Lanes[earlier] < MaxLanes && Shown[earlier].SharesEdgeWith(Shown[index]))
                 {
                     used |= 1L << Lanes[earlier];
                 }
@@ -202,7 +210,7 @@ internal static class LastingAreaOutlines
 
             var lane = 0;
 
-            while (lane < 64 && (used & (1L << lane)) != 0)
+            while (lane < MaxLanes && (used & (1L << lane)) != 0)
             {
                 lane++;
             }
@@ -211,7 +219,7 @@ internal static class LastingAreaOutlines
         }
     }
 
-    // Makes the root, the materials and the dash texture on first use, and checks which layer the world camera
+    // Makes the root and the materials on first use, and checks which layer the world camera
     // draws. Returns false when no shader could be found, so nothing is drawn.
     private static bool Prepare()
     {
@@ -231,25 +239,12 @@ internal static class LastingAreaOutlines
             _material = new Material(shader) { name = "FbLastingAreaOutline" };
         }
 
-        if (!_dashTexture)
-        {
-            // one opaque and one clear pixel, repeated along the line: a dash, then a gap of the same length
-            _dashTexture = new Texture2D(2, 1, TextureFormat.RGBA32, false)
-            {
-                name = "FbLastingAreaOutlineDash", filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Repeat
-            };
-            _dashTexture.SetPixels([Color.white, Color.clear]);
-            _dashTexture.Apply(false, true);
-        }
-
         if (!_dashMaterial)
         {
-            _dashMaterial = MakeDashMaterial("FbLastingAreaOutlineDashed", 0f, 1);
-        }
-
-        if (!_shiftedDashMaterial)
-        {
-            _shiftedDashMaterial = MakeDashMaterial("FbLastingAreaOutlineDashedShifted", 0.5f, 2);
+            // the same shader, drawn right after the solid lines; the dashes are separate short lines (see
+            // Outline.AddDashes), so no texture is involved
+            _dashMaterial = new Material(_material) { name = "FbLastingAreaOutlineDashed" };
+            _dashMaterial.renderQueue = _material.renderQueue + 1;
         }
 
         if (!_root)
@@ -291,24 +286,6 @@ internal static class LastingAreaOutlines
         return true;
     }
 
-    // A copy of the solid material with the dash texture tiled along the line (LineTextureMode.Tile repeats the
-    // texture once per world unit, so the scale sets the period), shifted by part of a period, and drawn after the
-    // solid lines.
-    private static Material MakeDashMaterial(string name, float shift, int queueAfterSolid)
-    {
-        var material = new Material(_material)
-        {
-            name = name,
-            mainTexture = _dashTexture,
-            mainTextureScale = new Vector2(1f / DashPeriod, 1f),
-            mainTextureOffset = new Vector2(shift, 0f)
-        };
-
-        material.renderQueue = _material.renderQueue + queueAfterSolid;
-
-        return material;
-    }
-
     private static int PickLayer(Camera camera)
     {
         if (!camera)
@@ -334,7 +311,21 @@ internal static class LastingAreaOutlines
         return 0;
     }
 
-    private static LineRenderer TakeLine()
+    // A pooled renderer set up for one line of an outline: its layer, material, width and colour.
+    private static LineRenderer TakeLine(Material material, float width, Color color)
+    {
+        var line = TakeSpareOrNew();
+
+        line.gameObject.layer = _layer;
+        line.sharedMaterial = material;
+        line.widthMultiplier = width;
+        line.startColor = color;
+        line.endColor = color;
+
+        return line;
+    }
+
+    private static LineRenderer TakeSpareOrNew()
     {
         while (Spare.Count > 0)
         {
@@ -487,8 +478,8 @@ internal static class LastingAreaOutlines
         }
 
         // Draws the area in its lane. Lanes 0 to LaneCount - 1 are solid lines at growing insets; the next
-        // LaneCount lanes repeat those insets with narrower dashes over them, and the next LaneCount with dashes
-        // that fall in those dashes' gaps; further lanes repeat the two dash patterns.
+        // LaneCount lanes repeat those insets with narrower dashes over them, and the last LaneCount with dashes
+        // that fall in those dashes' gaps. NoLane draws nothing.
         internal void Show(LastingAreaContext.Hit hit, int lane)
         {
             var sliceY = hit.Air ? hit.Cell.y : 0;
@@ -502,6 +493,11 @@ internal static class LastingAreaOutlines
 
             ReleaseLines();
 
+            if (lane >= MaxLanes)
+            {
+                return;
+            }
+
             var cells = CellsFor(hit);
 
             if (cells.Count == 0)
@@ -510,8 +506,6 @@ internal static class LastingAreaOutlines
             }
 
             var pattern = lane / LaneCount;
-            var material = pattern == 0 ? _material : pattern % 2 == 1 ? _dashMaterial : _shiftedDashMaterial;
-            var width = pattern == 0 ? LineWidth : DashedWidth;
 
             CursorDefinitions.GetBoundingLimits(cells, HeightOffset,
                 FirstLaneInset + (lane % LaneCount * LaneStep), ref _loops);
@@ -527,12 +521,18 @@ internal static class LastingAreaOutlines
                     break;
                 }
 
-                var line = TakeLine();
+                if (pattern > 0)
+                {
+                    for (var point = 1; point < loop.Count; point++)
+                    {
+                        AddDashes(loop[point - 1], loop[point], pattern == 1 ? 0f : DashLength, color);
+                    }
 
-                line.gameObject.layer = _layer;
-                line.sharedMaterial = material;
-                line.textureMode = pattern == 0 ? LineTextureMode.Stretch : LineTextureMode.Tile;
-                line.widthMultiplier = width;
+                    continue;
+                }
+
+                var line = TakeLine(_material, LineWidth, color);
+
                 line.positionCount = loop.Count;
 
                 for (var point = 0; point < loop.Count; point++)
@@ -540,8 +540,6 @@ internal static class LastingAreaOutlines
                     line.SetPosition(point, loop[point]);
                 }
 
-                line.startColor = color;
-                line.endColor = color;
                 line.enabled = true;
                 _lines.Add(line);
             }
@@ -551,6 +549,44 @@ internal static class LastingAreaOutlines
             _air = hit.Air;
             _sliceY = sliceY;
             _lane = lane;
+        }
+
+        // Draws the dashes of one contour segment, one short line each. The dashes are placed by world position
+        // along the segment's axis (the contour routine's segments run along X or Z), covering
+        // [k + phase, k + phase + DashLength) for every whole k: two outlines at one inset with the phases 0 and
+        // DashLength interleave exactly, wherever each loop starts and however long its other segments are. A
+        // texture tiled along a LineRenderer couldn't do that, as its pattern starts again at each loop's first point.
+        private void AddDashes(Vector3 from, Vector3 to, float phase, Color color)
+        {
+            var alongX = Mathf.Abs(to.x - from.x) >= Mathf.Abs(to.z - from.z);
+            var start = alongX ? from.x : from.z;
+            var end = alongX ? to.x : to.z;
+            var low = Mathf.Min(start, end);
+            var high = Mathf.Max(start, end);
+
+            if (high - low < MinDashPiece)
+            {
+                return;
+            }
+
+            for (var dash = Mathf.Floor(low - phase) + phase; dash < high; dash += 1f)
+            {
+                var pieceLow = Mathf.Max(low, dash);
+                var pieceHigh = Mathf.Min(high, dash + DashLength);
+
+                if (pieceHigh - pieceLow < MinDashPiece)
+                {
+                    continue;
+                }
+
+                var line = TakeLine(_dashMaterial, DashedWidth, color);
+
+                line.positionCount = 2;
+                line.SetPosition(0, Vector3.Lerp(from, to, (pieceLow - start) / (end - start)));
+                line.SetPosition(1, Vector3.Lerp(from, to, (pieceHigh - start) / (end - start)));
+                line.enabled = true;
+                _lines.Add(line);
+            }
         }
 
         internal void SetLayer(int layer)

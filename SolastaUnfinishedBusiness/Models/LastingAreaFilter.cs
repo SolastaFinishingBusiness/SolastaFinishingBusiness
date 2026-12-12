@@ -336,12 +336,30 @@ internal static class LastingAreaFilter
 
         if (actionParams?.ActingCharacter == null ||
             cursor.summonedMonster != null ||
-            cursor.summonedProxy != null ||
-            !CursorLocationSelectPositionPatcher.OnClickMainPointer_Patch.AcceptsHoveredCell(cursor))
+            cursor.summonedProxy != null)
         {
             return null;
         }
 
+        // the click rule is asked only once the action is known to move a creature: it can run the mod's position
+        // filters and visibility queries, which a position cursor that moves nobody (a summon or an area placed on
+        // the ground) has no reason to run on every hover
+        var mover = PositionMoverOf(cursor, actionParams);
+
+        return mover != null && CursorLocationSelectPositionPatcher.OnClickMainPointer_Patch.AcceptsHoveredCell(cursor)
+            ? mover
+            : null;
+    }
+
+    /// <summary>
+    ///     The creature the position cursor's action would move to the chosen cell, from the action alone (not the
+    ///     hovered cell): the acting character for a move chosen through the position cursor or a self teleport, the
+    ///     single target for a teleport of others, otherwise none.
+    /// </summary>
+    private static GameLocationCharacter PositionMoverOf(
+        CursorLocationSelectPosition cursor,
+        CharacterActionParams actionParams)
+    {
         // a move of the acting character chosen through the position cursor (CampaignsContext.SelectPosition)
         if (CampaignsContext.IsActorMoveSelection(actionParams))
         {
