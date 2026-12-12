@@ -223,9 +223,10 @@ internal static class LastingAreaStack
     ///     Called after CursorLocation.DisplayTooltip, which has just handed the game's own tooltip for the hovered
     ///     gadget or creature to the tooltip service. That choice is left as it is. Lists the areas the column would
     ///     show and, when there is at least one, asks for the column to be drawn this frame (<see cref="Tick" />).
-    ///     Which areas are listed follows this computer's display choices (<see cref="LastingAreaFilter" />): the
-    ///     areas that can affect each hovered creature, or, while a move or teleport destination is chosen, the ones
-    ///     that would affect the mover on the hovered cell; none while the player has hidden the area panels.
+    ///     While a move, teleport or Levitate destination is chosen, the areas come from that destination; otherwise
+    ///     from the hovered creatures, or the hovered cell when there is none. Which of them are listed follows this
+    ///     computer's display choices (<see cref="LastingAreaFilter" />): the ones that can affect each hovered
+    ///     creature, or the mover on its destination; none while the player has hidden the area panels.
     /// </summary>
     internal static void OnDisplayTooltip(CursorLocation cursor)
     {
@@ -262,14 +263,15 @@ internal static class LastingAreaStack
         }
 
         var choices = LastingAreaFilter.Choices;
-        GameLocationCharacter mover = null;
-        var moverCell = default(int3);
-        var moverAnyHeight = false;
 
-        if (LastingAreaFilterRules.UsesMover(choices, true))
-        {
-            mover = FindMoverSafely(cursor, out moverCell, out moverAnyHeight);
-        }
+        // While a destination is chosen for a mover (a move, a teleport, Levitate), the column shows the areas on
+        // that destination: its cell and height come from the cursor whatever the display choices. The choices
+        // only decide whether those areas are then narrowed to the ones that can affect the mover.
+        var mover = FindMoverSafely(cursor, out var moverCell, out var moverAnyHeight);
+        var filterMover = LastingAreaFilterRules.UsesMover(choices, mover != null);
+
+        // the height the pointer aims at, for the outline cell of an area found on several creatures or cells
+        _aimedY = mover != null ? moverCell.y : cursor.HoveredLocation.y;
 
         // RefreshHover leaves the hovered cell untouched over a menu and resets only the sector, so the sector says
         // whether the hovered cell is from this frame's hit. The Levitate cursor is the exception: it finds its
@@ -313,7 +315,7 @@ internal static class LastingAreaStack
 
                 // the outline of an area found on a tall creature is cut at the height the pointer aims at when the
                 // area reaches that height, so the outline is drawn where the area touches the creature
-                LastingAreaContext.CollectForCreature(character, CreatureHits, cursor.HoveredLocation.y);
+                LastingAreaContext.CollectForCreature(character, CreatureHits, _aimedY);
                 MergeHits(CreatureHits, character, character.LocationPosition,
                     LastingAreaFilterRules.FiltersCreature(choices, character.Side == RuleDefinitions.Side.Ally));
             }
@@ -323,10 +325,10 @@ internal static class LastingAreaStack
 
         if (mover != null)
         {
-            // the areas the mover would stand in on the hovered cell (the cell alone, also for a large mover), and
-            // only the ones that can affect it, whatever creatures stand there now
+            // the areas the mover would stand in on the destination cell (the cell alone, also for a large mover),
+            // whatever creatures stand there now; with the mover filter on, only the ones that can affect it
             LastingAreaContext.CollectForCell(moverCell, moverAnyHeight, CreatureHits);
-            MergeHits(CreatureHits, mover, moverCell, true);
+            MergeHits(CreatureHits, mover, moverCell, filterMover);
             CreatureHits.Clear();
         }
         else if (creatures == 0)
@@ -371,7 +373,7 @@ internal static class LastingAreaStack
 
     // Adds the areas found for one creature (or the mover, or the hovered cell) to the column
     // (LastingAreaFilterRules.MergeKept): with a filter, only the ones that can affect that creature standing on
-    // that cell; an area already listed becomes its damaging side when any hit is in the band. The delegates are
+    // that cell; an area already listed is merged with the new hit (MergeHit). The delegates are
     // cached and read the creature from static fields, so a hover allocates nothing per frame.
     private static void MergeHits(
         List<LastingAreaContext.Hit> more, GameLocationCharacter character, int3 cell, bool filtered)
@@ -382,7 +384,7 @@ internal static class LastingAreaStack
         try
         {
             LastingAreaFilterRules.MergeKept(Hits, more, filtered && character != null, CanAffectHit, SameEntry,
-                UpgradesBand);
+                MergeHit);
         }
         finally
         {
@@ -395,8 +397,13 @@ internal static class LastingAreaStack
     private static readonly Func<LastingAreaContext.Hit, LastingAreaContext.Hit, bool> SameEntry =
         (listed, hit) => listed.Entry == hit.Entry;
 
-    private static readonly Func<LastingAreaContext.Hit, LastingAreaContext.Hit, bool> UpgradesBand =
-        (hit, listed) => hit.Band && !listed.Band;
+    // an area found again on another creature: the damaging side when either hit is in the band, and the outline
+    // cell chosen by height, whatever order the creatures come in
+    private static readonly Func<LastingAreaContext.Hit, LastingAreaContext.Hit, LastingAreaContext.Hit> MergeHit =
+        (listed, hit) => LastingAreaContext.Merge(listed, hit, _aimedY);
+
+    // the height the pointer aims at this frame (OnDisplayTooltip)
+    private static int _aimedY;
 
     // the creature and cell MergeHits is filtering for
     private static GameLocationCharacter _filterCharacter;
@@ -1018,8 +1025,8 @@ internal static class LastingAreaStack
     ///             change, or the panel appearing or going is followed at once): when the column would share any of
     ///             the panel's stretch of the screen's width, it goes to the other side of the pointer; when that
     ///             shares it too (a narrow screen), the column stays where it was and its space is cut to the part of
-    ///             the screen above or below the panel, on the pointer's side, scrolling what no longer fits. The
-    ///             width alone is compared because the column's height and place follow from that choice.
+    ///             the screen above or below the panel (<see cref="ChooseBesideDock" />), scrolling what no longer
+    ///             fits. The width alone is compared because the column's height and place follow from that choice.
     ///         </item>
     ///         <item>
     ///             A column taller than that space runs from the ceiling to the bottom edge: as many whole panels as
@@ -1061,48 +1068,31 @@ internal static class LastingAreaStack
 
         left = Mathf.Clamp(left, margin, Mathf.Max(margin, screenWidth - margin - columnWidth));
 
-        // the lowest point the column may reach, and a cap on its ceiling, both moved only to keep clear of the
-        // game's tooltip panel
+        // the highest point the column may reach: the screen's top edge, or the initiative bar's lower edge when
+        // the column would stand under the bar
+        var screenCeiling = Ceiling(left, columnWidth, screenHeight, margin, gap);
         var floor = margin;
-        var dockCap = screenHeight;
+        var ceiling = screenCeiling;
 
-        if (DockRect(out var dock))
+        if (DockRect(out var dock) && CoversDock(left, columnWidth, dock, gap))
         {
-            if (CoversDock(left, columnWidth, dock, gap))
+            var other = left >= pointer.x
+                ? pointer.x - PointerOffset - columnWidth
+                : pointer.x + PointerOffset;
+
+            other = Mathf.Clamp(other, margin, Mathf.Max(margin, screenWidth - margin - columnWidth));
+
+            if (!CoversDock(other, columnWidth, dock, gap))
             {
-                var other = left >= pointer.x
-                    ? pointer.x - PointerOffset - columnWidth
-                    : pointer.x + PointerOffset;
-
-                other = Mathf.Clamp(other, margin, Mathf.Max(margin, screenWidth - margin - columnWidth));
-
-                if (!CoversDock(other, columnWidth, dock, gap))
-                {
-                    left = other;
-                }
-                else if (pointer.y >= dock.center.y)
-                {
-                    floor = Mathf.Max(floor, dock.yMax + gap);
-                }
-                else
-                {
-                    dockCap = dock.yMin - gap;
-                }
+                left = other;
+                ceiling = Ceiling(left, columnWidth, screenHeight, margin, gap);
+            }
+            else
+            {
+                ChooseBesideDock(dock, pointer.y, total, margin, gap, barHeight, screenCeiling, ref floor,
+                    ref ceiling);
             }
         }
-
-        // the highest point the column may reach: the screen's top edge, or the initiative bar's lower edge when
-        // the column would stand under the bar, and never into the game's tooltip panel below the pointer
-        var ceiling = Mathf.Min(Ceiling(left, columnWidth, screenHeight, margin, gap), dockCap);
-
-        // On a screen where the space left beside the game's panel can't hold even the hold bar, both notes and a
-        // sliver of panel, the column ignores the panel rather than vanish; it is then drawn over it.
-        if (ceiling - floor < 4f * (barHeight + gap))
-        {
-            floor = margin;
-            ceiling = Ceiling(left, columnWidth, screenHeight, margin, gap);
-        }
-
         var full = ceiling - floor;
 
         _overflows = total > full;
@@ -1190,6 +1180,72 @@ internal static class LastingAreaStack
 
         PlaceNote(gui, ref _noteBelow, _below, "UI/&LastingAreaMoreBelow", left,
             Mathf.Max(shownBottom - gap, floor + barHeight), columnWidth, scale);
+    }
+
+    /// <summary>
+    ///     Picks the stretch of the screen the column uses when it can't stand beside the game's tooltip panel on
+    ///     either side of the pointer: the space above the panel (from the panel's top up to the column's ceiling,
+    ///     which already leaves out the initiative bar) or the space below it (from the screen's bottom margin up to
+    ///     the panel's bottom). In order:
+    ///     <list type="number">
+    ///         <item>
+    ///             the pointer's side (above when the pointer is over the panel's middle), when the whole column fits
+    ///             there;
+    ///         </item>
+    ///         <item>the other side, when the whole column fits there;</item>
+    ///         <item>
+    ///             the taller of the two, when it holds at least the scrolling column's fixed rows (the hold bar,
+    ///             both notes) and a strip of panel, so the column scrolls there;
+    ///         </item>
+    ///         <item>otherwise neither: the column keeps the whole screen height and is drawn over the panel.</item>
+    ///     </list>
+    ///     The result depends on the measured space only, never on which side was too short.
+    /// </summary>
+    private static void ChooseBesideDock(
+        Rect dock,
+        float pointerY,
+        float total,
+        float margin,
+        float gap,
+        float barHeight,
+        float screenCeiling,
+        ref float floor,
+        ref float ceiling)
+    {
+        var aboveFloor = Mathf.Max(margin, dock.yMax + gap);
+        var aboveRoom = screenCeiling - aboveFloor;
+        var belowCeiling = Mathf.Min(screenCeiling, dock.yMin - gap);
+        var belowRoom = belowCeiling - margin;
+        var pointerAbove = pointerY >= dock.center.y;
+        var pointerRoom = pointerAbove ? aboveRoom : belowRoom;
+        var otherRoom = pointerAbove ? belowRoom : aboveRoom;
+        bool useAbove;
+
+        if (pointerRoom >= total)
+        {
+            useAbove = pointerAbove;
+        }
+        else if (otherRoom >= total)
+        {
+            useAbove = !pointerAbove;
+        }
+        else if (Mathf.Max(aboveRoom, belowRoom) >= 4f * (barHeight + gap))
+        {
+            useAbove = aboveRoom >= belowRoom;
+        }
+        else
+        {
+            return;
+        }
+
+        if (useAbove)
+        {
+            floor = aboveFloor;
+        }
+        else
+        {
+            ceiling = belowCeiling;
+        }
     }
 
     /// <summary>

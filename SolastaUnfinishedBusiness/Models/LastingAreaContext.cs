@@ -219,10 +219,10 @@ internal static class LastingAreaContext
     ///     (<see cref="Hit.Band" />) when one of the creature's cells is in the band beside a wall.
     ///     <para>
     ///         Each hit also keeps one of the creature's cells the area covers (<see cref="Hit.Cell" />), for the
-    ///         area's outline: a cell at the aimed height <paramref name="aimedY" /> when the area covers one there,
-    ///         otherwise the lowest covered cell, the one nearest the creature's feet. The outline is then cut at a
-    ///         height where the area really touches the creature, which for a tall creature or a sphere above the
-    ///         ground is not always its base cell.
+    ///         area's outline, chosen by <see cref="BetterOutline" />: a cell at the aimed height
+    ///         <paramref name="aimedY" /> when the area covers one there, otherwise the lowest covered cell, the one
+    ///         nearest the creature's feet. The outline is then cut at a height where the area really touches the
+    ///         creature, which for a tall creature or a sphere above the ground is not always its base cell.
     ///     </para>
     /// </summary>
     internal static void CollectForCreature(GameLocationCharacter character, List<Hit> hits, int aimedY)
@@ -243,11 +243,12 @@ internal static class LastingAreaContext
 
             foreach (var entry in entries)
             {
-                var band = entry.Border3D != null && entry.Border3D.Contains(cell);
-                // Several occupied cells can share an effect. Reuse its first hit without allocating a predicate
-                // for every overlap; a later cell can still upgrade the hit to the damaging side, and give it a
-                // better cell for the outline.
+                var hit = new Hit(entry, entry.Border3D != null && entry.Border3D.Contains(cell), cell,
+                    !entry.CoveredFloor.Contains(cell));
+                // Several occupied cells can share an effect. Merge into its first hit without allocating a
+                // predicate for every overlap.
                 var index = 0;
+
                 while (index < hits.Count && hits[index].Entry != entry)
                 {
                     index++;
@@ -255,41 +256,63 @@ internal static class LastingAreaContext
 
                 if (index == hits.Count)
                 {
-                    hits.Add(new Hit(entry, band, cell, !entry.CoveredFloor.Contains(cell)));
-
-                    continue;
+                    hits.Add(hit);
                 }
-
-                var listed = hits[index];
-                var better = BetterOutlineCell(cell, listed.Cell, aimedY);
-
-                if ((band && !listed.Band) || better)
+                else
                 {
-                    var outlineCell = better ? cell : listed.Cell;
-
-                    hits[index] = new Hit(entry, listed.Band || band, outlineCell,
-                        !entry.CoveredFloor.Contains(outlineCell));
+                    hits[index] = Merge(hits[index], hit, aimedY);
                 }
             }
         }
     }
 
-    // Whether a creature's cell suits an area's outline better than the one kept so far: a cell at the aimed height
-    // first, then the lower one.
-    private static bool BetterOutlineCell(int3 cell, int3 kept, int aimedY)
+    /// <summary>
+    ///     One hit for an area found twice (on two cells of a creature, or on two hovered creatures): the damaging
+    ///     side when either hit is in a wall's band, and the outline cell of the better of the two
+    ///     (<see cref="BetterOutline" />). The result is the same whichever hit comes first.
+    /// </summary>
+    internal static Hit Merge(Hit listed, Hit more, int aimedY)
     {
-        if (kept.y == aimedY)
+        var outline = BetterOutline(more, listed, aimedY) ? more : listed;
+
+        return new Hit(listed.Entry, listed.Band || more.Band, outline.Cell, outline.Air);
+    }
+
+    /// <summary>
+    ///     Whether a hit's outline cell suits the area's outline better than another's: a cell at the aimed height
+    ///     first, then the lower cell, then a cell a creature can stand on before one in the air, then the lower x
+    ///     and z. The order is total, so which of several hits gives the outline never depends on the order they are
+    ///     found in.
+    /// </summary>
+    internal static bool BetterOutline(Hit candidate, Hit kept, int aimedY)
+    {
+        var cell = candidate.Cell;
+        var other = kept.Cell;
+        var aimed = cell.y == aimedY;
+
+        if (aimed != (other.y == aimedY))
         {
-            return false;
+            return aimed;
         }
 
-        return cell.y == aimedY || cell.y < kept.y;
+        if (cell.y != other.y)
+        {
+            return cell.y < other.y;
+        }
+
+        if (candidate.Air != kept.Air)
+        {
+            return !candidate.Air;
+        }
+
+        return cell.x != other.x ? cell.x < other.x : cell.z < other.z;
     }
 
     /// <summary>
     ///     Lists the areas covering the cell, each marked as its damaging side when the cell is in a wall's band. The
-    ///     cell itself is each hit's outline cell: its height when <paramref name="anyHeight" /> (a slice of the
-    ///     shape in the air), otherwise the ground under the area.
+    ///     cell itself is each hit's outline cell: a slice of the shape at its height when it is a cell of the shape
+    ///     in the air (looked up with <paramref name="anyHeight" />, and not one a creature can stand on), otherwise
+    ///     the ground the area covers.
     /// </summary>
     internal static void CollectForCell(int3 cell, bool anyHeight, List<Hit> hits)
     {
@@ -322,7 +345,8 @@ internal static class LastingAreaContext
         {
             var border = anyHeight ? entry.Border3D : entry.BorderFloor;
 
-            hits.Add(new Hit(entry, border != null && border.Contains(cell), cell, anyHeight));
+            hits.Add(new Hit(entry, border != null && border.Contains(cell), cell,
+                anyHeight && !entry.CoveredFloor.Contains(cell)));
         }
     }
 

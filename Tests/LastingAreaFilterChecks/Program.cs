@@ -133,7 +133,7 @@ List<string> Merge((string name, bool isAlly)[] occupants, Choices choices)
 
         LastingAreaFilterRules.MergeKept(column, found, LastingAreaFilterRules.FiltersCreature(choices, isAlly),
             area => area == "both" || (area == "allyAura") == isAlly,
-            (a, b) => a == b, (_, _) => false);
+            (a, b) => a == b, (listed, _) => listed);
     }
 
     return column;
@@ -167,8 +167,14 @@ Check("merge, parent off: everything for the enemy",
 var upgraded = new List<(string area, bool band)> { ("wall", false) };
 
 LastingAreaFilterRules.MergeKept(upgraded, [(area: "wall", band: true)], false, _ => true, (a, b) => a.area == b.area,
-    (hit, listed) => hit.band && !listed.band);
+    (listed, hit) => (listed.area, listed.band || hit.band));
 Check("merge: an area already listed becomes its damaging side", upgraded.Count == 1 && upgraded[0].band);
+
+var kept = new List<(string area, bool band)> { ("wall", true) };
+
+LastingAreaFilterRules.MergeKept(kept, [(area: "wall", band: false)], false, _ => true, (a, b) => a.area == b.area,
+    (listed, hit) => (listed.area, listed.band || hit.band));
+Check("merge: a later hit outside the band keeps the damaging side", kept.Count == 1 && kept[0].band);
 
 Console.WriteLine(failures == 0 ? "all checks passed" : $"{failures} check(s) failed");
 
