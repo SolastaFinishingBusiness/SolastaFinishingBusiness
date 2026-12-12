@@ -776,11 +776,10 @@ internal static class CampaignsDisplay
                 }
             }
 
-            // off: none of the filters applies and their own values are kept for when it is turned back on
-            if (!settings.SmartLastingAreaContext)
-            {
-                return;
-            }
+            // Off: none of the filters applies and their own values are kept for when it is turned back on. The filters
+            // stay listed but are drawn disabled (IMGUI dims a control drawn with GUI.enabled false and ignores its
+            // clicks), so their values can still be seen.
+            GUI.enabled = settings.SmartLastingAreaContext;
 
             using (UI.HorizontalScope())
             {
