@@ -148,18 +148,28 @@ internal static class LastingAreaHudToggle
             Refresh();
         }
 
-        private void LateUpdate()
+        private void Update()
         {
             Refresh();
-            Place();
+        }
+
+        // Placement runs in Canvas.willRenderCanvases, after the UI's layout pass (CanvasUpdateRegistry's own handler,
+        // registered when the UI starts, runs first), so a rebuilt weapon set row is measured where it will be drawn.
+        private void OnEnable()
+        {
+            Canvas.willRenderCanvases += Place;
+        }
+
+        private void OnDisable()
+        {
+            Canvas.willRenderCanvases -= Place;
         }
 
         // Puts the toggle as far right of the Light button as the Light button is right of the last weapon set. The
         // toggle is anchored on the panel's right edge with its pivot on its left side, so its x is the Light button's
         // right edge (relative to that panel edge) plus the gap. Measured from the rects in the panel's own space, as
-        // the weapon set frames and the Light button frames fill their roots; the table's layout runs after
-        // LateUpdate, so a change in the row (another hero's weapon sets) is picked up on the next frame. Keeps the
-        // last place while the row has nothing to measure.
+        // the weapon set frames and the Light button frames fill their roots. Keeps the last place while the row has
+        // nothing to measure.
         private void Place()
         {
             if (!_panel || !_rect)
