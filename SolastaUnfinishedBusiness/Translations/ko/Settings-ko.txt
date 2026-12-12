@@ -538,6 +538,10 @@ ModUi/&ShowDescriptions=설명 보기
 ModUi/&ShowMotionFormPreview=<b>밀기</b> 및 <b>당기기</b> 효과의 미리보기 표시
 ModUi/&ShowLastingAreaNotice=포인터 아래 칸이나 크리처에 걸린 지속 범위 효과 표시: 영향 대상, 발동 시점, 피해, 상태 및 내성 굴림
 ModUi/&ScaleLastingAreaVisuals=시각 효과가 범위보다 작거나 큰 지속 범위를 실제 크기로 표시
+ModUi/&SmartLastingAreaContext=스마트 범위 효과 표시
+ModUi/&SmartLastingAreasOnEnemies=적이나 중립 크리처 위에서는 그 크리처에 영향을 줄 수 있는 지속 범위만 표시
+ModUi/&SmartLastingAreasOnAllies=아군 위에서는 그 아군에 영향을 줄 수 있는 지속 범위만 표시
+ModUi/&SmartLastingAreasOnMover=영웅의 이동 또는 순간이동 위치를 고르는 동안 그 영웅에게 영향을 줄 범위만 표시
 ModUi/&ShowTranslationPreview=최근 번역 보기
 ModUi/&SpeechScale=<color=white>내레이션 속도 수정자</color> <i><color=#F0DAA0>[낮을수록 빠름]</color></i>
 ModUi/&SpeechVolume=<color=white>내레이션 볼륨</color>

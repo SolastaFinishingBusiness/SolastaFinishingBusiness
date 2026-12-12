@@ -113,6 +113,9 @@ internal static class LastingAreaStack
     private static bool _firstIsTall;
     private static int _below;
 
+    // set once a failure of the area filter was written to the log, so a failing hover doesn't log every frame
+    private static bool _filterFailureReported;
+
     private static bool _pageUpCaptured;
     private static bool _pageDownCaptured;
     private static float _pageRepeatAt;
@@ -219,7 +222,10 @@ internal static class LastingAreaStack
     ///     Called after CursorLocation.DisplayTooltip, which has just forced the hovered gadget's and creature's
     ///     tooltips (in that order, so the creature's wins). Lists what the column would show; when the column has
     ///     something to add, takes back the game's forced tooltip, so the game's own panel stays away, and asks for
-    ///     the column to be drawn this frame (<see cref="Tick" />).
+    ///     the column to be drawn this frame (<see cref="Tick" />). Which areas are listed follows this computer's
+    ///     display choices (<see cref="LastingAreaFilter" />): the areas that can affect each hovered creature, or,
+    ///     while a move or teleport destination is chosen, the ones that would affect the mover on the hovered cell;
+    ///     none while the player has hidden the area panels.
     /// </summary>
     internal static void OnDisplayTooltip(CursorLocation cursor)
     {
@@ -243,11 +249,33 @@ internal static class LastingAreaStack
             return;
         }
 
-        // RefreshHover leaves the hovered cell untouched over a menu and resets only the sector, so the sector says
-        // whether the hovered cell is from this frame's hit
         if (cursor.HoveredGUI ||
-            cursor.HoveredLocationSectorID == SectorId.Invalid ||
             ServiceRepository.GetService<INarrativeDirectionService>()?.CurrentSequence != null)
+        {
+            return;
+        }
+
+        // The on-screen toggle hides the area panels only: the creature and gadget panels still make a column when
+        // there are two or more of them, as without any area.
+        var hideAreas = LastingAreaFilter.PanelsHidden;
+        var choices = LastingAreaFilter.Choices;
+        GameLocationCharacter mover = null;
+        var moverCell = default(int3);
+        var moverAnyHeight = false;
+
+        if (!hideAreas && LastingAreaFilterRules.UsesMover(choices, true))
+        {
+            mover = FindMoverSafely(cursor, out moverCell, out moverAnyHeight);
+        }
+
+        // RefreshHover leaves the hovered cell untouched over a menu and resets only the sector, so the sector says
+        // whether the hovered cell is from this frame's hit. The Levitate cursor is the exception: it finds its
+        // height on a vertical plane through its target (CursorLocationLevitate.RefreshHover), not from the map
+        // hit, so a valid height can be aimed where the map has nothing under the pointer. Then the mover's cell
+        // alone is looked at; the hovered creatures and gadget are from an earlier hit.
+        var hoverIsCurrent = cursor.HoveredLocationSectorID != SectorId.Invalid;
+
+        if (!hoverIsCurrent && (mover == null || cursor is not CursorLocationLevitate))
         {
             return;
         }
@@ -259,7 +287,7 @@ internal static class LastingAreaStack
         var selectionService = cursor.SelectionService;
         var creatures = 0;
 
-        if (selectionService != null)
+        if (selectionService != null && hoverIsCurrent)
         {
             foreach (var character in selectionService.HoveredCharacters)
             {
@@ -273,15 +301,25 @@ internal static class LastingAreaStack
 
                 Items.Add(new Item(tooltip, null, false));
                 creatures++;
+
+                // while a destination is chosen for a mover, the areas come from the hovered cell instead (below)
+                if (hideAreas || mover != null)
+                {
+                    continue;
+                }
+
                 LastingAreaContext.CollectForCreature(character, CreatureHits);
-                MergeHits(CreatureHits);
+                MergeHits(CreatureHits, character, character.LocationPosition,
+                    LastingAreaFilterRules.FiltersCreature(choices, character.Side == RuleDefinitions.Side.Ally));
             }
 
             CreatureHits.Clear();
         }
 
         // the gadget, with the areas on the hovered cell
-        var gadgetTooltip = cursor.HoveredWorldGadget ? cursor.HoveredWorldGadget.GraphicsTooltip : null;
+        var gadgetTooltip = hoverIsCurrent && cursor.HoveredWorldGadget
+            ? cursor.HoveredWorldGadget.GraphicsTooltip
+            : null;
         var natives = creatures;
 
         if (gadgetTooltip && !gadgetTooltip.Disabled)
@@ -290,12 +328,24 @@ internal static class LastingAreaStack
             natives++;
         }
 
-        if (creatures == 0)
+        if (hideAreas)
+        {
+            // no area panels
+        }
+        else if (mover != null)
+        {
+            // the areas the mover would stand in on the hovered cell (the cell alone, also for a large mover), and
+            // only the ones that can affect it, whatever creatures stand there now
+            LastingAreaContext.CollectForCell(moverCell, moverAnyHeight, CreatureHits);
+            MergeHits(CreatureHits, mover, moverCell, true);
+            CreatureHits.Clear();
+        }
+        else if (creatures == 0)
         {
             // with the height selector on (flying), the pointer is on a plane in the air: any cell of a shape
             // counts; otherwise the cell is where a creature would stand, looked up among the cells with footing
             LastingAreaContext.CollectForCell(cursor.HoveredLocation, cursor.PlanarTargettingMode, CreatureHits);
-            MergeHits(CreatureHits);
+            MergeHits(CreatureHits, null, default, false);
             CreatureHits.Clear();
         }
 
@@ -319,27 +369,83 @@ internal static class LastingAreaStack
         _wantedFrame = Time.frameCount;
     }
 
-    // adds the areas not listed yet; an area already listed becomes its damaging side when any hit is in the band
-    private static void MergeHits(List<LastingAreaContext.Hit> more)
+    // The move or teleport cursor's mover (LastingAreaFilter.FindMover). The lookup reads cursor fields the game
+    // fills during its own hover update; a failure there must not reach the game's cursor update, so it is reported
+    // and the ordinary hover rules apply.
+    private static GameLocationCharacter FindMoverSafely(CursorLocation cursor, out int3 cell, out bool anyHeight)
     {
-        foreach (var hit in more)
+        try
         {
-            var index = 0;
-
-            while (index < Hits.Count && Hits[index].Entry != hit.Entry)
-            {
-                index++;
-            }
-
-            if (index == Hits.Count)
-            {
-                Hits.Add(hit);
-            }
-            else if (hit.Band && !Hits[index].Band)
-            {
-                Hits[index] = hit;
-            }
+            return LastingAreaFilter.FindMover(cursor, out cell, out anyHeight);
         }
+        catch (Exception e)
+        {
+            ReportFilterFailure(e);
+            cell = cursor.HoveredLocation;
+            anyHeight = cursor.PlanarTargettingMode;
+
+            return null;
+        }
+    }
+
+    // Adds the areas found for one creature (or the mover, or the hovered cell) to the column
+    // (LastingAreaFilterRules.MergeKept): with a filter, only the ones that can affect that creature standing on
+    // that cell; an area already listed becomes its damaging side when any hit is in the band. The delegates are
+    // cached and read the creature from static fields, so a hover allocates nothing per frame.
+    private static void MergeHits(
+        List<LastingAreaContext.Hit> more, GameLocationCharacter character, int3 cell, bool filtered)
+    {
+        _filterCharacter = character;
+        _filterCell = cell;
+
+        try
+        {
+            LastingAreaFilterRules.MergeKept(Hits, more, filtered && character != null, CanAffectHit, SameEntry,
+                UpgradesBand);
+        }
+        finally
+        {
+            _filterCharacter = null;
+        }
+    }
+
+    private static readonly Func<LastingAreaContext.Hit, bool> CanAffectHit = CanAffectFilterCharacter;
+
+    private static readonly Func<LastingAreaContext.Hit, LastingAreaContext.Hit, bool> SameEntry =
+        (listed, hit) => listed.Entry == hit.Entry;
+
+    private static readonly Func<LastingAreaContext.Hit, LastingAreaContext.Hit, bool> UpgradesBand =
+        (hit, listed) => hit.Band && !listed.Band;
+
+    // the creature and cell MergeHits is filtering for
+    private static GameLocationCharacter _filterCharacter;
+    private static int3 _filterCell;
+
+    // An area whose test throws stays listed, and the failure is reported once per launch, so a broken test only
+    // shows too much.
+    private static bool CanAffectFilterCharacter(LastingAreaContext.Hit hit)
+    {
+        try
+        {
+            return LastingAreaFilter.CanAffect(hit.Entry, _filterCharacter, _filterCell);
+        }
+        catch (Exception e)
+        {
+            ReportFilterFailure(e);
+
+            return true;
+        }
+    }
+
+    private static void ReportFilterFailure(Exception e)
+    {
+        if (_filterFailureReported)
+        {
+            return;
+        }
+
+        _filterFailureReported = true;
+        Main.Error($"LastingAreaStack: the area filter failed; areas are listed unfiltered: {e}");
     }
 
     // Drops areas the party hasn't found yet (trap and gadget areas), refreshes each area's cached rows and sorts

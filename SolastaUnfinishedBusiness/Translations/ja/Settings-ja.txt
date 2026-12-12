@@ -538,6 +538,10 @@ ModUi/&ShowDescriptions=説明を表示
 ModUi/&ShowMotionFormPreview=<b>プッシュ</b>と<b>プル</b>効果のプレビューを表示
 ModUi/&ShowLastingAreaNotice=ポインターの下のマスやクリーチャーにかかっている持続範囲効果を表示：対象、発動タイミング、ダメージ、状態、セーヴィング・スロー
 ModUi/&ScaleLastingAreaVisuals=見た目が範囲より小さい、または大きい持続範囲を実際の大きさで表示
+ModUi/&SmartLastingAreaContext=範囲効果のスマート表示
+ModUi/&SmartLastingAreasOnEnemies=敵または中立のクリーチャーの上では、そのクリーチャーに影響しうる持続範囲だけを表示
+ModUi/&SmartLastingAreasOnAllies=味方の上では、その味方に影響しうる持続範囲だけを表示
+ModUi/&SmartLastingAreasOnMover=ヒーローの移動先やテレポート先を選んでいる間は、そのヒーローに影響する範囲だけを表示
 ModUi/&ShowTranslationPreview=最近の翻訳を表示
 ModUi/&SpeechScale=<color=white>ナレーション速度修飾子</color> <i><color=#F0DAA0>[低いほど速くなります]</color></i>
 ModUi/&SpeechVolume=<color=white>ナレーションの音量</color>

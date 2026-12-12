@@ -143,20 +143,48 @@ internal static class CampaignsContext
         var cursorService = ServiceRepository.GetService<ICursorService>();
 
         ResetCamera();
-        cursorService.ActivateCursor<CursorLocationSelectPosition>(actionParams);
 
         var position = int3.zero;
 
-        while (cursorService.CurrentCursor is CursorLocationSelectPosition cursorLocationSelectPosition)
+        try
         {
-            position = cursorLocationSelectPosition.hasValidPosition
-                ? cursorLocationSelectPosition.HoveredLocation
-                : actionParams.ActingCharacter.LocationPosition;
+            ActorMoveSelection.SetTarget(actionParams);
+            cursorService.ActivateCursor<CursorLocationSelectPosition>(actionParams);
 
-            yield return null;
+            while (cursorService.CurrentCursor is CursorLocationSelectPosition cursorLocationSelectPosition)
+            {
+                position = cursorLocationSelectPosition.hasValidPosition
+                    ? cursorLocationSelectPosition.HoveredLocation
+                    : actionParams.ActingCharacter.LocationPosition;
+
+                yield return null;
+            }
+        }
+        finally
+        {
+            // when the coroutine is disposed; a coroutine dropped without disposal leaves only the weak reference
+            if (ActorMoveSelection.TryGetTarget(out var current) && current == actionParams)
+            {
+                ActorMoveSelection.SetTarget(null);
+            }
         }
 
         action.actionParams.Positions.SetRange(position);
+    }
+
+    // the position cursor's parameters while SelectPosition is choosing where the acting character moves; weak, so
+    // an interrupted selection doesn't keep the action and its effect alive
+    private static readonly WeakReference<CharacterActionParams> ActorMoveSelection = new(null);
+
+    /// <summary>
+    ///     Whether these position cursor parameters are SelectPosition's: every caller moves or teleports the acting
+    ///     character to the chosen cell. Read by the lasting area panels to know whose destination is chosen.
+    /// </summary>
+    internal static bool IsActorMoveSelection(CharacterActionParams actionParams)
+    {
+        return actionParams != null &&
+               ActorMoveSelection.TryGetTarget(out var current) &&
+               current == actionParams;
     }
 
     internal static void ResetCamera()
