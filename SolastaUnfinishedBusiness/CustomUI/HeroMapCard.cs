@@ -33,12 +33,14 @@ internal static class HeroMapCard
     ///         </item>
     ///         <item>the hold line is kept as it is;</item>
     ///         <item>
-    ///             the relationship and targeting part (TooltipFeatureCharacterDescription) and the advantage part
-    ///             (TooltipFeatureAdvantageTrends) are kept and shown in both views;
+    ///             the relationship and targeting part (TooltipFeatureCharacterDescription) is the game's own in the
+    ///             quick view and, in the detailed view, a copy of it with the hero's adventure statistics under its
+    ///             header (<see cref="HeroMapCardStatsLines" />; the game's own part in both views when the copy
+    ///             can't be made); the advantage part (TooltipFeatureAdvantageTrends) is kept in both views;
     ///         </item>
     ///         <item>
-    ///             the creature boxes become <see cref="HeroMapCardBoxes" /> (armour class, hit points, move) followed
-    ///             by <see cref="HeroMapCardStats" />, both in the detailed view only;
+    ///             the creature boxes become <see cref="HeroMapCardBoxes" /> (armour class, hit points, move), in the
+    ///             detailed view only;
     ///         </item>
     ///         <item>the creature's lore and every other part are left out.</item>
     ///     </list>
@@ -72,7 +74,6 @@ internal static class HeroMapCard
         }
 
         var features = new List<TooltipDefinitions.FeatureInfo>();
-        var statsSource = FindPrefab<TooltipFeatureDescription>(monsterClass);
         var boxesSource = FindShapeBoxes(gui) ?? FindPrefab<TooltipFeatureMonsterBasicInfo>(monsterClass);
         var headerIndex = -1;
         var hasDescription = false;
@@ -104,7 +105,7 @@ internal static class HeroMapCard
                     break;
                 case TooltipFeatureCharacterDescription when !hasDescription:
                     hasDescription = true;
-                    features.Add(Copy(info, info.featurePrefab, TooltipDefinitions.Scope.All));
+                    InsertDescription(features, features.Count, info);
                     break;
                 case TooltipFeatureAdvantageTrends when !hasTrends:
                     hasTrends = true;
@@ -123,13 +124,6 @@ internal static class HeroMapCard
 
                     hasBoxes = true;
                     features.Add(Copy(info, boxes, TooltipDefinitions.Scope.Detailed));
-
-                    var stats = statsSource ? HeroMapCardStats.MakeTemplate(_holder.transform, statsSource) : null;
-
-                    if (stats)
-                    {
-                        features.Add(Copy(info, stats, TooltipDefinitions.Scope.Detailed));
-                    }
 
                     break;
                 }
@@ -155,7 +149,7 @@ internal static class HeroMapCard
 
         if (!hasDescription && heroClass && TryFind<TooltipFeatureCharacterDescription>(heroClass, out var description))
         {
-            features.Insert(insertAt++, Copy(description, description.featurePrefab, TooltipDefinitions.Scope.All));
+            insertAt += InsertDescription(features, insertAt, description);
         }
 
         if (!hasTrends && heroClass && TryFind<TooltipFeatureAdvantageTrends>(heroClass, out var trends))
@@ -250,6 +244,28 @@ internal static class HeroMapCard
                tooltip.Context is GameLocationCharacter { RulesetCharacter: RulesetCharacterHero } character &&
                ServiceRepository.GetService<IGameLocationCharacterService>() is { } characterService &&
                characterService.PartyCharacters.Contains(character);
+    }
+
+    // Puts the relationship part in at the index: the game's own part for the quick view (Scope.Simplified) and the
+    // copy with the statistics lines for the detailed view (Scope.Detailed); the tooltip screen sets up a part when
+    // its scope is All or the view's own (TooltipPanel.SetupFeatures), so exactly one of the two shows. The game's
+    // part with Scope.All when the copy can't be made. Returns how many entries were put in.
+    private static int InsertDescription(
+        List<TooltipDefinitions.FeatureInfo> features, int index, TooltipDefinitions.FeatureInfo info)
+    {
+        var withStats = HeroMapCardStatsLines.MakeTemplate(_holder.transform, info.featurePrefab);
+
+        if (!withStats)
+        {
+            features.Insert(index, Copy(info, info.featurePrefab, TooltipDefinitions.Scope.All));
+
+            return 1;
+        }
+
+        features.Insert(index, Copy(info, info.featurePrefab, TooltipDefinitions.Scope.Simplified));
+        features.Insert(index + 1, Copy(info, withStats, TooltipDefinitions.Scope.Detailed));
+
+        return 2;
     }
 
     private static TooltipDefinitions.FeatureInfo Copy(

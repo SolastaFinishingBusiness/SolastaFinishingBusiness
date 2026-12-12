@@ -1,5 +1,6 @@
 using System.Text;
 using SolastaUnfinishedBusiness.Models;
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 using Object = UnityEngine.Object;
@@ -344,78 +345,106 @@ internal sealed class HeroMapCardBoxes : TooltipFeature
 }
 
 /// <summary>
-///     The hero card's adventure statistics (<see cref="HeroStatsText" />), shown only while
-///     <c>EnableStatsOnHeroTooltip</c> is on. Made from the game's description part, and sized as it sizes itself
-///     (TooltipFeatureDescription.ComputeSize).
+///     Marks the hero card's detailed copy of the game's relationship part (TooltipFeatureCharacterDescription) and
+///     fills the lines it adds there: the hero's adventure statistics (<see cref="HeroStatsText" />), one per line,
+///     right under the part's header label (the name and relationship line, with the mod's distance line drawn over
+///     its last line), shown only while <c>EnableStatsOnHeroTooltip</c> is on. The game's component stays on the copy
+///     and binds it as usual; <see cref="Bind" /> runs after it.
 /// </summary>
-internal sealed class HeroMapCardStats : TooltipFeature
+internal sealed class HeroMapCardStatsLines : MonoBehaviour
 {
-    private const string TemplateName = "FinishingBusinessHeroCardStats";
-    private const string TextName = "FbHeroCardStatsText";
+    private const string TemplateName = "FinishingBusinessHeroCardDescriptionWithStats";
+    private const string LinesName = "FbHeroCardStatsLines";
 
     private static readonly StringBuilder Text = new();
 
     private bool _found;
-    private GuiLabel _label;
+    private TextMeshProUGUI _lines;
 
-    internal static GameObject MakeTemplate(Transform holder, TooltipFeatureDescription source)
+    /// <summary>
+    ///     A copy of the game's relationship part with one more label: a copy of its header label's object, made at
+    ///     run time, so the lines have the header text's own font, size, colour, case and line spacing, and the
+    ///     header group's vertical layout and the part's size fitter lay them out and grow the part to fit. Null when
+    ///     the prefab has no header label.
+    /// </summary>
+    internal static GameObject MakeTemplate(Transform holder, GameObject descriptionPrefab)
     {
-        if (!source.DescriptionLabel)
+        var root = HeroMapCardPartTools.Copy(descriptionPrefab, holder, TemplateName);
+        var description = root.GetComponent<TooltipFeatureCharacterDescription>();
+        var header = description && description.headerLabel
+            ? description.headerLabel.TMP_Text as TextMeshProUGUI
+            : null;
+
+        if (!header || !header.transform.parent)
         {
+            Object.DestroyImmediate(root);
+
             return null;
         }
 
-        var root = HeroMapCardPartTools.Copy(source.gameObject, holder, TemplateName);
-        var description = root.GetComponent<TooltipFeatureDescription>();
+        var lines = Object.Instantiate(header.gameObject, header.transform.parent, false);
 
-        description.DescriptionLabel.name = TextName;
-        // the game's code would write the hero's own description into the label
-        Object.DestroyImmediate(description);
-        root.AddComponent<HeroMapCardStats>();
+        // the copy brings the header's children (TextMeshPro's fallback font meshes), which the text component makes
+        // again for its own text
+        for (var index = lines.transform.childCount - 1; index >= 0; index--)
+        {
+            Object.DestroyImmediate(lines.transform.GetChild(index).gameObject);
+        }
+
+        lines.name = LinesName;
+        // right after the header label in its vertical layout group, so the lines come straight under the
+        // relationship and distance lines and before the targeting line
+        lines.transform.SetSiblingIndex(header.transform.GetSiblingIndex() + 1);
+        lines.SetActive(false);
+        root.AddComponent<HeroMapCardStatsLines>();
 
         return root;
     }
 
-    public override void Bind(ITooltip tooltip)
+    /// <summary>
+    ///     Called after TooltipFeatureCharacterDescription.Bind for every relationship part; does nothing on parts
+    ///     without this marker. Fills or hides the lines, then lays the part out again: Bind ends with its own layout
+    ///     rebuild, and the panel reads the part's height right after Bind to place the parts below it.
+    /// </summary>
+    internal static void Bind(TooltipFeatureCharacterDescription feature, ITooltip tooltip)
     {
-        FindParts();
-
-        if (!_label ||
-            !Main.Settings.EnableStatsOnHeroTooltip ||
-            tooltip.DataProvider is not GuiCharacter { RulesetCharacterHero: { } hero })
+        if (!feature || !feature.TryGetComponent<HeroMapCardStatsLines>(out var part))
         {
-            gameObject.SetActive(false);
-
             return;
         }
 
-        Text.Clear();
-        HeroStatsText.AppendRows(Text, hero);
-        _label.Text = Text.ToString().TrimEnd();
+        part.Fill(feature, tooltip);
     }
 
-    public override void ComputeSize()
+    private void Fill(TooltipFeatureCharacterDescription feature, ITooltip tooltip)
     {
-        if (!_label)
+        if (!_found)
+        {
+            _found = true;
+            _lines = HeroMapCardPartTools.Find<TextMeshProUGUI>(transform, LinesName);
+        }
+
+        if (!_lines)
         {
             return;
         }
 
-        var labelRect = _label.RectTransform;
-        var preferred = _label.TMP_Text.GetPreferredValues(labelRect.rect.width, 0f);
-
-        RectTransform.sizeDelta = new Vector2(RectTransform.rect.width,
-            preferred.y + labelRect.offsetMin.y - labelRect.offsetMax.y);
-    }
-
-    private void FindParts()
-    {
-        if (_found)
+        if (Main.Settings.EnableStatsOnHeroTooltip &&
+            tooltip?.DataProvider is GuiCharacter { RulesetCharacterHero: { } hero })
         {
-            return;
+            Text.Clear();
+            // plain rows: the label's own style applies to the whole line, as on the lines above
+            HeroStatsText.AppendRows(Text, hero, false);
+            // activated before the text is set, as the distance label is, so nothing the label does on enabling
+            // replaces the text
+            _lines.gameObject.SetActive(true);
+            _lines.text = Text.ToString().TrimEnd();
+        }
+        else
+        {
+            _lines.gameObject.SetActive(false);
         }
 
-        _found = true;
-        _label = HeroMapCardPartTools.Find<GuiLabel>(transform, TextName);
+        LayoutRebuilder.ForceRebuildLayoutImmediate(feature.RectTransform);
     }
 }
