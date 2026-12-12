@@ -167,14 +167,15 @@ public static class GraphicsCharacterPatcher
                       $"renderers: {string.Join("; ", parts)}");
         }
 
-        // Development builds only: puts a SpectralGhostProbe on every spectral weapon's model and on one party
-        // member's model (for comparison), once each, after the game has applied or removed the ghost.
-        private static bool _heroProbeAdded;
+        // Development builds only: makes sure every spectral weapon's model, and one party member's model for
+        // comparison, carries a SpectralGhostProbe bound to its current character, after the game has applied or
+        // removed the ghost. A pooled model that is bound to another character gets its probe rebound.
+        private static SpectralGhostProbe _heroProbe;
 
         [UsedImplicitly]
         public static void Postfix(GraphicsCharacter __instance)
         {
-            if (!__instance || __instance.renderers == null || __instance.GetComponent<SpectralGhostProbe>())
+            if (!__instance || __instance.renderers == null)
             {
                 return;
             }
@@ -186,51 +187,237 @@ public static class GraphicsCharacterPatcher
                 return;
             }
 
-            if (!SpectralWeaponContext.IsSpectral(character))
+            var spectral = SpectralWeaponContext.IsSpectral(character);
+            var probe = __instance.GetComponent<SpectralGhostProbe>();
+
+            if (probe)
+            {
+                probe.Setup(__instance, character, spectral);
+
+                return;
+            }
+
+            if (!spectral)
             {
                 var service = ServiceRepository.GetService<IGameLocationCharacterService>();
 
-                if (_heroProbeAdded || service == null || !service.PartyHasCharacter(character, false, false))
+                // a destroyed comparison probe compares equal to null, so another party member can take its place
+                if (_heroProbe || service == null || !service.PartyHasCharacter(character, false, false))
                 {
                     return;
                 }
-
-                _heroProbeAdded = true;
             }
 
-            __instance.gameObject.AddComponent<SpectralGhostProbe>().Setup(__instance, character);
+            probe = __instance.gameObject.AddComponent<SpectralGhostProbe>();
+            probe.Setup(__instance, character, spectral);
+
+            if (!spectral)
+            {
+                _heroProbe = probe;
+            }
         }
 #endif
     }
 
 #if FB_DEVELOPMENT
+    // Development builds only: GraphicsCharacter.PositionKnownToThePartyChanged hands its argument straight to
+    // EnableRenderers, which switches every renderer of the model on or off. Logs, for a spectral weapon, the value
+    // it was given and whether its model's ghost-capable renderers are on afterwards.
+    [HarmonyPatch(typeof(GraphicsCharacter), nameof(GraphicsCharacter.PositionKnownToThePartyChanged))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class PositionKnownToThePartyChanged_Patch
+    {
+        private static int _linesLeft = 60;
+
+        [UsedImplicitly]
+        public static void Postfix(
+            GraphicsCharacter __instance, GameLocationCharacter character, bool positionKnownToTheParty)
+        {
+            if (_linesLeft <= 0 || !__instance || __instance.renderers == null ||
+                !SpectralWeaponContext.IsSpectral(character))
+            {
+                return;
+            }
+
+            var states = new List<string>();
+
+            foreach (var renderer in __instance.renderers)
+            {
+                if (renderer && __instance.IsCharacterRenderer(renderer))
+                {
+                    states.Add($"{renderer.name} on {renderer.enabled}");
+                }
+            }
+
+            _linesLeft--;
+            Main.Info($"[SpectralGhostKnown] frame {Time.frameCount}: {character.Name} model " +
+                      $"{__instance.gameObject.GetInstanceID()} at {character.LocationPosition} known " +
+                      $"{positionKnownToTheParty}; after: {string.Join(", ", states)}" +
+                      (_linesLeft == 0 ? " (last [SpectralGhostKnown] line)" : string.Empty));
+        }
+    }
+
     /// <summary>
-    ///     Development builds only. Each frame, builds a summary of what decides whether the model and its ghost are
-    ///     drawn, and logs it as a [SpectralGhostState] line whenever it changes (200 lines per launch in all): the
-    ///     character's cell, whether the game counts that position as known to the party (GraphicsCharacter switches
-    ///     every renderer off through EnableRenderers when it isn't) and whether the cell was visited, the graphics'
-    ///     ghost status, and for each renderer the ghost material can go on: enabled, active, visible to a camera
-    ///     (false while culled) and every material slot as shader@render queue.
+    ///     Development builds only. Samples, each frame, what decides whether the model and its ghost are drawn and logs
+    ///     a [SpectralGhostState] line when it changes: the character's cell, whether the game counts that position as
+    ///     known to the party (GraphicsCharacter switches every renderer off through EnableRenderers when it isn't),
+    ///     whether the cell was visited, the graphics' ghost status, and for each renderer the ghost material can go on:
+    ///     enabled, active, and every material slot as shader@render queue. It also reports Renderer.isVisible, which is
+    ///     true while any camera or shadow pass needs the renderer, so it can show that the renderer was culled from
+    ///     every camera but not whether the ghost pass was drawn over by later terrain. Changes of isVisible alone are
+    ///     logged at most once a second. The model being switched off, on or destroyed is logged too, since a switched
+    ///     off model's probe doesn't sample. Weapons and the comparison party member have separate line budgets.
     /// </summary>
     internal sealed class SpectralGhostProbe : MonoBehaviour
     {
-        private static int _linesLeft = 200;
+        private static int _weaponLinesLeft = 160;
+        private static int _heroLinesLeft = 40;
+        private static readonly List<Material> Materials = [];
+
         private GameLocationCharacter _character;
         private GraphicsCharacter _graphics;
-        private string _last;
+        private int _lastSignature;
+        private int _lastVisibility = -1;
+        private float _lastVisibilityLogTime = float.MinValue;
+        private bool _spectral;
 
-        internal void Setup(GraphicsCharacter graphics, GameLocationCharacter character)
+        internal void Setup(GraphicsCharacter graphics, GameLocationCharacter character, bool spectral)
         {
+            if (_character != character)
+            {
+                _lastSignature = 0;
+                _lastVisibility = -1;
+            }
+
             _graphics = graphics;
             _character = character;
+            _spectral = spectral;
+        }
+
+        private bool TakeLine()
+        {
+            if (_spectral)
+            {
+                if (_weaponLinesLeft <= 0)
+                {
+                    return false;
+                }
+
+                if (--_weaponLinesLeft == 0)
+                {
+                    Main.Info("[SpectralGhostState] weapon line budget used up; no more weapon samples this launch");
+                }
+
+                return true;
+            }
+
+            if (_heroLinesLeft <= 0)
+            {
+                return false;
+            }
+
+            if (--_heroLinesLeft == 0)
+            {
+                Main.Info("[SpectralGhostState] comparison line budget used up; no more party member samples");
+            }
+
+            return true;
+        }
+
+        private void OnEnable()
+        {
+            // the model came back: the next sample is logged even if nothing else changed
+            _lastSignature = 0;
+            _lastVisibility = -1;
+            LogLifecycle("switched on");
+        }
+
+        private void OnDisable()
+        {
+            LogLifecycle("switched off");
+        }
+
+        private void OnDestroy()
+        {
+            LogLifecycle("destroyed");
+        }
+
+        private void LogLifecycle(string what)
+        {
+            if (_character == null || !TakeLine())
+            {
+                return;
+            }
+
+            Main.Info($"[SpectralGhostState] frame {Time.frameCount}: {_character.Name} model " +
+                      $"{gameObject.GetInstanceID()} {what}");
         }
 
         private void Update()
         {
-            if (_linesLeft <= 0 || !_graphics || _character == null || _graphics.renderers == null)
+            if (!_graphics || _character == null || _graphics.renderers == null)
             {
                 return;
             }
+
+            // A cheap signature of everything but isVisible, so the text is only built when something changed.
+            var signature = 17;
+            var visibility = 0;
+            var index = 0;
+
+            unchecked
+            {
+                signature = (signature * 31) + _character.LocationPosition.GetHashCode();
+                signature = (signature * 31) + (_character.PositionKnownToTheParty ? 1 : 2);
+                signature = (signature * 31) + (_character.IsInVisitedCell ? 1 : 2);
+                signature = (signature * 31) + (_graphics.ghostStatus ? 1 : 2);
+
+                foreach (var renderer in _graphics.renderers)
+                {
+                    if (!renderer || !_graphics.IsCharacterRenderer(renderer))
+                    {
+                        continue;
+                    }
+
+                    signature = (signature * 31) + renderer.GetInstanceID();
+                    signature = (signature * 31) + (renderer.enabled ? 1 : 2);
+                    signature = (signature * 31) + (renderer.gameObject.activeInHierarchy ? 1 : 2);
+
+                    renderer.GetSharedMaterials(Materials);
+
+                    foreach (var material in Materials)
+                    {
+                        signature = (signature * 31) + (material ? material.GetInstanceID() : 0);
+                        signature = (signature * 31) + (material ? material.renderQueue : 0);
+                    }
+
+                    // one bit per ghost-capable renderer, for the first 31 of them
+                    if (renderer.isVisible && index < 31)
+                    {
+                        visibility |= 1 << index;
+                    }
+
+                    index++;
+                }
+            }
+
+            var changed = signature != _lastSignature;
+            var visibilityChanged = visibility != _lastVisibility;
+
+            if (!changed && (!visibilityChanged || Time.unscaledTime - _lastVisibilityLogTime < 1f))
+            {
+                return;
+            }
+
+            if (!TakeLine())
+            {
+                return;
+            }
+
+            _lastSignature = signature;
+            _lastVisibility = visibility;
+            _lastVisibilityLogTime = Time.unscaledTime;
 
             var parts = new List<string>();
 
@@ -243,7 +430,9 @@ public static class GraphicsCharacterPatcher
 
                 var slots = new List<string>();
 
-                foreach (var material in renderer.sharedMaterials)
+                renderer.GetSharedMaterials(Materials);
+
+                foreach (var material in Materials)
                 {
                     slots.Add(material
                         ? $"{(material.shader ? material.shader.name : "none")}@{material.renderQueue}"
@@ -254,17 +443,10 @@ public static class GraphicsCharacterPatcher
                           $"visible {renderer.isVisible} [{string.Join(", ", slots)}]");
             }
 
-            var state = $"{_character.Name} at {_character.LocationPosition} known {_character.PositionKnownToTheParty} " +
-                        $"visited {_character.IsInVisitedCell} ghost {_graphics.ghostStatus}; {string.Join("; ", parts)}";
-
-            if (state == _last)
-            {
-                return;
-            }
-
-            _last = state;
-            _linesLeft--;
-            Main.Info($"[SpectralGhostState] frame {Time.frameCount}: {state}");
+            Main.Info($"[SpectralGhostState] frame {Time.frameCount}: {_character.Name} model " +
+                      $"{gameObject.GetInstanceID()} at {_character.LocationPosition} known " +
+                      $"{_character.PositionKnownToTheParty} visited {_character.IsInVisitedCell} ghost " +
+                      $"{_graphics.ghostStatus}; {string.Join("; ", parts)}");
         }
     }
 #endif
