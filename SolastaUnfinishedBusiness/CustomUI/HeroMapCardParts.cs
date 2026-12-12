@@ -7,8 +7,9 @@ using Object = UnityEngine.Object;
 
 namespace SolastaUnfinishedBusiness.CustomUI;
 
-// Shared by the hero card's parts: their templates are copies of the game's own part prefabs whose game component
-// is removed and replaced by the part's own. The children a part writes to are renamed to fixed names when the
+// Shared by the hero card's parts: their templates are copies of the game's own part prefabs. Most parts remove the
+// game component from the copy and fill it with their own; the stats part keeps the game component, so its Bind still
+// fills the copy, and adds its own beside it. The children a part writes to are renamed to fixed names when the
 // template is made and found by those names on each copy, so nothing depends on how Unity copies a component's
 // fields.
 internal static class HeroMapCardPartTools
@@ -347,9 +348,8 @@ internal sealed class HeroMapCardBoxes : TooltipFeature
 /// <summary>
 ///     Marks the hero card's detailed copy of the game's relationship part (TooltipFeatureCharacterDescription) and
 ///     fills the lines it adds there: the hero's adventure statistics (<see cref="HeroStatsText" />), one per line,
-///     right under the part's header label (the name and relationship line, with the mod's distance line drawn over
-///     its last line), shown only while <c>EnableStatsOnHeroTooltip</c> is on. The game's component stays on the copy
-///     and binds it as usual; <see cref="Bind" /> runs after it.
+///     shown only while <c>EnableStatsOnHeroTooltip</c> is on. The game's component stays on the copy and binds it as
+///     usual; <see cref="Bind" /> runs after it.
 /// </summary>
 internal sealed class HeroMapCardStatsLines : MonoBehaviour
 {
