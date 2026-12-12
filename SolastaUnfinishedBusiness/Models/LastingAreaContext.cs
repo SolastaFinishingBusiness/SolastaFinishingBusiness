@@ -803,11 +803,19 @@ internal static class LastingAreaContext
     /// <summary>
     ///     The area's own colour as hex, from its caster's side family (<see cref="LastingAreaColourRules" />):
     ///     given the first time it is asked for and kept while the area is in the cache, so its outline and its
-    ///     panel's side marks always match.
+    ///     panel's side marks always match. An entry no longer in the cache (its effect ended after the hover
+    ///     collected it) gets a colour without holding a shade, as SyncEntries has already released it and would
+    ///     never release it again.
     /// </summary>
     internal static string AreaColour(Entry entry, LastingAreaColourRules.Family family)
     {
-        return LastingAreaColourRules.Hex(family, AreaColours.Assign(entry, family));
+        return LastingAreaColourRules.Hex(family, AreaColours.ShadeOf(entry, family, IsCurrent(entry)));
+    }
+
+    /// <summary>Whether the entry is still the cache's entry for its effect (not removed or replaced since).</summary>
+    internal static bool IsCurrent(Entry entry)
+    {
+        return entry?.Effect != null && Entries.TryGetValue(entry.Effect, out var current) && current == entry;
     }
 
     /// <summary>The triggers on which the effect's forms are applied again; none for an area that only carries terrain.</summary>

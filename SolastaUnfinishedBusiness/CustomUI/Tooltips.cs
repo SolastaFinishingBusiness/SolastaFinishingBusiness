@@ -176,7 +176,8 @@ internal static class Tooltips
     ///     (<see cref="AddDistanceToTooltip" />). That empty line is replaced in this part's own label with the
     ///     distance to the creature the part shows (the tooltip's Context), measured from the player's acting or next
     ///     character, so each part shows its own creature's distance. The line is part of the header text: it has
-    ///     the header's font, size, colour and case, wraps within the part's width like the rest of the header, and
+    ///     the header's font, size, colour and case, wraps within the part's width like the rest of the header (the
+    ///     prefab's header label has word wrapping on and overflow set to Overflow, and nothing changes them), and
     ///     the part's layout grows with it. Without a distance to show, the empty line is removed.
     /// </summary>
     internal static void BindDistanceLabel(TooltipFeatureCharacterDescription feature, ITooltip tooltip)
@@ -204,8 +205,7 @@ internal static class Tooltips
             {
                 // the whole name: the line wraps onto further lines instead of being cut short
                 text += "<br>" + Gui.Format("UI/&DistanceFormat", Gui.FormatDistance(distance))
-                               + $" {Gui.Localize("UI/&From")} " + characterToMeasureFrom.Name;
-                header.enableWordWrapping = true;
+                               + $" {Gui.Localize("UI/&From")} " + Literal(characterToMeasureFrom.Name);
             }
         }
 
@@ -214,6 +214,16 @@ internal static class Tooltips
         // Bind ends with this rebuild (IL_037d-0383), before this postfix runs, and the panel reads the part's
         // height straight after Bind to place the parts below it
         LayoutRebuilder.ForceRebuildLayoutImmediate(feature.RectTransform);
+    }
+
+    // A name shown as written: each "<" in its own <noparse> region, so nothing in the name is read as a TextMeshPro
+    // tag, a "</noparse>" in the name included. The game's TextMeshPro (TMP_Text.ValidateHtmlTag) sets
+    // tag_NoParsing on <noparse> (IL_3b42) and, while it is set, accepts only the closing tag (IL_0637-06a2).
+    private static string Literal(string text)
+    {
+        return string.IsNullOrEmpty(text) || text.IndexOf('<') < 0
+            ? text
+            : text.Replace("<", "<noparse><</noparse>");
     }
 
     private static int GetDistanceFromCharacter(

@@ -423,6 +423,20 @@ Check("colours: an area whose caster changed sides takes a shade of the new fami
     colours.Assign("a0", LastingAreaColourRules.Family.Enemy) == 0 &&
     colours.Assign("a0", LastingAreaColourRules.Family.Enemy) == 0);
 
+colours.Clear();
+colours.Assign("ended", LastingAreaColourRules.Family.Enemy);
+colours.Release("ended");
+Check("colours: an area released and then asked for again, no longer current, holds no shade",
+    colours.ShadeOf("ended", LastingAreaColourRules.Family.Enemy, false) == 0 &&
+    colours.Count == 0 &&
+    colours.Assign("next", LastingAreaColourRules.Family.Enemy) == 0);
+Check("colours: an area still current that is asked for keeps its shade",
+    colours.ShadeOf("next", LastingAreaColourRules.Family.Enemy, true) == 0 &&
+    colours.ShadeOf("next2", LastingAreaColourRules.Family.Enemy, true) == 1 &&
+    colours.Count == 2);
+Check("colours: a non-current lookup of an area that still holds a shade reads that shade",
+    colours.ShadeOf("next2", LastingAreaColourRules.Family.Enemy, false) == 1 && colours.Count == 2);
+
 Console.WriteLine(failures == 0 ? "all checks passed" : $"{failures} check(s) failed");
 
 return failures == 0 ? 0 : 1;

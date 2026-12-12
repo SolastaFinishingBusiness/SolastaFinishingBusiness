@@ -144,6 +144,21 @@ internal static class LastingAreaColourRules
             return shade;
         }
 
+        /// <summary>
+        ///     The shade for an area: <see cref="Assign" /> while the area still exists (<paramref name="current" />),
+        ///     otherwise its held shade in that family, or the family's first shade, without holding one. An area
+        ///     already released is never given a shade again: nothing would release it a second time.
+        /// </summary>
+        internal int ShadeOf(TKey key, Family family, bool current)
+        {
+            if (current)
+            {
+                return Assign(key, family);
+            }
+
+            return _held.TryGetValue(key, out var held) && held.family == family ? held.shade : 0;
+        }
+
         internal void Release(TKey key)
         {
             if (!_held.TryGetValue(key, out var held))

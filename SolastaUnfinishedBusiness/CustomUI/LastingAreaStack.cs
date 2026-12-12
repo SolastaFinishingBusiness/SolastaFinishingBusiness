@@ -68,6 +68,9 @@ internal static class LastingAreaStack
     private static readonly List<LastingAreaContext.Hit> Hits = [];
     private static readonly List<LastingAreaContext.Hit> CreatureHits = [];
     private static readonly List<Slot> Shown = [];
+
+    private static readonly Predicate<LastingAreaContext.Hit> StaleItem =
+        item => !LastingAreaContext.IsCurrent(item.Entry);
     private static readonly Dictionary<string, List<Slot>> Pool = [];
     private static readonly StringBuilder Text = new();
     private static readonly Vector3[] Corners = new Vector3[4];
@@ -486,6 +489,10 @@ internal static class LastingAreaStack
     internal static void Tick()
     {
         HandlePageKeys();
+
+        // the hover collected these during the game's cursor update, before this frame's SyncEntries; an area that
+        // ended in between is no longer in the cache and is dropped, so no panel or outline is made for it
+        Items.RemoveAll(StaleItem);
 
         if (_wantedFrame != Time.frameCount ||
             Items.Count == 0 ||
