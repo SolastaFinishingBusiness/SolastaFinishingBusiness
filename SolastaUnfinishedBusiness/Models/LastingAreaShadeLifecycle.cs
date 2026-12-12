@@ -39,10 +39,17 @@ internal interface IShadeEvents
 ///             <see cref="Terminated" />: the area's effect was terminated; its shade is given back.
 ///         </item>
 ///         <item>
-///             <see cref="Departed" />: the party leaves a location. The game keeps a location's character effects
-///             (with the characters it files away, or on the party), but drops its other areas, such as traps'
-///             environment effects, without terminating them; their shades are given back before the next location's
-///             gadgets can create areas.
+///             <see cref="Reconcile" />: a location starts loading, after the last one was torn down and before the
+///             new one's gadgets run. Only what the game actually kept survives a location: the effects of the
+///             campaign's party and guests, and those of the characters it filed in the left location's saved
+///             records (none for an encounter, which isn't filed). Every other held shade is given back; the game
+///             drops those areas (traps, unfiled characters' areas) without terminating them.
+///         </item>
+///         <item>
+///             <see cref="ManagerRecordRead" /> and <see cref="LocationRecordRead" />: the two saved copies of the
+///             state. A load reads the location manager's copy (full loads only) and then the location's copy (every
+///             load that restores a location); the location's copy decides, and when it is missing the location
+///             manager's copy is kept only if the same load (the same serializer) read it for the same owner.
 ///         </item>
 ///         <item>
 ///             <see cref="Settle" />: a location finished loading or was entered. Every held shade whose area isn't
@@ -61,6 +68,18 @@ internal sealed class ShadeLifecycle(IShadeEvents events)
     // the object the state belongs to (the game's location manager: one per game)
     private object _owner;
 
+    // the load (its serializer) and owner of the last read of the location manager's copy, until the location's
+    // copy is read; held weakly so an interrupted load keeps nothing alive
+    private WeakReference<object> _managerReadLoad;
+    private WeakReference<object> _managerReadOwner;
+
+    internal enum LocationRead
+    {
+        Replaced,
+        KeptManagerCopy,
+        Emptied
+    }
+
     internal ShadeAllocator Allocator { get; } = new();
 
     // areas restored without a shade may be waiting for one
@@ -71,8 +90,58 @@ internal sealed class ShadeLifecycle(IShadeEvents events)
         return owner != null && owner == _owner;
     }
 
-    /// <summary>The allocator was just filled from a save (or emptied, for a save without the record) read by owner.</summary>
-    internal void StateRead(object owner)
+    /// <summary>
+    ///     The location manager's copy was read by the load <paramref name="load" /> (its serializer):
+    ///     <paramref name="read" /> holds it, empty when the save has none. It replaces the state.
+    /// </summary>
+    internal void ManagerRecordRead(object owner, object load, ShadeAllocator read)
+    {
+        Allocator.CopyFrom(read);
+        StateRead(owner);
+        _managerReadLoad = load == null ? null : new WeakReference<object>(load);
+        _managerReadOwner = new WeakReference<object>(owner);
+    }
+
+    /// <summary>
+    ///     The location's copy was read by the load <paramref name="load" />. Found, it replaces the state. Missing,
+    ///     the state read from the location manager's copy is kept only if this same load read it for this owner;
+    ///     otherwise (a load of the location alone, or an earlier load that never reached its location) the state is
+    ///     emptied, as for a save written without the record. Either way the location manager's read is used up.
+    /// </summary>
+    internal LocationRead LocationRecordRead(object owner, object load, ShadeAllocator read, bool found)
+    {
+        var sameLoad = load != null &&
+                       _managerReadLoad != null && _managerReadLoad.TryGetTarget(out var managerLoad) &&
+                       managerLoad == load &&
+                       _managerReadOwner != null && _managerReadOwner.TryGetTarget(out var managerOwner) &&
+                       managerOwner == owner;
+
+        _managerReadLoad = null;
+        _managerReadOwner = null;
+
+        LocationRead outcome;
+
+        if (found)
+        {
+            Allocator.CopyFrom(read);
+            outcome = LocationRead.Replaced;
+        }
+        else if (sameLoad)
+        {
+            outcome = LocationRead.KeptManagerCopy;
+        }
+        else
+        {
+            Allocator.Clear();
+            outcome = LocationRead.Emptied;
+        }
+
+        StateRead(owner);
+
+        return outcome;
+    }
+
+    private void StateRead(object owner)
     {
         _owner = owner;
         MigrationPending = true;
@@ -133,33 +202,23 @@ internal sealed class ShadeLifecycle(IShadeEvents events)
     }
 
     /// <summary>
-    ///     The party leaves a location: the shades of the areas in <paramref name="leaving" /> (the location's global
-    ///     list) that no character keeps (<paramref name="keptByCharacters" />) are given back, in guid order.
+    ///     Gives back, in guid order, every held shade whose area isn't in <paramref name="kept" />, for the owner's
+    ///     game only.
     /// </summary>
-    internal void Departed(object owner, IEnumerable<ulong> leaving, ICollection<ulong> keptByCharacters)
+    internal void Reconcile(object owner, string reason, ICollection<ulong> kept)
     {
         if (!OwnedBy(owner))
         {
             return;
         }
 
-        _held.Clear();
-
-        foreach (var guid in leaving)
-        {
-            if (!keptByCharacters.Contains(guid) && Allocator.TryGet(guid, out _))
-            {
-                _held.Add(guid);
-            }
-        }
-
-        _held.Sort();
+        Allocator.HeldGuids(_held);
 
         foreach (var guid in _held)
         {
-            if (Allocator.Release(guid, out var released))
+            if (!kept.Contains(guid) && Allocator.Release(guid, out var released))
             {
-                events.Released(guid, released, "left with the location");
+                events.Released(guid, released, $"gone ({reason})");
             }
         }
 
@@ -173,17 +232,7 @@ internal sealed class ShadeLifecycle(IShadeEvents events)
     internal void Settle(object owner, string reason, IEnumerable<ShadeArea> listed, ICollection<ulong> alive)
     {
         TakeOwnership(owner);
-        Allocator.HeldGuids(_held);
-
-        foreach (var guid in _held)
-        {
-            if (!alive.Contains(guid) && Allocator.Release(guid, out var released))
-            {
-                events.Released(guid, released, $"gone ({reason})");
-            }
-        }
-
-        _held.Clear();
+        Reconcile(owner, reason, alive);
         Migrate(reason, listed, 0);
     }
 

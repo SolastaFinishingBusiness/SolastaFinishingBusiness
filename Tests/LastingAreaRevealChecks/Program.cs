@@ -121,6 +121,7 @@ namespace LastingAreaRevealChecks
             LocationNeighbours(false, true, ShadeReader.Mod);
             LocationNeighbours(false, false, ShadeReader.Mod);
             Rewind();
+            CopySelection();
 
             Console.WriteLine($"LastingAreaRevealChecks: {_count} checks passed");
 
@@ -762,8 +763,8 @@ namespace LastingAreaRevealChecks
                 new LocationHolder { Input = input, Shades = new LastingAreaColourRules.ShadeAllocator() });
 
             // the load path of LastingAreaShades.SerializeLocationRecord: the location's copy replaces the state
-            life.Allocator.CopyFrom(location.Shades);
-            life.StateRead(owner);
+            Check(life.LocationRecordRead(owner, reader, location.Shades, true) == ShadeLifecycle.LocationRead.Replaced,
+                "rewind: the location's copy replaces the state");
 
             var listed = new List<ShadeArea> { Shade(2), Shade(3) };
 
@@ -776,6 +777,169 @@ namespace LastingAreaRevealChecks
             unsaved.Registered(owner, Shade(5), false, () => []);
             Check(Index(life, 5) == 2 && Index(unsaved, 5) == 2 && life.Allocator.Counter == unsaved.Allocator.Counter,
                 "rewind: the next area takes the shade it takes without the load");
+        }
+
+        // Which saved copy a load keeps, through ShadeLifecycle.ManagerRecordRead and LocationRecordRead as the
+        // record holders call them. The saves are framed in the game's order (SaveGame): the game with its location
+        // manager first, then the location; a load reads them in that order with one serializer, and a load of the
+        // location alone reads only the location with a serializer of its own.
+        private static void CopySelection()
+        {
+            var managerCopy = CopyOf(1, 2);
+            var locationCopy = CopyOf(7);
+
+            // a save from a build that wrote only the location manager's copy: that copy is kept for the location
+            {
+                var life = new ShadeLifecycle(new SilentEvents());
+                var owner = new object();
+                var outcome = LoadFull(life, owner, SaveInGameOrder(managerCopy, null));
+
+                Check(outcome == ShadeLifecycle.LocationRead.KeptManagerCopy &&
+                      Describe(life.Allocator) == Describe(managerCopy) && life.OwnedBy(owner),
+                    "copies: a save with only the location manager's copy keeps it");
+            }
+
+            // both copies, distinguishable: the location's wins
+            {
+                var life = new ShadeLifecycle(new SilentEvents());
+                var owner = new object();
+                var outcome = LoadFull(life, owner, SaveInGameOrder(managerCopy, locationCopy));
+
+                Check(outcome == ShadeLifecycle.LocationRead.Replaced &&
+                      Describe(life.Allocator) == Describe(locationCopy),
+                    "copies: with both copies, the location's copy decides");
+            }
+
+            // a load of the location alone with no record, after a full load that kept the location manager's copy:
+            // the earlier state isn't kept
+            {
+                var life = new ShadeLifecycle(new SilentEvents());
+                var owner = new object();
+
+                LoadFull(life, owner, SaveInGameOrder(managerCopy, null));
+
+                var outcome = LoadLocationOnly(life, owner, SaveInGameOrder(managerCopy, null));
+
+                Check(outcome == ShadeLifecycle.LocationRead.Emptied && life.Allocator.Count == 0 &&
+                      life.Allocator.Counter == 0 && life.OwnedBy(owner),
+                    "copies: a location-only load without a record after a manager-only load starts empty");
+            }
+
+            // a load that read the location manager's copy and stopped before its location, then a load of the
+            // location alone with no record: the interrupted load's state isn't kept
+            {
+                var life = new ShadeLifecycle(new SilentEvents());
+                var owner = new object();
+
+                LoadGameOnly(life, owner, SaveInGameOrder(managerCopy, null));
+                Check(Describe(life.Allocator) == Describe(managerCopy),
+                    "copies: the interrupted load read the location manager's copy");
+
+                var outcome = LoadLocationOnly(life, owner, SaveInGameOrder(managerCopy, null));
+
+                Check(outcome == ShadeLifecycle.LocationRead.Emptied && life.Allocator.Count == 0 &&
+                      life.Allocator.Counter == 0,
+                    "copies: a location-only load without a record after an interrupted load starts empty");
+            }
+
+            // the location manager's copy read for another owner (another game) isn't kept for this one
+            {
+                var life = new ShadeLifecycle(new SilentEvents());
+                var bytes = SaveInGameOrder(managerCopy, null);
+                var input = new MemoryStream(bytes);
+                var reader = new BinarySerializer(
+                    input, Serializer.SerializationMode.Read, new BinarySerializer.Settings(), true);
+
+                reader.SerializeElement("Game", new GameHolder
+                {
+                    Input = input,
+                    Manager = new ManagerHolder { Input = input, Life = life, Owner = new object() }
+                });
+
+                var location = reader.SerializeElement("GameLocation",
+                    new GameLocationHolder { Input = input, Life = life, Owner = new object() });
+
+                Check(location.Outcome == ShadeLifecycle.LocationRead.Emptied && life.Allocator.Count == 0,
+                    "copies: the location manager's copy read for another owner isn't kept");
+            }
+        }
+
+        // An allocator holding ally shades for the given guids, in that order.
+        private static LastingAreaColourRules.ShadeAllocator CopyOf(params ulong[] guids)
+        {
+            var allocator = new LastingAreaColourRules.ShadeAllocator();
+
+            foreach (var guid in guids)
+            {
+                allocator.Grant(guid, LastingAreaColourRules.Family.Ally);
+            }
+
+            return allocator;
+        }
+
+        // A save as SaveGame writes it: "Game" holding the location manager (with its reveal and shade records),
+        // then "GameLocation"; a null location copy is a location written by a build without its record.
+        private static byte[] SaveInGameOrder(
+            LastingAreaColourRules.ShadeAllocator managerCopy, LastingAreaColourRules.ShadeAllocator locationCopy)
+        {
+            var stream = new MemoryStream();
+            var writer = new BinarySerializer(
+                stream, Serializer.SerializationMode.Write, new BinarySerializer.Settings(), true);
+
+            writer.SerializeElement("Game", new GameHolder
+            {
+                Own = 5, Manager = new ManagerHolder { Own = 6, Record = Filled(), Shades = managerCopy }
+            });
+            writer.SerializeElement("GameLocation",
+                new GameLocationHolder { Own = 8, WithRecord = locationCopy != null, Shades = locationCopy });
+
+            return stream.ToArray();
+        }
+
+        // A full load: the game (and its location manager), then the location, with one serializer.
+        private static ShadeLifecycle.LocationRead LoadFull(ShadeLifecycle life, object owner, byte[] bytes)
+        {
+            var input = new MemoryStream(bytes);
+            var reader = new BinarySerializer(
+                input, Serializer.SerializationMode.Read, new BinarySerializer.Settings(), true);
+            var game = reader.SerializeElement("Game", new GameHolder
+            {
+                Input = input, Manager = new ManagerHolder { Input = input, Life = life, Owner = owner }
+            });
+            var location = reader.SerializeElement("GameLocation",
+                new GameLocationHolder { Input = input, Life = life, Owner = owner });
+
+            Check(game.Own == 5 && game.Manager.Own == 6 && SameAsFilled(game.Manager.Record) && location.Own == 8 &&
+                  input.Position == bytes.Length, "copies: the save in the game's order reads back whole");
+
+            return location.Outcome;
+        }
+
+        // A load that reads the game and its location manager and stops before the location.
+        private static void LoadGameOnly(ShadeLifecycle life, object owner, byte[] bytes)
+        {
+            var input = new MemoryStream(bytes);
+            var reader = new BinarySerializer(
+                input, Serializer.SerializationMode.Read, new BinarySerializer.Settings(), true);
+
+            reader.SerializeElement("Game", new GameHolder
+            {
+                Input = input, Manager = new ManagerHolder { Input = input, Life = life, Owner = owner }
+            });
+        }
+
+        // A load of the location alone (ReloadLocation): the game element is skipped, the location read with a
+        // serializer of its own.
+        private static ShadeLifecycle.LocationRead LoadLocationOnly(ShadeLifecycle life, object owner, byte[] bytes)
+        {
+            var input = new MemoryStream(bytes);
+            var reader = new BinarySerializer(
+                input, Serializer.SerializationMode.Read, new BinarySerializer.Settings(), true);
+
+            reader.SerializeElement("Game", new PlainObject { Input = input });
+
+            return reader.SerializeElement("GameLocation",
+                new GameLocationHolder { Input = input, Life = life, Owner = owner }).Outcome;
         }
 
         private static ShadeArea Shade(ulong guid)
@@ -822,6 +986,99 @@ namespace LastingAreaRevealChecks
             {
                 Own = serializer.SerializeElement("Own", Own);
                 LastingAreaShadeRecord.Serialize((BinarySerializer)serializer, Input, Shades);
+            }
+        }
+
+        // The game: its own element, then its location manager.
+        private sealed class GameHolder : ISerializable
+        {
+            internal int Own;
+            internal Stream Input;
+            internal ManagerHolder Manager;
+
+            public void SerializeAttributes(IAttributesSerializer serializer, IVersionProvider versionProvider)
+            {
+            }
+
+            public void SerializeElements(IElementsSerializer serializer, IVersionProvider versionProvider)
+            {
+                Own = serializer.SerializeElement("Own", Own);
+                Manager = serializer.SerializeElement("GameLocationManager", Manager);
+            }
+        }
+
+        // The location manager as LastingAreaShades.SerializeManagerRecord handles it: its own element, the reveal
+        // record, then the shade record, read into a copy handed to ManagerRecordRead with the serializer as the load.
+        private sealed class ManagerHolder : ISerializable
+        {
+            internal int Own;
+            internal Stream Input;
+            internal LastingAreaRevealRecord Record;
+            internal LastingAreaColourRules.ShadeAllocator Shades;
+            internal ShadeLifecycle Life;
+            internal object Owner;
+
+            public void SerializeAttributes(IAttributesSerializer serializer, IVersionProvider versionProvider)
+            {
+            }
+
+            public void SerializeElements(IElementsSerializer serializer, IVersionProvider versionProvider)
+            {
+                var binary = (BinarySerializer)serializer;
+
+                Own = serializer.SerializeElement("Own", Own);
+                Record = LastingAreaRevealRecord.Serialize(binary, Input, Record);
+
+                if (binary.Mode == Serializer.SerializationMode.Write)
+                {
+                    LastingAreaShadeRecord.Serialize(binary, null, Shades);
+
+                    return;
+                }
+
+                var read = new LastingAreaColourRules.ShadeAllocator();
+
+                LastingAreaShadeRecord.Serialize(binary, Input, read);
+                Life.ManagerRecordRead(Owner, binary, read);
+            }
+        }
+
+        // The location as LastingAreaShades.SerializeLocationRecord handles it: its own element, then the shade
+        // record (left out when WithRecord is off), read into a copy handed to LocationRecordRead.
+        private sealed class GameLocationHolder : ISerializable
+        {
+            internal int Own;
+            internal Stream Input;
+            internal bool WithRecord;
+            internal LastingAreaColourRules.ShadeAllocator Shades;
+            internal ShadeLifecycle Life;
+            internal object Owner;
+            internal ShadeLifecycle.LocationRead Outcome;
+
+            public void SerializeAttributes(IAttributesSerializer serializer, IVersionProvider versionProvider)
+            {
+            }
+
+            public void SerializeElements(IElementsSerializer serializer, IVersionProvider versionProvider)
+            {
+                var binary = (BinarySerializer)serializer;
+
+                Own = serializer.SerializeElement("Own", Own);
+
+                if (binary.Mode == Serializer.SerializationMode.Write)
+                {
+                    if (WithRecord)
+                    {
+                        LastingAreaShadeRecord.Serialize(binary, null, Shades);
+                    }
+
+                    return;
+                }
+
+                var read = new LastingAreaColourRules.ShadeAllocator();
+                var found = LastingAreaShadeRecord.Serialize(binary, Input, read);
+
+                Outcome = Life.LocationRecordRead(Owner, binary, read, found);
             }
         }
 

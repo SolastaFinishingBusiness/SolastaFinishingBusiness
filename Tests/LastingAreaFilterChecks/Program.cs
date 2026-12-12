@@ -489,7 +489,7 @@ int IndexOf(ShadeLifecycle lifecycle, ulong guid) =>
     lifecycle.Allocator.TryGet(guid, out var held) ? held.Index : -1;
 
 // restore from a save without the shade record: areas restored out of guid order, then the location finishes loading
-life.StateRead(owner);
+life.LocationRecordRead(owner, new object(), new LastingAreaColourRules.ShadeAllocator(), false);
 
 var restored = new List<ShadeArea> { Shaded(70), Shaded(30), Shaded(50) };
 
@@ -563,30 +563,43 @@ travel.Settle(owner, "location entered", backAgain, new HashSet<ulong> { 12 });
 Check("lifecycle: a returning area rebinds to its shade",
     IndexOf(travel, 12) == 0 && travel.Allocator.Count == 1 && !travel.MigrationPending);
 
-// departure: the party leaves with a trap holding neutral shade 0 and a party area kept by its caster; the next
-// location's entry gadget creates a trap before the location is ready; then the location settles
+// travel: the party leaves with a trap holding neutral shade 0, a party area kept by its caster, and an area of an
+// encounter NPC holding enemy shade 0 that the game discards (a battle encounter's location isn't filed); once the old
+// location is torn down and before the next one's gadgets run, the shades of areas the game didn't keep are given
+// back; then the entry gadgets create a trap and an enemy area, and the location settles
 var depart = new ShadeLifecycle(log);
-var leaving = new List<ShadeArea> { Shaded(31, Neutral), Shaded(32) };
+var leaving = new List<ShadeArea> { Shaded(31, Neutral), Shaded(32), Shaded(34, Enemy) };
 
 depart.TakeOwnership(owner);
-depart.Registered(owner, leaving[0], false, () => leaving);
-depart.Registered(owner, leaving[1], false, () => leaving);
-log.Kinds.Clear();
-depart.Departed(owner, [31UL, 32UL], new HashSet<ulong> { 32 });
-Check("lifecycle: leaving a location gives back the shade of a trap no character keeps",
-    IndexOf(depart, 31) == -1 && depart.Allocator.HoldersOf(Neutral, 0) == 0 && IndexOf(depart, 32) == 0 &&
-    log.Kinds.Count == 1 && log.Kinds[0] == "release 31 left with the location");
 
-var entry = new List<ShadeArea> { Shaded(33, Neutral) };
+foreach (var area in leaving)
+{
+    depart.Registered(owner, area, false, () => leaving);
+}
+
+Check("lifecycle: before the travel the encounter NPC's area holds enemy shade 0", IndexOf(depart, 34) == 0);
+log.Kinds.Clear();
+depart.Reconcile(owner, "not kept by the game", new HashSet<ulong> { 32 });
+Check("lifecycle: the next location's loading gives back the shades of areas the game didn't keep",
+    IndexOf(depart, 31) == -1 && IndexOf(depart, 34) == -1 && depart.Allocator.HoldersOf(Neutral, 0) == 0 &&
+    depart.Allocator.HoldersOf(Enemy, 0) == 0 && IndexOf(depart, 32) == 0 && log.Kinds.Count == 2 &&
+    log.Kinds[0] == "release 31 gone (not kept by the game)" &&
+    log.Kinds[1] == "release 34 gone (not kept by the game)");
+
+var entry = new List<ShadeArea> { Shaded(33, Neutral), Shaded(35, Enemy) };
 
 depart.Registered(owner, entry[0], false, () => entry);
+depart.Registered(owner, entry[1], false, () => entry);
 Check("lifecycle: an entry gadget's trap created before the location is ready takes shade 0",
     IndexOf(depart, 33) == 0);
-depart.Settle(owner, "location entered", entry, new HashSet<ulong> { 32, 33 });
-Check("lifecycle: the entry trap keeps shade 0 once the location settles",
-    IndexOf(depart, 33) == 0 && IndexOf(depart, 32) == 0 && depart.Allocator.Count == 2);
-depart.Departed(new object(), [33UL], new HashSet<ulong>());
-Check("lifecycle: another game's departure releases nothing", IndexOf(depart, 33) == 0);
+Check("lifecycle: an entry area of the discarded NPC area's family takes the freed shade 0",
+    IndexOf(depart, 35) == 0);
+depart.Settle(owner, "location entered", entry, new HashSet<ulong> { 32, 33, 35 });
+Check("lifecycle: the entry areas keep their shades once the location settles",
+    IndexOf(depart, 33) == 0 && IndexOf(depart, 35) == 0 && IndexOf(depart, 32) == 0 &&
+    depart.Allocator.Count == 3);
+depart.Reconcile(new object(), "not kept by the game", new HashSet<ulong>());
+Check("lifecycle: another game's reconcile releases nothing", IndexOf(depart, 33) == 0 && depart.Allocator.Count == 3);
 
 // termination releases once, for the owner only
 travel.Terminated(new object(), 12);

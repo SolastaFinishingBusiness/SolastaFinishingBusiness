@@ -22,14 +22,16 @@ namespace SolastaUnfinishedBusiness.Models;
 ///             </item>
 ///             <item>RulesetEffect.Terminate: the area's effect ended (whichever implementation service ended it);</item>
 ///             <item>
-///                 GameLocationManager.UnloadLocationAsync (its prefix, when the unload starts): the party leaves the
-///                 location, whose areas that no character keeps are dropped by the game without being terminated;
+///                 GameLocationManager.LoadLocationAsync (its prefix, when a location starts loading other than from a
+///                 save): the last location is torn down and the new one's gadgets haven't run yet; held shades of
+///                 areas the game didn't keep (see <see cref="CollectKept" />) are given back;
 ///             </item>
 ///             <item>
 ///                 SessionState_LoadingSave.LocationPostLoading and GameLocationManager.RegisterPersonalActiveEffects:
 ///                 a save's location finished loading, or a location was entered: shades of areas that are no longer
-///                 alive are given back (a safety net behind the release at departure), then restored areas without
-///                 a shade are granted. Never at save time: a save can be written on one computer only.
+///                 alive are given back (a safety net behind the release when the location starts loading), then
+///                 restored areas without a shade are granted. Never at save time: a save can be written on one
+///                 computer only.
 ///             </item>
 ///         </list>
 ///     </para>
@@ -46,13 +48,9 @@ internal static class LastingAreaShades
     private static readonly Events Log = new();
     private static readonly ShadeLifecycle Lifecycle = new(Log);
     private static readonly HashSet<ulong> Alive = [];
-    private static readonly List<ulong> Leaving = [];
 
-    // the copy read from the location's own elements, before it is known to be present
-    private static readonly LastingAreaColourRules.ShadeAllocator LocationCopy = new();
-
-    // set when the location manager's copy was read in the current load, cleared once a location has loaded
-    private static bool _managerReadThisLoad;
+    // a copy just read from the save, handed to the lifecycle, which decides whether it replaces the state
+    private static readonly LastingAreaColourRules.ShadeAllocator ReadCopy = new();
 
     // what each grant was, for the release's log line; only for grants made since this computer read the state
     private static readonly Dictionary<ulong, string> GrantIdentities = [];
@@ -84,11 +82,13 @@ internal static class LastingAreaShades
             return;
         }
 
-        var found = LastingAreaShadeRecord.Serialize(binary, binary.binaryReader?.BaseStream, Lifecycle.Allocator);
+        var found = LastingAreaShadeRecord.Serialize(binary, binary.binaryReader?.BaseStream, ReadCopy);
 
+        // the load is identified by its serializer: SessionState_LoadingSave reads the game and then the location
+        // with the same one
+        Lifecycle.ManagerRecordRead(manager, binary, ReadCopy);
+        ReadCopy.Clear();
         GrantIdentities.Clear();
-        Lifecycle.StateRead(manager);
-        _managerReadThisLoad = true;
         WriteLog(found
             ? $"state read with the location manager: counter {Lifecycle.Allocator.Counter}, " +
               $"{Lifecycle.Allocator.Count} held"
@@ -100,9 +100,10 @@ internal static class LastingAreaShades
     ///     GameLocation.SerializeElements). Every load that restores a location reads the location's elements
     ///     (SessionState_LoadingSave.DeserializeLocation through GameLocationManager.SerializeLocation), including the
     ///     load that reloads only the location and never reads the location manager; so this copy is the one that
-    ///     decides. Read: a record found replaces the state; none found keeps the location manager's copy when that
-    ///     was read in this load (the same state, written at the same moment), and otherwise empties the state, as for
-    ///     a save written without the record.
+    ///     decides. Read: a record found replaces the state; none found keeps the location manager's copy only when
+    ///     the same load (the same serializer, which SessionState_LoadingSave uses for the game and then the location)
+    ///     read it for this location manager, and otherwise empties the state, as for a save written without the
+    ///     record.
     /// </summary>
     internal static void SerializeLocationRecord(IElementsSerializer serializer)
     {
@@ -119,67 +120,50 @@ internal static class LastingAreaShades
             return;
         }
 
-        var found = LastingAreaShadeRecord.Serialize(binary, binary.binaryReader?.BaseStream, LocationCopy);
+        var found = LastingAreaShadeRecord.Serialize(binary, binary.binaryReader?.BaseStream, ReadCopy);
+        var outcome = Lifecycle.LocationRecordRead(manager, binary, ReadCopy, found);
 
-        if (found)
-        {
-            Lifecycle.Allocator.CopyFrom(LocationCopy);
-        }
-        else if (!_managerReadThisLoad)
-        {
-            Lifecycle.Allocator.Clear();
-        }
+        ReadCopy.Clear();
 
-        LocationCopy.Clear();
-
-        if (found || !_managerReadThisLoad)
+        if (outcome != ShadeLifecycle.LocationRead.KeptManagerCopy)
         {
             GrantIdentities.Clear();
         }
 
-        Lifecycle.StateRead(manager);
-        WriteLog(found
-            ? $"state read with the location: counter {Lifecycle.Allocator.Counter}, {Lifecycle.Allocator.Count} held"
-            : _managerReadThisLoad
-                ? "state read with the location: no record, the location manager's copy is kept"
-                : "state read with the location: no record in the save, empty");
+        WriteLog(outcome switch
+        {
+            ShadeLifecycle.LocationRead.Replaced =>
+                $"state read with the location: counter {Lifecycle.Allocator.Counter}, " +
+                $"{Lifecycle.Allocator.Count} held",
+            ShadeLifecycle.LocationRead.KeptManagerCopy =>
+                "state read with the location: no record, the same load's location manager copy is kept",
+            _ => "state read with the location: no record in the save, empty"
+        });
     }
 
     /// <summary>
-    ///     The party starts leaving the location (prefix of GameLocationManager.UnloadLocationAsync, which runs on
-    ///     every computer when the unload starts, before the next location's gadgets run): the shades of its listed
-    ///     areas that no character keeps are given back. The location's characters, filed with the location or
-    ///     travelling with the party, keep their effects; party effects the game ends on the way give theirs back
-    ///     when they are terminated.
+    ///     A location starts loading (prefix of GameLocationManager.LoadLocationAsync). The coroutine is created in
+    ///     GameLocationManager.EnterLocation's campaign-unloaded callback, after the last location was torn down and
+    ///     before the new location's gadgets run (GameLocation.UpdateGadgets), on every computer. The held shades of
+    ///     areas the game didn't keep are given back, so an area the new location creates on entry can take them.
+    ///     A load from a save is left alone: the save's state replaces everything, and the location's own check
+    ///     settles it once loaded.
     /// </summary>
-    internal static void OnDeparting()
+    internal static void OnLocationLoading(GameLocationManager manager, bool fromSavedGame)
     {
-        if (ServiceRepository.GetService<IGameLocationService>() is not GameLocationManager manager ||
-            ServiceRepository.GetService<IGameLocationEnvironmentService>() is not GameLocationEnvironmentManager
-                environment)
+        if (fromSavedGame || manager == null || !Lifecycle.OwnedBy(manager))
         {
             return;
         }
 
         try
         {
-            CollectAlive(manager, null);
-            Leaving.Clear();
-
-            foreach (var effect in environment.GlobalActiveEffects)
-            {
-                if (effect != null && effect.Guid != 0)
-                {
-                    Leaving.Add(effect.Guid);
-                }
-            }
-
-            Lifecycle.Departed(manager, Leaving, Alive);
+            CollectKept(manager);
+            Lifecycle.Reconcile(manager, "not kept by the game", Alive);
         }
         finally
         {
             Alive.Clear();
-            Leaving.Clear();
         }
     }
 
@@ -205,7 +189,6 @@ internal static class LastingAreaShades
     internal static void OnSaveLocationLoaded()
     {
         Settle("save loaded");
-        _managerReadThisLoad = false;
     }
 
     /// <summary>
@@ -216,7 +199,6 @@ internal static class LastingAreaShades
     internal static void OnLocationEntered()
     {
         Settle("location entered");
-        _managerReadThisLoad = false;
     }
 
     /// <summary>
@@ -336,6 +318,32 @@ internal static class LastingAreaShades
             AddActivatedBy(party.GuestCharactersList);
         }
 
+        AddFiledCharacters(manager);
+    }
+
+    // The effects the game keeps when a location is left (checked in GameLocationManager.UnloadLocationAsync and
+    // GameLocationCharacterManager.SavePersistentData): those of the campaign's party and guests, and those of the
+    // characters filed in the locations' saved records (gameLocationsData). The left location is filed only when it
+    // isn't an encounter, and only with characters that are valid, not of the party, not removed from the game and
+    // ShouldBeSavedAsPersistent; whatever else it held (its environment effects, other characters' effects) is
+    // dropped without being terminated.
+    private static void CollectKept(GameLocationManager manager)
+    {
+        Alive.Clear();
+
+        var party = ServiceRepository.GetService<IGameService>()?.Game?.GameCampaign?.Party;
+
+        if (party != null)
+        {
+            AddActivatedBy(party.CharactersList);
+            AddActivatedBy(party.GuestCharactersList);
+        }
+
+        AddFiledCharacters(manager);
+    }
+
+    private static void AddFiledCharacters(GameLocationManager manager)
+    {
         if (manager.gameLocationsData == null)
         {
             return;

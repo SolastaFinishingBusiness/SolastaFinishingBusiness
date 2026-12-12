@@ -29,10 +29,14 @@ public static class GameLocationManagerPatcher
         public static void Prefix(
             GameLocationManager __instance,
             string userLocationName,
-            string userCampaignName)
+            string userCampaignName,
+            bool fromSavedGame)
         {
             // kept effect results don't outlive a map (see PowerBundle.LiveEffects)
             PowerBundle.ClearLiveEffects();
+            // lasting area shades: areas the last location didn't keep give their shades back before this location's
+            // gadgets can create areas
+            LastingAreaShades.OnLocationLoading(__instance, fromSavedGame);
 
             if (!SettingsContext.GuiModManagerInstance.EnableSaveByLocation)
             {
@@ -161,9 +165,6 @@ public static class GameLocationManagerPatcher
         public static void Prefix()
         {
             LastingAreaContext.OnLocationUnloading();
-            // lasting area shades: the location's areas that no character keeps give their shades back here, before
-            // the next location's gadgets can create areas
-            LastingAreaShades.OnDeparting();
         }
     }
 
