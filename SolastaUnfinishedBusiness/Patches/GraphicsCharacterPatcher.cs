@@ -188,24 +188,39 @@ public static class GraphicsCharacterPatcher
             }
 
             var spectral = SpectralWeaponContext.IsSpectral(character);
+            var service = ServiceRepository.GetService<IGameLocationCharacterService>();
+            var partyMember = !spectral && service != null && service.PartyHasCharacter(character, false, false);
             var probe = __instance.GetComponent<SpectralGhostProbe>();
 
+            // A pooled model can be bound to another character: its probe is kept only while the model still shows a
+            // watched character (a spectral weapon, or the comparison party member), and the comparison slot is freed
+            // when its model now shows anything else.
             if (probe)
             {
-                probe.Setup(__instance, character, spectral);
-
-                return;
-            }
-
-            if (!spectral)
-            {
-                var service = ServiceRepository.GetService<IGameLocationCharacterService>();
-
-                // a destroyed comparison probe compares equal to null, so another party member can take its place
-                if (_heroProbe || service == null || !service.PartyHasCharacter(character, false, false))
+                if (spectral || (probe == _heroProbe && partyMember))
                 {
+                    if (spectral && probe == _heroProbe)
+                    {
+                        _heroProbe = null;
+                    }
+
+                    probe.Setup(__instance, character, spectral);
+
                     return;
                 }
+
+                if (probe == _heroProbe)
+                {
+                    _heroProbe = null;
+                }
+
+                Object.Destroy(probe);
+            }
+
+            // a destroyed comparison probe compares equal to null, so another party member can take its place
+            if (!spectral && (!partyMember || _heroProbe))
+            {
+                return;
             }
 
             probe = __instance.gameObject.AddComponent<SpectralGhostProbe>();
@@ -220,9 +235,10 @@ public static class GraphicsCharacterPatcher
     }
 
 #if FB_DEVELOPMENT
-    // Development builds only: GraphicsCharacter.PositionKnownToThePartyChanged hands its argument straight to
-    // EnableRenderers, which switches every renderer of the model on or off. Logs, for a spectral weapon, the value
-    // it was given and whether its model's ghost-capable renderers are on afterwards.
+    // Development builds only: GraphicsCharacter.PositionKnownToThePartyChanged passes its argument to EnableRenderers
+    // as the request to switch the model's renderers on or off (switching on can still leave some off, e.g. particle
+    // renderers of a simplified model). Logs, for a spectral weapon, the value it was given and whether its model's
+    // ghost-capable renderers are on afterwards.
     [HarmonyPatch(typeof(GraphicsCharacter), nameof(GraphicsCharacter.PositionKnownToThePartyChanged))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
     [UsedImplicitly]
@@ -274,6 +290,10 @@ public static class GraphicsCharacterPatcher
         private static int _weaponLinesLeft = 160;
         private static int _heroLinesLeft = 40;
         private static readonly List<Material> Materials = [];
+
+        // whether each renderer can take the ghost (the game's IsCharacterRenderer, which reads the shader's name),
+        // remembered per renderer and shader so quiet frames don't ask again
+        private readonly Dictionary<(int renderer, int shader), bool> _ghostCapable = new();
 
         private GameLocationCharacter _character;
         private GraphicsCharacter _graphics;
@@ -354,9 +374,24 @@ public static class GraphicsCharacterPatcher
                       $"{gameObject.GetInstanceID()} {what}");
         }
 
+        private bool CanTakeGhost(Renderer renderer)
+        {
+            var material = renderer.sharedMaterial;
+            var key = (renderer.GetInstanceID(), material && material.shader ? material.shader.GetInstanceID() : 0);
+
+            if (!_ghostCapable.TryGetValue(key, out var capable))
+            {
+                capable = _graphics.IsCharacterRenderer(renderer);
+                _ghostCapable[key] = capable;
+            }
+
+            return capable;
+        }
+
         private void Update()
         {
-            if (!_graphics || _character == null || _graphics.renderers == null)
+            if (!_graphics || _character == null || _graphics.renderers == null ||
+                (_spectral ? _weaponLinesLeft : _heroLinesLeft) <= 0)
             {
                 return;
             }
@@ -375,7 +410,7 @@ public static class GraphicsCharacterPatcher
 
                 foreach (var renderer in _graphics.renderers)
                 {
-                    if (!renderer || !_graphics.IsCharacterRenderer(renderer))
+                    if (!renderer || !CanTakeGhost(renderer))
                     {
                         continue;
                     }
@@ -389,6 +424,8 @@ public static class GraphicsCharacterPatcher
                     foreach (var material in Materials)
                     {
                         signature = (signature * 31) + (material ? material.GetInstanceID() : 0);
+                        signature = (signature * 31) +
+                                    (material && material.shader ? material.shader.GetInstanceID() : 0);
                         signature = (signature * 31) + (material ? material.renderQueue : 0);
                     }
 
@@ -423,7 +460,7 @@ public static class GraphicsCharacterPatcher
 
             foreach (var renderer in _graphics.renderers)
             {
-                if (!renderer || !_graphics.IsCharacterRenderer(renderer))
+                if (!renderer || !CanTakeGhost(renderer))
                 {
                     continue;
                 }
