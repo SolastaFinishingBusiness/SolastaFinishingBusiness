@@ -155,6 +155,11 @@ internal static class LastingAreaLayoutRules
     ///     out) counts as having this edge's inset. So two edges at a corner always meet at the crossing of their
     ///     inset lines, in the same lane (where this matches the game's corner) or in different lanes; along a
     ///     straight run in different lanes the lines step sideways at the cell boundary.
+    ///     <para>
+    ///         "In the area" means in the cell's own group (<see cref="EdgeShape.InGroupOf" />): the game works out
+    ///         each group's contours on their own, with the cells of other groups counting as empty, so an island
+    ///         touching the cell diagonally changes none of this edge's corners and keeps a closed contour of its own.
+    ///     </para>
     /// </summary>
     /// <param name="x">the cell's X</param>
     /// <param name="z">the cell's Z</param>
@@ -190,9 +195,9 @@ internal static class LastingAreaLayoutRules
             var stepX = sign * alongX;
             var stepZ = sign * alongZ;
 
-            var diagonalInArea = shape.Contains(x + stepX + outX, z + stepZ + outZ);
+            var diagonalInArea = shape.InGroupOf(x, z, x + stepX + outX, z + stepZ + outZ);
 
-            if (!shape.Contains(x + stepX, z + stepZ) &&
+            if (!shape.InGroupOf(x, z, x + stepX, z + stepZ) &&
                 !(diagonalInArea && shape.IsHoleBeside(x, z, x + outX, z + outZ)))
             {
                 return 0.5f - (insetOf(x, z, SideOf(stepX, stepZ)) ?? inset);
@@ -261,9 +266,11 @@ internal static class LastingAreaLayoutRules
             }
         }
 
-        internal bool Contains(int x, int z)
+        /// <summary>Whether the cell at other X, Z is in the same group as the cell at X, Z.</summary>
+        internal bool InGroupOf(int x, int z, int otherX, int otherZ)
         {
-            return _cells.Contains((x, z));
+            return _groupOf.TryGetValue((x, z), out var group) &&
+                   _groupOf.TryGetValue((otherX, otherZ), out var other) && other == group;
         }
 
         /// <summary>Whether the empty cell is one of the holes of the group the cell at X, Z belongs to.</summary>
@@ -274,7 +281,13 @@ internal static class LastingAreaLayoutRules
 
         // Floods the group's bounding box, grown by one cell, from that outer ring through cells not in the group;
         // the box's cells neither in the group nor reached are its holes. Cells of other groups count as empty here,
-        // as each group's contours are worked out on their own.
+        // as in the game's flood (it tests a cell and its neighbours against the current group's cells only). Two
+        // details of the game's flood are not copied: it lets a step go one cell past the box (it tests the box on
+        // the cell it takes from its queue, not on the neighbours it adds), which gives the same holes as flooding
+        // in from the outer ring; and it shares its set of visited empty cells between groups, so an empty cell
+        // enclosed by two groups (one group inside another's hole) is traced only for the group the game happens
+        // to take first. Here such a cell is a hole of each group that encloses it, which only matters for an
+        // edge's corner when an outline falls back to edge-by-edge lanes in that nested layout.
         private void FindHoles(int group, List<(int x, int z)> members, Queue<(int x, int z)> queue)
         {
             int minX = int.MaxValue, minZ = int.MaxValue, maxX = int.MinValue, maxZ = int.MinValue;

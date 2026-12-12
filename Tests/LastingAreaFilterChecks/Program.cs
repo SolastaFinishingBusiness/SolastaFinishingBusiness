@@ -322,6 +322,30 @@ Check("edge shape: the empty cells beside diagonal cells are no holes", !diagona
 Check("edge line, diagonal cells: the +X side of (0, 0) runs from (0.78, 0.22) to (0.78, 0.78)",
     Near(LastingAreaLayoutRules.EdgeLine(0, 0, 0, 0.22f, diagonalCells, Insets()), 0.78f, 0.22f, 0.78f, 0.78f));
 
+// a 5 x 5 perimeter with an inward spur at (1, 1) and an island at (2, 2) touching the spur diagonally: the island is
+// another group, so for the perimeter's group it counts as empty, and the spur's east side turns around the spur at
+// its north end, (1.78, 1.78), as the game's contour does; the island keeps its own closed contour
+var spur = new List<(int x, int z)> { (1, 1), (2, 2) };
+
+for (var x = 0; x < 5; x++)
+{
+    for (var z = 0; z < 5; z++)
+    {
+        if (x == 0 || x == 4 || z == 0 || z == 4)
+        {
+            spur.Add((x, z));
+        }
+    }
+}
+
+var spurShape = Area([.. spur]);
+
+Check("edge shape: the island is not in the spur's group", !spurShape.InGroupOf(1, 1, 2, 2));
+Check("edge line, island beside a spur: the spur's east side runs from (1.78, 0.78) to (1.78, 1.78)",
+    Near(LastingAreaLayoutRules.EdgeLine(1, 1, 0, 0.22f, spurShape, Insets()), 1.78f, 0.78f, 1.78f, 1.78f));
+Check("edge line, island beside a spur: the island's west side runs from (2.22, 2.78) to (2.22, 2.22)",
+    Near(LastingAreaLayoutRules.EdgeLine(2, 2, 1, 0.22f, spurShape, Insets()), 2.22f, 2.78f, 2.22f, 2.22f));
+
 // a straight run: two cells side by side, the +Z sides continue into each other at the cell boundary x = 1
 var pair = Area((0, 0), (1, 0));
 var run = Insets((0, 0, 2, 0.04f), (1, 0, 2, 0.04f), (0, 0, 1, 0.04f), (1, 0, 0, 0.04f));
