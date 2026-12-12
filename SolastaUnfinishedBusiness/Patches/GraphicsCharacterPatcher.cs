@@ -460,7 +460,7 @@ public static class GraphicsCharacterPatcher
                 text += $" fill {material.GetFloat("_FillAlpha"):0.###} outline " +
                         $"{(material.HasProperty("_OutlineAlpha") ? material.GetFloat("_OutlineAlpha") : -1f):0.###}" +
                         $" step {(material.HasProperty("_Step") ? material.GetFloat("_Step") : -1f):0.###}" +
-                        $" color {(material.HasProperty("_Color") ? material.GetColor("_Color") : Color.clear)}";
+                        (material.HasProperty("_Color") ? $" color {material.GetColor("_Color")}" : " color absent");
             }
 
             return text;
