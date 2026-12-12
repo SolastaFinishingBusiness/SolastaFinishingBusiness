@@ -27,8 +27,8 @@ internal interface IShadeEvents
 /// <summary>
 ///     When lasting areas get and give back their shades (<see cref="ShadeAllocator" />), kept free of the game's
 ///     types so the headless checks can drive it. The caller (LastingAreaShades) turns the game's events into calls
-///     here; every one of them runs in lockstep on every computer, so every computer makes the same grants and
-///     releases in the same order.
+///     here; every one of them runs in lockstep on every computer, so given the same inputs every computer is
+///     expected to make the same grants and releases in the same order (not verified across computers).
 ///     <list type="bullet">
 ///         <item>
 ///             <see cref="Registered" />: an area joined the location's global list. A fresh one (a cast, a trap's

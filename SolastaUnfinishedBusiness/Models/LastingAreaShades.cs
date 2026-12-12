@@ -321,12 +321,14 @@ internal static class LastingAreaShades
         AddFiledCharacters(manager);
     }
 
-    // The effects the game keeps when a location is left (checked in GameLocationManager.UnloadLocationAsync and
-    // GameLocationCharacterManager.SavePersistentData): those of the campaign's party and guests, and those of the
-    // characters filed in the locations' saved records (gameLocationsData). The left location is filed only when it
-    // isn't an encounter, and only with characters that are valid, not of the party, not removed from the game and
-    // ShouldBeSavedAsPersistent; whatever else it held (its environment effects, other characters' effects) is
-    // dropped without being terminated.
+    // The effects the game keeps when a location is left: those of the campaign's party and guests, and those of the
+    // characters in the locations' saved records (gameLocationsData), read as the game left them. Which characters
+    // those records hold is the game's decision: GameLocationManager.UnloadLocationAsync writes the left location's
+    // record unless the current encounter is a Battle one (an Event encounter or no encounter is written), and
+    // GameLocationCharacterManager.SavePersistentData puts in it the valid characters outside the party and guests
+    // that are ShouldBeSavedAsPersistent (a hero not removed from the game is left out with a warning). Whatever the
+    // left location held beyond that (its environment effects, other characters' effects) is dropped without being
+    // terminated.
     private static void CollectKept(GameLocationManager manager)
     {
         Alive.Clear();
