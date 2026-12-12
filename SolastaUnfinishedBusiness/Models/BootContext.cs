@@ -159,6 +159,12 @@ internal static class BootContext
             AddExtraTooltipDefinitions();
             // lasting area effects: the hover tooltip's class, the creature tooltip section and the frame runner
             LastingAreaContext.Load();
+            // the hero card on the map: its tooltip class, made from the game's creature card class
+            if (ServiceRepository.GetService<IGuiService>() is GuiManager heroCardGui)
+            {
+                HeroMapCard.Load(heroCardGui);
+            }
+
             LogMissingReferencesInUserCampaigns();
 
             // Enable mod
