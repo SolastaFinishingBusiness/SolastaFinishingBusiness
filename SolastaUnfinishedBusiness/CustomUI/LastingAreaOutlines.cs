@@ -570,10 +570,8 @@ internal static class LastingAreaOutlines
         {
             var y = 0;
 
-            bool InArea(int x, int z)
-            {
-                return cells.Contains(new int3(x, y, z));
-            }
+            // the outline's cells, groups and holes at each height an edge is drawn at
+            var shapes = new Dictionary<int, LastingAreaLayoutRules.EdgeShape>();
 
             float? InsetOf(int x, int z, int side)
             {
@@ -587,8 +585,24 @@ internal static class LastingAreaOutlines
 
                 y = cell.y;
 
+                if (!shapes.TryGetValue(y, out var shape))
+                {
+                    var level = new List<(int x, int z)>();
+
+                    foreach (var other in cells)
+                    {
+                        if (other.y == y)
+                        {
+                            level.Add((other.x, other.z));
+                        }
+                    }
+
+                    shape = new LastingAreaLayoutRules.EdgeShape(level);
+                    shapes[y] = shape;
+                }
+
                 var (fromX, fromZ, toX, toZ) =
-                    LastingAreaLayoutRules.EdgeLine(cell.x, cell.z, side, LaneInset(lane), InArea, InsetOf);
+                    LastingAreaLayoutRules.EdgeLine(cell.x, cell.z, side, LaneInset(lane), shape, InsetOf);
                 var from = new Vector3(fromX, cell.y + HeightOffset, fromZ);
                 var to = new Vector3(toX, cell.y + HeightOffset, toZ);
                 var pattern = lane / LaneCount;

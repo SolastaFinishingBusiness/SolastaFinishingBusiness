@@ -254,7 +254,7 @@ bool Near((float fromX, float fromZ, float toX, float toZ) line, float fromX, fl
     Math.Abs(line.fromX - fromX) < 0.001f && Math.Abs(line.fromZ - fromZ) < 0.001f &&
     Math.Abs(line.toX - toX) < 0.001f && Math.Abs(line.toZ - toZ) < 0.001f;
 
-Func<int, int, bool> Area(params (int x, int z)[] cells) => (x, z) => Array.IndexOf(cells, (x, z)) >= 0;
+LastingAreaLayoutRules.EdgeShape Area(params (int x, int z)[] cells) => new(cells);
 
 Func<int, int, int, float?> Insets(params (int x, int z, int side, float inset)[] edges) =>
     (x, z, side) =>
@@ -289,6 +289,38 @@ Check("edge line, hole corner: the hole side of (0, 1) runs from (0.78, 0.78) to
     Near(LastingAreaLayoutRules.EdgeLine(0, 1, 0, 0.22f, ring, hole), 0.78f, 0.78f, 0.78f, 2.22f));
 Check("edge line, hole corner: the hole side of (1, 2) runs from (2.22, 2.22) to (0.78, 2.22)",
     Near(LastingAreaLayoutRules.EdgeLine(1, 2, 3, 0.22f, ring, hole), 2.22f, 2.22f, 0.78f, 2.22f));
+
+// two holes touching diagonally in a filled 4 x 4 square, (1, 1) and (2, 2): the east side of the first hole (the
+// -X side of (2, 1)) belongs to that hole's contour, which turns around the hole, so at its north end it reaches past
+// the boundary to the second row's line, z = 2.22, as the game's hole contour does; its south end is a plain concave
+// corner, z = 0.78
+var square = new List<(int x, int z)>();
+
+for (var x = 0; x < 4; x++)
+{
+    for (var z = 0; z < 4; z++)
+    {
+        if ((x, z) != (1, 1) && (x, z) != (2, 2))
+        {
+            square.Add((x, z));
+        }
+    }
+}
+
+var twoHoles = Area([.. square]);
+
+Check("edge shape: both diagonal holes are holes of the square",
+    twoHoles.IsHoleBeside(2, 1, 1, 1) && twoHoles.IsHoleBeside(1, 2, 2, 2));
+Check("edge line, diagonal holes: the first hole's east side runs from (2.22, 2.22) to (2.22, 0.78)",
+    Near(LastingAreaLayoutRules.EdgeLine(2, 1, 1, 0.22f, twoHoles, Insets()), 2.22f, 2.22f, 2.22f, 0.78f));
+
+// two cells touching diagonally, (0, 0) and (1, 1), with nothing around them: separate groups with no holes, so the
+// +X side of (0, 0) turns around its own cell at the checkerboard corner, ending at z = 0.78
+var diagonalCells = Area((0, 0), (1, 1));
+
+Check("edge shape: the empty cells beside diagonal cells are no holes", !diagonalCells.IsHoleBeside(0, 0, 1, 0));
+Check("edge line, diagonal cells: the +X side of (0, 0) runs from (0.78, 0.22) to (0.78, 0.78)",
+    Near(LastingAreaLayoutRules.EdgeLine(0, 0, 0, 0.22f, diagonalCells, Insets()), 0.78f, 0.22f, 0.78f, 0.78f));
 
 // a straight run: two cells side by side, the +Z sides continue into each other at the cell boundary x = 1
 var pair = Area((0, 0), (1, 0));

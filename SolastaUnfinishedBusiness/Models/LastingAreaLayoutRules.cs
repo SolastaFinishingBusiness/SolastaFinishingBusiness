@@ -133,6 +133,14 @@ internal static class LastingAreaLayoutRules
     ///             adjoins, and the line ends on that side's inset line, 0.5 - its inset past the side's middle;
     ///         </item>
     ///         <item>
+    ///             a checkerboard corner (the next cell along the side is empty and the cell diagonally outwards is
+    ///             in the area) whose outward cell is a hole of the cell's group
+    ///             (<see cref="EdgeShape.IsHoleBeside" />): the edge belongs to that hole's contour, which the game traces around the empty cells (an enclosed
+    ///             empty group, with a negated inset), so it turns around the outward cell instead: the diagonal
+    ///             cell's side facing back adjoins, as at a concave corner below. Where the outward cell is outside
+    ///             the group, the edge is on the group's own contour, which turns around the cell: a convex corner;
+    ///         </item>
+    ///         <item>
     ///             a straight continuation (the next cell is in the area and the cell beyond it outwards isn't): the
     ///             next cell's same side adjoins, and the line ends at the cell boundary, 0.5 past the middle;
     ///         </item>
@@ -151,7 +159,7 @@ internal static class LastingAreaLayoutRules
     /// <param name="z">the cell's Z</param>
     /// <param name="side">the side's index in <see cref="EdgeSides" /></param>
     /// <param name="inset">this edge's inset</param>
-    /// <param name="inArea">whether the cell at X, Z (at this edge's height) is one of the outline's cells</param>
+    /// <param name="shape">the outline's cells at this edge's height</param>
     /// <param name="insetOf">
     ///     the inset of the edge of the cell at X, Z on the given side, or null when that edge isn't drawn
     /// </param>
@@ -160,7 +168,7 @@ internal static class LastingAreaLayoutRules
         int z,
         int side,
         float inset,
-        Func<int, int, bool> inArea,
+        EdgeShape shape,
         Func<int, int, int, float?> insetOf)
     {
         var (outX, outZ) = EdgeSides[side];
@@ -181,17 +189,148 @@ internal static class LastingAreaLayoutRules
             var stepX = sign * alongX;
             var stepZ = sign * alongZ;
 
-            if (!inArea(x + stepX, z + stepZ))
+            var diagonalInArea = shape.Contains(x + stepX + outX, z + stepZ + outZ);
+
+            if (!shape.Contains(x + stepX, z + stepZ) &&
+                !(diagonalInArea && shape.IsHoleBeside(x, z, x + outX, z + outZ)))
             {
                 return 0.5f - (insetOf(x, z, SideOf(stepX, stepZ)) ?? inset);
             }
 
-            if (inArea(x + stepX + outX, z + stepZ + outZ))
+            if (diagonalInArea)
             {
                 return 0.5f + (insetOf(x + stepX + outX, z + stepZ + outZ, SideOf(-stepX, -stepZ)) ?? inset);
             }
 
             return 0.5f;
+        }
+    }
+
+    /// <summary>
+    ///     An outline's cells at one height, with what the game's contour routine
+    ///     (CursorDefinitions.GetBoundingLimits) works out from them: the groups of cells joined by X/Z neighbours,
+    ///     and each group's holes, the empty cells within the group's bounding box that can't reach the box's border
+    ///     through cells outside the group. The routine traces a contour around each group and one around each such
+    ///     enclosed empty group (with a negated inset), so an edge facing a hole belongs to the hole's contour.
+    /// </summary>
+    internal sealed class EdgeShape
+    {
+        private readonly HashSet<(int x, int z)> _cells;
+        private readonly Dictionary<(int x, int z), int> _groupOf = [];
+        private readonly HashSet<(int group, int x, int z)> _holes = [];
+
+        internal EdgeShape(IEnumerable<(int x, int z)> cells)
+        {
+            _cells = [..cells];
+
+            var queue = new Queue<(int x, int z)>();
+            var members = new List<(int x, int z)>();
+            var group = 0;
+
+            foreach (var start in _cells)
+            {
+                if (_groupOf.ContainsKey(start))
+                {
+                    continue;
+                }
+
+                members.Clear();
+                _groupOf[start] = group;
+                queue.Enqueue(start);
+
+                while (queue.Count > 0)
+                {
+                    var cell = queue.Dequeue();
+
+                    members.Add(cell);
+
+                    foreach (var (stepX, stepZ) in EdgeSides)
+                    {
+                        var next = (cell.x + stepX, cell.z + stepZ);
+
+                        if (_cells.Contains(next) && _groupOf.TryAdd(next, group))
+                        {
+                            queue.Enqueue(next);
+                        }
+                    }
+                }
+
+                FindHoles(group, members, queue);
+                group++;
+            }
+        }
+
+        internal bool Contains(int x, int z)
+        {
+            return _cells.Contains((x, z));
+        }
+
+        /// <summary>Whether the empty cell is one of the holes of the group the cell at X, Z belongs to.</summary>
+        internal bool IsHoleBeside(int x, int z, int emptyX, int emptyZ)
+        {
+            return _groupOf.TryGetValue((x, z), out var group) && _holes.Contains((group, emptyX, emptyZ));
+        }
+
+        // Floods the group's bounding box, grown by one cell, from that outer ring through cells not in the group;
+        // the box's cells neither in the group nor reached are its holes. Cells of other groups count as empty here,
+        // as each group's contours are worked out on their own.
+        private void FindHoles(int group, List<(int x, int z)> members, Queue<(int x, int z)> queue)
+        {
+            int minX = int.MaxValue, minZ = int.MaxValue, maxX = int.MinValue, maxZ = int.MinValue;
+
+            foreach (var (x, z) in members)
+            {
+                minX = Math.Min(minX, x);
+                minZ = Math.Min(minZ, z);
+                maxX = Math.Max(maxX, x);
+                maxZ = Math.Max(maxZ, z);
+            }
+
+            var reached = new HashSet<(int x, int z)>();
+
+            void Reach(int x, int z)
+            {
+                if (x < minX - 1 || x > maxX + 1 || z < minZ - 1 || z > maxZ + 1 ||
+                    (_groupOf.TryGetValue((x, z), out var owner) && owner == group) || !reached.Add((x, z)))
+                {
+                    return;
+                }
+
+                queue.Enqueue((x, z));
+            }
+
+            for (var x = minX - 1; x <= maxX + 1; x++)
+            {
+                Reach(x, minZ - 1);
+                Reach(x, maxZ + 1);
+            }
+
+            for (var z = minZ; z <= maxZ; z++)
+            {
+                Reach(minX - 1, z);
+                Reach(maxX + 1, z);
+            }
+
+            while (queue.Count > 0)
+            {
+                var (x, z) = queue.Dequeue();
+
+                foreach (var (stepX, stepZ) in EdgeSides)
+                {
+                    Reach(x + stepX, z + stepZ);
+                }
+            }
+
+            for (var x = minX; x <= maxX; x++)
+            {
+                for (var z = minZ; z <= maxZ; z++)
+                {
+                    if (!reached.Contains((x, z)) && !(_groupOf.TryGetValue((x, z), out var owner) && owner == group))
+                    {
+                        _holes.Add((group, x, z));
+                    }
+                }
+            }
         }
     }
 
