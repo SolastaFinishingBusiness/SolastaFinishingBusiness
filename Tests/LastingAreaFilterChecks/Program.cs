@@ -202,6 +202,53 @@ Check("dock: the other side when only it fits the whole column",
 Check("dock: the strip the layout keeps fits in the least scrolling height with the hold bar shown",
     withHold - (bar + gap) - (2f * (bar + gap)) >= LastingAreaLayoutRules.MinPanelStrip(bar));
 
+// outline lanes, 12 per edge: each outline is a set of edge names
+const int maxLanes = 12;
+var whole = new List<int>();
+var perEdge = new List<Dictionary<string, int>>();
+var taken = new Dictionary<string, long>();
+
+void Lanes(List<ICollection<string>> outlines) =>
+    LastingAreaLayoutRules.AssignLanes(outlines, maxLanes, whole, perEdge, taken);
+
+Lanes([new[] { "a" }, new[] { "b" }, new[] { "a", "c" }]);
+Check("lanes: outlines that share no edge keep the first lane, one that shares an edge takes the next",
+    whole[0] == 0 && whole[1] == 0 && whole[2] == 1);
+
+// eleven small areas on one corner (edges s, w, n, their own east side), a large area on the same corner (s, w, its
+// own east side), and a last area along the small areas' north edge and the large area's east edge: no edge has more
+// than twelve outlines, but lanes 0 to 10 are taken on n and lane 11 on the large east edge
+var split = new List<ICollection<string>>();
+
+for (var small = 0; small < 11; small++)
+{
+    split.Add(["s", "w", "n", "smallEast"]);
+}
+
+split.Add(["s", "w", "largeEast"]);
+split.Add(["n", "largeEast", "own"]);
+Lanes(split);
+Check("lanes: the large area takes lane 11", whole[11] == 11);
+Check("lanes, split edges: the last area falls back to lanes per edge", whole[12] == LastingAreaLayoutRules.PerEdge);
+Check("lanes, split edges: every edge of the last area is drawn, each in a lane free on it",
+    perEdge[12].Count == 3 && perEdge[12]["n"] == 11 && perEdge[12]["largeEast"] == 0 && perEdge[12]["own"] == 0);
+
+var full = new List<ICollection<string>>();
+
+for (var area = 0; area < 12; area++)
+{
+    full.Add(["x"]);
+}
+
+full.Add(["x", "y"]);
+full.Add(["x", "y"]);
+Lanes(full);
+Check("lanes, full edge: twelve outlines fill the edge", whole[11] == 11);
+Check("lanes, full edge: a thirteenth leaves out only the full edge",
+    whole[12] == LastingAreaLayoutRules.PerEdge && perEdge[12].Count == 1 && perEdge[12]["y"] == 0);
+Check("lanes, full edge: an edge left out takes no lane, so the next outline gets the next lane on its other edge",
+    whole[13] == LastingAreaLayoutRules.PerEdge && perEdge[13].Count == 1 && perEdge[13]["y"] == 1);
+
 Console.WriteLine(failures == 0 ? "all checks passed" : $"{failures} check(s) failed");
 
 return failures == 0 ? 0 : 1;

@@ -1,9 +1,12 @@
+using System.Collections.Generic;
+
 namespace SolastaUnfinishedBusiness.Models;
 
 /// <summary>
-///     The decisions of the lasting area column's layout (CustomUI/LastingAreaStack) that need no game object: the
-///     least height a scrolling column needs, and which stretch of the screen it takes when it can't stand beside
-///     the game's tooltip panel. Kept apart so the headless checks (Tests/LastingAreaFilterChecks) can run them
+///     The decisions of the lasting area column's layout (CustomUI/LastingAreaStack) and of the map outlines
+///     (CustomUI/LastingAreaOutlines) that need no game object: the least height a scrolling column needs, which
+///     stretch of the screen it takes when it can't stand beside the game's tooltip panel, and the lanes of outlines
+///     that share edges. Kept apart so the headless checks (Tests/LastingAreaFilterChecks) can run them
 ///     without the game.
 /// </summary>
 internal static class LastingAreaLayoutRules
@@ -19,6 +22,109 @@ internal static class LastingAreaLayoutRules
 
         // neither: the column keeps the whole screen height and is drawn over the panel
         None
+    }
+
+    /// <summary>The lane value of an outline drawn edge by edge (see <see cref="AssignLanes{TEdge}" />).</summary>
+    internal const int PerEdge = -1;
+
+    /// <summary>
+    ///     Gives each outline, in column order, the lanes it draws in. An edge is a cell side two outlines can have in
+    ///     common, so their lines would lie on one another at the same inset; outlines that share one need different
+    ///     lanes there. In order:
+    ///     <list type="number">
+    ///         <item>
+    ///             the lowest lane below <paramref name="maxLanes" /> that no earlier outline uses on any of this
+    ///             outline's edges: the whole outline is drawn in it (<paramref name="whole" /> gets the lane and
+    ///             <paramref name="perEdge" /> null);
+    ///         </item>
+    ///         <item>
+    ///             when every lane is taken on some edge (each edge may be taken by different earlier outlines), the
+    ///             outline is drawn edge by edge: each edge gets the lowest lane no earlier outline uses on that edge,
+    ///             and an edge where all <paramref name="maxLanes" /> are taken is left out
+    ///             (<paramref name="whole" /> gets <see cref="PerEdge" />, <paramref name="perEdge" /> a new map of
+    ///             the drawn edges' lanes).
+    ///         </item>
+    ///     </list>
+    ///     So the cap is per edge: only an edge that already has <paramref name="maxLanes" /> outlines on it loses a
+    ///     line. A new map is made each time an outline falls back, so a caller can tell a changed map by reference.
+    /// </summary>
+    /// <param name="outlines">each outline's edges, in column order</param>
+    /// <param name="maxLanes">the number of lanes, at most 64 (one bit each)</param>
+    /// <param name="whole">filled with one entry per outline</param>
+    /// <param name="perEdge">filled with one entry per outline</param>
+    /// <param name="taken">a buffer: the lanes taken on each edge so far, as bits</param>
+    internal static void AssignLanes<TEdge>(
+        IReadOnlyList<ICollection<TEdge>> outlines,
+        int maxLanes,
+        List<int> whole,
+        List<Dictionary<TEdge, int>> perEdge,
+        Dictionary<TEdge, long> taken)
+    {
+        whole.Clear();
+        perEdge.Clear();
+        taken.Clear();
+
+        foreach (var edges in outlines)
+        {
+            var used = 0L;
+
+            foreach (var edge in edges)
+            {
+                if (taken.TryGetValue(edge, out var bits))
+                {
+                    used |= bits;
+                }
+            }
+
+            var lane = LowestFree(used, maxLanes);
+
+            if (lane < maxLanes)
+            {
+                foreach (var edge in edges)
+                {
+                    taken.TryGetValue(edge, out var bits);
+                    taken[edge] = bits | (1L << lane);
+                }
+
+                whole.Add(lane);
+                perEdge.Add(null);
+
+                continue;
+            }
+
+            var lanes = new Dictionary<TEdge, int>();
+
+            foreach (var edge in edges)
+            {
+                taken.TryGetValue(edge, out var bits);
+
+                var edgeLane = LowestFree(bits, maxLanes);
+
+                if (edgeLane >= maxLanes)
+                {
+                    continue;
+                }
+
+                taken[edge] = bits | (1L << edgeLane);
+                lanes[edge] = edgeLane;
+            }
+
+            whole.Add(PerEdge);
+            perEdge.Add(lanes);
+        }
+    }
+
+    // the lowest lane whose bit isn't set, or maxLanes when all are
+    private static int LowestFree(long used, int maxLanes)
+    {
+        var lane = 0;
+
+        while (lane < maxLanes && (used & (1L << lane)) != 0)
+        {
+            lane++;
+        }
+
+        return lane;
     }
 
     /// <summary>
