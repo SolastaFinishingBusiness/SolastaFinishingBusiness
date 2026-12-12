@@ -44,8 +44,6 @@ internal static class LastingAreaContext
 
     private static readonly Dictionary<RulesetEffect, Entry> Entries = [];
 
-    // each listed area's colour, given back when the area leaves the cache (SyncEntries) or the cache is emptied
-    private static readonly LastingAreaColourRules.Assigner<Entry> AreaColours = new();
     private static readonly List<RulesetEffect> Gone = [];
 
     // exact cell to the areas covering it: the cells a creature can stand on, and every cell of the shapes. Each
@@ -196,7 +194,6 @@ internal static class LastingAreaContext
     private static void ClearCoverage()
     {
         Entries.Clear();
-        AreaColours.Clear();
         ByFloorCell.Clear();
         By3DCell.Clear();
         SpareCellLists.Clear();
@@ -715,7 +712,6 @@ internal static class LastingAreaContext
         foreach (var effect in Gone)
         {
             Unindex(Entries[effect]);
-            AreaColours.Release(Entries[effect]);
             Entries.Remove(effect);
             CoverageVersion++;
         }
@@ -742,9 +738,16 @@ internal static class LastingAreaContext
     /// </summary>
     internal static bool IsLastingArea(RulesetEffect effect, out bool topologyOnly)
     {
-        topologyOnly = false;
+        return IsLastingArea(effect, effect.EffectDescription, out topologyOnly);
+    }
 
-        var description = effect.EffectDescription;
+    /// <summary>
+    ///     The same test on a given description of the effect, such as the committed one while the effect's own
+    ///     getter returns an aiming copy (LastingAreaShades).
+    /// </summary>
+    internal static bool IsLastingArea(RulesetEffect effect, EffectDescription description, out bool topologyOnly)
+    {
+        topologyOnly = false;
 
         if (description == null)
         {
@@ -798,18 +801,6 @@ internal static class LastingAreaContext
         return IsTracked(effect, out _) &&
                ServiceRepository.GetService<IGameLocationEnvironmentService>() is { } environmentService &&
                environmentService.GlobalActiveEffects.Contains(effect);
-    }
-
-    /// <summary>
-    ///     The area's own colour as hex, from its caster's side family (<see cref="LastingAreaColourRules" />):
-    ///     given the first time it is asked for and kept while the area is in the cache, so its outline and its
-    ///     panel's side marks always match. An entry no longer in the cache (its effect ended after the hover
-    ///     collected it) gets a colour without holding a shade, as SyncEntries has already released it and would
-    ///     never release it again.
-    /// </summary>
-    internal static string AreaColour(Entry entry, LastingAreaColourRules.Family family)
-    {
-        return LastingAreaColourRules.Hex(family, AreaColours.ShadeOf(entry, family, IsCurrent(entry)));
     }
 
     /// <summary>Whether the entry is still the cache's entry for its effect (not removed or replaced since).</summary>

@@ -75,6 +75,14 @@ internal static class LoggingDisplay
             Main.Settings.LogAreaTurnLimit = toggle;
         }
 
+        // each lasting area shade granted, released or migrated, to compare the shades between players (issue #182,
+        // LastingAreaShades)
+        toggle = Main.Settings.LogAreaShades;
+        if (UI.Toggle(Gui.Localize("ModUi/&LogAreaShades"), ref toggle, UI.AutoWidth()))
+        {
+            Main.Settings.LogAreaShades = toggle;
+        }
+
 #if FB_DEVELOPMENT
         // development builds only: makes the next item command throw after it queued a bag, to check that a failed
         // command leaves nothing open (InventorySlotsContext.DevThrowInNextItemCommand); it switches itself off

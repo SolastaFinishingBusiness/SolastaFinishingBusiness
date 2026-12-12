@@ -51,123 +51,138 @@ internal static class LastingAreaColourRules
         return Palettes[(int)family].Length;
     }
 
-    internal static string Hex(Family family, int shade)
+    internal static int FamilyCount => Palettes.Length;
+
+    /// <summary>
+    ///     The colour of shade <paramref name="index" /> in <paramref name="family" />. An area keeps the index it
+    ///     was granted in its first family; when its caster changes sides the index is shown in the new family's
+    ///     palette, wrapping when that palette is shorter.
+    /// </summary>
+    internal static string Hex(Family family, int index)
     {
         var palette = Palettes[(int)family];
 
-        return palette[shade % palette.Length];
+        return palette[(index % palette.Length + palette.Length) % palette.Length];
+    }
+
+    /// <summary>An area's shade: the family it was granted in and its index in that family.</summary>
+    internal readonly struct Shade(Family family, int index)
+    {
+        internal readonly Family Family = family;
+        internal readonly int Index = index;
     }
 
     /// <summary>
-    ///     Gives each area its own shade of its family and keeps it for the area's lifetime:
+    ///     Gives each lasting area a shade of its family when the area is created, and keeps it until the area ends.
+    ///     Areas are keyed by their entity guid, which the game saves and restores with the effect.
     ///     <list type="bullet">
     ///         <item>
-    ///             an area asked for the first time takes the first shade of its family that no other area holds,
-    ///             so the order areas are first asked for in (the column's order at the first hover that shows
-    ///             them) decides, and nothing changes as the column reorders later;
+    ///             a new area takes the first shade of its family that no living area holds; when every shade is
+    ///             held, the one whose last grant is the oldest, so repeats spread over the whole family;
     ///         </item>
     ///         <item>
-    ///             when every shade of the family is held, it takes the shade given out least recently, which spreads
-    ///             the repeats over the whole family instead of piling them on one shade;
+    ///             a grant stamps its shade with the next value of one counter shared by all families, which only
+    ///             grows, so "oldest" never depends on wall time or frame order;
     ///         </item>
     ///         <item>
-    ///             an area whose family changed (its caster changed sides) gives its shade back and takes one anew;
+    ///             the shade stays with the area: a change of its caster's side changes the palette it is shown in,
+    ///             never the family or index it holds, and no shade of the new family is taken for it.
     ///         </item>
-    ///         <item><see cref="Release" /> gives the shade back when the area ends.</item>
     ///     </list>
-    ///     Local display only: each computer assigns its own, so nothing is synchronised.
+    ///     The result depends only on the order of grants and releases, which the game runs in lockstep on every
+    ///     computer, and on the state saved with the game (<see cref="Snapshot" />, <see cref="Restore" />), so
+    ///     every player sees the same shades and a reload gives them back.
     /// </summary>
-    internal sealed class Assigner<TKey> where TKey : class
+    internal sealed class ShadeAllocator
     {
-        private readonly Dictionary<TKey, (Family family, int shade)> _held = [];
+        private readonly Dictionary<ulong, Shade> _held = [];
 
-        // per family and shade: how many areas hold it, and when it was last given out
+        // per family and shade: how many living areas hold it, and the counter value of its last grant
         private readonly int[][] _holders = new int[Palettes.Length][];
-        private readonly long[][] _given = new long[Palettes.Length][];
+        private readonly long[][] _lastGrant = new long[Palettes.Length][];
 
-        private long _clock;
-
-        internal Assigner()
+        internal ShadeAllocator()
         {
             for (var family = 0; family < Palettes.Length; family++)
             {
                 _holders[family] = new int[Palettes[family].Length];
-                _given[family] = new long[Palettes[family].Length];
+                _lastGrant[family] = new long[Palettes[family].Length];
             }
         }
 
         internal int Count => _held.Count;
 
-        internal int Assign(TKey key, Family family)
-        {
-            if (_held.TryGetValue(key, out var held))
-            {
-                if (held.family == family)
-                {
-                    return held.shade;
-                }
+        // the last value the grant counter gave out; 0 before the first grant
+        internal long Counter { get; private set; }
 
-                Release(key);
+        internal bool TryGet(ulong guid, out Shade shade)
+        {
+            return _held.TryGetValue(guid, out shade);
+        }
+
+        internal int HoldersOf(Family family, int index)
+        {
+            return _holders[(int)family][index];
+        }
+
+        /// <summary>
+        ///     Grants a shade of <paramref name="family" /> to a new area, or returns the one it already holds (in
+        ///     whatever family it was granted).
+        /// </summary>
+        internal Shade Grant(ulong guid, Family family)
+        {
+            if (_held.TryGetValue(guid, out var held))
+            {
+                return held;
             }
 
             var holders = _holders[(int)family];
-            var given = _given[(int)family];
-            var shade = -1;
+            var lastGrant = _lastGrant[(int)family];
+            var index = -1;
 
-            for (var index = 0; index < holders.Length; index++)
+            for (var shade = 0; shade < holders.Length; shade++)
             {
-                if (holders[index] == 0)
+                if (holders[shade] == 0)
                 {
-                    shade = index;
+                    index = shade;
 
                     break;
                 }
             }
 
-            if (shade < 0)
+            if (index < 0)
             {
-                shade = 0;
+                index = 0;
 
-                for (var index = 1; index < given.Length; index++)
+                for (var shade = 1; shade < lastGrant.Length; shade++)
                 {
-                    if (given[index] < given[shade])
+                    if (lastGrant[shade] < lastGrant[index])
                     {
-                        shade = index;
+                        index = shade;
                     }
                 }
             }
 
-            holders[shade]++;
-            given[shade] = ++_clock;
-            _held[key] = (family, shade);
+            holders[index]++;
+            lastGrant[index] = ++Counter;
+            held = new Shade(family, index);
+            _held[guid] = held;
 
-            return shade;
+            return held;
         }
 
-        /// <summary>
-        ///     The shade for an area: <see cref="Assign" /> while the area still exists (<paramref name="current" />),
-        ///     otherwise its held shade in that family, or the family's first shade, without holding one. An area
-        ///     already released is never given a shade again: nothing would release it a second time.
-        /// </summary>
-        internal int ShadeOf(TKey key, Family family, bool current)
+        /// <summary>Gives an ended area's shade back; false when the area held none (already released).</summary>
+        internal bool Release(ulong guid, out Shade released)
         {
-            if (current)
+            if (!_held.TryGetValue(guid, out released))
             {
-                return Assign(key, family);
+                return false;
             }
 
-            return _held.TryGetValue(key, out var held) && held.family == family ? held.shade : 0;
-        }
+            _holders[(int)released.Family][released.Index]--;
+            _held.Remove(guid);
 
-        internal void Release(TKey key)
-        {
-            if (!_held.TryGetValue(key, out var held))
-            {
-                return;
-            }
-
-            _holders[(int)held.family][held.shade]--;
-            _held.Remove(key);
+            return true;
         }
 
         internal void Clear()
@@ -177,10 +192,83 @@ internal static class LastingAreaColourRules
             for (var family = 0; family < Palettes.Length; family++)
             {
                 System.Array.Clear(_holders[family], 0, _holders[family].Length);
-                System.Array.Clear(_given[family], 0, _given[family].Length);
+                System.Array.Clear(_lastGrant[family], 0, _lastGrant[family].Length);
             }
 
-            _clock = 0;
+            Counter = 0;
+        }
+
+        /// <summary>
+        ///     The state a save keeps: the counter, each family's last-grant values, and the held shades sorted by
+        ///     guid, so the same state always gives the same lists.
+        /// </summary>
+        internal void Snapshot(
+            out long counter, List<long[]> lastGrants, List<ulong> guids, List<int> families, List<int> indices)
+        {
+            counter = Counter;
+            lastGrants.Clear();
+            guids.Clear();
+            families.Clear();
+            indices.Clear();
+
+            foreach (var family in _lastGrant)
+            {
+                lastGrants.Add((long[])family.Clone());
+            }
+
+            guids.AddRange(_held.Keys);
+            guids.Sort();
+
+            foreach (var guid in guids)
+            {
+                var shade = _held[guid];
+
+                families.Add((int)shade.Family);
+                indices.Add(shade.Index);
+            }
+        }
+
+        /// <summary>
+        ///     Replaces the state with a saved one. The holder counts are rebuilt from the held shades, not granted
+        ///     again, so the counter and last-grant values stay as saved. A saved family's list that is shorter or
+        ///     longer than its palette (a save from a build with another palette) is cut or padded with zeros, and a
+        ///     held shade whose family or index doesn't fit is dropped.
+        /// </summary>
+        internal void Restore(
+            long counter, IList<long[]> lastGrants, IList<ulong> guids, IList<int> families, IList<int> indices)
+        {
+            Clear();
+            Counter = counter < 0 ? 0 : counter;
+
+            for (var family = 0; family < Palettes.Length && lastGrants != null && family < lastGrants.Count; family++)
+            {
+                var saved = lastGrants[family];
+
+                if (saved == null)
+                {
+                    continue;
+                }
+
+                System.Array.Copy(saved, _lastGrant[family], System.Math.Min(saved.Length, _lastGrant[family].Length));
+            }
+
+            var count = System.Math.Min(guids?.Count ?? 0,
+                System.Math.Min(families?.Count ?? 0, indices?.Count ?? 0));
+
+            for (var i = 0; i < count; i++)
+            {
+                var family = families[i];
+                var index = indices[i];
+
+                if (guids[i] == 0 || family < 0 || family >= Palettes.Length ||
+                    index < 0 || index >= Palettes[family].Length || _held.ContainsKey(guids[i]))
+                {
+                    continue;
+                }
+
+                _held[guids[i]] = new Shade((Family)family, index);
+                _holders[family][index]++;
+            }
         }
     }
 }

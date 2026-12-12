@@ -385,6 +385,16 @@ internal static class PowerBundle
         }
     }
 
+    // The description every computer has for the effect: while a teleport is being aimed (BeginAiming), the effect's
+    // own getter returns the aiming copy, which exists on the aiming computer only, so the committed description is
+    // read from the entry instead.
+    internal static EffectDescription CommittedDescription(RulesetEffect effect)
+    {
+        var description = effect.EffectDescription;
+
+        return TryGetLiveEntry(effect, out var entry) && entry.Aiming != null ? entry.Description : description;
+    }
+
     private static bool TryGetLiveEntry(RulesetEffect effect, out LiveEffectEntry entry)
     {
         var metamagic = effect is RulesetEffectSpell spell ? spell.MetamagicOption : null;

@@ -14,7 +14,11 @@ using SolastaUnfinishedBusiness.Models;
 // - the same inside an object as the game frames one, read by the mod and by a reader that knows nothing of the
 //   record (the game without the mod), which must skip it and read the next object intact;
 // - a save without the record;
-// - that the save classifier knows the record's element names.
+// - that the save classifier knows the record's element names;
+// - the lasting area shade record (LastingAreaShadeRecord, issue #182), written right after the reveal record: its
+//   round trip with data after it, the next grant after a save and load, a read that finds no record, and the two
+//   records together inside a framed object, read by the mod, by a reader that only knows the reveal record (an
+//   older build) and by the game without the mod.
 // Usage: dotnet run --project Tests/LastingAreaRevealChecks
 
 namespace SolastaUnfinishedBusiness
@@ -77,6 +81,31 @@ namespace LastingAreaRevealChecks
             SaveWithoutRecord();
             SameBytesWhateverTheOrder();
             Classifier();
+
+            foreach (var persistent in new[] { false, true })
+            {
+                ShadeRoundTrip(persistent, true);
+                ShadeRoundTrip(persistent, false);
+            }
+
+            ShadeNextGrantAfterLoad();
+            ShadeReadReplacesState();
+
+            foreach (var reveal in new[] { false, true })
+            {
+                foreach (var shade in new[] { false, true })
+                {
+                    foreach (var reader in new[] { ShadeReader.Mod, ShadeReader.RevealOnly, ShadeReader.Stock })
+                    {
+                        BothRecordsFramed(true, reveal, shade, reader);
+                    }
+
+                    // older readers only ever read a save from disk; over the network both sides run this build
+                    BothRecordsFramed(false, reveal, shade, ShadeReader.Mod);
+                }
+            }
+
+            ShadeClassifier();
 
             Console.WriteLine($"LastingAreaRevealChecks: {_count} checks passed");
 
@@ -368,6 +397,233 @@ namespace LastingAreaRevealChecks
 
             return ((bool)typeof(SaveDependencyClassifier).GetField("_uncertain", Flags).GetValue(classifier),
                 (bool)typeof(SaveDependencyClassifier).GetField("_required", Flags).GetValue(classifier));
+        }
+
+        private enum ShadeReader { Mod, RevealOnly, Stock }
+
+        // an allocator holding an ally, an enemy and a neutral shade, with the ally family past its size
+        private static LastingAreaColourRules.ShadeAllocator FilledShades()
+        {
+            var allocator = new LastingAreaColourRules.ShadeAllocator();
+
+            for (var guid = 500UL; guid < 506UL; guid++)
+            {
+                allocator.Grant(guid, LastingAreaColourRules.Family.Ally);
+            }
+
+            allocator.Grant(9000UL, LastingAreaColourRules.Family.Enemy);
+            allocator.Grant(12UL, LastingAreaColourRules.Family.Neutral);
+            allocator.Release(502UL, out _);
+
+            return allocator;
+        }
+
+        private static string Describe(LastingAreaColourRules.ShadeAllocator allocator)
+        {
+            var grants = new List<long[]>();
+            var guids = new List<ulong>();
+            var families = new List<int>();
+            var indices = new List<int>();
+
+            allocator.Snapshot(out var counter, grants, guids, families, indices);
+
+            return counter + "|" + string.Join(";", grants.Select(x => string.Join(",", x))) + "|" +
+                   string.Join(";", guids.Select((g, i) => $"{g}:{families[i]}:{indices[i]}"));
+        }
+
+        // The shade record between an element before it and other data after it, read back in the same order.
+        private static void ShadeRoundTrip(bool persistent, bool filled)
+        {
+            var name = $"shades, {(persistent ? "disk" : "network")}, {(filled ? "filled" : "empty")} state";
+            var stream = new MemoryStream();
+            var writer = new BinarySerializer(
+                stream, Serializer.SerializationMode.Write, new BinarySerializer.Settings(), persistent);
+            var state = filled ? FilledShades() : new LastingAreaColourRules.ShadeAllocator();
+
+            writer.SerializeElement("Before", 7);
+            Check(LastingAreaShadeRecord.Serialize(writer, null, state) == filled, name + ": written when filled");
+            writer.SerializeElement("AfterField", 99);
+            writer.SerializeElement("AfterText", "still here");
+
+            var bytes = stream.ToArray();
+            var input = new MemoryStream(bytes);
+            var reader = new BinarySerializer(
+                input, Serializer.SerializationMode.Read, new BinarySerializer.Settings(), persistent);
+            var read = new LastingAreaColourRules.ShadeAllocator();
+
+            Check(reader.SerializeElement("Before", 0) == 7, name + ": the element before reads back");
+            Check(LastingAreaShadeRecord.Serialize(reader, input, read) == filled, name + ": found when filled");
+            Check(Describe(read) == Describe(state), name + ": the state reads back");
+            Check(reader.SerializeElement("AfterField", 0) == 99, name + ": the next field reads back");
+            Check(reader.SerializeElement("AfterText", string.Empty) == "still here",
+                name + ": the next text reads back");
+            Check(input.Position == bytes.Length, name + ": everything written was read");
+        }
+
+        // Five ally areas fill the family, a sixth takes shade 0 and ends; after a save and load the next ally area
+        // takes shade 1, as it does in the state that was never saved.
+        private static void ShadeNextGrantAfterLoad()
+        {
+            var state = new LastingAreaColourRules.ShadeAllocator();
+
+            for (var guid = 1UL; guid <= 5UL; guid++)
+            {
+                state.Grant(guid, LastingAreaColourRules.Family.Ally);
+            }
+
+            Check(state.Grant(6UL, LastingAreaColourRules.Family.Ally).Index == 0, "the 6th ally area takes shade 0");
+            state.Release(6UL, out _);
+
+            var stream = new MemoryStream();
+            var writer = new BinarySerializer(
+                stream, Serializer.SerializationMode.Write, new BinarySerializer.Settings(), true);
+
+            LastingAreaShadeRecord.Serialize(writer, null, state);
+
+            var input = new MemoryStream(stream.ToArray());
+            var reader = new BinarySerializer(
+                input, Serializer.SerializationMode.Read, new BinarySerializer.Settings(), true);
+            var loaded = new LastingAreaColourRules.ShadeAllocator();
+
+            LastingAreaShadeRecord.Serialize(reader, input, loaded);
+            Check(loaded.Grant(7UL, LastingAreaColourRules.Family.Ally).Index == 1 &&
+                  state.Grant(7UL, LastingAreaColourRules.Family.Ally).Index == 1,
+                "after a save and load the next ally area takes shade 1, as without the load");
+            Check(Describe(loaded) == Describe(state), "the loaded and unsaved states stay equal");
+        }
+
+        // a read of a save without the record leaves the allocator empty, whatever it held before
+        private static void ShadeReadReplacesState()
+        {
+            foreach (var persistent in new[] { false, true })
+            {
+                var stream = new MemoryStream();
+                var writer = new BinarySerializer(
+                    stream, Serializer.SerializationMode.Write, new BinarySerializer.Settings(), persistent);
+
+                writer.SerializeElement("Before", 7);
+                LastingAreaShadeRecord.Serialize(writer, null, null);
+
+                var input = new MemoryStream(stream.ToArray());
+                var reader = new BinarySerializer(
+                    input, Serializer.SerializationMode.Read, new BinarySerializer.Settings(), persistent);
+                var state = FilledShades();
+
+                reader.SerializeElement("Before", 0);
+                Check(!LastingAreaShadeRecord.Serialize(reader, input, state) && state.Count == 0 &&
+                      state.Counter == 0, (persistent ? "disk" : "network") +
+                                          ": a read without a shade record empties the state");
+                Check(input.Position == input.Length,
+                    (persistent ? "disk" : "network") + ": nothing past the end is read");
+            }
+        }
+
+        // Both records inside a framed object, followed by another object and a field.
+        private static void BothRecordsFramed(bool persistent, bool reveal, bool shade, ShadeReader readerKind)
+        {
+            var name = $"both records, {(persistent ? "disk" : "network")}, reveal {(reveal ? "filled" : "empty")}, " +
+                       $"shades {(shade ? "filled" : "empty")}, {readerKind} reader";
+            var stream = new MemoryStream();
+            var writer = new BinarySerializer(
+                stream, Serializer.SerializationMode.Write, new BinarySerializer.Settings(), persistent);
+
+            writer.SerializeElement("Holder", new HolderWithBoth
+            {
+                Own = 41,
+                Record = reveal ? Filled() : new LastingAreaRevealRecord(),
+                Shades = shade ? FilledShades() : new LastingAreaColourRules.ShadeAllocator()
+            });
+
+            var afterHolder = stream.Position;
+
+            writer.SerializeElement("NextObject", new PlainObject { Own = 42 });
+            writer.SerializeElement("AfterField", 99);
+
+            var bytes = stream.ToArray();
+            var input = new MemoryStream(bytes);
+            var reader = new BinarySerializer(
+                input, Serializer.SerializationMode.Read, new BinarySerializer.Settings(), persistent);
+
+            switch (readerKind)
+            {
+                case ShadeReader.Mod:
+                {
+                    var holder = reader.SerializeElement("Holder",
+                        new HolderWithBoth { Input = input, Shades = FilledShades() });
+
+                    Check(holder.Own == 41, name + ": the object's own element reads back");
+                    Check(reveal ? SameAsFilled(holder.Record) : holder.Record == null,
+                        name + ": the reveal record reads back as written");
+                    Check(Describe(holder.Shades) ==
+                          Describe(shade ? FilledShades() : new LastingAreaColourRules.ShadeAllocator()),
+                        name + ": the shade state reads back as written");
+
+                    break;
+                }
+                case ShadeReader.RevealOnly:
+                {
+                    var holder = reader.SerializeElement("Holder", new HolderWithRecord { Input = input });
+
+                    Check(holder.Own == 41, name + ": the object's own element reads back");
+                    Check(reveal ? SameAsFilled(holder.Record) : holder.Record == null,
+                        name + ": the reveal record reads back without knowing the shade record");
+
+                    break;
+                }
+                default:
+                {
+                    var holder = reader.SerializeElement("Holder", new PlainObject { Input = input });
+
+                    Check(holder.Own == 41, name + ": the object's own element reads back");
+                    Check(holder.EndOfOwnElements < afterHolder == (reveal || shade),
+                        name + ": the reader stops before the records' bytes exactly when there are any");
+
+                    break;
+                }
+            }
+
+            Check(input.Position == afterHolder, name + ": the reader is at the object's end");
+            Check(reader.SerializeElement("NextObject", new PlainObject { Input = input }).Own == 42,
+                name + ": the next object reads back");
+            Check(reader.SerializeElement("AfterField", 0) == 99, name + ": the field after it reads back");
+            Check(input.Position == bytes.Length, name + ": everything written was read");
+        }
+
+        // the shade record's elements are values the game skips on the location manager, and only there
+        private static void ShadeClassifier()
+        {
+            Check(Walk("GameLocationManager", x =>
+                  {
+                      LastingAreaRevealRecord.Serialize(x, null, Filled());
+                      LastingAreaShadeRecord.Serialize(x, null, FilledShades());
+                  }) == (false, false),
+                "both records' elements are known on the location manager and no dependency");
+            Check(Walk("GameLocationManager", x => LastingAreaShadeRecord.Serialize(x, null, FilledShades())) ==
+                  (false, false), "the shade record alone is known and no dependency");
+            Check(Walk("RulesetCondition", x => LastingAreaShadeRecord.Serialize(x, null, FilledShades())).Uncertain,
+                "the shade record's elements are known on the location manager only");
+            Check(Walk("GameLocationManager", x => x.SerializeElement("FbAreaShadeBogus", 5L)).Uncertain,
+                "an unknown shade-like element is reported");
+        }
+
+        // The holder as the mod writes it: its own element, the reveal record, then the shade record.
+        private sealed class HolderWithBoth : ISerializable
+        {
+            internal int Own;
+            internal Stream Input;
+            internal LastingAreaRevealRecord Record;
+            internal LastingAreaColourRules.ShadeAllocator Shades;
+
+            public void SerializeAttributes(IAttributesSerializer serializer, IVersionProvider versionProvider)
+            {
+            }
+
+            public void SerializeElements(IElementsSerializer serializer, IVersionProvider versionProvider)
+            {
+                Own = serializer.SerializeElement("Own", Own);
+                Record = LastingAreaRevealRecord.Serialize((BinarySerializer)serializer, Input, Record);
+                LastingAreaShadeRecord.Serialize((BinarySerializer)serializer, Input, Shades);
+            }
         }
 
         // An object with one element of its own, as the game without the mod knows the holder. When reading it

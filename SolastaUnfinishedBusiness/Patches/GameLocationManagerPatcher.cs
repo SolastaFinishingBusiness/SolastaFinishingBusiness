@@ -164,8 +164,9 @@ public static class GameLocationManagerPatcher
         }
     }
 
-    //PATCH: keeps the lasting area panels' reveal record in the save, after the location manager's own elements,
-    //where the game without the mod skips it (LastingAreaRevealRecord.Serialize)
+    //PATCH: keeps the lasting area panels' reveal record and the areas' shades in the save, after the location
+    //manager's own elements, where the game without the mod skips them (LastingAreaRevealRecord.Serialize,
+    //LastingAreaShadeRecord.Serialize); the shade record always follows the reveal record
     [HarmonyPatch(typeof(GameLocationManager), nameof(GameLocationManager.SerializeElements))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
     [UsedImplicitly]
@@ -175,6 +176,21 @@ public static class GameLocationManagerPatcher
         public static void Postfix(GameLocationManager __instance, IElementsSerializer serializer)
         {
             LastingAreaReveals.SerializeRecord(__instance, serializer);
+            LastingAreaShades.SerializeRecord(__instance, serializer);
+        }
+    }
+
+    //PATCH: lasting area shades: a location's characters and their effects are restored (the location load calls
+    //this right after GameLocationCharacterManager.RefreshAllCharacters); areas without a shade get one
+    [HarmonyPatch(typeof(GameLocationManager), nameof(GameLocationManager.RegisterPersonalActiveEffects))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class RegisterPersonalActiveEffects_Patch
+    {
+        [UsedImplicitly]
+        public static void Postfix()
+        {
+            LastingAreaShades.OnLocationEntered();
         }
     }
 

@@ -246,6 +246,16 @@ internal sealed partial class SaveDependencyClassifier(byte[] bytes, Action<stri
                     case LastingAreaRevealRecord.CastersElement:
                     case LastingAreaRevealRecord.EffectsElement: return "L:8";
                     case LastingAreaRevealRecord.GadgetsElement: return "L:text";
+                    // The lasting areas' shades (LastingAreaShadeRecord), written right after the reveal record:
+                    // the grant counter, each family's last-grant values, and the held shades (area guid, family,
+                    // index). Display only, skipped by the game on load, so no dependency.
+                    case LastingAreaShadeRecord.CounterElement: return "8";
+                    case LastingAreaShadeRecord.GrantsNeutralElement:
+                    case LastingAreaShadeRecord.GrantsAllyElement:
+                    case LastingAreaShadeRecord.GrantsEnemyElement:
+                    case LastingAreaShadeRecord.GuidsElement: return "L:8";
+                    case LastingAreaShadeRecord.FamiliesElement:
+                    case LastingAreaShadeRecord.IndicesElement: return "L:4";
                 }
             }
             if (current == "RulesetCharacter" && kind == "E" && field == "RegenerationLapseByRegenerationFeatureName")

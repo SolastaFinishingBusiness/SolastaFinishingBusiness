@@ -366,29 +366,27 @@ Check("edge line, mixed lanes: the +Z side ends on the +X side's line",
 Check("edge line, adjoining edge left out: the end uses this edge's inset",
     Near(LastingAreaLayoutRules.EdgeLine(0, 0, 0, 0.22f, single, Insets()), 0.78f, 0.22f, 0.78f, 0.78f));
 
-// area colours: each area its own shade of its side's family, kept while it exists
-var colours = new LastingAreaColourRules.Assigner<string>();
-var allyShades = LastingAreaColourRules.ShadeCount(LastingAreaColourRules.Family.Ally);
+// area shades: each area gets a shade of its family when it is created and keeps it until it ends
+// (LastingAreaColourRules.ShadeAllocator)
+const LastingAreaColourRules.Family Neutral = LastingAreaColourRules.Family.Neutral;
+const LastingAreaColourRules.Family Ally = LastingAreaColourRules.Family.Ally;
+const LastingAreaColourRules.Family Enemy = LastingAreaColourRules.Family.Enemy;
 
-Check("colours: the first ally area gets the ally side colour",
-    LastingAreaColourRules.Hex(LastingAreaColourRules.Family.Ally,
-        colours.Assign("ally1", LastingAreaColourRules.Family.Ally)) == "#5FD068");
-Check("colours: the first enemy area gets the enemy side colour",
-    LastingAreaColourRules.Hex(LastingAreaColourRules.Family.Enemy,
-        colours.Assign("enemy1", LastingAreaColourRules.Family.Enemy)) == "#F05A50");
-Check("colours: a second ally area gets another shade",
-    colours.Assign("ally2", LastingAreaColourRules.Family.Ally) == 1);
-Check("colours: an area asked again keeps its shade, whatever order it is asked in",
-    colours.Assign("ally2", LastingAreaColourRules.Family.Ally) == 1 &&
-    colours.Assign("ally1", LastingAreaColourRules.Family.Ally) == 0);
+var allyShades = LastingAreaColourRules.ShadeCount(Ally);
+var shades = new LastingAreaColourRules.ShadeAllocator();
+
+Check("shades: the first ally area gets the ally side colour",
+    LastingAreaColourRules.Hex(Ally, shades.Grant(1, Ally).Index) == "#5FD068");
+Check("shades: the first enemy area gets the enemy side colour",
+    LastingAreaColourRules.Hex(Enemy, shades.Grant(2, Enemy).Index) == "#F05A50");
+Check("shades: a second ally area gets another shade", shades.Grant(3, Ally).Index == 1);
+Check("shades: granting an area again returns what it holds and changes nothing",
+    shades.Grant(3, Ally).Index == 1 && shades.Grant(1, Enemy) is { Family: Ally, Index: 0 } &&
+    shades.Counter == 3 && shades.Count == 3);
 
 var familyHexes = new HashSet<string>();
 
-foreach (var family in new[]
-         {
-             LastingAreaColourRules.Family.Neutral, LastingAreaColourRules.Family.Ally,
-             LastingAreaColourRules.Family.Enemy
-         })
+foreach (var family in new[] { Neutral, Ally, Enemy })
 {
     for (var shade = 0; shade < LastingAreaColourRules.ShadeCount(family); shade++)
     {
@@ -396,46 +394,137 @@ foreach (var family in new[]
     }
 }
 
-Check("colours: no shade is in two families", familyHexes.Count ==
-    LastingAreaColourRules.ShadeCount(LastingAreaColourRules.Family.Neutral) + allyShades +
-    LastingAreaColourRules.ShadeCount(LastingAreaColourRules.Family.Enemy));
+Check("shades: no shade is in two families", familyHexes.Count ==
+    LastingAreaColourRules.ShadeCount(Neutral) + allyShades + LastingAreaColourRules.ShadeCount(Enemy));
 
-colours.Release("ally1");
-Check("colours: a released shade is the first free one again",
-    colours.Assign("ally3", LastingAreaColourRules.Family.Ally) == 0);
+Check("shades: a release gives the shade back once",
+    shades.Release(1, out var released1) && released1 is { Family: Ally, Index: 0 } &&
+    !shades.Release(1, out _) && shades.HoldersOf(Ally, 0) == 0);
+Check("shades: a released shade is the first free one again", shades.Grant(4, Ally).Index == 0);
 
-colours.Clear();
+// overflow: a full family repeats the shade whose last grant is the oldest
+shades.Clear();
+
+for (var area = 0; area < allyShades; area++)
+{
+    shades.Grant((ulong)(100 + area), Ally);
+}
 
 var distinct = new HashSet<int>();
 
 for (var area = 0; area < allyShades; area++)
 {
-    distinct.Add(colours.Assign("a" + area, LastingAreaColourRules.Family.Ally));
+    shades.TryGet((ulong)(100 + area), out var held);
+    distinct.Add(held.Index);
 }
 
-Check("colours: as many ally areas as shades all differ", distinct.Count == allyShades);
-Check("colours: a full family repeats the shade given out least recently",
-    colours.Assign("extra1", LastingAreaColourRules.Family.Ally) == 0 &&
-    colours.Assign("extra2", LastingAreaColourRules.Family.Ally) == 1);
-Check("colours: the families are independent",
-    colours.Assign("neutral1", LastingAreaColourRules.Family.Neutral) == 0);
-Check("colours: an area whose caster changed sides takes a shade of the new family",
-    colours.Assign("a0", LastingAreaColourRules.Family.Enemy) == 0 &&
-    colours.Assign("a0", LastingAreaColourRules.Family.Enemy) == 0);
+Check("shades: as many ally areas as shades all differ", distinct.Count == allyShades);
+Check("shades: the first area past a full family repeats shade 0", shades.Grant(200, Ally).Index == 0);
+Check("shades: the families are independent", shades.Grant(300, Neutral).Index == 0);
 
-colours.Clear();
-colours.Assign("ended", LastingAreaColourRules.Family.Enemy);
-colours.Release("ended");
-Check("colours: an area released and then asked for again, no longer current, holds no shade",
-    colours.ShadeOf("ended", LastingAreaColourRules.Family.Enemy, false) == 0 &&
-    colours.Count == 0 &&
-    colours.Assign("next", LastingAreaColourRules.Family.Enemy) == 0);
-Check("colours: an area still current that is asked for keeps its shade",
-    colours.ShadeOf("next", LastingAreaColourRules.Family.Enemy, true) == 0 &&
-    colours.ShadeOf("next2", LastingAreaColourRules.Family.Enemy, true) == 1 &&
-    colours.Count == 2);
-Check("colours: a non-current lookup of an area that still holds a shade reads that shade",
-    colours.ShadeOf("next2", LastingAreaColourRules.Family.Enemy, false) == 1 && colours.Count == 2);
+// next-allocation equality after a save and load: the 6th ally area took shade 0; it ends; the state is saved and
+// read back; the next ally area takes shade 1 (the oldest last grant), in the reloaded state as in the original
+shades.Release(200, out _);
+
+var savedGrants = new List<long[]>();
+var savedGuids = new List<ulong>();
+var savedFamilies = new List<int>();
+var savedIndices = new List<int>();
+
+shades.Snapshot(out var savedCounter, savedGrants, savedGuids, savedFamilies, savedIndices);
+
+var reloaded = new LastingAreaColourRules.ShadeAllocator();
+
+reloaded.Restore(savedCounter, savedGrants, savedGuids, savedFamilies, savedIndices);
+
+Check("shades: a restored state holds the same shades and counter",
+    reloaded.Count == shades.Count && reloaded.Counter == shades.Counter &&
+    reloaded.TryGet(103, out var restored103) && restored103.Index == 3 &&
+    reloaded.HoldersOf(Ally, 0) == shades.HoldersOf(Ally, 0));
+Check("shades: the next grant after a round trip equals the next grant without one (shade 1)",
+    reloaded.Grant(400, Ally).Index == 1 && shades.Grant(400, Ally).Index == 1 &&
+    reloaded.Counter == shades.Counter);
+Check("shades: a snapshot lists the held areas by guid",
+    savedGuids.Count == savedFamilies.Count && savedGuids.Count == savedIndices.Count &&
+    IsSorted(savedGuids));
+
+// a caster changing sides: the area keeps its family and index; it is drawn with that index in the new family's
+// palette, wrapping when the palette is shorter; its release gives back the original family's shade
+shades.Clear();
+
+for (var area = 0; area < 5; area++)
+{
+    shades.Grant((ulong)(10 + area), Ally);
+}
+
+shades.TryGet(14, out var switched);
+Check("shades: an area of a caster who changed sides keeps its family and index",
+    switched is { Family: Ally, Index: 4 } && shades.Grant(14, Neutral) is { Family: Ally, Index: 4 });
+Check("shades: its index is drawn in the new family's palette, wrapping",
+    LastingAreaColourRules.Hex(Neutral, switched.Index) == LastingAreaColourRules.Hex(Neutral, 0) &&
+    LastingAreaColourRules.Hex(Ally, switched.Index) == "#9CF0A8");
+Check("shades: no shade of the new family is taken for it", shades.HoldersOf(Neutral, 0) == 0);
+Check("shades: its release lowers the original family's holder count",
+    shades.Release(14, out var switchedRelease) && switchedRelease.Family == Ally &&
+    shades.HoldersOf(Ally, 4) == 0 && shades.HoldersOf(Neutral, 0) == 0);
+
+// a saved state from a build with another palette: lists cut or padded, shades that don't fit dropped
+var odd = new LastingAreaColourRules.ShadeAllocator();
+
+odd.Restore(9, [new long[] { 1, 2, 3, 4, 5, 6, 7, 8 }, new long[] { 9 }],
+    [50UL, 51UL, 52UL, 0UL, 50UL], [0, 2, 7, 1, 1], [0, 99, 0, 0, 1]);
+Check("shades: a restore drops shades whose family or index doesn't fit, zero and repeated guids",
+    odd.Count == 1 && odd.TryGet(50, out var kept50) && kept50 is { Family: Neutral, Index: 0 } &&
+    odd.Counter == 9);
+
+// migration order: granting the unassigned areas in guid order gives the same shades whatever order the game's
+// list holds them in
+var listOrderA = new List<ulong> { 70, 30, 50, 10 };
+var listOrderB = new List<ulong> { 10, 50, 70, 30 };
+
+Check("shades: a migration in guid order doesn't depend on the list's order",
+    MigrationResult(listOrderA) == MigrationResult(listOrderB));
+
+// a new game in the same process starts with an empty state
+shades.Clear();
+Check("shades: a cleared state starts again from shade 0 and counter 0",
+    shades.Count == 0 && shades.Counter == 0 && shades.Grant(1, Enemy).Index == 0 && shades.Counter == 1);
+
+string MigrationResult(List<ulong> listed)
+{
+    var allocator = new LastingAreaColourRules.ShadeAllocator();
+    var sorted = new List<ulong>(listed);
+
+    sorted.Sort();
+
+    foreach (var guid in sorted)
+    {
+        allocator.Grant(guid, Ally);
+    }
+
+    var text = new System.Text.StringBuilder();
+
+    foreach (var guid in sorted)
+    {
+        allocator.TryGet(guid, out var shade);
+        text.Append(guid).Append('=').Append(shade.Index).Append(';');
+    }
+
+    return text.ToString();
+}
+
+static bool IsSorted(List<ulong> values)
+{
+    for (var i = 1; i < values.Count; i++)
+    {
+        if (values[i - 1] >= values[i])
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
 
 Console.WriteLine(failures == 0 ? "all checks passed" : $"{failures} check(s) failed");
 
