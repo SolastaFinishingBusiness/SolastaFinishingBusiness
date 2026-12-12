@@ -58,9 +58,10 @@ internal static class LastingAreaFilterRules
             return true;
         }
 
-        foreach (var form in forms)
+        // indexed loops: the lists come in as interfaces, whose foreach would box their enumerators every call
+        for (var i = 0; i < forms.Count; i++)
         {
-            if (form.Terrain)
+            if (forms[i].Terrain)
             {
                 return true;
             }
@@ -73,16 +74,18 @@ internal static class LastingAreaFilterRules
                 return false;
             }
 
-            foreach (var filter in filters)
+            for (var f = 0; f < filters.Count; f++)
             {
+                var filter = filters[f];
+
                 if (!filter.Valid)
                 {
                     continue;
                 }
 
-                foreach (var form in forms)
+                for (var i = 0; i < forms.Count; i++)
                 {
-                    if (form.FilterId == filter.EffectFormId && Reaches(form, targetIsCaster))
+                    if (forms[i].FilterId == filter.EffectFormId && Reaches(forms[i], targetIsCaster))
                     {
                         return true;
                     }
@@ -92,9 +95,9 @@ internal static class LastingAreaFilterRules
             return false;
         }
 
-        foreach (var form in forms)
+        for (var i = 0; i < forms.Count; i++)
         {
-            if (Reaches(form, targetIsCaster))
+            if (Reaches(forms[i], targetIsCaster))
             {
                 return true;
             }

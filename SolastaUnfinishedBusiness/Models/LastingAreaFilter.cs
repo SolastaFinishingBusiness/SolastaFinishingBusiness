@@ -244,10 +244,17 @@ internal static class LastingAreaFilter
     {
         var caster = spell.Caster != null ? GameLocationCharacter.GetFromActor(spell.Caster) : null;
 
-        return caster == null ||
-               LastingAreaContext.GameTargetingDepth > 0 ||
-               !character.RulesetActor.IsImmuneToSpellLevel(
-                   position, caster.LocationPosition, spell.SpellDefinition.SpellLevel, out _);
+        if (caster == null || LastingAreaContext.GameTargetingDepth > 0)
+        {
+            return true;
+        }
+
+        // a caster judged at a previewed destination is the source there too: a globe around that cell then holds
+        // both, and its immunity to spells from outside doesn't apply (IsPositionImmuneToSpell)
+        var sourceCell = caster == character ? position : caster.LocationPosition;
+
+        return !character.RulesetActor.IsImmuneToSpellLevel(
+            position, sourceCell, spell.SpellDefinition.SpellLevel, out _);
     }
 
     /// <summary>

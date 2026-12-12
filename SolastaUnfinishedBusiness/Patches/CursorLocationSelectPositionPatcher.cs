@@ -343,12 +343,19 @@ public static class CursorLocationSelectPositionPatcher
 
         /// <summary>
         ///     Whether a main click now would take the hovered cell: the rule of this prefix, and the valid flag the
-        ///     game's own click needs, which its hover set this frame. Read only; the lasting area panels use it to
-        ///     tell a destination that can be chosen from one that can't.
+        ///     game's own click needs, which its hover set this frame. The lasting area panels use it to tell a
+        ///     destination that can be chosen from one that can't. For Misty Step and Dimension Door into the air the
+        ///     hover's own flag is the answer (AirTeleportContext.RefreshHover set it from the same rule this frame);
+        ///     the rule isn't asked again, as its visibility query can add to the caster's senses each time.
         /// </summary>
         internal static bool AcceptsHoveredCell(CursorLocationSelectPosition cursor)
         {
-            return cursor.hasValidPosition && cursor.ActionParams != null && PassesModRule(cursor);
+            if (!cursor.hasValidPosition || cursor.ActionParams == null)
+            {
+                return false;
+            }
+
+            return AirTeleportContext.Applies(cursor) || PassesModRule(cursor);
         }
 
         private static bool PassesModRule(CursorLocationSelectPosition __instance)
