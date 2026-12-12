@@ -258,6 +258,21 @@ internal sealed partial class SaveDependencyClassifier(byte[] bytes, Action<stri
                     case LastingAreaShadeRecord.IndicesElement: return "L:4";
                 }
             }
+            // The same shade record written after the location's own elements (LastingAreaShadeRecord), which every
+            // load that restores a location reads. Display only, skipped by the game on load, so no dependency.
+            if (kind == "E" && current == "GameLocation")
+            {
+                switch (field)
+                {
+                    case LastingAreaShadeRecord.CounterElement: return "8";
+                    case LastingAreaShadeRecord.GrantsNeutralElement:
+                    case LastingAreaShadeRecord.GrantsAllyElement:
+                    case LastingAreaShadeRecord.GrantsEnemyElement:
+                    case LastingAreaShadeRecord.GuidsElement: return "L:8";
+                    case LastingAreaShadeRecord.FamiliesElement:
+                    case LastingAreaShadeRecord.IndicesElement: return "L:4";
+                }
+            }
             if (current == "RulesetCharacter" && kind == "E" && field == "RegenerationLapseByRegenerationFeatureName")
             {
                 return "D:@FeatureDefinitionRegeneration:4";

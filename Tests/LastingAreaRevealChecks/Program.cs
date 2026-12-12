@@ -18,7 +18,10 @@ using SolastaUnfinishedBusiness.Models;
 // - the lasting area shade record (LastingAreaShadeRecord, issue #182), written right after the reveal record: its
 //   round trip with data after it, the next grant after a save and load, a read that finds no record, and the two
 //   records together inside a framed object, read by the mod, by a reader that only knows the reveal record (an
-//   older build) and by the game without the mod.
+//   older build) and by the game without the mod;
+// - the shade record after the location's own elements, as the save writes the location, the location manager
+//   (reveal and shade records) and an effect (once-per-turn record) next to each other, read by the mod, an older
+//   build and the game without the mod; and a rewind to a save in which only some areas survive.
 // Usage: dotnet run --project Tests/LastingAreaRevealChecks
 
 namespace SolastaUnfinishedBusiness
@@ -106,6 +109,18 @@ namespace LastingAreaRevealChecks
             }
 
             ShadeClassifier();
+
+            foreach (var reader in new[] { ShadeReader.Mod, ShadeReader.RevealOnly, ShadeReader.Stock })
+            {
+                foreach (var filled in new[] { false, true })
+                {
+                    LocationNeighbours(true, filled, reader);
+                }
+            }
+
+            LocationNeighbours(false, true, ShadeReader.Mod);
+            LocationNeighbours(false, false, ShadeReader.Mod);
+            Rewind();
 
             Console.WriteLine($"LastingAreaRevealChecks: {_count} checks passed");
 
@@ -604,6 +619,228 @@ namespace LastingAreaRevealChecks
                 "the shade record's elements are known on the location manager only");
             Check(Walk("GameLocationManager", x => x.SerializeElement("FbAreaShadeBogus", 5L)).Uncertain,
                 "an unknown shade-like element is reported");
+            Check(Walk("GameLocation", x => LastingAreaShadeRecord.Serialize(x, null, FilledShades())) ==
+                  (false, false), "the shade record is known on the location and no dependency");
+            Check(Walk("GameLocation", x => LastingAreaRevealRecord.Serialize(x, null, Filled())).Uncertain,
+                "the reveal record's elements are not expected on the location");
+        }
+
+        // The location (its own element, then the shade record), the location manager (its own element, the reveal
+        // record, the shade record) and an effect (its own element, the once-per-turn record), framed one after the
+        // other, then a plain field. Readers: the mod; an older build, which knows the reveal and once-per-turn
+        // records but not the shade record; the game without the mod, which knows none.
+        private static void LocationNeighbours(bool persistent, bool filled, ShadeReader readerKind)
+        {
+            var name = $"location and neighbours, {(persistent ? "disk" : "network")}, " +
+                       $"{(filled ? "filled" : "empty")}, {readerKind} reader";
+            var stream = new MemoryStream();
+            var writer = new BinarySerializer(
+                stream, Serializer.SerializationMode.Write, new BinarySerializer.Settings(), persistent);
+            var turnRecord = new AreaTurnLimitRecord();
+
+            turnRecord.TryUse(3, 77UL, 88UL, false);
+            writer.SerializeElement("GameLocation", new LocationHolder
+            {
+                Own = 40, Shades = filled ? FilledShades() : new LastingAreaColourRules.ShadeAllocator()
+            });
+
+            var afterLocation = stream.Position;
+
+            writer.SerializeElement("Manager", new HolderWithBoth
+            {
+                Own = 41,
+                Record = filled ? Filled() : new LastingAreaRevealRecord(),
+                Shades = filled ? FilledShades() : new LastingAreaColourRules.ShadeAllocator()
+            });
+
+            var afterManager = stream.Position;
+
+            writer.SerializeElement("Effect", new EffectHolder { Own = 42, Record = turnRecord });
+            writer.SerializeElement("AfterField", 99);
+
+            var bytes = stream.ToArray();
+            var input = new MemoryStream(bytes);
+            var reader = new BinarySerializer(
+                input, Serializer.SerializationMode.Read, new BinarySerializer.Settings(), persistent);
+            var expected = Describe(filled ? FilledShades() : new LastingAreaColourRules.ShadeAllocator());
+
+            if (readerKind == ShadeReader.Mod)
+            {
+                var location = reader.SerializeElement("GameLocation",
+                    new LocationHolder { Input = input, Shades = FilledShades() });
+
+                Check(location.Own == 40 && Describe(location.Shades) == expected,
+                    name + ": the location and its shades read back");
+            }
+            else
+            {
+                Check(reader.SerializeElement("GameLocation", new PlainObject { Input = input }).Own == 40,
+                    name + ": the location's own element reads back");
+            }
+
+            Check(input.Position == afterLocation, name + ": the reader is at the location's end");
+
+            switch (readerKind)
+            {
+                case ShadeReader.Mod:
+                {
+                    var manager = reader.SerializeElement("Manager",
+                        new HolderWithBoth { Input = input, Shades = FilledShades() });
+
+                    Check(manager.Own == 41 && (filled ? SameAsFilled(manager.Record) : manager.Record == null) &&
+                          Describe(manager.Shades) == expected, name + ": the manager and its records read back");
+
+                    break;
+                }
+                case ShadeReader.RevealOnly:
+                {
+                    var manager = reader.SerializeElement("Manager", new HolderWithRecord { Input = input });
+
+                    Check(manager.Own == 41 && (filled ? SameAsFilled(manager.Record) : manager.Record == null),
+                        name + ": the manager and its reveal record read back");
+
+                    break;
+                }
+                default:
+                    Check(reader.SerializeElement("Manager", new PlainObject { Input = input }).Own == 41,
+                        name + ": the manager's own element reads back");
+
+                    break;
+            }
+
+            Check(input.Position == afterManager, name + ": the reader is at the manager's end");
+
+            if (readerKind == ShadeReader.Stock)
+            {
+                Check(reader.SerializeElement("Effect", new PlainObject { Input = input }).Own == 42,
+                    name + ": the effect's own element reads back");
+            }
+            else
+            {
+                var effect = reader.SerializeElement("Effect", new EffectHolder { Input = input });
+
+                Check(effect.Own == 42 && effect.Record is { Round: 3, Owner: 77UL },
+                    name + ": the effect and its once-per-turn record read back");
+            }
+
+            Check(reader.SerializeElement("AfterField", 0) == 99, name + ": the field after them reads back");
+            Check(input.Position == bytes.Length, name + ": everything written was read");
+        }
+
+        // A rewind: A and B hold 0 and 1, A ends, C takes 0, the game is saved; B ends and another area comes. Loading
+        // the save puts back what it held: B keeps 1, C keeps 0, and the next area takes shade 2, as it would have
+        // without the load.
+        private static void Rewind()
+        {
+            var events = new SilentEvents();
+            var owner = new object();
+            var life = new ShadeLifecycle(events);
+            var unsaved = new ShadeLifecycle(events);
+
+            foreach (var lifecycle in new[] { life, unsaved })
+            {
+                lifecycle.Registered(owner, Shade(1), false, () => []);
+                lifecycle.Registered(owner, Shade(2), false, () => []);
+                lifecycle.Terminated(owner, 1);
+                lifecycle.Registered(owner, Shade(3), false, () => []);
+            }
+
+            var saved = new MemoryStream();
+            var writer = new BinarySerializer(
+                saved, Serializer.SerializationMode.Write, new BinarySerializer.Settings(), true);
+
+            writer.SerializeElement("GameLocation", new LocationHolder { Own = 1, Shades = life.Allocator });
+
+            life.Terminated(owner, 2);
+            life.Registered(owner, Shade(4), false, () => []);
+            Check(Index(life, 4) == 1, "rewind: after the save, a new area took B's freed shade");
+
+            var input = new MemoryStream(saved.ToArray());
+            var reader = new BinarySerializer(
+                input, Serializer.SerializationMode.Read, new BinarySerializer.Settings(), true);
+            var location = reader.SerializeElement("GameLocation",
+                new LocationHolder { Input = input, Shades = new LastingAreaColourRules.ShadeAllocator() });
+
+            // the load path of LastingAreaShades.SerializeLocationRecord: the location's copy replaces the state
+            life.Allocator.CopyFrom(location.Shades);
+            life.StateRead(owner);
+
+            var listed = new List<ShadeArea> { Shade(2), Shade(3) };
+
+            life.Registered(owner, Shade(2), true, () => listed);
+            life.Registered(owner, Shade(3), true, () => listed);
+            life.Settle(owner, "save loaded", listed, new HashSet<ulong> { 2, 3 });
+            Check(Index(life, 2) == 1 && Index(life, 3) == 0 && life.Allocator.Count == 2,
+                "rewind: the surviving area keeps its saved nonzero shade, and the other keeps its own");
+            life.Registered(owner, Shade(5), false, () => listed);
+            unsaved.Registered(owner, Shade(5), false, () => []);
+            Check(Index(life, 5) == 2 && Index(unsaved, 5) == 2 && life.Allocator.Counter == unsaved.Allocator.Counter,
+                "rewind: the next area takes the shade it takes without the load");
+        }
+
+        private static ShadeArea Shade(ulong guid)
+        {
+            return new ShadeArea(guid, true, LastingAreaColourRules.Family.Ally, null);
+        }
+
+        private static int Index(ShadeLifecycle lifecycle, ulong guid)
+        {
+            return lifecycle.Allocator.TryGet(guid, out var shade) ? shade.Index : -1;
+        }
+
+        private sealed class SilentEvents : IShadeEvents
+        {
+            public void Granted(ShadeArea area, LastingAreaColourRules.Shade shade, long counter, string kind)
+            {
+            }
+
+            public void Rejected(ShadeArea area, string kind)
+            {
+            }
+
+            public void Released(ulong guid, LastingAreaColourRules.Shade shade, string kind)
+            {
+            }
+
+            public void Reset()
+            {
+            }
+        }
+
+        // The location as the mod writes it: its own element, then the shade record.
+        private sealed class LocationHolder : ISerializable
+        {
+            internal int Own;
+            internal Stream Input;
+            internal LastingAreaColourRules.ShadeAllocator Shades;
+
+            public void SerializeAttributes(IAttributesSerializer serializer, IVersionProvider versionProvider)
+            {
+            }
+
+            public void SerializeElements(IElementsSerializer serializer, IVersionProvider versionProvider)
+            {
+                Own = serializer.SerializeElement("Own", Own);
+                LastingAreaShadeRecord.Serialize((BinarySerializer)serializer, Input, Shades);
+            }
+        }
+
+        // An effect with the once-per-turn record after its own element.
+        private sealed class EffectHolder : ISerializable
+        {
+            internal int Own;
+            internal Stream Input;
+            internal AreaTurnLimitRecord Record;
+
+            public void SerializeAttributes(IAttributesSerializer serializer, IVersionProvider versionProvider)
+            {
+            }
+
+            public void SerializeElements(IElementsSerializer serializer, IVersionProvider versionProvider)
+            {
+                Own = serializer.SerializeElement("Own", Own);
+                Record = AreaTurnLimitRecord.Serialize((BinarySerializer)serializer, Input, Record);
+            }
         }
 
         // The holder as the mod writes it: its own element, the reveal record, then the shade record.

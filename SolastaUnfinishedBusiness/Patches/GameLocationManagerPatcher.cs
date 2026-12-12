@@ -161,6 +161,9 @@ public static class GameLocationManagerPatcher
         public static void Prefix()
         {
             LastingAreaContext.OnLocationUnloading();
+            // lasting area shades: the location's areas that no character keeps give their shades back here, before
+            // the next location's gadgets can create areas
+            LastingAreaShades.OnDeparting();
         }
     }
 
@@ -176,7 +179,7 @@ public static class GameLocationManagerPatcher
         public static void Postfix(GameLocationManager __instance, IElementsSerializer serializer)
         {
             LastingAreaReveals.SerializeRecord(__instance, serializer);
-            LastingAreaShades.SerializeRecord(__instance, serializer);
+            LastingAreaShades.SerializeManagerRecord(__instance, serializer);
         }
     }
 

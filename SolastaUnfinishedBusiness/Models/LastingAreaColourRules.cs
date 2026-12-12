@@ -185,6 +185,18 @@ internal static class LastingAreaColourRules
             return true;
         }
 
+        /// <summary>Replaces the state with a copy of another allocator's.</summary>
+        internal void CopyFrom(ShadeAllocator other)
+        {
+            var lastGrants = new List<long[]>();
+            var guids = new List<ulong>();
+            var families = new List<int>();
+            var indices = new List<int>();
+
+            other.Snapshot(out var counter, lastGrants, guids, families, indices);
+            Restore(counter, lastGrants, guids, families, indices);
+        }
+
         /// <summary>The guids of the areas holding a shade, in ascending order.</summary>
         internal void HeldGuids(List<ulong> guids)
         {

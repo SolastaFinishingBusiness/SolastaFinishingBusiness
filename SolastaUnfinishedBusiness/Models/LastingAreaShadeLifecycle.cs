@@ -39,6 +39,12 @@ internal interface IShadeEvents
 ///             <see cref="Terminated" />: the area's effect was terminated; its shade is given back.
 ///         </item>
 ///         <item>
+///             <see cref="Departed" />: the party leaves a location. The game keeps a location's character effects
+///             (with the characters it files away, or on the party), but drops its other areas, such as traps'
+///             environment effects, without terminating them; their shades are given back before the next location's
+///             gadgets can create areas.
+///         </item>
+///         <item>
 ///             <see cref="Settle" />: a location finished loading or was entered. Every held shade whose area isn't
 ///             alive any more is given back (a location's environment effects are dropped with the location without
 ///             being terminated), then every listed area that holds no shade is granted, in guid order.
@@ -124,6 +130,40 @@ internal sealed class ShadeLifecycle(IShadeEvents events)
         {
             events.Released(guid, released, kind);
         }
+    }
+
+    /// <summary>
+    ///     The party leaves a location: the shades of the areas in <paramref name="leaving" /> (the location's global
+    ///     list) that no character keeps (<paramref name="keptByCharacters" />) are given back, in guid order.
+    /// </summary>
+    internal void Departed(object owner, IEnumerable<ulong> leaving, ICollection<ulong> keptByCharacters)
+    {
+        if (!OwnedBy(owner))
+        {
+            return;
+        }
+
+        _held.Clear();
+
+        foreach (var guid in leaving)
+        {
+            if (!keptByCharacters.Contains(guid) && Allocator.TryGet(guid, out _))
+            {
+                _held.Add(guid);
+            }
+        }
+
+        _held.Sort();
+
+        foreach (var guid in _held)
+        {
+            if (Allocator.Release(guid, out var released))
+            {
+                events.Released(guid, released, "left with the location");
+            }
+        }
+
+        _held.Clear();
     }
 
     /// <summary>

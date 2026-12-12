@@ -8,7 +8,8 @@ namespace SolastaUnfinishedBusiness.Models;
 
 /// <summary>
 ///     Gives every lasting area its shade when the game creates the area, keeps it with the area while the area
-///     lasts, and keeps the state in the save (<see cref="LastingAreaShadeRecord" />). Display only: the shades
+///     lasts, and keeps the state in the save (<see cref="LastingAreaShadeRecord" />, written twice: see
+///     <see cref="SerializeLocationRecord" />). Display only: the shades
 ///     colour the hover panels' side marks and the outlines on the map, nothing else reads them.
 ///     <para>
 ///         The decisions are in <see cref="ShadeLifecycle" />; this class feeds it the game's events, each of which
@@ -21,19 +22,20 @@ namespace SolastaUnfinishedBusiness.Models;
 ///             </item>
 ///             <item>RulesetEffect.Terminate: the area's effect ended (whichever implementation service ended it);</item>
 ///             <item>
+///                 GameLocationManager.UnloadLocationAsync (its prefix, when the unload starts): the party leaves the
+///                 location, whose areas that no character keeps are dropped by the game without being terminated;
+///             </item>
+///             <item>
 ///                 SessionState_LoadingSave.LocationPostLoading and GameLocationManager.RegisterPersonalActiveEffects:
-///                 a save's location finished loading, or a location was entered. The game drops a location's
-///                 environment effects with the location without terminating them, and keeps only the effects of
-///                 party and guest characters it (or the mod) doesn't terminate on the way, so the shades of areas
-///                 that are no longer alive are given back here, never at save time (a save can be written on one
-///                 computer only).
+///                 a save's location finished loading, or a location was entered: shades of areas that are no longer
+///                 alive are given back (a safety net behind the release at departure), then restored areas without
+///                 a shade are granted. Never at save time: a save can be written on one computer only.
 ///             </item>
 ///         </list>
 ///     </para>
 ///     <para>
 ///         Each game has its own state: the location manager that read it from a save, or the first one to act in a
-///         new game. A location reload that doesn't read the location manager (the location-only branch of the
-///         game's load) keeps the state in memory and settles it when the location has loaded.
+///         new game.
 ///     </para>
 /// </summary>
 internal static class LastingAreaShades
@@ -43,8 +45,14 @@ internal static class LastingAreaShades
 
     private static readonly Events Log = new();
     private static readonly ShadeLifecycle Lifecycle = new(Log);
-    private static readonly List<ShadeArea> Listed = [];
     private static readonly HashSet<ulong> Alive = [];
+    private static readonly List<ulong> Leaving = [];
+
+    // the copy read from the location's own elements, before it is known to be present
+    private static readonly LastingAreaColourRules.ShadeAllocator LocationCopy = new();
+
+    // set when the location manager's copy was read in the current load, cleared once a location has loaded
+    private static bool _managerReadThisLoad;
 
     // what each grant was, for the release's log line; only for grants made since this computer read the state
     private static readonly Dictionary<ulong, string> GrantIdentities = [];
@@ -56,10 +64,12 @@ internal static class LastingAreaShades
 
     /// <summary>
     ///     Writes the state after the reveal record, or reads it back (postfix of GameLocationManager.SerializeElements,
-    ///     called after <see cref="LastingAreaReveals.SerializeRecord" />). A read always replaces the state: a save
-    ///     without a record leaves it empty, and its areas are granted once the location has loaded.
+    ///     called after <see cref="LastingAreaReveals.SerializeRecord" />). This copy is read by a full load only and
+    ///     is the one a save made outside any location (on the campaign map) has. A read replaces the state: a save
+    ///     without a record leaves it empty, and its areas are granted once the location has loaded. The location's
+    ///     copy, read later in the same load, takes over when present (<see cref="SerializeLocationRecord" />).
     /// </summary>
-    internal static void SerializeRecord(GameLocationManager manager, IElementsSerializer serializer)
+    internal static void SerializeManagerRecord(GameLocationManager manager, IElementsSerializer serializer)
     {
         if (serializer is not BinarySerializer binary)
         {
@@ -78,9 +88,99 @@ internal static class LastingAreaShades
 
         GrantIdentities.Clear();
         Lifecycle.StateRead(manager);
+        _managerReadThisLoad = true;
         WriteLog(found
-            ? $"state read: counter {Lifecycle.Allocator.Counter}, {Lifecycle.Allocator.Count} held"
-            : "state read: no record in the save, empty");
+            ? $"state read with the location manager: counter {Lifecycle.Allocator.Counter}, " +
+              $"{Lifecycle.Allocator.Count} held"
+            : "state read with the location manager: no record in the save, empty");
+    }
+
+    /// <summary>
+    ///     Writes the state after the location's own elements, or reads it back (postfix of
+    ///     GameLocation.SerializeElements). Every load that restores a location reads the location's elements
+    ///     (SessionState_LoadingSave.DeserializeLocation through GameLocationManager.SerializeLocation), including the
+    ///     load that reloads only the location and never reads the location manager; so this copy is the one that
+    ///     decides. Read: a record found replaces the state; none found keeps the location manager's copy when that
+    ///     was read in this load (the same state, written at the same moment), and otherwise empties the state, as for
+    ///     a save written without the record.
+    /// </summary>
+    internal static void SerializeLocationRecord(IElementsSerializer serializer)
+    {
+        if (serializer is not BinarySerializer binary ||
+            ServiceRepository.GetService<IGameLocationService>() is not GameLocationManager manager)
+        {
+            return;
+        }
+
+        if (binary.Mode == Serializer.SerializationMode.Write)
+        {
+            LastingAreaShadeRecord.Serialize(binary, null, Lifecycle.OwnedBy(manager) ? Lifecycle.Allocator : null);
+
+            return;
+        }
+
+        var found = LastingAreaShadeRecord.Serialize(binary, binary.binaryReader?.BaseStream, LocationCopy);
+
+        if (found)
+        {
+            Lifecycle.Allocator.CopyFrom(LocationCopy);
+        }
+        else if (!_managerReadThisLoad)
+        {
+            Lifecycle.Allocator.Clear();
+        }
+
+        LocationCopy.Clear();
+
+        if (found || !_managerReadThisLoad)
+        {
+            GrantIdentities.Clear();
+        }
+
+        Lifecycle.StateRead(manager);
+        WriteLog(found
+            ? $"state read with the location: counter {Lifecycle.Allocator.Counter}, {Lifecycle.Allocator.Count} held"
+            : _managerReadThisLoad
+                ? "state read with the location: no record, the location manager's copy is kept"
+                : "state read with the location: no record in the save, empty");
+    }
+
+    /// <summary>
+    ///     The party starts leaving the location (prefix of GameLocationManager.UnloadLocationAsync, which runs on
+    ///     every computer when the unload starts, before the next location's gadgets run): the shades of its listed
+    ///     areas that no character keeps are given back. The location's characters, filed with the location or
+    ///     travelling with the party, keep their effects; party effects the game ends on the way give theirs back
+    ///     when they are terminated.
+    /// </summary>
+    internal static void OnDeparting()
+    {
+        if (ServiceRepository.GetService<IGameLocationService>() is not GameLocationManager manager ||
+            ServiceRepository.GetService<IGameLocationEnvironmentService>() is not GameLocationEnvironmentManager
+                environment)
+        {
+            return;
+        }
+
+        try
+        {
+            CollectAlive(manager, null);
+            Leaving.Clear();
+
+            foreach (var effect in environment.GlobalActiveEffects)
+            {
+                if (effect != null && effect.Guid != 0)
+                {
+                    Leaving.Add(effect.Guid);
+                }
+            }
+
+            Lifecycle.Departed(manager, Leaving, Alive);
+        }
+        finally
+        {
+            Alive.Clear();
+            Leaving.Clear();
+        }
     }
 
     /// <summary>An effect was registered among the global active effects (postfix of RegisterGlobalActiveEffect).</summary>
@@ -105,6 +205,7 @@ internal static class LastingAreaShades
     internal static void OnSaveLocationLoaded()
     {
         Settle("save loaded");
+        _managerReadThisLoad = false;
     }
 
     /// <summary>
@@ -115,6 +216,7 @@ internal static class LastingAreaShades
     internal static void OnLocationEntered()
     {
         Settle("location entered");
+        _managerReadThisLoad = false;
     }
 
     /// <summary>
@@ -188,22 +290,32 @@ internal static class LastingAreaShades
             return;
         }
 
-        CollectAlive(manager, environment);
-        Lifecycle.Settle(manager, reason, ListAreas(environment), Alive);
-        Alive.Clear();
+        try
+        {
+            CollectAlive(manager, environment);
+            Lifecycle.Settle(manager, reason, ListAreas(environment), Alive);
+        }
+        finally
+        {
+            Alive.Clear();
+        }
     }
 
-    // The effects whose areas still exist somewhere in the game: the location's global active effects, and every
-    // live effect activated by a character the game keeps: the characters of the loaded location (party, guests,
-    // others, dead ones included), the campaign's party and guests, and the characters filed with the locations the
-    // party has left (GameLocationManager.gameLocationsData), whose effects come back with them.
+    // The effects whose areas still exist somewhere in the game: the location's global active effects (when an
+    // environment is given), and every live effect activated by a character the game keeps: the characters of the
+    // loaded location (party, guests, others, dead ones included), the campaign's party and guests, and the
+    // characters filed with the locations the party has left (GameLocationManager.gameLocationsData), whose effects
+    // come back with them.
     private static void CollectAlive(GameLocationManager manager, GameLocationEnvironmentManager environment)
     {
         Alive.Clear();
 
-        foreach (var effect in environment.GlobalActiveEffects)
+        if (environment != null)
         {
-            AddAlive(effect);
+            foreach (var effect in environment.GlobalActiveEffects)
+            {
+                AddAlive(effect);
+            }
         }
 
         if (ServiceRepository.GetService<IGameLocationCharacterService>() is { } characters)
@@ -290,20 +402,21 @@ internal static class LastingAreaShades
         }
     }
 
-    // the live areas of the global list, as the lifecycle sees them
+    // The live areas of the global list, as the lifecycle sees them. A new list each time, so nothing here keeps the
+    // effects or their descriptions once the caller is done with it.
     private static List<ShadeArea> ListAreas(GameLocationEnvironmentManager environment)
     {
-        Listed.Clear();
+        var listed = new List<ShadeArea>();
 
         foreach (var effect in environment.GlobalActiveEffects)
         {
             if (effect is { Terminated: false, EntityImplementation: GameLocationEffect } && effect.Guid != 0)
             {
-                Listed.Add(AreaOf(effect));
+                listed.Add(AreaOf(effect));
             }
         }
 
-        return Listed;
+        return listed;
     }
 
     private static ShadeArea AreaOf(RulesetEffect effect)

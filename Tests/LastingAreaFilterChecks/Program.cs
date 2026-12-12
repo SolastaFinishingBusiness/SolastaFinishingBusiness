@@ -563,6 +563,31 @@ travel.Settle(owner, "location entered", backAgain, new HashSet<ulong> { 12 });
 Check("lifecycle: a returning area rebinds to its shade",
     IndexOf(travel, 12) == 0 && travel.Allocator.Count == 1 && !travel.MigrationPending);
 
+// departure: the party leaves with a trap holding neutral shade 0 and a party area kept by its caster; the next
+// location's entry gadget creates a trap before the location is ready; then the location settles
+var depart = new ShadeLifecycle(log);
+var leaving = new List<ShadeArea> { Shaded(31, Neutral), Shaded(32) };
+
+depart.TakeOwnership(owner);
+depart.Registered(owner, leaving[0], false, () => leaving);
+depart.Registered(owner, leaving[1], false, () => leaving);
+log.Kinds.Clear();
+depart.Departed(owner, [31UL, 32UL], new HashSet<ulong> { 32 });
+Check("lifecycle: leaving a location gives back the shade of a trap no character keeps",
+    IndexOf(depart, 31) == -1 && depart.Allocator.HoldersOf(Neutral, 0) == 0 && IndexOf(depart, 32) == 0 &&
+    log.Kinds.Count == 1 && log.Kinds[0] == "release 31 left with the location");
+
+var entry = new List<ShadeArea> { Shaded(33, Neutral) };
+
+depart.Registered(owner, entry[0], false, () => entry);
+Check("lifecycle: an entry gadget's trap created before the location is ready takes shade 0",
+    IndexOf(depart, 33) == 0);
+depart.Settle(owner, "location entered", entry, new HashSet<ulong> { 32, 33 });
+Check("lifecycle: the entry trap keeps shade 0 once the location settles",
+    IndexOf(depart, 33) == 0 && IndexOf(depart, 32) == 0 && depart.Allocator.Count == 2);
+depart.Departed(new object(), [33UL], new HashSet<ulong>());
+Check("lifecycle: another game's departure releases nothing", IndexOf(depart, 33) == 0);
+
 // termination releases once, for the owner only
 travel.Terminated(new object(), 12);
 Check("lifecycle: another game's termination releases nothing", IndexOf(travel, 12) == 0);

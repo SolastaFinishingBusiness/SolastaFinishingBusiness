@@ -12,6 +12,7 @@
     <Compile Include="../../SolastaUnfinishedBusiness/Models/LastingAreaRevealRecord.cs" Link="LastingAreaRevealRecord.cs" />
     <Compile Include="../../SolastaUnfinishedBusiness/Models/LastingAreaColourRules.cs" Link="LastingAreaColourRules.cs" />
     <Compile Include="../../SolastaUnfinishedBusiness/Models/LastingAreaShadeRecord.cs" Link="LastingAreaShadeRecord.cs" />
+    <Compile Include="../../SolastaUnfinishedBusiness/Models/LastingAreaShadeLifecycle.cs" Link="LastingAreaShadeLifecycle.cs" />
     <Compile Include="../../SolastaUnfinishedBusiness/Models/SaveDependencyClassifier.cs" Link="SaveDependencyClassifier.cs" />
     <!-- the classifier names its element constants -->
     <Compile Include="../../SolastaUnfinishedBusiness/Models/AreaTurnLimitRecord.cs" Link="AreaTurnLimitRecord.cs" />
