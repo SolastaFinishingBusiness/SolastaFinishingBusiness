@@ -176,12 +176,16 @@ internal static class LastingAreaContext
     ///     and the other is still reset. Without that, an exception from the visuals' teardown would leave the hover
     ///     panels holding the areas it last showed, and through them their effects, and would reach the callers: the
     ///     location load and unload patches and the frame update.
+    ///     The hover panels' outlines on the map are destroyed last, as a step of their own too.
     /// </summary>
     private static void Clear()
     {
         ClearCoverage();
         LastingAreaCleanup.Run("the area visuals", LastingAreaVisuals.Clear, ReportCleanupFailure);
         LastingAreaCleanup.Run("the hover panels", LastingAreaStack.Reset, ReportCleanupFailure);
+        // after the panels, whose reset hides the outlines: the renderers and their material are destroyed here so
+        // none outlives the location
+        LastingAreaCleanup.Run("the area outlines", LastingAreaOutlines.Clear, ReportCleanupFailure);
     }
 
     // Empties the cache alone. The area visuals don't read it, so turning the hover panels off leaves them as they
@@ -213,8 +217,15 @@ internal static class LastingAreaContext
     ///     Lists the areas covering any cell the creature occupies (every cell of a large creature), whatever its
     ///     height, so a flying creature inside a shape is found. An area counts as its damaging side
     ///     (<see cref="Hit.Band" />) when one of the creature's cells is in the band beside a wall.
+    ///     <para>
+    ///         Each hit also keeps one of the creature's cells the area covers (<see cref="Hit.Cell" />), for the
+    ///         area's outline: a cell at the aimed height <paramref name="aimedY" /> when the area covers one there,
+    ///         otherwise the lowest covered cell, the one nearest the creature's feet. The outline is then cut at a
+    ///         height where the area really touches the creature, which for a tall creature or a sphere above the
+    ///         ground is not always its base cell.
+    ///     </para>
     /// </summary>
-    internal static void CollectForCreature(GameLocationCharacter character, List<Hit> hits)
+    internal static void CollectForCreature(GameLocationCharacter character, List<Hit> hits, int aimedY)
     {
         hits.Clear();
 
@@ -234,7 +245,8 @@ internal static class LastingAreaContext
             {
                 var band = entry.Border3D != null && entry.Border3D.Contains(cell);
                 // Several occupied cells can share an effect. Reuse its first hit without allocating a predicate
-                // for every overlap; a later cell can still upgrade the hit to the damaging side.
+                // for every overlap; a later cell can still upgrade the hit to the damaging side, and give it a
+                // better cell for the outline.
                 var index = 0;
                 while (index < hits.Count && hits[index].Entry != entry)
                 {
@@ -243,17 +255,42 @@ internal static class LastingAreaContext
 
                 if (index == hits.Count)
                 {
-                    hits.Add(new Hit(entry, band));
+                    hits.Add(new Hit(entry, band, cell, !entry.CoveredFloor.Contains(cell)));
+
+                    continue;
                 }
-                else if (band && !hits[index].Band)
+
+                var listed = hits[index];
+                var better = BetterOutlineCell(cell, listed.Cell, aimedY);
+
+                if ((band && !listed.Band) || better)
                 {
-                    hits[index] = new Hit(entry, true);
+                    var outlineCell = better ? cell : listed.Cell;
+
+                    hits[index] = new Hit(entry, listed.Band || band, outlineCell,
+                        !entry.CoveredFloor.Contains(outlineCell));
                 }
             }
         }
     }
 
-    /// <summary>Lists the areas covering the cell, each marked as its damaging side when the cell is in a wall's band.</summary>
+    // Whether a creature's cell suits an area's outline better than the one kept so far: a cell at the aimed height
+    // first, then the lower one.
+    private static bool BetterOutlineCell(int3 cell, int3 kept, int aimedY)
+    {
+        if (kept.y == aimedY)
+        {
+            return false;
+        }
+
+        return cell.y == aimedY || cell.y < kept.y;
+    }
+
+    /// <summary>
+    ///     Lists the areas covering the cell, each marked as its damaging side when the cell is in a wall's band. The
+    ///     cell itself is each hit's outline cell: its height when <paramref name="anyHeight" /> (a slice of the
+    ///     shape in the air), otherwise the ground under the area.
+    /// </summary>
     internal static void CollectForCell(int3 cell, bool anyHeight, List<Hit> hits)
     {
         hits.Clear();
@@ -285,7 +322,7 @@ internal static class LastingAreaContext
         {
             var border = anyHeight ? entry.Border3D : entry.BorderFloor;
 
-            hits.Add(new Hit(entry, border != null && border.Contains(cell)));
+            hits.Add(new Hit(entry, border != null && border.Contains(cell), cell, anyHeight));
         }
     }
 
@@ -1126,11 +1163,18 @@ internal static class LastingAreaContext
         }
     }
 
-    /// <summary>One area covering a hovered cell or creature; Band is true on the damaging side of a wall.</summary>
-    internal readonly struct Hit(Entry entry, bool band)
+    /// <summary>
+    ///     One area covering a hovered cell or creature; Band is true on the damaging side of a wall. Cell and Air say
+    ///     where the area's outline is drawn (<see cref="LastingAreaOutlines" />): with Air, the shape's cells at
+    ///     Cell's height (a slice through it in the air); without, the cells of the area a creature can stand on, each
+    ///     at its own height.
+    /// </summary>
+    internal readonly struct Hit(Entry entry, bool band, int3 cell, bool air)
     {
         internal readonly Entry Entry = entry;
         internal readonly bool Band = band;
+        internal readonly int3 Cell = cell;
+        internal readonly bool Air = air;
     }
 
     /// <summary>What an area's cells depend on; a change means they have to be worked out again.</summary>

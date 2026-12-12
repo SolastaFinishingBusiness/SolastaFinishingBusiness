@@ -12,24 +12,25 @@ using Object = UnityEngine.Object;
 namespace SolastaUnfinishedBusiness.CustomUI;
 
 /// <summary>
-///     Shows what is under the pointer on the map as a column of panels, in and out of combat: one panel for each
-///     hovered creature (the creature's own tooltip), one for the hovered gadget (its own tooltip), then one for each
-///     lasting area covering them or the hovered cell.
+///     Shows the lasting areas under the pointer on the map as a column of panels beside the pointer, in and out of
+///     combat: one panel for each lasting area covering the hovered creatures or the hovered cell.
+///     <para>
+///         The column holds area panels only. What the game's own tooltip screen shows for the hovered creature or
+///         gadget (and which one, when both are hovered) stays the game's choice: the column never adds, forces or
+///         clears that tooltip, and is laid out beside the panel the game shows (<see cref="DockRect" />).
+///     </para>
 ///     <para>
 ///         The game's tooltip screen shows one panel (and one secondary panel) at a time, so the column is made of
-///         this class's own copies of the tooltip panel prefabs, on a canvas of its own that has no raycaster: the
+///         this class's own copies of the tooltip panel prefab, on a canvas of its own that has no raycaster: the
 ///         pointer never hits the column, and clicks go to the map as without it. Each copy has its own set of
 ///         tooltip parts (the game's screen shares one set between all its panels, moving the parts from panel to
 ///         panel), is filled by the game's own panel code and is then placed by this class.
 ///     </para>
 ///     <para>
-///         The column takes the place of the game's tooltip only when there is something to add to it: at least one
-///         area, or more than one creature or gadget. A single creature or gadget with no area keeps the game's own
-///         tooltip untouched.
-///     </para>
-///     <para>
-///         A column taller than the screen shows as many whole panels as fit and scrolls through the rest (see
-///         <see cref="Scroll" />); a note at its bottom and top says how many panels lie beyond.
+///         A column taller than the space shows as many whole panels as fit and scrolls through the rest (see
+///         <see cref="Scroll" />); a note at its bottom and top says how many panels lie beyond. Every area in the
+///         column, scrolled out of view or not, also gets its outline on the map (<see cref="LastingAreaOutlines" />)
+///         while the column is visible.
 ///     </para>
 /// </summary>
 internal static class LastingAreaStack
@@ -63,7 +64,7 @@ internal static class LastingAreaStack
     private const int ZoomOutCommand = 18;
     private const int PlanarTargetingCommand = 16;
 
-    private static readonly List<Item> Items = [];
+    private static readonly List<LastingAreaContext.Hit> Items = [];
     private static readonly List<LastingAreaContext.Hit> Hits = [];
     private static readonly List<LastingAreaContext.Hit> CreatureHits = [];
     private static readonly List<Slot> Shown = [];
@@ -200,9 +201,9 @@ internal static class LastingAreaStack
     }
 
     /// <summary>
-    ///     Takes the column off the screen and lets go of everything it showed: the panels hold the coverage
-    ///     cache's entries and the hovered creatures' tooltips, which belong to a location that may be unloading.
-    ///     The panel objects themselves are kept for the next column.
+    ///     Takes the column and its outlines off the screen and lets go of everything it showed: the panels hold the
+    ///     coverage cache's entries, which belong to a location that may be unloading. The panel objects themselves
+    ///     are kept for the next column.
     /// </summary>
     internal static void Reset()
     {
@@ -219,13 +220,12 @@ internal static class LastingAreaStack
     #region What is hovered
 
     /// <summary>
-    ///     Called after CursorLocation.DisplayTooltip, which has just forced the hovered gadget's and creature's
-    ///     tooltips (in that order, so the creature's wins). Lists what the column would show; when the column has
-    ///     something to add, takes back the game's forced tooltip, so the game's own panel stays away, and asks for
-    ///     the column to be drawn this frame (<see cref="Tick" />). Which areas are listed follows this computer's
-    ///     display choices (<see cref="LastingAreaFilter" />): the areas that can affect each hovered creature, or,
-    ///     while a move or teleport destination is chosen, the ones that would affect the mover on the hovered cell;
-    ///     none while the player has hidden the area panels.
+    ///     Called after CursorLocation.DisplayTooltip, which has just handed the game's own tooltip for the hovered
+    ///     gadget or creature to the tooltip service. That choice is left as it is. Lists the areas the column would
+    ///     show and, when there is at least one, asks for the column to be drawn this frame (<see cref="Tick" />).
+    ///     Which areas are listed follows this computer's display choices (<see cref="LastingAreaFilter" />): the
+    ///     areas that can affect each hovered creature, or, while a move or teleport destination is chosen, the ones
+    ///     that would affect the mover on the hovered cell; none while the player has hidden the area panels.
     /// </summary>
     internal static void OnDisplayTooltip(CursorLocation cursor)
     {
@@ -255,15 +255,18 @@ internal static class LastingAreaStack
             return;
         }
 
-        // The on-screen toggle hides the area panels only: the creature and gadget panels still make a column when
-        // there are two or more of them, as without any area.
-        var hideAreas = LastingAreaFilter.PanelsHidden;
+        // the on-screen toggle hides the area panels, which are all the column holds
+        if (LastingAreaFilter.PanelsHidden)
+        {
+            return;
+        }
+
         var choices = LastingAreaFilter.Choices;
         GameLocationCharacter mover = null;
         var moverCell = default(int3);
         var moverAnyHeight = false;
 
-        if (!hideAreas && LastingAreaFilterRules.UsesMover(choices, true))
+        if (LastingAreaFilterRules.UsesMover(choices, true))
         {
             mover = FindMoverSafely(cursor, out moverCell, out moverAnyHeight);
         }
@@ -272,7 +275,7 @@ internal static class LastingAreaStack
         // whether the hovered cell is from this frame's hit. The Levitate cursor is the exception: it finds its
         // height on a vertical plane through its target (CursorLocationLevitate.RefreshHover), not from the map
         // hit, so a valid height can be aimed where the map has nothing under the pointer. Then the mover's cell
-        // alone is looked at; the hovered creatures and gadget are from an earlier hit.
+        // alone is looked at; the hovered creatures are from an earlier hit.
         var hoverIsCurrent = cursor.HoveredLocationSectorID != SectorId.Invalid;
 
         if (!hoverIsCurrent && (mover == null || cursor is not CursorLocationLevitate))
@@ -283,7 +286,8 @@ internal static class LastingAreaStack
         Items.Clear();
         Hits.Clear();
 
-        // creatures, in the game's hover order, each with the areas on any of its cells
+        // the hovered creatures, in the game's hover order, each with the areas on any of its cells; only the
+        // creatures the game would give a tooltip count, as before
         var selectionService = cursor.SelectionService;
         var creatures = 0;
 
@@ -299,16 +303,17 @@ internal static class LastingAreaStack
                     continue;
                 }
 
-                Items.Add(new Item(tooltip, null, false));
                 creatures++;
 
                 // while a destination is chosen for a mover, the areas come from the hovered cell instead (below)
-                if (hideAreas || mover != null)
+                if (mover != null)
                 {
                     continue;
                 }
 
-                LastingAreaContext.CollectForCreature(character, CreatureHits);
+                // the outline of an area found on a tall creature is cut at the height the pointer aims at when the
+                // area reaches that height, so the outline is drawn where the area touches the creature
+                LastingAreaContext.CollectForCreature(character, CreatureHits, cursor.HoveredLocation.y);
                 MergeHits(CreatureHits, character, character.LocationPosition,
                     LastingAreaFilterRules.FiltersCreature(choices, character.Side == RuleDefinitions.Side.Ally));
             }
@@ -316,23 +321,7 @@ internal static class LastingAreaStack
             CreatureHits.Clear();
         }
 
-        // the gadget, with the areas on the hovered cell
-        var gadgetTooltip = hoverIsCurrent && cursor.HoveredWorldGadget
-            ? cursor.HoveredWorldGadget.GraphicsTooltip
-            : null;
-        var natives = creatures;
-
-        if (gadgetTooltip && !gadgetTooltip.Disabled)
-        {
-            Items.Add(new Item(gadgetTooltip, null, false));
-            natives++;
-        }
-
-        if (hideAreas)
-        {
-            // no area panels
-        }
-        else if (mover != null)
+        if (mover != null)
         {
             // the areas the mover would stand in on the hovered cell (the cell alone, also for a large mover), and
             // only the ones that can affect it, whatever creatures stand there now
@@ -351,21 +340,13 @@ internal static class LastingAreaStack
 
         PrepareHits(Hits);
 
-        if (Hits.Count == 0 && natives < 2)
+        if (Hits.Count == 0)
         {
-            // nothing to add to the game's own tooltip
-            Items.Clear();
-
             return;
         }
 
-        foreach (var hit in Hits)
-        {
-            Items.Add(new Item(null, hit.Entry, hit.Band));
-        }
-
+        Items.AddRange(Hits);
         Hits.Clear();
-        gui.forcedTooltip = null;
         _wantedFrame = Time.frameCount;
     }
 
@@ -489,7 +470,7 @@ internal static class LastingAreaStack
     /// <summary>
     ///     Once per frame, after the game's updates. Draws the column when <see cref="OnDisplayTooltip" /> asked for
     ///     it this frame, and takes it away otherwise. A panel is filled again only when what it shows changed (another
-    ///     creature, another text, the detailed view switched); the positions follow the pointer every frame.
+    ///     area, another text, the detailed view switched); the positions follow the pointer every frame.
     /// </summary>
     internal static void Tick()
     {
@@ -516,9 +497,7 @@ internal static class LastingAreaStack
         {
             foreach (var item in Items)
             {
-                hoverKey = (hoverKey * 31) + (item.Entry != null
-                    ? (long)item.Entry.Effect.Guid
-                    : item.Native.GetHashCode());
+                hoverKey = (hoverKey * 31) + (long)item.Entry.Effect.Guid;
             }
 
             if (hoverKey == 0)
@@ -603,39 +582,36 @@ internal static class LastingAreaStack
         _shownVisible = Time.unscaledTime >= _visibleAt;
         _canvasGroup.alpha = _shownVisible ? 1f : 0f;
         _shownFrame = Time.frameCount;
+
+        // the outlines appear with the panels, after the same show delay, and cover every area in the column
+        if (_shownVisible)
+        {
+            LastingAreaOutlines.Sync(Items);
+        }
+        else
+        {
+            LastingAreaOutlines.Hide();
+        }
     }
 
     /// <summary>
-    ///     Finds the panel that already shows this item, or takes a free one of the item's tooltip class, and fills
-    ///     it when what it shows is not what the item wants. Null when the tooltip's class or panel is unknown.
+    ///     Finds the panel that already shows this area, or takes a free one of the area tooltip class, and fills it
+    ///     when what it shows is not what the area wants. Null when the class or its panel is unknown.
     /// </summary>
-    private static Slot Claim(GuiManager gui, Item item, bool detailed)
+    private static Slot Claim(GuiManager gui, LastingAreaContext.Hit item, bool detailed)
     {
-        var tooltip = item.Native;
-        var className = tooltip != null ? tooltip.TooltipClass : TooltipClassName;
-
-        if (string.IsNullOrEmpty(className) ||
-            !gui.tooltipClassDefinitions.TryGetValue(className, out var definition) ||
+        if (!gui.tooltipClassDefinitions.TryGetValue(TooltipClassName, out var definition) ||
             !definition.TooltipPanelPrefab)
         {
             return null;
         }
 
-        // a tooltip whose data has nothing more to show stays simplified (TooltipScreen.ShowTooltip IL_000c-005b)
-        var scope = detailed && tooltip?.DataProvider is not GuiWrapper { HasAdditionalInfo: false }
-            ? TooltipDefinitions.Scope.Detailed
-            : TooltipDefinitions.Scope.Simplified;
-
+        var scope = detailed ? TooltipDefinitions.Scope.Detailed : TooltipDefinitions.Scope.Simplified;
         Slot slot = null;
 
         foreach (var candidate in Shown)
         {
-            if (candidate.Claimed || candidate.Definition != definition)
-            {
-                continue;
-            }
-
-            if (item.Entry != null ? candidate.Entry == item.Entry : ReferenceEquals(candidate.Native, tooltip))
+            if (!candidate.Claimed && candidate.Definition == definition && candidate.Entry == item.Entry)
             {
                 slot = candidate;
 
@@ -652,53 +628,37 @@ internal static class LastingAreaStack
 
         slot.Claimed = true;
 
-        if (item.Entry != null)
+        // the area's own heading text: its title in bold (marked on the damaging side of a wall), then, in the
+        // detailed view, its "Cast by" line; the detail part takes the rest of the detailed view from the tooltip's
+        // context. The key covers everything the panel's texts depend on.
+        var gamepad = Gui.GamepadActive;
+        // The detail parts are in the panel when the panel code sets it up for the detailed scope, and the mod's
+        // "invert tooltip behaviour" setting swaps the two scopes inside that set-up
+        // (TooltipPanelPatcher.SetupFeatures_Patch). The heading follows the same swap, so its "Cast by" line is
+        // there exactly when the detail parts are.
+        var full = ShowsDetails(detailed);
+        var side = LastingAreaRows.SideColour(item.Entry) switch
         {
-            // the area's own heading text: its title in bold (marked on the damaging side of a wall), then, in the
-            // detailed view, its "Cast by" line; the detail part takes the rest of the detailed view from the
-            // tooltip's context. The key covers everything the panel's texts depend on.
-            var gamepad = Gui.GamepadActive;
-            // The detail parts are in the panel when the panel code sets it up for the detailed scope, and the
-            // mod's "invert tooltip behaviour" setting swaps the two scopes inside that set-up
-            // (TooltipPanelPatcher.SetupFeatures_Patch). The heading follows the same swap, so its "Cast by" line
-            // is there exactly when the detail parts are.
-            var full = ShowsDetails(detailed);
-            var side = LastingAreaRows.SideColour(item.Entry) switch
-            {
-                LastingAreaRows.AllyColour => 1,
-                LastingAreaRows.EnemyColour => 2,
-                _ => 0
-            };
-            var variant = (item.Band ? 1 : 0) | (full ? 2 : 0) | (gamepad ? 8 : 0) | (side << 4);
-            var serial = unchecked((item.Entry.RowsSerial * 64L) + variant);
+            LastingAreaRows.AllyColour => 1,
+            LastingAreaRows.EnemyColour => 2,
+            _ => 0
+        };
+        var variant = (item.Band ? 1 : 0) | (full ? 2 : 0) | (gamepad ? 8 : 0) | (side << 4);
+        var serial = unchecked((item.Entry.RowsSerial * 64L) + variant);
 
-            if (slot.Entry != item.Entry || slot.ContentKey != serial || slot.Scope != scope || !slot.Filled)
-            {
-                Text.Clear();
-                LastingAreaRows.AppendBlock(Text, new LastingAreaContext.Hit(item.Entry, item.Band), full);
-
-                slot.Own.Content = Text.ToString();
-                slot.Own.Context = item.Entry.RowsDetail;
-                slot.Entry = item.Entry;
-                slot.Native = null;
-                slot.ContentKey = serial;
-                Fill(slot, slot.Own, scope);
-            }
-
-            SetSideMarks(slot, LastingAreaRows.SideColour(item.Entry));
-        }
-        else if (!ReferenceEquals(slot.Native, tooltip) || slot.Scope != scope || !slot.Filled)
+        if (slot.Entry != item.Entry || slot.ContentKey != serial || slot.Scope != scope || !slot.Filled)
         {
-            slot.Entry = null;
-            slot.Native = tooltip;
-            slot.ContentKey = 0;
-            Fill(slot, tooltip, scope);
+            Text.Clear();
+            LastingAreaRows.AppendBlock(Text, item, full);
+
+            slot.Own.Content = Text.ToString();
+            slot.Own.Context = item.Entry.RowsDetail;
+            slot.Entry = item.Entry;
+            slot.ContentKey = serial;
+            Fill(slot, slot.Own, scope);
         }
 
-        if (item.Entry == null)
-        {
-            SetSideMarks(slot, null);
-        }
+        SetSideMarks(slot, LastingAreaRows.SideColour(item.Entry));
 
         return slot;
     }
@@ -749,7 +709,7 @@ internal static class LastingAreaStack
     }
 
     // An area panel's side marks: a bar along its left edge and a faint wash over its left part, in its caster's
-    // side colour; hidden for no colour and on creature and gadget panels.
+    // side colour; hidden for no colour.
     private static void SetSideMarks(Slot slot, string colour)
     {
         var show = colour != null && ColorUtility.TryParseHtmlString(colour, out _);
@@ -858,17 +818,17 @@ internal static class LastingAreaStack
         panel.tooltip = tooltip;
         panel.SetupFeatures(scope, slot.Definition, slot.Features);
 
-        // a creature's own hold line is left out: the column shows one hold bar above all its panels. A part
-        // that is not in the panel's active list is switched off by the panel's show routine
+        // a panel's own hold line, if its class has one, is left out: the column shows one hold bar above all its
+        // panels. A part that is not in the panel's active list is switched off by the panel's show routine
         // (TooltipPanel.DelayedShow, IL_0058-0078 and IL_016a).
         panel.activeFeatures.RemoveAll(x => x is TooltipFeatureHoldInfo);
         panel.gameObject.SetActive(true);
 
         // The show routine stacks the parts by reading each part's height right after binding it, before Unity's
-        // layout pass. Parts sized by their own layout components (the creature header's ContentSizeFitter, whose
-        // prefab height is 0) still have the height of their previous contents then, or 0 on a new copy, and the
-        // parts below are drawn over them. So the routine runs once to bind the parts, each active part is laid out
-        // at its new contents, and the routine runs again on the now correct heights.
+        // layout pass. Parts sized by their own layout components (a ContentSizeFitter, whose prefab height is 0)
+        // still have the height of their previous contents then, or 0 on a new copy, and the parts below are drawn
+        // over them. So the routine runs once to bind the parts, each active part is laid out at its new contents,
+        // and the routine runs again on the now correct heights.
         RunShowRoutine(panel, tooltip);
 
         foreach (var feature in panel.activeFeatures)
@@ -946,7 +906,6 @@ internal static class LastingAreaStack
         slot.Claimed = false;
         slot.Filled = false;
         slot.Entry = null;
-        slot.Native = null;
         slot.Own.Content = string.Empty;
         slot.Own.Context = null;
 
@@ -968,6 +927,7 @@ internal static class LastingAreaStack
         }
 
         Shown.Clear();
+        LastingAreaOutlines.Hide();
 
         HideBar(_holdBar);
         HideBar(_noteAbove);
@@ -1053,6 +1013,15 @@ internal static class LastingAreaStack
     ///             of the initiative bar when the column stands under it (<see cref="Ceiling" />).
     ///         </item>
     ///         <item>
+    ///             The column keeps clear of the panel the game's own tooltip screen shows (<see cref="DockRect" />,
+    ///             read every frame, so a panel that grows with the detailed view, a resolution or interface scale
+    ///             change, or the panel appearing or going is followed at once): when the column would share any of
+    ///             the panel's stretch of the screen's width, it goes to the other side of the pointer; when that
+    ///             shares it too (a narrow screen), the column stays where it was and its space is cut to the part of
+    ///             the screen above or below the panel, on the pointer's side, scrolling what no longer fits. The
+    ///             width alone is compared because the column's height and place follow from that choice.
+    ///         </item>
+    ///         <item>
     ///             A column taller than that space runs from the ceiling to the bottom edge: as many whole panels as
     ///             fit, starting at the scroll position, under the hold bar's row (shown with the short view), with
     ///             "+N above" at the top once scrolled and "+N more" right under the last panel shown while panels
@@ -1092,10 +1061,49 @@ internal static class LastingAreaStack
 
         left = Mathf.Clamp(left, margin, Mathf.Max(margin, screenWidth - margin - columnWidth));
 
+        // the lowest point the column may reach, and a cap on its ceiling, both moved only to keep clear of the
+        // game's tooltip panel
+        var floor = margin;
+        var dockCap = screenHeight;
+
+        if (DockRect(out var dock))
+        {
+            if (CoversDock(left, columnWidth, dock, gap))
+            {
+                var other = left >= pointer.x
+                    ? pointer.x - PointerOffset - columnWidth
+                    : pointer.x + PointerOffset;
+
+                other = Mathf.Clamp(other, margin, Mathf.Max(margin, screenWidth - margin - columnWidth));
+
+                if (!CoversDock(other, columnWidth, dock, gap))
+                {
+                    left = other;
+                }
+                else if (pointer.y >= dock.center.y)
+                {
+                    floor = Mathf.Max(floor, dock.yMax + gap);
+                }
+                else
+                {
+                    dockCap = dock.yMin - gap;
+                }
+            }
+        }
+
         // the highest point the column may reach: the screen's top edge, or the initiative bar's lower edge when
-        // the column would stand under the bar
-        var ceiling = Ceiling(left, columnWidth, screenHeight, margin, gap);
-        var full = ceiling - margin;
+        // the column would stand under the bar, and never into the game's tooltip panel below the pointer
+        var ceiling = Mathf.Min(Ceiling(left, columnWidth, screenHeight, margin, gap), dockCap);
+
+        // On a screen where the space left beside the game's panel can't hold even the hold bar, both notes and a
+        // sliver of panel, the column ignores the panel rather than vanish; it is then drawn over it.
+        if (ceiling - floor < 4f * (barHeight + gap))
+        {
+            floor = margin;
+            ceiling = Ceiling(left, columnWidth, screenHeight, margin, gap);
+        }
+
+        var full = ceiling - floor;
 
         _overflows = total > full;
 
@@ -1111,10 +1119,10 @@ internal static class LastingAreaStack
 
             // vertically: above the pointer when there is at least as much room there as below
             var roomAbove = ceiling - pointer.y;
-            var roomBelow = pointer.y;
+            var roomBelow = pointer.y - floor;
             var top = roomAbove >= roomBelow ? pointer.y + PointerOffset + total : pointer.y - PointerOffset;
 
-            top = Mathf.Clamp(top, Mathf.Min(margin + total, ceiling), ceiling);
+            top = Mathf.Clamp(top, Mathf.Min(floor + total, ceiling), ceiling);
             SetViewport(0f, 0f, screenWidth, screenHeight, scale);
             PlaceHoldBar(gui, left, top, columnWidth, scale);
             PlacePanels(0, count, left, top - holdRoom, gap);
@@ -1175,12 +1183,71 @@ internal static class LastingAreaStack
         // panels are shown, so they seldom fill the band down to its bottom row; a note pinned to that row would
         // leave the unused part of the band as an empty gap between the last panel and the note. A tall panel cut
         // off by the viewport fills the band, so its note lands on the bottom row. The note never goes lower than
-        // that row, whose top is one bar above the screen's bottom margin: on a screen too short for the band
-        // (_available held at its 1-pixel minimum) the band's bottom can lie under the margin.
+        // that row, whose top is one bar above the column's floor (the screen's bottom margin, or the top of the
+        // game's tooltip panel): on a screen too short for the band (_available held at its 1-pixel minimum) the
+        // band's bottom can lie under the floor.
         var shownBottom = _firstIsTall ? bandTop - _available : ShownBottom(bandTop, gap);
 
         PlaceNote(gui, ref _noteBelow, _below, "UI/&LastingAreaMoreBelow", left,
-            Mathf.Max(shownBottom - gap, margin + barHeight), columnWidth, scale);
+            Mathf.Max(shownBottom - gap, floor + barHeight), columnWidth, scale);
+    }
+
+    /// <summary>
+    ///     The screen rectangle, in pixels from the bottom-left corner, of what the game's own tooltip screen shows
+    ///     now: its panel and, when there is one, its secondary panel beside it, after their layout (so a panel the
+    ///     detailed view made taller is measured at its new height). False when neither is on screen. The panels may
+    ///     be on a canvas drawn by a camera, so their corners go through that camera.
+    /// </summary>
+    private static bool DockRect(out Rect rect)
+    {
+        rect = default;
+
+        var screen = ServiceRepository.GetService<ITooltipService>() is GuiManager gui ? gui.tooltipScreen : null;
+
+        if (!screen)
+        {
+            return false;
+        }
+
+        var found = AddPanelRect(screen.currentTooltipPanel, ref rect, false);
+
+        found = AddPanelRect(screen.secondaryTooltipPanel, ref rect, found) || found;
+
+        return found;
+    }
+
+    // Grows the rectangle by one panel's screen rectangle, when the panel is on screen; true when it was.
+    private static bool AddPanelRect(TooltipPanel panel, ref Rect rect, bool grow)
+    {
+        if (!panel || !panel.Visible || !panel.gameObject.activeInHierarchy)
+        {
+            return false;
+        }
+
+        var canvas = panel.GetComponentInParent<Canvas>();
+        var camera = canvas && canvas.rootCanvas.renderMode != RenderMode.ScreenSpaceOverlay
+            ? canvas.rootCanvas.worldCamera
+            : null;
+
+        panel.RectTransform.GetWorldCorners(Corners);
+
+        var min = RectTransformUtility.WorldToScreenPoint(camera, Corners[0]);
+        var max = RectTransformUtility.WorldToScreenPoint(camera, Corners[2]);
+        var panelRect = Rect.MinMaxRect(Mathf.Min(min.x, max.x), Mathf.Min(min.y, max.y), Mathf.Max(min.x, max.x),
+            Mathf.Max(min.y, max.y));
+
+        rect = grow
+            ? Rect.MinMaxRect(Mathf.Min(rect.xMin, panelRect.xMin), Mathf.Min(rect.yMin, panelRect.yMin),
+                Mathf.Max(rect.xMax, panelRect.xMax), Mathf.Max(rect.yMax, panelRect.yMax))
+            : panelRect;
+
+        return true;
+    }
+
+    // whether a column at this left edge and width would stand over the game's panel from side to side (with a gap)
+    private static bool CoversDock(float left, float columnWidth, Rect dock, float gap)
+    {
+        return left < dock.xMax + gap && left + columnWidth > dock.xMin - gap;
     }
 
     /// <summary>
@@ -1725,14 +1792,6 @@ internal static class LastingAreaStack
 
     #endregion
 
-    // one thing the column shows: a creature's or gadget's own tooltip, or an area (Band: its damaging side)
-    private readonly struct Item(ITooltip native, LastingAreaContext.Entry entry, bool band)
-    {
-        internal readonly ITooltip Native = native;
-        internal readonly LastingAreaContext.Entry Entry = entry;
-        internal readonly bool Band = band;
-    }
-
     // one bar above or below the column (see MakeBar)
     private sealed class Bar
     {
@@ -1767,7 +1826,6 @@ internal static class LastingAreaStack
         // an area panel's side marks (SetSideMarks), made on first use
         internal Image SideBar;
         internal Image SideWash;
-        internal ITooltip Native;
         internal TooltipPanel Panel;
         internal TooltipDefinitions.Scope Scope;
         internal float Width;

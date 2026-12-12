@@ -13,10 +13,11 @@ public static class CursorLocationPatcher
     [UsedImplicitly]
     public static class DisplayTooltip_Patch
     {
-        //PATCH: shows what is under the pointer as a column of panels (ShowLastingAreaNotice): the hovered
-        // creatures, the hovered gadget and the lasting areas on them or on the cell. The game calls this every frame
-        // for the active cursor, in and out of battle, and forces the hovered gadget's and creature's tooltips from
-        // it; LastingAreaStack takes the forced tooltip back when the column has something to add.
+        //PATCH: shows the lasting areas under the pointer as a column of panels beside it, with their outlines on
+        // the map (ShowLastingAreaNotice): the areas on the hovered creatures or on the hovered cell. The game calls
+        // this every frame for the active cursor, in and out of battle, and forces the hovered gadget's or
+        // creature's tooltip into the dock from it; the column leaves that choice alone and only lays itself out
+        // around the docked panel.
         [UsedImplicitly]
         public static void Postfix(CursorLocation __instance)
         {
