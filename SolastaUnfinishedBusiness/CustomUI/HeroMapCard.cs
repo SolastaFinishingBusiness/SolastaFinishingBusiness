@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using SolastaUnfinishedBusiness.Builders;
+using SolastaUnfinishedBusiness.Models;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
@@ -27,7 +28,9 @@ internal static class HeroMapCard
     ///     panel and width, with the creature parts replaced by the hero parts. Its parts, in the creature card's
     ///     order:
     ///     <list type="bullet">
-    ///         <item>the header becomes <see cref="HeroMapCardHeader" /> (a hero portrait instead of a creature sprite);</item>
+    ///         <item>
+    ///             the header becomes <see cref="HeroMapCardHeader" /> (a hero portrait instead of a creature sprite);
+    ///         </item>
     ///         <item>the hold line is kept as it is;</item>
     ///         <item>
     ///             the relationship and targeting part (TooltipFeatureCharacterDescription) and the advantage part
@@ -174,8 +177,8 @@ internal static class HeroMapCard
     ///     Shows a party hero's world tooltip with the hero card, in place of the game's own call to its tooltip
     ///     screen (GuiManager.ShowTooltipScreen, whose checks and secondary tooltip this repeats). True when it did;
     ///     false leaves the game to show the tooltip as it would, which it does for every other tooltip, when the
-    ///     card is off (<c>EnableHeroCardOnMapHover</c>) or not registered, and after a failure (reported once per
-    ///     launch).
+    ///     card is off (<c>EnableHeroCardOnMapHover</c>, read from this computer's own settings) or not registered,
+    ///     and after a failure (reported once per launch).
     ///     <para>
     ///         The card applies to a hero's tooltip on the map (the game's GraphicsTooltip on the hero's
     ///         WorldLocationCharacter, class HeroDescription) whose hero is a party member on this location: other
@@ -187,7 +190,8 @@ internal static class HeroMapCard
     {
         try
         {
-            if (!Main.Settings.EnableHeroCardOnMapHover ||
+            // this computer's own choice: in a multiplayer room Main.Settings is the host's copy
+            if (!MultiplayerSessionContext.SettingsToSave.EnableHeroCardOnMapHover ||
                 !gui.enabledTooltips ||
                 tooltip == null ||
                 tooltip.Disabled ||
