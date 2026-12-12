@@ -1,2 +1,2 @@
-- Spiritual Weapon, Arcane Sword and the Hexblade's Spiritual Pact Weapon are now drawn as a blue silhouette where a wall or rock hides them, as heroes standing behind a wall are, so a weapon moved inside rock can still be seen.
+- Spiritual Weapon, Arcane Sword and the Hexblade's Spiritual Pact Weapon are now drawn as a silhouette where a wall or rock hides them, like heroes standing behind a wall but filled in more strongly so a thin weapon stays easy to see, so a weapon moved inside rock can still be seen.
 - Not tested in game: the silhouette itself (in rock, behind a wall, after a load, after opening the map), an enemy's spectral weapon, two computers.

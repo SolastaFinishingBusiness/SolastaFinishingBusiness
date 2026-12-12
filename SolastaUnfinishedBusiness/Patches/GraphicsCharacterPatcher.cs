@@ -118,6 +118,94 @@ public static class GraphicsCharacterPatcher
                    SpectralWeaponContext.IsSpectral(character);
         }
 
+        // The game's ghost fills a hidden model at a low opacity, which shows a whole hero but leaves a thin weapon
+        // such as the Spiritual Weapon's hammer almost invisible. Spectral weapons get their own copy of the side's
+        // ghost material (same shader, so the game's removal and highlight code, which compare shaders, treat it as the
+        // ghost) with a much stronger fill and a full outline. One copy per game material, kept for the launch.
+        private const float SpectralGhostFillAlpha = 0.6f;
+        private static readonly int FillAlphaId = Shader.PropertyToID("_FillAlpha");
+        private static readonly int OutlineAlphaId = Shader.PropertyToID("_OutlineAlpha");
+        private static readonly Dictionary<Material, Material> SpectralGhosts = new();
+        private static readonly List<Material> MaterialBuffer = [];
+
+        [UsedImplicitly]
+        public static void Postfix(GraphicsCharacter __instance)
+        {
+            UseSpectralGhost(__instance);
+#if FB_DEVELOPMENT
+            AttachProbe(__instance);
+#endif
+        }
+
+        // After the game has appended its ghost material (its ghostMaterial field holds it while the ghost is on),
+        // swaps it for the spectral copy on every renderer and in that field. The next call of the game's method sees
+        // a field that differs from its own material, so it removes the copy (matched by shader) and appends its own
+        // again, and this swaps it once more; turning the ghost off removes the copy the same way.
+        private static void UseSpectralGhost(GraphicsCharacter graphics)
+        {
+            var source = graphics ? graphics.ghostMaterial : null;
+
+            if (!source || graphics.renderers == null || SpectralGhosts.ContainsValue(source))
+            {
+                return;
+            }
+
+            var character = GameLocationCharacter.GetFromActor(graphics.rulesetCharacter);
+
+            if (character == null || !SpectralWeaponContext.IsSpectral(character))
+            {
+                return;
+            }
+
+            if (!SpectralGhosts.TryGetValue(source, out var spectral) || !spectral)
+            {
+                spectral = new Material(source) { name = $"{source.name} (spectral weapon)" };
+
+                if (spectral.HasProperty(FillAlphaId))
+                {
+                    spectral.SetFloat(FillAlphaId, Mathf.Max(spectral.GetFloat(FillAlphaId), SpectralGhostFillAlpha));
+                }
+
+                if (spectral.HasProperty(OutlineAlphaId))
+                {
+                    spectral.SetFloat(OutlineAlphaId, 1f);
+                }
+
+                SpectralGhosts[source] = spectral;
+            }
+
+            foreach (var renderer in graphics.renderers)
+            {
+                if (!renderer)
+                {
+                    continue;
+                }
+
+                MaterialBuffer.Clear();
+                renderer.GetSharedMaterials(MaterialBuffer);
+
+                var changed = false;
+
+                for (var i = 0; i < MaterialBuffer.Count; i++)
+                {
+                    if (MaterialBuffer[i] != source)
+                    {
+                        continue;
+                    }
+
+                    MaterialBuffer[i] = spectral;
+                    changed = true;
+                }
+
+                if (changed)
+                {
+                    renderer.sharedMaterials = MaterialBuffer.ToArray();
+                }
+            }
+
+            graphics.ghostMaterial = spectral;
+        }
+
 #if FB_DEVELOPMENT
         // Development builds only: for the first spectral weapons of a launch, logs whether the game's own gate would
         // have refused the ghost and which of the model's renderers can take it (the game skips particle renderers and
@@ -172,8 +260,7 @@ public static class GraphicsCharacterPatcher
         // removed the ghost. A pooled model bound to another character gets its probe rebound or released.
         private static SpectralGhostProbe _heroProbe;
 
-        [UsedImplicitly]
-        public static void Postfix(GraphicsCharacter __instance)
+        private static void AttachProbe(GraphicsCharacter __instance)
         {
             if (!__instance || __instance.renderers == null)
             {
