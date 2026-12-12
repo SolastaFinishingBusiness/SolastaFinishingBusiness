@@ -185,6 +185,14 @@ internal static class LastingAreaColourRules
             return true;
         }
 
+        /// <summary>The guids of the areas holding a shade, in ascending order.</summary>
+        internal void HeldGuids(List<ulong> guids)
+        {
+            guids.Clear();
+            guids.AddRange(_held.Keys);
+            guids.Sort();
+        }
+
         internal void Clear()
         {
             _held.Clear();

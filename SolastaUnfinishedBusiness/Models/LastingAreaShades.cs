@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
@@ -8,64 +7,57 @@ using static RuleDefinitions;
 namespace SolastaUnfinishedBusiness.Models;
 
 /// <summary>
-///     Gives every lasting area its shade when the game creates the area, keeps it with the area until the area
-///     ends, and keeps the allocator's state in the save (<see cref="LastingAreaShadeRecord" />). Display only: the
-///     shades colour the hover panels' side marks and the outlines on the map, nothing else reads them.
+///     Gives every lasting area its shade when the game creates the area, keeps it with the area while the area
+///     lasts, and keeps the state in the save (<see cref="LastingAreaShadeRecord" />). Display only: the shades
+///     colour the hover panels' side marks and the outlines on the map, nothing else reads them.
 ///     <para>
-///         Every step follows a game event that runs in lockstep on every computer and is independent of any
-///         player's display settings, so all players get the same shades:
+///         The decisions are in <see cref="ShadeLifecycle" />; this class feeds it the game's events, each of which
+///         runs in lockstep on every computer and doesn't depend on any player's display settings:
 ///         <list type="bullet">
 ///             <item>
-///                 a grant when the game registers a new lasting area among its global active effects
-///                 (GameLocationEnvironmentManager.RegisterGlobalActiveEffect with postLoad false: a cast, a trap's
-///                 trigger, the mod's environment effect functor); a restore from a save (postLoad true) grants
-///                 nothing, the shade comes back with the saved record;
+///                 GameLocationEnvironmentManager.RegisterGlobalActiveEffect: postLoad false is a new area (a
+///                 cast, a trap's trigger, the mod's environment effect functor), granted at once; postLoad true is
+///                 an area restored from a save or brought back with a location;
 ///             </item>
+///             <item>RulesetEffect.Terminate: the area's effect ended (whichever implementation service ended it);</item>
 ///             <item>
-///                 a release when the effect is terminated (RulesetEffect.Terminate, the one place that ends an
-///                 effect, whichever implementation service handles it), never when an area merely leaves the
-///                 display;
-///             </item>
-///             <item>
-///                 a migration for areas restored from a save written before the record existed: once a save's
-///                 location has finished loading, and whenever a location is entered, every lasting area that holds
-///                 no shade gets one, in guid order.
+///                 SessionState_LoadingSave.LocationPostLoading and GameLocationManager.RegisterPersonalActiveEffects:
+///                 a save's location finished loading, or a location was entered. The game drops a location's
+///                 environment effects with the location without terminating them, and keeps only the effects of
+///                 party and guest characters it (or the mod) doesn't terminate on the way, so the shades of areas
+///                 that are no longer alive are given back here, never at save time (a save can be written on one
+///                 computer only).
 ///             </item>
 ///         </list>
 ///     </para>
 ///     <para>
-///         Each game has its own state: the location manager that read it from a save, or the first one to grant in
-///         a new game. A location reload that doesn't read the location manager (the location-only branch of the
-///         game's load) keeps the state in memory; areas it brings back that hold no shade are migrated.
+///         Each game has its own state: the location manager that read it from a save, or the first one to act in a
+///         new game. A location reload that doesn't read the location manager (the location-only branch of the
+///         game's load) keeps the state in memory and settles it when the location has loaded.
 ///     </para>
 /// </summary>
 internal static class LastingAreaShades
 {
+    // lines per launch, the notice that no more follow included
     private const int MaxLines = 400;
 
-    internal static readonly LastingAreaColourRules.ShadeAllocator Allocator = new();
+    private static readonly Events Log = new();
+    private static readonly ShadeLifecycle Lifecycle = new(Log);
+    private static readonly List<ShadeArea> Listed = [];
+    private static readonly HashSet<ulong> Alive = [];
 
-    // what each grant was, for the release's log line; only for grants made since the game started on this computer
+    // what each grant was, for the release's log line; only for grants made since this computer read the state
     private static readonly Dictionary<ulong, string> GrantIdentities = [];
-
-    private static readonly List<RulesetEffect> Unassigned = [];
-
-    // the location manager the state belongs to: each game (new or loaded) has its own
-    private static GameLocationManager _owner;
-
-    // areas restored from a save may hold no shade yet; set by a read of the location manager and by a location
-    // starting to load, cleared by the migration
-    private static bool _migrationPending;
 
     private static int _lines;
 
     private static bool IsLogOn =>
-        Main.Settings is { EnableAdditionalLogging: true, LogAreaShades: true } && _lines <= MaxLines;
+        Main.Settings is { EnableAdditionalLogging: true, LogAreaShades: true } && _lines < MaxLines;
 
     /// <summary>
     ///     Writes the state after the reveal record, or reads it back (postfix of GameLocationManager.SerializeElements,
     ///     called after <see cref="LastingAreaReveals.SerializeRecord" />). A read always replaces the state: a save
-    ///     without a record leaves it empty, and its areas are migrated once the location has loaded.
+    ///     without a record leaves it empty, and its areas are granted once the location has loaded.
     /// </summary>
     internal static void SerializeRecord(GameLocationManager manager, IElementsSerializer serializer)
     {
@@ -77,34 +69,25 @@ internal static class LastingAreaShades
         if (binary.Mode == Serializer.SerializationMode.Write)
         {
             // another game's state is never written into this game's save
-            LastingAreaShadeRecord.Serialize(binary, null, manager == _owner ? Allocator : null);
+            LastingAreaShadeRecord.Serialize(binary, null, Lifecycle.OwnedBy(manager) ? Lifecycle.Allocator : null);
 
             return;
         }
 
-        var found = LastingAreaShadeRecord.Serialize(binary, binary.binaryReader?.BaseStream, Allocator);
+        var found = LastingAreaShadeRecord.Serialize(binary, binary.binaryReader?.BaseStream, Lifecycle.Allocator);
 
         GrantIdentities.Clear();
-        _owner = manager;
-        _migrationPending = true;
-
-        if (IsLogOn)
-        {
-            Log(found
-                ? $"state read: counter {Allocator.Counter}, {Allocator.Count} held"
-                : "state read: no record in the save, empty");
-        }
+        Lifecycle.StateRead(manager);
+        WriteLog(found
+            ? $"state read: counter {Lifecycle.Allocator.Counter}, {Lifecycle.Allocator.Count} held"
+            : "state read: no record in the save, empty");
     }
 
-    /// <summary>
-    ///     Grants a shade to an area the game has just registered (postfix of
-    ///     GameLocationEnvironmentManager.RegisterGlobalActiveEffect). Only a fresh registration counts, the effect
-    ///     must be a live area in the global list, and an area that already holds a shade keeps it.
-    /// </summary>
+    /// <summary>An effect was registered among the global active effects (postfix of RegisterGlobalActiveEffect).</summary>
     internal static void OnRegistered(
         GameLocationEnvironmentManager environment, RulesetEffect effect, bool postLoad)
     {
-        if (postLoad || effect == null ||
+        if (effect == null ||
             effect.EntityImplementation is not GameLocationEffect ||
             environment == null || !environment.GlobalActiveEffects.Contains(effect) ||
             ServiceRepository.GetService<IGameLocationService>() is not GameLocationManager manager)
@@ -112,15 +95,7 @@ internal static class LastingAreaShades
             return;
         }
 
-        TakeOwnership(manager);
-
-        // areas restored before this one are granted first, so a new area never takes a shade one of them would get
-        if (_migrationPending)
-        {
-            Migrate("before a new grant");
-        }
-
-        TryGrant(effect, "new");
+        Lifecycle.Registered(manager, AreaOf(effect), postLoad, () => ListAreas(environment));
     }
 
     /// <summary>
@@ -129,38 +104,26 @@ internal static class LastingAreaShades
     /// </summary>
     internal static void OnSaveLocationLoaded()
     {
-        if (ServiceRepository.GetService<IGameLocationService>() is not GameLocationManager manager)
-        {
-            return;
-        }
-
-        TakeOwnership(manager);
-        Migrate("save loaded");
+        Settle("save loaded");
     }
 
     /// <summary>
     ///     A location's characters and their effects are restored (postfix of
     ///     GameLocationManager.RegisterPersonalActiveEffects, which the location load runs right after
-    ///     GameLocationCharacterManager.RefreshAllCharacters): areas that hold no shade get one.
+    ///     GameLocationCharacterManager.RefreshAllCharacters, and after LocationPostLoading).
     /// </summary>
     internal static void OnLocationEntered()
     {
-        if (ServiceRepository.GetService<IGameLocationService>() is not GameLocationManager manager)
-        {
-            return;
-        }
-
-        TakeOwnership(manager);
-        Migrate("location entered");
+        Settle("location entered");
     }
 
     /// <summary>
     ///     Captures what the release needs before RulesetEffect.Terminate runs (it clears the caster information
-    ///     early). Null when the effect was already terminated, so a second call releases nothing.
+    ///     early). Null when the effect was already terminated or holds no shade, so nothing is released then.
     /// </summary>
     internal static TerminationState BeforeTerminate(RulesetEffect effect)
     {
-        if (effect == null || effect.Terminated || effect.Guid == 0 || !Allocator.TryGet(effect.Guid, out _))
+        if (effect == null || effect.Terminated || effect.Guid == 0 || !Lifecycle.Allocator.TryGet(effect.Guid, out _))
         {
             return null;
         }
@@ -168,29 +131,16 @@ internal static class LastingAreaShades
         return new TerminationState(effect.Guid, effect.SourceDefinition ? effect.SourceDefinition.Name : "?");
     }
 
-    /// <summary>
-    ///     Gives the shade back once RulesetEffect.Terminate has really terminated the effect, for the game that owns
-    ///     the state only.
-    /// </summary>
+    /// <summary>Gives the shade back once RulesetEffect.Terminate has really terminated the effect.</summary>
     internal static void AfterTerminate(RulesetEffect effect, TerminationState state)
     {
         if (state == null || effect is not { Terminated: true } ||
-            ServiceRepository.GetService<IGameLocationService>() is not GameLocationManager manager ||
-            manager != _owner ||
-            !Allocator.Release(state.Guid, out var released))
+            ServiceRepository.GetService<IGameLocationService>() is not GameLocationManager manager)
         {
             return;
         }
 
-        GrantIdentities.TryGetValue(state.Guid, out var grant);
-        GrantIdentities.Remove(state.Guid);
-
-        if (IsLogOn)
-        {
-            Log($"release {state.Definition} guid {state.Guid}: {released.Family} {released.Index}, now " +
-                $"{Allocator.HoldersOf(released.Family, released.Index)} holder(s), counter {Allocator.Counter}; " +
-                $"granted as {grant ?? "(granted before this launch's load)"}");
-        }
+        Lifecycle.Terminated(manager, state.Guid, $"terminated ({state.Definition})");
     }
 
     /// <summary>
@@ -200,10 +150,10 @@ internal static class LastingAreaShades
     /// </summary>
     internal static string Colour(RulesetEffect effect)
     {
-        var family = FamilyOf(effect);
-
-        return LastingAreaColourRules.Hex(family,
-            effect != null && effect.Guid != 0 && Allocator.TryGet(effect.Guid, out var shade) ? shade.Index : 0);
+        return LastingAreaColourRules.Hex(FamilyOf(effect),
+            effect != null && effect.Guid != 0 && Lifecycle.Allocator.TryGet(effect.Guid, out var shade)
+                ? shade.Index
+                : 0);
     }
 
     /// <summary>
@@ -229,100 +179,148 @@ internal static class LastingAreaShades
         };
     }
 
-    // A game other than the one the state belongs to starts with an empty state (a new adventure in the same
-    // process). A loaded game owns the state from the read of its location manager.
-    private static void TakeOwnership(GameLocationManager manager)
+    private static void Settle(string reason)
     {
-        if (manager == _owner)
+        if (ServiceRepository.GetService<IGameLocationService>() is not GameLocationManager manager ||
+            ServiceRepository.GetService<IGameLocationEnvironmentService>() is not GameLocationEnvironmentManager
+                environment)
         {
             return;
         }
 
-        Allocator.Clear();
-        GrantIdentities.Clear();
-        _owner = manager;
-        _migrationPending = false;
-
-        if (IsLogOn)
-        {
-            Log("state reset for a game not loaded from a save");
-        }
+        CollectAlive(manager, environment);
+        Lifecycle.Settle(manager, reason, ListAreas(environment), Alive);
+        Alive.Clear();
     }
 
-    // Grants every listed area that holds no shade, in guid order: the order in which the game created them, the
-    // same on every computer.
-    private static void Migrate(string reason)
+    // The effects whose areas still exist somewhere in the game: the location's global active effects, and every
+    // live effect activated by a character the game keeps: the characters of the loaded location (party, guests,
+    // others, dead ones included), the campaign's party and guests, and the characters filed with the locations the
+    // party has left (GameLocationManager.gameLocationsData), whose effects come back with them.
+    private static void CollectAlive(GameLocationManager manager, GameLocationEnvironmentManager environment)
     {
-        _migrationPending = false;
-
-        if (ServiceRepository.GetService<IGameLocationEnvironmentService>() is not { } environment)
-        {
-            return;
-        }
-
-        Unassigned.Clear();
+        Alive.Clear();
 
         foreach (var effect in environment.GlobalActiveEffects)
         {
-            if (effect is { Terminated: false, EntityImplementation: GameLocationEffect } && effect.Guid != 0 &&
-                !Allocator.TryGet(effect.Guid, out _))
+            AddAlive(effect);
+        }
+
+        if (ServiceRepository.GetService<IGameLocationCharacterService>() is { } characters)
+        {
+            AddActivatedBy(characters.ValidCharacters);
+            AddActivatedBy(characters.DeadCharacters);
+            AddActivatedBy(characters.PartyCharacters);
+            AddActivatedBy(characters.GuestCharacters);
+            AddActivatedBy(characters.InactivePartyCharacters);
+            AddActivatedBy(characters.InactiveGuestCharacters);
+        }
+
+        var party = ServiceRepository.GetService<IGameService>()?.Game?.GameCampaign?.Party;
+
+        if (party != null)
+        {
+            AddActivatedBy(party.CharactersList);
+            AddActivatedBy(party.GuestCharactersList);
+        }
+
+        if (manager.gameLocationsData == null)
+        {
+            return;
+        }
+
+        foreach (var location in manager.gameLocationsData.Values)
+        {
+            if (location?.CharactersData == null)
             {
-                Unassigned.Add(effect);
+                continue;
+            }
+
+            foreach (var character in location.CharactersData)
+            {
+                AddActivatedBy(character?.RulesetActor);
+            }
+        }
+    }
+
+    private static void AddActivatedBy(List<GameLocationCharacter> characters)
+    {
+        if (characters == null)
+        {
+            return;
+        }
+
+        foreach (var character in characters)
+        {
+            AddActivatedBy(character?.RulesetActor);
+        }
+    }
+
+    private static void AddActivatedBy(List<GameCampaignCharacter> characters)
+    {
+        if (characters == null)
+        {
+            return;
+        }
+
+        foreach (var character in characters)
+        {
+            AddActivatedBy(character?.RulesetCharacter);
+        }
+    }
+
+    private static void AddActivatedBy(RulesetActor actor)
+    {
+        if (actor == null)
+        {
+            return;
+        }
+
+        foreach (var effect in actor.EnumerateActiveEffectsActivatedByMe())
+        {
+            AddAlive(effect);
+        }
+    }
+
+    private static void AddAlive(RulesetEffect effect)
+    {
+        if (effect is { Terminated: false } && effect.Guid != 0)
+        {
+            Alive.Add(effect.Guid);
+        }
+    }
+
+    // the live areas of the global list, as the lifecycle sees them
+    private static List<ShadeArea> ListAreas(GameLocationEnvironmentManager environment)
+    {
+        Listed.Clear();
+
+        foreach (var effect in environment.GlobalActiveEffects)
+        {
+            if (effect is { Terminated: false, EntityImplementation: GameLocationEffect } && effect.Guid != 0)
+            {
+                Listed.Add(AreaOf(effect));
             }
         }
 
-        if (Unassigned.Count == 0)
-        {
-            return;
-        }
-
-        Unassigned.Sort((a, b) => a.Guid.CompareTo(b.Guid));
-
-        foreach (var effect in Unassigned)
-        {
-            TryGrant(effect, $"migration ({reason})", logRejection: false);
-        }
-
-        Unassigned.Clear();
+        return Listed;
     }
 
-    private static void TryGrant(RulesetEffect effect, string kind, bool logRejection = true)
+    private static ShadeArea AreaOf(RulesetEffect effect)
     {
-        if (effect.Guid == 0 || Allocator.TryGet(effect.Guid, out _))
-        {
-            return;
-        }
-
         // the description every computer has, never the copy a teleport is being aimed with
         var description = PowerBundle.CommittedDescription(effect);
         var eligible = LastingAreaContext.IsLastingArea(effect, description, out var topologyOnly);
 
-        if (!eligible)
-        {
-            if (logRejection && IsLogOn)
-            {
-                Log($"not an area ({kind}): {Identity(effect, description, false)}");
-            }
-
-            return;
-        }
-
-        var family = FamilyOf(effect);
-        var shade = Allocator.Grant(effect.Guid, family);
-        var identity = Identity(effect, description, topologyOnly);
-
-        GrantIdentities[effect.Guid] = identity;
-
-        if (IsLogOn)
-        {
-            Log($"grant {kind}: {identity} -> {shade.Family} {shade.Index}, counter {Allocator.Counter}");
-        }
+        return new ShadeArea(effect.Guid, eligible, FamilyOf(effect), new AreaSource(effect, description, topologyOnly));
     }
 
     // Language-independent description of an area for the log: its definition, guid, caster or gadget, cells, the
     // round and network tick, and the description values its eligibility was judged on.
-    private static string Identity(RulesetEffect effect, EffectDescription description, bool topologyOnly)
+    private static string Identity(AreaSource source)
     {
+        var effect = source.Effect;
+        var description = source.Description;
         var text = new StringBuilder();
 
         text.Append(effect.SourceDefinition ? effect.SourceDefinition.Name : "?")
@@ -353,17 +351,23 @@ internal static class LastingAreaShades
         {
             text.Append(" shape ").Append(description.ShapeType)
                 .Append(" recurrent ").Append(description.RecurrentEffect)
-                .Append(topologyOnly ? " terrain only" : string.Empty);
+                .Append(source.TopologyOnly ? " terrain only" : string.Empty);
         }
 
         return text.ToString();
     }
 
-    private static void Log(string message)
+    // At most MaxLines lines per launch, the last of them saying that no more follow.
+    private static void WriteLog(string message)
     {
+        if (!IsLogOn)
+        {
+            return;
+        }
+
         _lines++;
 
-        Main.Info(_lines > MaxLines
+        Main.Info(_lines == MaxLines
             ? $"[AreaShade] {MaxLines} lines this launch; no more"
             : $"[AreaShade] {message}");
     }
@@ -372,5 +376,46 @@ internal static class LastingAreaShades
     {
         internal ulong Guid { get; } = guid;
         internal string Definition { get; } = definition;
+    }
+
+    private sealed class AreaSource(RulesetEffect effect, EffectDescription description, bool topologyOnly)
+    {
+        internal RulesetEffect Effect { get; } = effect;
+        internal EffectDescription Description { get; } = description;
+        internal bool TopologyOnly { get; } = topologyOnly;
+    }
+
+    private sealed class Events : IShadeEvents
+    {
+        public void Granted(ShadeArea area, LastingAreaColourRules.Shade shade, long counter, string kind)
+        {
+            var identity = area.Source is AreaSource source ? Identity(source) : $"guid {area.Guid}";
+
+            GrantIdentities[area.Guid] = identity;
+            WriteLog($"grant {kind}: {identity} -> {shade.Family} {shade.Index}, counter {counter}");
+        }
+
+        public void Rejected(ShadeArea area, string kind)
+        {
+            if (IsLogOn && area.Source is AreaSource source)
+            {
+                WriteLog($"not an area ({kind}): {Identity(source)}");
+            }
+        }
+
+        public void Released(ulong guid, LastingAreaColourRules.Shade shade, string kind)
+        {
+            GrantIdentities.TryGetValue(guid, out var grant);
+            GrantIdentities.Remove(guid);
+            WriteLog($"release {kind}: guid {guid}: {shade.Family} {shade.Index}, now " +
+                     $"{Lifecycle.Allocator.HoldersOf(shade.Family, shade.Index)} holder(s), counter " +
+                     $"{Lifecycle.Allocator.Counter}; granted as {grant ?? "(granted before this computer read the state)"}");
+        }
+
+        public void Reset()
+        {
+            GrantIdentities.Clear();
+            WriteLog("state reset for a game not loaded from a save");
+        }
     }
 }

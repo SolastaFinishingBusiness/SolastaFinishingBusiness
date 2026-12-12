@@ -477,41 +477,109 @@ Check("shades: a restore drops shades whose family or index doesn't fit, zero an
     odd.Count == 1 && odd.TryGet(50, out var kept50) && kept50 is { Family: Neutral, Index: 0 } &&
     odd.Counter == 9);
 
-// migration order: granting the unassigned areas in guid order gives the same shades whatever order the game's
-// list holds them in
-var listOrderA = new List<ulong> { 70, 30, 50, 10 };
-var listOrderB = new List<ulong> { 10, 50, 70, 30 };
+// The shade lifecycle (ShadeLifecycle), driven the way LastingAreaShades drives it from the game's events.
+var log = new RecordingEvents();
+var owner = new object();
+var life = new ShadeLifecycle(log);
 
-Check("shades: a migration in guid order doesn't depend on the list's order",
-    MigrationResult(listOrderA) == MigrationResult(listOrderB));
+ShadeArea Shaded(ulong guid, LastingAreaColourRules.Family family = Ally, bool eligible = true) =>
+    new(guid, eligible, family, null);
 
-// a new game in the same process starts with an empty state
-shades.Clear();
-Check("shades: a cleared state starts again from shade 0 and counter 0",
-    shades.Count == 0 && shades.Counter == 0 && shades.Grant(1, Enemy).Index == 0 && shades.Counter == 1);
+int IndexOf(ShadeLifecycle lifecycle, ulong guid) =>
+    lifecycle.Allocator.TryGet(guid, out var held) ? held.Index : -1;
 
-string MigrationResult(List<ulong> listed)
+// restore from a save without the shade record: areas restored out of guid order, then the location finishes loading
+life.StateRead(owner);
+
+var restored = new List<ShadeArea> { Shaded(70), Shaded(30), Shaded(50) };
+
+foreach (var area in restored)
 {
-    var allocator = new LastingAreaColourRules.ShadeAllocator();
-    var sorted = new List<ulong>(listed);
-
-    sorted.Sort();
-
-    foreach (var guid in sorted)
-    {
-        allocator.Grant(guid, Ally);
-    }
-
-    var text = new System.Text.StringBuilder();
-
-    foreach (var guid in sorted)
-    {
-        allocator.TryGet(guid, out var shade);
-        text.Append(guid).Append('=').Append(shade.Index).Append(';');
-    }
-
-    return text.ToString();
+    life.Registered(owner, area, true, () => restored);
 }
+
+Check("lifecycle: restored areas hold nothing before the location has loaded",
+    life.Allocator.Count == 0 && life.MigrationPending);
+life.Settle(owner, "save loaded", restored, new HashSet<ulong> { 30, 50, 70 });
+Check("lifecycle: the location loaded grants the restored areas in guid order",
+    IndexOf(life, 30) == 0 && IndexOf(life, 50) == 1 && IndexOf(life, 70) == 2 && !life.MigrationPending);
+
+// a fresh grant arriving before the final migration callback (a location-only reload): the restored areas are
+// granted first, in guid order, and the new area after them, never in the migration pass
+var early = new ShadeLifecycle(log);
+
+early.TakeOwnership(owner);
+
+var reloadListed = new List<ShadeArea> { Shaded(9), Shaded(4) };
+
+early.Registered(owner, Shaded(9), true, () => reloadListed);
+early.Registered(owner, Shaded(4), true, () => reloadListed);
+Check("lifecycle: restored areas arm the migration on any path", early.MigrationPending);
+reloadListed.Add(Shaded(100));
+log.Kinds.Clear();
+early.Registered(owner, Shaded(100), false, () => reloadListed);
+Check("lifecycle: a fresh area waits for the due migration and takes the next shade",
+    IndexOf(early, 4) == 0 && IndexOf(early, 9) == 1 && IndexOf(early, 100) == 2 && !early.MigrationPending);
+Check("lifecycle: the fresh area is granted as new, not in the migration pass",
+    log.Kinds.Count == 3 && log.Kinds[2] == "grant 100 new" && log.Kinds[0].StartsWith("grant 4 migration"));
+
+// a restored ineligible effect never arms a migration
+var quiet = new ShadeLifecycle(log);
+
+quiet.TakeOwnership(owner);
+quiet.Registered(owner, Shaded(5, Neutral, false), true, () => []);
+Check("lifecycle: a restored effect that is no area arms nothing", !quiet.MigrationPending);
+
+// location disposal with a live trap: the trap's environment effect is dropped with the location without being
+// terminated; entering the next location gives its shade back
+var travel = new ShadeLifecycle(log);
+var firstLocation = new List<ShadeArea> { Shaded(11, Neutral), Shaded(12) };
+
+travel.TakeOwnership(owner);
+travel.Registered(owner, firstLocation[0], false, () => firstLocation);
+travel.Registered(owner, firstLocation[1], false, () => firstLocation);
+Check("lifecycle: a trap and a party area hold shades",
+    IndexOf(travel, 11) == 0 && travel.Allocator.HoldersOf(Neutral, 0) == 1 && IndexOf(travel, 12) == 0);
+
+// in the next location: nothing listed yet; the party area (12) is kept by the game and still alive
+log.Kinds.Clear();
+travel.Settle(owner, "location entered", [], new HashSet<ulong> { 12 });
+Check("lifecycle: the trap left behind gives its shade back at the next location",
+    IndexOf(travel, 11) == -1 && travel.Allocator.HoldersOf(Neutral, 0) == 0 &&
+    log.Kinds.Count == 1 && log.Kinds[0] == "release 11 gone (location entered)");
+Check("lifecycle: an effect that survives travel keeps its shade", IndexOf(travel, 12) == 0);
+
+// a new trap there takes the freed neutral shade
+var secondLocation = new List<ShadeArea> { Shaded(13, Neutral) };
+
+travel.Registered(owner, secondLocation[0], false, () => secondLocation);
+Check("lifecycle: a new area takes the shade the dropped trap gave back", IndexOf(travel, 13) == 0);
+
+// back in the first location: the surviving area is registered again as restored and keeps its shade
+var backAgain = new List<ShadeArea> { Shaded(12) };
+
+travel.Registered(owner, Shaded(12), true, () => backAgain);
+travel.Settle(owner, "location entered", backAgain, new HashSet<ulong> { 12 });
+Check("lifecycle: a returning area rebinds to its shade",
+    IndexOf(travel, 12) == 0 && travel.Allocator.Count == 1 && !travel.MigrationPending);
+
+// termination releases once, for the owner only
+travel.Terminated(new object(), 12);
+Check("lifecycle: another game's termination releases nothing", IndexOf(travel, 12) == 0);
+travel.Terminated(owner, 12);
+travel.Terminated(owner, 12);
+Check("lifecycle: a termination releases once", IndexOf(travel, 12) == -1 && travel.Allocator.HoldersOf(Ally, 0) == 0);
+
+// owner replacement: a new game in the same process starts empty; the old game's events change nothing
+var newGame = new object();
+var next = new List<ShadeArea> { Shaded(1, Enemy) };
+
+travel.Registered(owner, Shaded(21), false, () => []);
+travel.Registered(newGame, next[0], false, () => next);
+Check("lifecycle: a new game starts from an empty state",
+    travel.Allocator.Count == 1 && travel.Allocator.Counter == 1 && IndexOf(travel, 1) == 0 && log.Resets > 0);
+travel.Terminated(owner, 1);
+Check("lifecycle: the old game's terminations don't reach the new state", IndexOf(travel, 1) == 0);
 
 static bool IsSorted(List<ulong> values)
 {
@@ -529,3 +597,29 @@ static bool IsSorted(List<ulong> values)
 Console.WriteLine(failures == 0 ? "all checks passed" : $"{failures} check(s) failed");
 
 return failures == 0 ? 0 : 1;
+
+internal sealed class RecordingEvents : IShadeEvents
+{
+    internal readonly List<string> Kinds = [];
+    internal int Resets;
+
+    public void Granted(ShadeArea area, LastingAreaColourRules.Shade shade, long counter, string kind)
+    {
+        Kinds.Add($"grant {area.Guid} {kind}");
+    }
+
+    public void Rejected(ShadeArea area, string kind)
+    {
+        Kinds.Add($"reject {area.Guid} {kind}");
+    }
+
+    public void Released(ulong guid, LastingAreaColourRules.Shade shade, string kind)
+    {
+        Kinds.Add($"release {guid} {kind}");
+    }
+
+    public void Reset()
+    {
+        Resets++;
+    }
+}
