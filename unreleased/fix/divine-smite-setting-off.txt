@@ -1,0 +1,2 @@
+- Fixed switching the 2024 Divine Smite setting off: a Paladin who had reached level 2 with it on kept Divine Smite prepared and listed. Loading a save with the setting off now removes it too.
+- Not tested in game yet.

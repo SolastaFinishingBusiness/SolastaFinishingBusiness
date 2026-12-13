@@ -268,6 +268,12 @@ public static partial class Tabletop2024Context
         }
         else
         {
+            // A Paladin who reached level 2 with the setting on holds the feature set itself under this tag (from
+            // DivineSmite2024Unlock), besides the members added above. The game's feature lookup
+            // (RulesetCharacterHero.EnumerateFeaturesToBrowse) looks inside feature sets, so a set left here would
+            // still grant the auto-prepared Divine Smite, and the loop below would prepare it again: the set goes
+            // too. Switching the setting back on adds the members only, which grant the same spell.
+            features.Remove(DivineSmite2024FeatureSet);
             features.RemoveAll(DivineSmite2024FeatureSet.FeatureSet);
         }
 
