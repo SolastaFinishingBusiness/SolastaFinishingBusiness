@@ -243,7 +243,17 @@ public static partial class Tabletop2024Context
         {
             foreach (var partyCharacter in locationCharacterService.PartyCharacters)
             {
-                UpdatePaladinSmite(partyCharacter.RulesetCharacter as RulesetCharacterHero);
+                // A party member in Wild Shape (or any other shape change) is listed as its form, a monster, which has
+                // no hero features; the hero behind it (OriginalFormCharacter) is updated instead, so it has the right
+                // smite features and prepared spells when it changes back. Without this the monster was passed on as
+                // null, UpdatePaladinSmite threw, and the party members after it were never updated. A member with no
+                // hero behind it has no Paladin levels to update.
+                var hero = partyCharacter.RulesetCharacter?.GetOriginalHero();
+
+                if (hero != null)
+                {
+                    UpdatePaladinSmite(hero);
+                }
             }
         }
     }

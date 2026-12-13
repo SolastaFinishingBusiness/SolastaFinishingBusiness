@@ -414,6 +414,9 @@ internal static class SpellPointsContext
         var heroes = new List<RulesetCharacterHero>();
 
         ServiceRepository.GetService<IGameService>()?.EnumerateHeroes(heroes, true);
+        // the game's list holds a null for a party member that is neither a hero nor a hero's form
+        // (GameLocationCharacterManager.PartyRulesetCharacterHeroes adds the failed cast as it is)
+        heroes.RemoveAll(x => x == null);
 
         foreach (var hero in heroes)
         {

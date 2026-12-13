@@ -425,9 +425,42 @@ internal static class SpellPointsRestChoiceContext
 
         _restOpen = false;
 
+        // The choices are applied, then the lists are cleared and a held autosave is asked for in a finally block:
+        // whatever happens while applying, the rest's state never carries over to the next rest and the long rest
+        // autosave is requested exactly once (it then holds whatever was applied, the same as the game's state).
+        try
+        {
+            ApplyReceivedChoices();
+        }
+        finally
+        {
+            Received.Clear();
+            Sent.Clear();
+            Uncertain.Clear();
+
+            if (_saveHeld)
+            {
+                _saveHeld = false;
+                ServiceRepository.GetService<IGameSerializationService>()
+                    ?.CreateLongRestFinishedSaveGameWhenPossible();
+            }
+        }
+    }
+
+#if FB_DEVELOPMENT
+    // Development tool: the next casting system choice applied at a rest's completion throws, to check that the
+    // other choices, the clean-up and the held autosave still happen (ApplyReceivedChoices).
+    internal static bool DevFailNextChoice { get; set; }
+#endif
+
+    private static void ApplyReceivedChoices()
+    {
         var heroes = new List<RulesetCharacterHero>();
 
         ServiceRepository.GetService<IGameService>()?.EnumerateHeroes(heroes, true);
+        // the game's list holds a null for a party member that is neither a hero nor a hero's form
+        // (GameLocationCharacterManager.PartyRulesetCharacterHeroes adds the failed cast as it is)
+        heroes.RemoveAll(x => x == null);
 
         // Only each hero's last received choice applies, once: applying earlier ones in turn could turn its bonus slots
         // into points and then drop them with the pool. The choice itself is stored whatever the hero's classes give,
@@ -451,20 +484,26 @@ internal static class SpellPointsRestChoiceContext
                 continue;
             }
 
-            SpellPointsContext.SetChoice(hero, last[guid]);
+            // A choice that fails is logged and skipped, and the other heroes' choices are still applied. Every
+            // computer runs the same choices on the same state at the same tick, so a failure here is expected to
+            // happen on all of them alike.
+            try
+            {
+#if FB_DEVELOPMENT
+                if (DevFailNextChoice)
+                {
+                    DevFailNextChoice = false;
+
+                    throw new InvalidOperationException("development test: the next casting system choice fails");
+                }
+#endif
+                SpellPointsContext.SetChoice(hero, last[guid]);
+            }
+            catch (Exception e)
+            {
+                Main.Error($"[SpellPoints] the casting system choice for {hero.Name} failed and was skipped: {e}");
+            }
         }
-
-        Received.Clear();
-        Sent.Clear();
-        Uncertain.Clear();
-
-        if (!_saveHeld)
-        {
-            return;
-        }
-
-        _saveHeld = false;
-        ServiceRepository.GetService<IGameSerializationService>()?.CreateLongRestFinishedSaveGameWhenPossible();
     }
 
     // Replaces RestModal.OnRestCompletedAndWaitOver's request for the long rest autosave. The game sends the rest's

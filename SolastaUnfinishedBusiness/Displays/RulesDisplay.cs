@@ -189,6 +189,16 @@ internal static class RulesDisplay
         UI.Label(Gui.Localize("ModUi/&UseAlternateSpellPointsSystemDefaultHelp"));
         UI.Label(Gui.Localize("ModUi/&UseAlternateSpellPointsSystemHelp"));
 
+#if FB_DEVELOPMENT
+        // development builds only: the next casting system choice applied when a rest completes throws, a test
+        // fixture for SpellPointsRestChoiceContext.ApplyReceivedChoices; in memory only, cleared once used
+        toggle = SpellPointsRestChoiceContext.DevFailNextChoice;
+        if (UI.Toggle("Dev: the next casting system choice applied at a rest fails", ref toggle, UI.AutoWidth()))
+        {
+            SpellPointsRestChoiceContext.DevFailNextChoice = toggle;
+        }
+#endif
+
         toggle = Main.Settings.UseWeaponMasterySystem;
         if (UI.Toggle(Gui.Localize("ModUi/&UseWeaponMasterySystem"), ref toggle, UI.AutoWidth()))
         {
