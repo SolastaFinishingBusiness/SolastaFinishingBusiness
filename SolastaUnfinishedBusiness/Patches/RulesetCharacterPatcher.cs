@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
@@ -3334,4 +3334,27 @@ public static class RulesetCharacterPatcher
             return false;
         }
     }
+
+#if FB_DEVELOPMENT
+    //PATCH: development builds only: a hand-over forced to be refused (ItemHandOverContext.DevRefuseNextHandOver) finds
+    // the receiver unable to carry the item while its grant runs
+    [HarmonyPatch(typeof(RulesetCharacter), nameof(RulesetCharacter.CanCarryItem))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class CanCarryItem_Patch
+    {
+        [UsedImplicitly]
+        public static bool Prefix(ref bool __result)
+        {
+            if (!ItemHandOverContext.DevRefusingGrant)
+            {
+                return true;
+            }
+
+            __result = false;
+
+            return false;
+        }
+    }
+#endif
 }

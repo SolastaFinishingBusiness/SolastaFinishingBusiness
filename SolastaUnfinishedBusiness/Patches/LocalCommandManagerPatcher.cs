@@ -1,4 +1,7 @@
-﻿using System.Diagnostics.CodeAnalysis;
+﻿using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
+using System.Linq;
+using System.Reflection.Emit;
 using HarmonyLib;
 using JetBrains.Annotations;
 using SolastaUnfinishedBusiness.Api.GameExtensions;
@@ -136,6 +139,53 @@ public static class LocalCommandManagerPatcher
         public static void Postfix()
         {
             SpellPointsRestChoiceContext.OnRestCompleted();
+        }
+    }
+
+    //PATCH: a hand-over to a hero who can't carry the item no longer leaves the item in no inventory. The grant's result,
+    // which the game discards, is passed to ItemHandOverContext.AfterGrant on every computer.
+    [HarmonyPatch(typeof(LocalCommandManager), nameof(LocalCommandManager.GrantItem))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class GrantItem_Patch
+    {
+#if FB_DEVELOPMENT
+        [UsedImplicitly]
+        public static void Prefix(RulesetItem item)
+        {
+            ItemHandOverContext.DevBeforeGrant(item);
+        }
+#endif
+
+        [UsedImplicitly]
+        internal static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+        {
+            var grant = AccessTools.Method(typeof(RulesetCharacter), nameof(RulesetCharacter.GrantItem),
+                [typeof(RulesetItem), typeof(bool), typeof(bool), typeof(bool), typeof(bool), typeof(bool)]);
+            var afterGrant = AccessTools.Method(typeof(ItemHandOverContext), nameof(ItemHandOverContext.AfterGrant));
+            var code = instructions.ToList();
+            var at = Enumerable.Range(0, code.Count - 1)
+                .Where(i => code[i].Calls(grant) && code[i + 1].opcode == OpCodes.Pop)
+                .ToList();
+
+            // GrantItem has exactly one grant whose result is popped; with any other number (a game update changed it)
+            // the method is left as it is and the failure is logged
+            if (at.Count != 1)
+            {
+                Main.Error($"Failed to apply transpiler patch [LocalCommandManager.GrantItem]: {at.Count} grants");
+
+                return code;
+            }
+
+            // the grant's bool stays on the stack and becomes AfterGrant's first argument, followed by the hero and item
+            var pop = code[at[0] + 1];
+
+            pop.opcode = OpCodes.Ldarg_1;
+            pop.operand = null;
+            code.InsertRange(at[0] + 2,
+                [new CodeInstruction(OpCodes.Ldarg_2), new CodeInstruction(OpCodes.Call, afterGrant)]);
+
+            return code;
         }
     }
 }

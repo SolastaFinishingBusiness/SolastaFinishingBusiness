@@ -158,4 +158,25 @@ public static class ItemMenuModalPatcher
                     new CodeInstruction(OpCodes.Call, newActionStatus));
         }
     }
+
+    //PATCH: an item given through its menu goes back to the hero it was taken from when the receiver can't carry it
+    // (ItemHandOverContext): the hero carries it as their drag marker while it is out of its slot
+    [HarmonyPatch(typeof(ItemMenuModal), nameof(ItemMenuModal.HeroSelected))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class HeroSelected_Patch
+    {
+        [UsedImplicitly]
+        public static void Prefix(out (RulesetCharacterHero source, RulesetItem item)? __state)
+        {
+            __state = ItemHandOverContext.MenuHandOverItem();
+            ItemHandOverContext.SignalMenuHandOver(__state, true);
+        }
+
+        [UsedImplicitly]
+        public static void Postfix((RulesetCharacterHero source, RulesetItem item)? __state)
+        {
+            ItemHandOverContext.SignalMenuHandOver(__state, false);
+        }
+    }
 }
