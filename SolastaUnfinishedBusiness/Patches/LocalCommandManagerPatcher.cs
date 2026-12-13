@@ -155,6 +155,13 @@ public static class LocalCommandManagerPatcher
         {
             ItemHandOverContext.DevBeforeGrant(item);
         }
+
+        // the forced refusal ends with this grant however it ends (an exception, or a transpiler that didn't apply)
+        [UsedImplicitly]
+        public static void Finalizer()
+        {
+            ItemHandOverContext.DevEndGrant();
+        }
 #endif
 
         [UsedImplicitly]

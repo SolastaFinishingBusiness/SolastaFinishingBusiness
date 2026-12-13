@@ -21,13 +21,18 @@ internal static class ItemHandOverContext
 #if FB_DEVELOPMENT
     // Development builds only, set from the mod menu's Logging tab and never saved: the next hand-over is refused as if
     // the receiver couldn't carry the item. In single player a portrait drop is refused at the drop (AllowPortraitDrop);
-    // otherwise the grant itself fails (RulesetCharacter.CanCarryItem answers false while it runs), which tests
-    // AfterGrant. It switches itself off once used. Only this computer refuses, so it desyncs a game with other players.
+    // otherwise the grant itself fails (RulesetCharacterHero.CanCarryItem answers false for that item while the grant
+    // runs), which tests AfterGrant. It switches itself off once used. Only this computer refuses, so it desyncs a game
+    // with other players.
     internal static bool DevRefuseNextHandOver;
 
-    [ThreadStatic] private static bool _devRefusingGrant;
+    // the item whose grant is being refused; set only between DevBeforeGrant and DevEndGrant (the grant's finalizer)
+    [ThreadStatic] private static RulesetItem _devRefusedItem;
 
-    internal static bool DevRefusingGrant => _devRefusingGrant;
+    internal static bool IsDevRefusedItem(RulesetItem item)
+    {
+        return item != null && item == _devRefusedItem;
+    }
 
     // runs before LocalCommandManager.GrantItem's grant: a hand-over is a grant of an item some party hero carries as
     // their drag marker
@@ -39,7 +44,12 @@ internal static class ItemHandOverContext
         }
 
         DevRefuseNextHandOver = false;
-        _devRefusingGrant = true;
+        _devRefusedItem = item;
+    }
+
+    internal static void DevEndGrant()
+    {
+        _devRefusedItem = null;
     }
 #endif
 
@@ -47,7 +57,7 @@ internal static class ItemHandOverContext
     ///     Runs after the grant inside LocalCommandManager.GrantItem, on every computer, with its result.
     ///     When a party hero's drag marker is this item:
     ///     - a failed grant that left the item in no party inventory gives it back to that hero the way the game's own
-    ///       recovery does (weight ignored, silent, no autostack, so the item object itself is stored);
+    ///       recovery does (weight ignored, silent, no autostack; ammunition can still merge into a quiver stack);
     ///     - the marker is then cleared. A grant that merges the item into an existing stack unregisters it, so the
     ///       command that ends the drag can't find the item and would leave the marker set; the game saves the marker
     ///       and, on load or when that player leaves, would give the merged item back a second time.
@@ -58,7 +68,8 @@ internal static class ItemHandOverContext
     internal static void AfterGrant(bool granted, RulesetCharacterHero receiver, RulesetItem item)
     {
 #if FB_DEVELOPMENT
-        _devRefusingGrant = false;
+        // the give-back below must not be refused too
+        DevEndGrant();
 #endif
         var party = Gui.GameCampaign ? Gui.GameCampaign.Party : null;
         var source = FindDragSource(party, item);
@@ -166,9 +177,46 @@ internal static class ItemHandOverContext
             return true;
         }
 
+        // CancelDrag can give the item back with a grant (CancelDrag_Patch keeps that grant from losing it)
         panel.CancelDrag();
         Gui.GuiService.ShowAlert("Failure/&FailureFlagTransferCannotCarry", "EA7171", 2.5f, false, false);
 
         return false;
+    }
+
+    /// <summary>
+    ///     Single player only: marks the dragging hero as carrying the dragged item while InventoryPanel.CancelDrag runs.
+    ///     CancelDrag gives the item back with a grant to that hero when its original slot is being destroyed (a bag
+    ///     being trimmed, for example), and that grant fails when the hero can't carry it. With the marker set, AfterGrant
+    ///     gives it back ignoring weight and clears the marker. In multiplayer the drag already set the marker on every
+    ///     computer (SignalItemDragState at the drag's start). In single player the grant runs at once, inside CancelDrag,
+    ///     so the marker never outlives the call: EndCancelDrag clears it when no grant did.
+    /// </summary>
+    internal static (RulesetCharacterHero, RulesetItem)? BeginCancelDrag(InventoryPanel panel)
+    {
+        if (Global.IsMultiplayer || !panel || !panel.DragInProgress)
+        {
+            return null;
+        }
+
+        var item = panel.DraggedItem;
+        var holder = panel.GuiCharacter?.RulesetCharacterHero;
+
+        if (item == null || holder == null || holder.DraggedItem != null)
+        {
+            return null;
+        }
+
+        holder.DraggedItem = item;
+
+        return (holder, item);
+    }
+
+    internal static void EndCancelDrag((RulesetCharacterHero, RulesetItem)? marked)
+    {
+        if (marked is var (holder, item) && holder.DraggedItem == item)
+        {
+            holder.DraggedItem = null;
+        }
     }
 }

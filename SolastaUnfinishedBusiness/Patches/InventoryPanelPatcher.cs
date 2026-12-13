@@ -151,4 +151,25 @@ public static class InventoryPanelPatcher
             return false;
         }
     }
+
+    //PATCH: single player: a cancelled drag that the game gives back with a grant (its original slot is being
+    // destroyed) has the dragging hero marked as carrying the item while it runs, so a refused grant gives it back
+    // (ItemHandOverContext.BeginCancelDrag)
+    [HarmonyPatch(typeof(InventoryPanel), nameof(InventoryPanel.CancelDrag))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class CancelDrag_Patch
+    {
+        [UsedImplicitly]
+        public static void Prefix(InventoryPanel __instance, out (RulesetCharacterHero, RulesetItem)? __state)
+        {
+            __state = ItemHandOverContext.BeginCancelDrag(__instance);
+        }
+
+        [UsedImplicitly]
+        public static void Finalizer((RulesetCharacterHero, RulesetItem)? __state)
+        {
+            ItemHandOverContext.EndCancelDrag(__state);
+        }
+    }
 }
