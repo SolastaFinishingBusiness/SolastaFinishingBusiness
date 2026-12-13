@@ -183,6 +183,7 @@ ModUi/&DeferFallDuringEldritchBlastMoves=Deixar uma criatura cair apenas depois 
 ModUi/&DisableAutoEquip=Desabilitar equipamento automático de itens no inventário
 ModUi/&DisableCastSpellPreRequisitesOnModFeats=Desabilitar pré-requisitos de conjuração de magias em <color=#D89555>talentos</color> do mod <b><i><color=#C04040E0>[Requer reinicialização]</color></i></b>
 ModUi/&DisableClassPrerequisitesOnModFeats=Desabilitar pré-requisitos de nível em <color=#D89555>talentos</color>
+ModUi/&CastingPanelSlotsRowAtBottom=Mostrar a linha de espaços de magia compartilhados e pontos de magia na parte inferior do painel de conjuração <i><color=#F0DAA0>[desligado: no topo]</color></i>
 ModUi/&DisableMultilineSpellOffering=Desabilitar oferta de magia multi-linha na barra de ação <i><color=#F0DAA0>[principalmente para usuários de controle que usam heróis não multicaster]</color></i>
 ModUi/&DisableRacePrerequisitesOnModFeats=Desabilitar pré-requisitos de corrida em <color=#D89555>talentos</color>
 ModUi/&DisableSenseDarkVisionFromAllRaces=Desabilitar <color=#D89555>Sense Dark Vision</color> de todas as raças jogáveis <b><i><color=#C04040E0>[Requer reinicialização]</color></i></b>

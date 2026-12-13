@@ -183,6 +183,7 @@ ModUi/&DeferFallDuringEldritchBlastMoves=Far cadere una creatura solo dopo che t
 ModUi/&DisableAutoEquip=Disabilita l'equipaggiamento automatico degli oggetti nell'inventario
 ModUi/&DisableCastSpellPreRequisitesOnModFeats=Disabilita i prerequisiti per lanciare incantesimi sui mod <color=#D89555>talenti</color> <b><i><color=#C04040E0>[Richiede riavvio]</color></i></b>
 ModUi/&DisableClassPrerequisitesOnModFeats=Disattiva i prerequisiti di livello per <color=#D89555>imprese</color>
+ModUi/&CastingPanelSlotsRowAtBottom=Mostra la riga degli slot incantesimo condivisi e dei punti incantesimo in fondo al pannello di lancio degli incantesimi <i><color=#F0DAA0>[disattivato: in alto]</color></i>
 ModUi/&DisableMultilineSpellOffering=Disabilita l'offerta di incantesimi multi-linea sulla barra delle azioni <i><color=#F0DAA0>[principalmente per gli utenti controller che usano eroi non multicaster]</color></i>
 ModUi/&DisableRacePrerequisitesOnModFeats=Disattiva i prerequisiti di razza per le <color=#D89555>imprese</color>
 ModUi/&DisableSenseDarkVisionFromAllRaces=Disattiva <color=#D89555>Visione oscura</color> da tutte le razze giocabili <b><i><color=#C04040E0>[Richiede riavvio]</color></i></b>

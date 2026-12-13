@@ -106,7 +106,7 @@ public static class SlotStatusTablePatcher
                 return;
             }
 
-            //PATCH: the shared slots show once, in the strip above the spells (MULTICLASS)
+            //PATCH: the shared slots show once, in the shared slots strip (MULTICLASS)
             if (SharedSlotsStrip.ShowsStrip(hero))
             {
                 PaintWithStrip(__instance, hero, spellRepertoire, spellLevel);

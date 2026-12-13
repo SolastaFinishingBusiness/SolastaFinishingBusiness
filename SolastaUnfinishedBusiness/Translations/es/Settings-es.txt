@@ -183,6 +183,7 @@ ModUi/&DeferFallDuringEldritchBlastMoves=Dejar caer a una criatura solo después
 ModUi/&DisableAutoEquip=Deshabilitar el equipamiento automático de artículos en el inventario
 ModUi/&DisableCastSpellPreRequisitesOnModFeats=Deshabilitar los requisitos previos para lanzar hechizos en el mod <color=#D89555>dotes</color> <b><i><color=#C04040E0>[Requiere reinicio]</color></i></b>
 ModUi/&DisableClassPrerequisitesOnModFeats=Deshabilitar los requisitos previos de nivel en <color=#D89555>dotes</color>
+ModUi/&CastingPanelSlotsRowAtBottom=Mostrar la fila de espacios de conjuro compartidos y puntos de conjuro en la parte inferior del panel de lanzamiento de conjuros <i><color=#F0DAA0>[desactivado: en la parte superior]</color></i>
 ModUi/&DisableMultilineSpellOffering=Desactivar la oferta de hechizos multilínea en la barra de acción <i><color=#F0DAA0>[principalmente para usuarios de controlador que usan héroes que no son multicaster]</color></i>
 ModUi/&DisableRacePrerequisitesOnModFeats=Deshabilitar los requisitos previos de raza en <color=#D89555>dotes</color>
 ModUi/&DisableSenseDarkVisionFromAllRaces=Desactivar <color=#D89555>Sentir visión en la oscuridad</color> en todas las razas jugables <b><i><color=#C04040E0>[Requiere reinicio]</color></i></b>

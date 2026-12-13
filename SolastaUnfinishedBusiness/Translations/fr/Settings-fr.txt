@@ -183,6 +183,7 @@ ModUi/&DeferFallDuringEldritchBlastMoves=Ne laisser tomber une créature qu'une 
 ModUi/&DisableAutoEquip=Désactiver l'équipement automatique des objets dans l'inventaire
 ModUi/&DisableCastSpellPreRequisitesOnModFeats=Désactiver les prérequis de lancement de sorts sur le mod <color=#D89555>feats</color> <b><i><color=#C04040E0>[Nécessite un redémarrage]</color></i></b>
 ModUi/&DisableClassPrerequisitesOnModFeats=Désactiver les prérequis de niveau sur les <color=#D89555>exploits</color>
+ModUi/&CastingPanelSlotsRowAtBottom=Afficher la ligne des emplacements de sorts partagés et des points de sort en bas du panneau de lancement de sorts <i><color=#F0DAA0>[désactivé : en haut]</color></i>
 ModUi/&DisableMultilineSpellOffering=Désactiver l'offre de sorts multilignes sur la barre d'action <i><color=#F0DAA0>[principalement pour les utilisateurs de contrôleur utilisant des héros non multicasters]</color></i>
 ModUi/&DisableRacePrerequisitesOnModFeats=Désactiver les prérequis de course sur les <color=#D89555>exploits</color>
 ModUi/&DisableSenseDarkVisionFromAllRaces=Désactiver <color=#D89555>Sens de la vision dans le noir</color> de toutes les races jouables <b><i><color=#C04040E0>[Nécessite un redémarrage]</color></i></b>

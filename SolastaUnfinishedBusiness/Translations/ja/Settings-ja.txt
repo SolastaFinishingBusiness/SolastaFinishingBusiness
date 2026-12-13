@@ -183,6 +183,7 @@ ModUi/&DeferFallDuringEldritchBlastMoves=1つのアクションによる強制�
 ModUi/&DisableAutoEquip=インベントリ内のアイテムの自動装備を無効にする
 ModUi/&DisableCastSpellPreRequisitesOnModFeats=モッド <color=#D89555>feats</color> の呪文詠唱の前提条件を無効にします <b><i><color=#C04040E0>[再起動が必要]</color></i></b>
 ModUi/&DisableClassPrerequisitesOnModFeats=<color=#D89555>特技</color>のレベル前提条件を無効にする
+ModUi/&CastingPanelSlotsRowAtBottom=共有呪文スロットと呪文ポイントの行を呪文詠唱パネルの下部に表示する <i><color=#F0DAA0>[オフ: 上部]</color></i>
 ModUi/&DisableMultilineSpellOffering=アクションバーでの複数行の呪文の提供を無効にする <i><color=#F0DAA0>[主に非マルチキャスターヒーローを使用するコントローラーユーザー向け]</color></i>
 ModUi/&DisableRacePrerequisitesOnModFeats=<color=#D89555>特技</color>の種族の前提条件を無効にする
 ModUi/&DisableSenseDarkVisionFromAllRaces=プレイ可能なすべての種族の <color=#D89555>暗視感知</color> を無効にします <b><i><color=#C04040E0>[再起動が必要]</color></i></b>

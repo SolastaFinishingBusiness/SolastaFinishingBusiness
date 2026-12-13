@@ -183,6 +183,7 @@ ModUi/&DeferFallDuringEldritchBlastMoves=한 번의 행동으로 인한 모든 �
 ModUi/&DisableAutoEquip=인벤토리에 있는 아이템의 자동 장착을 비활성화합니다.
 ModUi/&DisableCastSpellPreRequisitesOnModFeats=<color=#D89555>특기</color> 모드에서 주문 시전 전제 조건 비활성화 <b><i><color=#C04040E0>[재시작 필요]</color></i></b>
 ModUi/&DisableClassPrerequisitesOnModFeats=<color=#D89555>특기</color>에 레벨 전제 조건 비활성화
+ModUi/&CastingPanelSlotsRowAtBottom=공유 주문 슬롯과 주문 포인트 줄을 주문 시전 패널 아래쪽에 표시 <i><color=#F0DAA0>[끄면: 위쪽]</color></i>
 ModUi/&DisableMultilineSpellOffering=액션 바에서 다중 줄 주문 제공 비활성화 <i><color=#F0DAA0>[주로 멀티캐스터 영웅을 사용하지 않는 컨트롤러 사용자를 위해]</color></i>
 ModUi/&DisableRacePrerequisitesOnModFeats=<color=#D89555>특기</color>에 대한 종족 전제 조건 비활성화
 ModUi/&DisableSenseDarkVisionFromAllRaces=모든 플레이 가능 종족의 <color=#D89555>어둠의 시야 감지</color>를 비활성화합니다. <b><i><color=#C04040E0>[재시작 필요]</color></i></b>

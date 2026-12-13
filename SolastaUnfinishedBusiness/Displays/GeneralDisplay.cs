@@ -245,6 +245,13 @@ internal static class ToolsDisplay
             Main.Settings.DisableMultilineSpellOffering = toggle;
         }
 
+        // read when the casting panel is bound, so a change shows the next time the panel opens
+        toggle = Main.Settings.CastingPanelSlotsRowAtBottom;
+        if (UI.Toggle(Gui.Localize("ModUi/&CastingPanelSlotsRowAtBottom"), ref toggle, UI.AutoWidth()))
+        {
+            Main.Settings.CastingPanelSlotsRowAtBottom = toggle;
+        }
+
         toggle = Main.Settings.DisableUnofficialTranslations;
         if (UI.Toggle(Gui.Localize("ModUi/&DisableUnofficialTranslations"), ref toggle, UI.AutoWidth()))
         {
