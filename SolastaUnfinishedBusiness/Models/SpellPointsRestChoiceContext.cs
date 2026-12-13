@@ -510,9 +510,10 @@ internal static class SpellPointsRestChoiceContext
     }
 
     // Replaces RestModal.OnRestCompletedAndWaitOver's request for the long rest autosave. The game sends the rest's
-    // completion just before asking, but as an ordered command that runs at a later tick (on the host and, in
-    // multiplayer, on each other computer when it arrives); until it has run here the request is kept and made once the
-    // choices are applied.
+    // completion just before asking. In single player that completion has already run (LocalCommandManager handles it
+    // at once), so the request goes straight through; in multiplayer it is an ordered command that runs at a later
+    // tick (on the host and on each other computer when it arrives), and until it has run here the request is kept
+    // and made once the choices are applied.
     internal static void RequestLongRestSave(IGameSerializationService service)
     {
         if (_restOpen)
