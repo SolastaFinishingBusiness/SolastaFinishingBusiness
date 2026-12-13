@@ -70,8 +70,8 @@ internal static class SharedSlotsStrip
         // ReSharper disable once Unity.UnknownResource
         : _linePrefab = Resources.Load<GameObject>(LinePrefabPath).GetComponent<SpellRepertoireLine>();
 
-    // The text of a spell level's footer on the casting panel ("CANTRIP", "I", "II" …): the level label of the
-    // SpellsByLevelBox prefab the casting panel's lines are built from. The points box's caption copies its look.
+    // The text of the cantrip footer on the casting panel ("CANTRIP"), from the SpellsByLevelBox prefab the casting
+    // panel's lines are built from. The points box's caption copies its look.
     [CanBeNull]
     private static TextMeshProUGUI LevelLabelText
     {
@@ -87,12 +87,22 @@ internal static class SharedSlotsStrip
                 ? LinePrefab.spellsByLevelPrefab.GetComponent<SpellsByLevelBox>()
                 : null;
 
-            if (!levelBox || !levelBox.slotStatusTable || !levelBox.slotStatusTable.levelLabel)
+            if (!levelBox || !levelBox.slotStatusTable)
             {
                 return null;
             }
 
-            _levelLabelText = levelBox.slotStatusTable.levelLabel.GetComponent<TextMeshProUGUI>();
+            // SlotStatusTable.Bind writes the cantrip footer into cantripLabel when the prefab assigns one, and into
+            // levelLabel otherwise
+            var table = levelBox.slotStatusTable;
+            var footer = table.cantripLabel ? table.cantripLabel : table.levelLabel;
+
+            if (!footer)
+            {
+                return null;
+            }
+
+            _levelLabelText = footer.GetComponent<TextMeshProUGUI>();
 
             return _levelLabelText;
         }
