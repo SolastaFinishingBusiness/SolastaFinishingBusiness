@@ -414,8 +414,8 @@ internal static class SpellPointsRestChoiceContext
     }
 
     // LocalCommandManager.SignalRestCompleted: the rest is over on every computer at the same tick. The choices
-    // received for it are applied in the order they arrived, to heroes still in the party whose classes still give
-    // spell points; then a long rest autosave held back meanwhile is asked for.
+    // received for it are applied (each hero's last one) to the heroes still in the party, whatever their classes
+    // give; then a long rest autosave held back meanwhile is asked for.
     internal static void OnRestCompleted()
     {
         if (!_restOpen)
@@ -425,9 +425,53 @@ internal static class SpellPointsRestChoiceContext
 
         _restOpen = false;
 
+        // An exception while applying the choices is logged here and not passed on. In single player the game calls
+        // SignalRestCompleted directly from RestModal.OnRestCompletedAndWaitOver, so an exception passed on would cut
+        // that method short: the rest screen stays open, RefreshAllHeroes doesn't run and the game's own long rest
+        // autosave request (user campaigns only) is never made. The choices after the failed one are not applied, and
+        // the failed one may be partly applied (SetChoice changes the hero step by step), so the log says so. The
+        // lists are cleared and a held autosave (multiplayer, where the completion runs as an ordered command after
+        // the request) is asked for in any case.
+        try
+        {
+            ApplyReceivedChoices();
+        }
+        catch (Exception e)
+        {
+            Main.Error("[SpellPoints] applying the casting system choices failed; the choices after it were not " +
+                       $"applied, and the hero it failed on may be partly changed: {e}");
+        }
+        finally
+        {
+            Received.Clear();
+            Sent.Clear();
+            Uncertain.Clear();
+
+            if (_saveHeld)
+            {
+                _saveHeld = false;
+                // the game may still decline it (while loading, within its cooldown, or with another autosave pending)
+                ServiceRepository.GetService<IGameSerializationService>()
+                    ?.CreateLongRestFinishedSaveGameWhenPossible();
+            }
+        }
+    }
+
+#if FB_DEVELOPMENT
+    // Development tool, single player only: right after the next casting system choice has been applied at a rest's
+    // completion, an exception is thrown, to check that the rest still finishes normally (OnRestCompleted). It is
+    // ignored in an online room, where only this computer would throw, and cleared by Reset.
+    internal static bool DevFailNextChoice { get; set; }
+#endif
+
+    private static void ApplyReceivedChoices()
+    {
         var heroes = new List<RulesetCharacterHero>();
 
         ServiceRepository.GetService<IGameService>()?.EnumerateHeroes(heroes, true);
+        // the game's list holds a null for a party member that is neither a hero nor a hero's form
+        // (GameLocationCharacterManager.PartyRulesetCharacterHeroes adds the failed cast as it is)
+        heroes.RemoveAll(x => x == null);
 
         // Only each hero's last received choice applies, once: applying earlier ones in turn could turn its bonus slots
         // into points and then drop them with the pool. The choice itself is stored whatever the hero's classes give,
@@ -452,25 +496,24 @@ internal static class SpellPointsRestChoiceContext
             }
 
             SpellPointsContext.SetChoice(hero, last[guid]);
+
+#if FB_DEVELOPMENT
+            if (DevFailNextChoice && !(Photon.Pun.PhotonNetwork.InRoom && !Photon.Pun.PhotonNetwork.OfflineMode))
+            {
+                DevFailNextChoice = false;
+
+                throw new InvalidOperationException(
+                    $"development test: failure after applying the casting system choice for {hero.Name}");
+            }
+#endif
         }
-
-        Received.Clear();
-        Sent.Clear();
-        Uncertain.Clear();
-
-        if (!_saveHeld)
-        {
-            return;
-        }
-
-        _saveHeld = false;
-        ServiceRepository.GetService<IGameSerializationService>()?.CreateLongRestFinishedSaveGameWhenPossible();
     }
 
     // Replaces RestModal.OnRestCompletedAndWaitOver's request for the long rest autosave. The game sends the rest's
-    // completion just before asking, but as an ordered command that runs at a later tick (on the host and, in
-    // multiplayer, on each other computer when it arrives); until it has run here the request is kept and made once the
-    // choices are applied.
+    // completion just before asking. In single player that completion has already run (LocalCommandManager handles it
+    // at once), so the request goes straight through; in multiplayer it is an ordered command that runs at a later
+    // tick (on the host and on each other computer when it arrives), and until it has run here the request is kept
+    // and made once the choices are applied.
     internal static void RequestLongRestSave(IGameSerializationService service)
     {
         if (_restOpen)
@@ -494,6 +537,9 @@ internal static class SpellPointsRestChoiceContext
         Drafts.Clear();
         Sent.Clear();
         Uncertain.Clear();
+#if FB_DEVELOPMENT
+        DevFailNextChoice = false;
+#endif
     }
 
     #endregion

@@ -1,0 +1,3 @@
+- Fixed switching the 2024 Divine Smite setting while a party member was in Wild Shape: it stopped with an error, and the Paladins after that member in the party order kept their old smite.
+- If applying the casting system choices (spell points or slots) fails when a rest completes, the error is logged and the rest still finishes: the rest screen closes on the first click and the game still requests its usual long rest autosave. The choices after the failed one aren't applied.
+- Not tested with two players on two computers, or with a party member that the game lists as no hero at all.
