@@ -1,0 +1,2 @@
+- The shared spell slots strip and the spell points box now sit at the bottom of the spell casting panel, under the spells, instead of at its top. The character sheet keeps them above the spells.
+- Not tested in game yet.

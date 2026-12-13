@@ -13,7 +13,8 @@ using static SolastaUnfinishedBusiness.Api.DatabaseHelper.CharacterClassDefiniti
 namespace SolastaUnfinishedBusiness.CustomUI;
 
 /// <summary>
-///     The row drawn above a hero's spells on the casting panel and on the character sheet's spell tabs:
+///     The row drawn with a hero's spells, below them on the casting panel and above them on the character sheet's
+///     spell tabs:
 ///     - in slot mode, for a hero whose slots are shared by two or more spell lists other than the Warlock's, a strip
 ///       with one cell per slot level holding that level's shared slots, so the shared slots show once instead of in
 ///       every list's level boxes (the level boxes then leave them out, SlotStatusTablePatcher);
@@ -232,8 +233,11 @@ internal static class SharedSlotsStrip
 
     #region Casting panel
 
-    // Puts the strip or bar above the casting panel's rows, as the first child of the row holder, and returns it, or
-    // null when the hero gets neither. "resized" is called whenever the row is drawn again, as its width may change.
+    // Puts the strip or bar below the casting panel's rows, as the last child of the row holder, and returns it, or
+    // null when the hero gets neither. The holder's vertical layout stacks its children from the top, and the rows'
+    // tables are all in it already (SpellSelectionPanelRowsBind binds the strip after its last row pass), so the
+    // last child stands under the lowest row. "resized" is called whenever the row is drawn again, as its width may
+    // change.
     [CanBeNull]
     internal static RectTransform BindCastingPanel(
         SpellSelectionPanel panel, RectTransform holder, float maxWidth, Action resized)
@@ -248,7 +252,7 @@ internal static class SharedSlotsStrip
             return null;
         }
 
-        row.SetAsFirstSibling();
+        row.SetAsLastSibling();
         _castingPanelRow = row.gameObject;
 
         return row;
