@@ -1012,6 +1012,9 @@ internal static partial class MultiplayerSessionContext
         // Spark) follow the 2024 options of the settings now in use
         Tabletop2024Context.SwitchPaladinChannelDivinity();
         Tabletop2024Context.SwitchClericChannelDivinity();
+        // the 2024 Divine Smite option: the Paladin's level 2 unlock, the Paladin spell list's Divine Smite, the 2014
+        // smite's visibility, and each party Paladin's smite features and prepared spells (issue #190)
+        Tabletop2024Context.SwitchPaladinDivineSmite();
         // Redraws the selected hero's panel: its portrait counters (Channel Divinity among them) are worked out
         // from the settings, which have just changed without the game knowing
         CampaignsContext.GameHud.RefreshCharacterControlPanel();
