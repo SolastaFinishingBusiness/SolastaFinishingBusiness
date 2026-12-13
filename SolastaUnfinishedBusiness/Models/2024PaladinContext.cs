@@ -260,14 +260,43 @@ public static partial class Tabletop2024Context
     internal static void UpdatePaladinSmite(RulesetCharacterHero hero)
     {
         var tag = AttributeDefinitions.GetClassTag(Paladin, 2);
-        if (!hero.ActiveFeatures.TryGetValue(tag, out var features)) { return; }
+        if (!hero.ActiveFeatures.TryGetValue(tag, out var features))
+        {
+            // Below Paladin level 2 the hero has none of the smite features, but with Paladins casting from level 1
+            // it can have prepared Divine Smite by hand from the Paladin spell list. With the setting off the spell is
+            // no longer in that list, so it is taken out of the Paladin's prepared spells here. Only the Paladin's
+            // own list is touched, so other heroes' and other classes' prepared spells stay as they are on every
+            // load.
+            if (!Main.Settings.EnablePaladinSmite2024)
+            {
+                foreach (var repertoire in hero.SpellRepertoires.Where(x => x.SpellCastingClass == Paladin))
+                {
+                    repertoire.PreparedSpells.Remove(DivineSmiteSpell);
+                }
+            }
+
+            return;
+        }
 
         if (Main.Settings.EnablePaladinSmite2024)
         {
-            features.TryAddRange(DivineSmite2024FeatureSet.FeatureSet);
+            // The feature set is what a Paladin reaching level 2 with the setting on gets (DivineSmite2024Unlock),
+            // and it is the entry the hero's Features list shows ("Paladin's Smite"); its member, the hidden
+            // auto-prepared spell feature, is granted through it, as the game's feature lookup
+            // (RulesetCharacterHero.EnumerateFeaturesToBrowse) looks inside feature sets and lists a feature once.
+            // So a hero who got here with the setting off, or had it switched off, gets the set back, not only the
+            // member. Members added on their own by older builds stay; they grant the same spell.
+            features.TryAdd(DivineSmite2024FeatureSet);
         }
         else
         {
+            // The level 2 feature list can hold the 2024 smite in two forms, and either one alone keeps granting the
+            // auto-prepared Divine Smite (the loop below would then prepare it again), so both are removed:
+            // - the feature set itself ("Paladin's Smite"), which a hero who reached level 2 with the setting on got
+            //   from the level-up; the feature lookup reads its members through it;
+            features.Remove(DivineSmite2024FeatureSet);
+            // - the set's members as entries of their own, outside the set, which older builds added one by one
+            //   when the setting was on, so heroes from older saves can carry them.
             features.RemoveAll(DivineSmite2024FeatureSet.FeatureSet);
         }
 
