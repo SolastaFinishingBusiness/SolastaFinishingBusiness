@@ -1,2 +1,2 @@
 - Fixed summoned spectral weapons such as Spiritual Weapon doing nothing in multiplayer when ordered to attack or move, with the battle controls disappearing after Cancel. Single player wasn't affected.
-- Not tested in game on two computers; tested in a one-computer online room (development builds).
+- Not tested in game yet.

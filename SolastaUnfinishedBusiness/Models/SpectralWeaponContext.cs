@@ -194,8 +194,7 @@ internal static class SpectralWeaponContext
     // UpdateImpl advances actionQueue[0] for this actor. Walks additionally have an explicit
     // scope for nested enumerators. Only the executing action for this weapon overrides the room rule. An idle weapon
     // has a null chain slot (TryGetRunningActionChain), so it falls back to the room rule: the destination preview and
-    // the placement mask ask for the rule while the weapon is idle, every frame while hovering, and in an online room
-    // reading that null slot's queue threw and broke the order.
+    // the placement mask ask for the rule while the weapon is idle, every frame while hovering.
     private static bool RuleFor(GameLocationCharacter actor)
     {
         if (!MultiplayerSessionContext.UseRoomSpectralMovementRule || actor == null)
