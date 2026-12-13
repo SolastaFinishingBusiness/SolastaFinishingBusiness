@@ -5,6 +5,7 @@ using TA;
 using UnityEngine;
 using static RuleDefinitions;
 using PathStep = GameLocationCharacterDefinitions.PathStep;
+using SolastaUnfinishedBusiness.Api.GameExtensions;
 
 namespace SolastaUnfinishedBusiness.Models;
 
@@ -191,7 +192,10 @@ internal static class SpectralWeaponContext
     }
 
     // UpdateImpl advances actionQueue[0] for this actor. Walks additionally have an explicit
-    // scope for nested enumerators. Only the executing action for this weapon overrides the room rule.
+    // scope for nested enumerators. Only the executing action for this weapon overrides the room rule. An idle weapon
+    // has a null chain slot (TryGetRunningActionChain), so it falls back to the room rule: the destination preview and
+    // the placement mask ask for the rule while the weapon is idle, every frame while hovering, and in an online room
+    // reading that null slot's queue threw and broke the order.
     private static bool RuleFor(GameLocationCharacter actor)
     {
         if (!MultiplayerSessionContext.UseRoomSpectralMovementRule || actor == null)
@@ -204,8 +208,8 @@ internal static class SpectralWeaponContext
             return walkRule;
         }
 
-        if (ServiceRepository.GetService<IGameLocationActionService>() is GameLocationActionManager manager &&
-            manager.actionChainByCharacter != null && manager.actionChainByCharacter.TryGetValue(actor, out var slot) &&
+        if ((ServiceRepository.GetService<IGameLocationActionService>() as GameLocationActionManager)
+            .TryGetRunningActionChain(actor, out var slot) &&
             slot.actionQueue is { Count: > 0 } queue && MoveChoices.TryRead(queue[0]?.action, out var actionRule))
         {
             return actionRule;

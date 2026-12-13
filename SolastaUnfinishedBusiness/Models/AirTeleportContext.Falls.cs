@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using SolastaUnfinishedBusiness.Api.GameExtensions;
 
 namespace SolastaUnfinishedBusiness.Models;
 
@@ -315,11 +316,7 @@ internal static partial class AirTeleportContext
     private static GameLocationActionManager.ActionChainSlot RunningChain(
         GameLocationActionManager manager, GameLocationCharacter character)
     {
-        return character != null &&
-               manager.actionChainByCharacter != null &&
-               manager.actionChainByCharacter.TryGetValue(character, out var slot)
-            ? slot
-            : null;
+        return manager.TryGetRunningActionChain(character, out var slot) ? slot : null;
     }
 
     private static bool IsInRunningChain(GameLocationActionManager manager, CharacterAction action)

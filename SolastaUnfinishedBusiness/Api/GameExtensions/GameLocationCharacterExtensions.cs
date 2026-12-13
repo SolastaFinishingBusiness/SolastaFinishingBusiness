@@ -144,7 +144,7 @@ public static class GameLocationCharacterExtensions
             BoolParameter3 = false, BoolParameter5 = false
         };
 
-        actionManager!.actionChainByCharacter.TryGetValue(character, out var actionChainSlot);
+        actionManager.TryGetRunningActionChain(character, out var actionChainSlot);
 
         var collection = actionChainSlot?.actionQueue;
 
