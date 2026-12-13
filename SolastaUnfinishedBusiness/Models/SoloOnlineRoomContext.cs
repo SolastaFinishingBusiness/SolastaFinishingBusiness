@@ -1,5 +1,6 @@
 #if FB_DEVELOPMENT
 using System;
+using ExitGames.Client.Photon;
 using Photon.Pun;
 using Photon.Realtime;
 
@@ -24,7 +25,12 @@ namespace SolastaUnfinishedBusiness.Models;
 //   closed and capped at one player right before PhotonNetwork.CreateRoom. The game's own LeaveRoom / disconnect calls
 //   made while it connects (ConnectAndCreateRoom leaves any previous room first) don't cancel it.
 // - Active: the host joined that room, and its read-back options match. Only this state changes the game's behaviour.
-// Leaving or losing the Active room returns to Off; a refused or failed creation returns to Armed.
+// Leaving or losing the Active room returns to Off. A creation that ends without a room returns to Armed, so the next
+// request is a solo room again: ConnectAndCreateRoom finishing without reaching PhotonNetwork.CreateRoom (no master
+// connection, IL_00cd), Photon refusing the call, the server refusing the room, or a disconnect after the request was
+// sent. A new host-screen request while Creating replaces the earlier one (NetworkingManager.CreateRoom resets the
+// earlier coroutine before starting its own). The toggle can't change Creating or Active, so a request in flight always
+// keeps its private options.
 internal static class SoloOnlineRoomContext
 {
     internal enum State
@@ -37,19 +43,31 @@ internal static class SoloOnlineRoomContext
 
     // Photon room custom property the game stores the room name in (ConnectAndCreateRoom, IL_011e).
     private const string RoomNameProperty = "C0";
-    private const int MaxLogLines = 64;
+    private const int MaxLogLines = 128;
+
+    // PUN's event code for RPCs (PunEvent.RPC).
+    private const byte RpcEventCode = 200;
+
+    // First RPCs logged one by one, then one line every RpcLogInterval, to show that commands come back from the
+    // server and the command tick moves on.
+    private const int RpcLogFirst = 5;
+    private const int RpcLogInterval = 200;
 
     private static int _logLines;
+
+    // Whether the Creating request has reached PhotonNetwork.CreateRoom.
+    private static bool _photonRequested;
+
+    private static int _rpcCount;
+    private static bool _rpcCounterOn;
 
     internal static State Current { get; private set; } = State.Off;
 
     // The name of the room requested in Creating, and of the room joined in Active.
     internal static string RoomName { get; private set; }
 
-    // The toggle may only arm or disarm before a creation starts, or while a creation is stuck without a room (a
-    // creation that fails before reaching Photon, e.g. no master connection, returns silently and leaves Creating).
-    internal static bool CanToggle =>
-        Current is State.Off or State.Armed || (Current == State.Creating && !PhotonNetwork.InRoom);
+    // The toggle may only arm or disarm before a creation starts; every way a creation ends leads back to Armed or on.
+    internal static bool CanToggle => Current is State.Off or State.Armed;
 
     internal static void SetArmed(bool armed)
     {
@@ -75,10 +93,17 @@ internal static class SoloOnlineRoomContext
     // two stay equal. publicVisibility false makes the game store the room as private (C6 = 1).
     internal static void OnCreateRoomRequested(ref NetworkingDefinitions.RoomInfo roomInfo)
     {
-        if (Current != State.Armed)
+        if (Current != State.Armed && Current != State.Creating)
         {
             return;
         }
+
+        if (Current == State.Creating)
+        {
+            Log($"new room request replaces {RoomName}");
+        }
+
+        _photonRequested = false;
 
         RoomName = "FB-solo-" + Guid.NewGuid().ToString("N").Substring(0, 12);
         roomInfo.roomName = RoomName;
@@ -99,6 +124,7 @@ internal static class SoloOnlineRoomContext
         roomOptions.IsVisible = false;
         roomOptions.IsOpen = false;
         roomOptions.MaxPlayers = 1;
+        _photonRequested = true;
         Log($"room options set for {roomName}: hidden, closed, 1 player");
     }
 
@@ -111,6 +137,21 @@ internal static class SoloOnlineRoomContext
         }
 
         Log($"PhotonNetwork.CreateRoom refused {roomName}; back to armed");
+        Current = State.Armed;
+        RoomName = null;
+    }
+
+    // Postfix of the ConnectAndCreateRoom coroutine's MoveNext, when it has finished: a coroutine that ends without having
+    // called PhotonNetwork.CreateRoom for the request (it returns silently when the master connection failed) leaves no
+    // callback behind, so the request ends here.
+    internal static void OnCreateRoutineFinished()
+    {
+        if (Current != State.Creating || _photonRequested)
+        {
+            return;
+        }
+
+        Log($"room request {RoomName} ended before reaching Photon; back to armed");
         Current = State.Armed;
         RoomName = null;
     }
@@ -141,9 +182,12 @@ internal static class SoloOnlineRoomContext
 
         var room = PhotonNetwork.CurrentRoom;
 
+        // Another room joined while Creating means the request didn't produce its room.
         if (room == null || room.Name != RoomName)
         {
-            Log($"joined room {room?.Name ?? "none"}, not the requested {RoomName}; ignored");
+            Log($"joined room {room?.Name ?? "none"}, not the requested {RoomName}; back to armed");
+            Current = State.Armed;
+            RoomName = null;
 
             return false;
         }
@@ -165,6 +209,7 @@ internal static class SoloOnlineRoomContext
         if (matches)
         {
             Current = State.Active;
+            SetRpcCounter(true);
 
             return false;
         }
@@ -175,19 +220,83 @@ internal static class SoloOnlineRoomContext
         return true;
     }
 
-    // Prefix of NetworkingManager.OnLeftRoom and OnDisconnected: runs before their AssignCommandServicesIfNecessary,
-    // so leaving the solo room returns to the local command services. While Creating these are the game's own clean-up
-    // of an earlier connection and are ignored.
-    internal static void OnRoomLost(string reason)
+    // Prefix of NetworkingManager.OnLeftRoom: runs before its AssignCommandServicesIfNecessary, so leaving the solo
+    // room returns to the local command services. While Creating it is the game leaving an earlier room before it
+    // connects (ConnectAndCreateRoom IL_0079), and is ignored.
+    internal static void OnLeftRoom()
     {
-        if (Current != State.Active)
+        if (Current == State.Active)
+        {
+            EndActive("left room");
+        }
+    }
+
+    // Prefix of NetworkingManager.OnDisconnected, also before its AssignCommandServicesIfNecessary. While Creating, a
+    // disconnect before the request reached Photon is part of the game's connection steps (the coroutine's own end
+    // decides then, OnCreateRoutineFinished); after it, the request is lost.
+    internal static void OnDisconnected(DisconnectCause cause)
+    {
+        switch (Current)
+        {
+            case State.Active:
+                EndActive($"disconnected: {cause}");
+                break;
+            case State.Creating when _photonRequested:
+                Log($"disconnected ({cause}) while creating {RoomName}; back to armed");
+                Current = State.Armed;
+                RoomName = null;
+                break;
+        }
+    }
+
+    private static void EndActive(string reason)
+    {
+        Log($"left {RoomName} ({reason}) after {_rpcCount} RPCs; off");
+        SetRpcCounter(false);
+        Current = State.Off;
+        RoomName = null;
+    }
+
+    // Counts the RPC events Photon delivers while the solo room is Active. The game sends its commands to every player
+    // through the server (RpcTarget.AllViaServer), so each one comes back to the lone host; the log shows the sender and
+    // the command tick for the first few and then every RpcLogInterval.
+    private static void SetRpcCounter(bool on)
+    {
+        if (on == _rpcCounterOn)
         {
             return;
         }
 
-        Log($"left {RoomName} ({reason}); off");
-        Current = State.Off;
-        RoomName = null;
+        _rpcCounterOn = on;
+        _rpcCount = 0;
+
+        if (on)
+        {
+            PhotonNetwork.NetworkingClient.EventReceived += OnEvent;
+        }
+        else
+        {
+            PhotonNetwork.NetworkingClient.EventReceived -= OnEvent;
+        }
+    }
+
+    private static void OnEvent(EventData data)
+    {
+        if (data.Code != RpcEventCode)
+        {
+            return;
+        }
+
+        _rpcCount++;
+
+        if (_rpcCount > RpcLogFirst && _rpcCount % RpcLogInterval != 0)
+        {
+            return;
+        }
+
+        var manager = ServiceRepository.GetService<INetworkingService>() as NetworkingManager;
+
+        Log($"RPC #{_rpcCount} from actor {data.Sender}, command tick {manager?.CommandTick.ToString() ?? "-"}");
     }
 
     // True only while the solo room is Active and the game is in it, online, as master and alone with a network view.

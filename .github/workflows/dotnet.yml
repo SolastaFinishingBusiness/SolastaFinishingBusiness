@@ -87,6 +87,18 @@ jobs:
               exit 1
             fi
           done
+          # the development-only tools' terms (Translations/<lang>/Development-<lang>.txt) are packed into the
+          # embedded Translations.zip of development builds only; the DLL compresses them, so the zip is read instead
+          zip=SolastaUnfinishedBusiness/Resources/Translations.zip
+          if unzip -Z1 "$zip" | grep -q 'Development-'; then found=true; else found=false; fi
+          if [ "$GITHUB_REF_TYPE" = "tag" ] && [ "$found" = true ]; then
+            echo "::error::The release build's translations contain the development-only terms"
+            exit 1
+          fi
+          if [ "$GITHUB_REF_TYPE" != "tag" ] && [ "$found" = false ]; then
+            echo "::error::The test build's translations are missing the development-only terms"
+            exit 1
+          fi
       - name: Zip Files
         run: |
           cd SolastaFiles/Mods
@@ -156,6 +168,10 @@ jobs:
               exit 1
             fi
           done
+          if unzip -Z1 SolastaUnfinishedBusiness/Resources/Translations.zip | grep -q 'Development-'; then
+            echo "::error::A release build's translations would contain the development-only terms"
+            exit 1
+          fi
           built=$(jq -r .Version SolastaFiles/Mods/SolastaUnfinishedBusiness/Info.json)
           source=$(jq -r .Version SolastaUnfinishedBusiness/Info.json)
           if [ "$built" != "$source" ]; then

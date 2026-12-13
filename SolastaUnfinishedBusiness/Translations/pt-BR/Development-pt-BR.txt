@@ -1,0 +1,2 @@
+ModUi/&MultiplayerSoloOnlineRoom=Hospedar sozinho a próxima sala multijogador <i><color=#F0DAA0>(privada, fechada, conta como partida multijogador; teste de desenvolvimento)</color></i>
+ModUi/&MultiplayerSoloOnlineRoomStatus=Sala online solo: {0} ({1})

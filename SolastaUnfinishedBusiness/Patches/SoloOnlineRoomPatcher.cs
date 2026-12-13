@@ -1,5 +1,7 @@
 #if FB_DEVELOPMENT
 using System.Diagnostics.CodeAnalysis;
+using System.Linq;
+using System.Reflection;
 using HarmonyLib;
 using JetBrains.Annotations;
 using Photon.Pun;
@@ -43,6 +45,33 @@ public static class SoloOnlineRoomPatcher
         public static void Postfix(string roomName, bool __result)
         {
             SoloOnlineRoomContext.OnPhotonCreateRoomResult(roomName, __result);
+        }
+    }
+
+    // The end of the game's ConnectAndCreateRoom coroutine (MoveNext returning false). The compiler-generated type is
+    // found by name, as the game's assembly names it <ConnectAndCreateRoom>d__N.
+    [HarmonyPatch]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class ConnectAndCreateRoomMoveNext_Patch
+    {
+        [UsedImplicitly]
+        public static MethodBase TargetMethod()
+        {
+            var routine = typeof(NetworkingManager)
+                .GetNestedTypes(BindingFlags.NonPublic | BindingFlags.Public)
+                .First(x => x.Name.StartsWith("<ConnectAndCreateRoom>"));
+
+            return AccessTools.Method(routine, "MoveNext");
+        }
+
+        [UsedImplicitly]
+        public static void Postfix(bool __result)
+        {
+            if (!__result)
+            {
+                SoloOnlineRoomContext.OnCreateRoutineFinished();
+            }
         }
     }
 
@@ -92,7 +121,7 @@ public static class SoloOnlineRoomPatcher
         [UsedImplicitly]
         public static void Prefix()
         {
-            SoloOnlineRoomContext.OnRoomLost("left room");
+            SoloOnlineRoomContext.OnLeftRoom();
         }
     }
 
@@ -104,7 +133,7 @@ public static class SoloOnlineRoomPatcher
         [UsedImplicitly]
         public static void Prefix(DisconnectCause cause)
         {
-            SoloOnlineRoomContext.OnRoomLost($"disconnected: {cause}");
+            SoloOnlineRoomContext.OnDisconnected(cause);
         }
     }
 

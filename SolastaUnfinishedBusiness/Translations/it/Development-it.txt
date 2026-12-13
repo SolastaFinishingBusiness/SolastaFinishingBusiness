@@ -1,0 +1,2 @@
+ModUi/&MultiplayerSoloOnlineRoom=Ospita da solo la prossima stanza multigiocatore <i><color=#F0DAA0>(privata, chiusa, conta come partita multigiocatore; test di sviluppo)</color></i>
+ModUi/&MultiplayerSoloOnlineRoomStatus=Stanza online in solitario: {0} ({1})

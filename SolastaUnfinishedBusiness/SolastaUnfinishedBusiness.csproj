@@ -280,7 +280,18 @@
 
   <Target Name="ZipTranslations" BeforeTargets="PreBuildEvent" Condition="('$(Configuration)' == 'Release' Or '$(Configuration)' == 'Release Install' Or '$(Configuration)' == 'Release Workflow')">
 <!--    <Exec Command="call ApplyTranslations.bat" />-->
-    <ZipDirectory Overwrite="true" SourceDirectory="$(ProjectDir)/Translations/" DestinationFile="$(ProjectDir)/Resources/Translations.zip" />
+    <!-- Development-<lang>.txt files hold the terms of development-only tools (FB_DEVELOPMENT): they are packed only into
+         development builds. The folder is staged so that a release build's Translations.zip leaves them out. -->
+    <PropertyGroup>
+      <TranslationsStageDir>$(IntermediateOutputPath)TranslationsStage/</TranslationsStageDir>
+    </PropertyGroup>
+    <ItemGroup>
+      <TranslationsToZip Include="$(ProjectDir)Translations/**/*.*" />
+      <TranslationsToZip Remove="$(ProjectDir)Translations/**/Development-*.txt" Condition="'$(FbDevelopment)' != 'true'" />
+    </ItemGroup>
+    <RemoveDir Directories="$(TranslationsStageDir)" />
+    <Copy SourceFiles="@(TranslationsToZip)" DestinationFiles="@(TranslationsToZip->'$(TranslationsStageDir)%(RecursiveDir)%(Filename)%(Extension)')" />
+    <ZipDirectory Overwrite="true" SourceDirectory="$(TranslationsStageDir)" DestinationFile="$(ProjectDir)/Resources/Translations.zip" />
   </Target>
 
   <ItemGroup Condition="('$(Configuration)' == 'Release' Or '$(Configuration)' == 'Release Install' Or '$(Configuration)' == 'Release Workflow')">
