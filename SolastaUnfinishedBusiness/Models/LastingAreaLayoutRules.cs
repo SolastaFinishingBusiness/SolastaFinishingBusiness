@@ -448,7 +448,7 @@ internal static class LastingAreaLayoutRules
         // docked at the screen's left edge for both views
         Docked = 0,
 
-        // docked for the short view, beside the pointer for the detailed view
+        // docked for the short view, beside the pointer for the detailed view; the default
         DockedShortView = 1,
 
         // beside the pointer for both views
@@ -485,15 +485,15 @@ internal static class LastingAreaLayoutRules
 
     /// <summary>
     ///     Whether the column is docked at the screen's left edge for this placement and view. An unknown stored value
-    ///     (a newer build's, or a hand edit) counts as the default, docked.
+    ///     (a newer build's, or a hand edit) counts as the default, docked for the short view only.
     /// </summary>
     internal static bool DocksLeft(int placement, bool showsDetails)
     {
         return placement switch
         {
+            (int)Placement.Docked => true,
             (int)Placement.Pointer => false,
-            (int)Placement.DockedShortView => !showsDetails,
-            _ => true
+            _ => !showsDetails
         };
     }
 

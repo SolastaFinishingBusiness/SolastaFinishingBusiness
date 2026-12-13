@@ -664,7 +664,9 @@ Check("placement short view: short view docks", LastingAreaLayoutRules.DocksLeft
 Check("placement short view: detailed view at the pointer", !LastingAreaLayoutRules.DocksLeft(1, true));
 Check("placement pointer: short view at the pointer", !LastingAreaLayoutRules.DocksLeft(2, false));
 Check("placement pointer: detailed view at the pointer", !LastingAreaLayoutRules.DocksLeft(2, true));
-Check("placement unknown value reads as docked", LastingAreaLayoutRules.DocksLeft(7, true));
+Check("placement unknown value reads as the default: short view docks", LastingAreaLayoutRules.DocksLeft(7, false));
+Check("placement unknown value reads as the default: detailed view at the pointer",
+    !LastingAreaLayoutRules.DocksLeft(7, true));
 
 // whether a docked column fits: whole, or scrolling with the tallest panel whole in the band
 Check("docked: a column that fits", LastingAreaLayoutRules.DockedFits(500f, 400f, 30f, 30f, 300f));

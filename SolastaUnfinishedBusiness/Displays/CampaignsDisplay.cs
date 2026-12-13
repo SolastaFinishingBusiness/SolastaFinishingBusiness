@@ -824,7 +824,7 @@ internal static class CampaignsDisplay
 
         if (placement < 0 || placement >= choices.Length)
         {
-            placement = 0;
+            placement = (int)LastingAreaLayoutRules.Placement.DockedShortView;
         }
 
         using (UI.HorizontalScope())

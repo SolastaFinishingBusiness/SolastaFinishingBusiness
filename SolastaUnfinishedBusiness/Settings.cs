@@ -357,8 +357,8 @@ public class Settings : UnityModManager.ModSettings
     public bool ShowLastingAreaOutlinesOnly { get; set; }
 
     // Where the area panels stand (LastingAreaFilter.Placement): 0 docked at the screen's left edge, 1 docked for the
-    // short view and beside the pointer for the detailed view, 2 beside the pointer.
-    public int LastingAreaPlacement { get; set; }
+    // short view and beside the pointer for the detailed view (the default), 2 beside the pointer.
+    public int LastingAreaPlacement { get; set; } = (int)LastingAreaLayoutRules.Placement.DockedShortView;
     public int HighContrastTargetingAoeSelectedColor { get; set; }
     public int HighContrastTargetingSingleSelectedColor { get; set; }
 
