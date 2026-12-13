@@ -492,14 +492,7 @@ internal static class ClassesDisplay
         if (UI.Toggle(Gui.Localize("ModUi/&EnablePaladinSmite2024"), ref toggle, UI.AutoWidth()))
         {
             Main.Settings.EnablePaladinSmite2024 = toggle;
-            // The switch changes the party Paladins' features and prepared spells. In an online room every computer
-            // has to change them together, so the host's change takes effect when the host saves the mod settings
-            // (MultiplayerSessionContext.SettingsSaved, which also publishes them), and clients' when they apply the
-            // published settings (ReapplyDefinitionSwitches); a client's own toggle changes no hero.
-            if (!MultiplayerSessionContext.IsOnlineRoom)
-            {
-                Tabletop2024Context.SwitchPaladinDivineSmite();
-            }
+            Tabletop2024Context.SwitchPaladinDivineSmite();
         }
 
         if (Main.Settings.EnablePaladinSmite2024)
