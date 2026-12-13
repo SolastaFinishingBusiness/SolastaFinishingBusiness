@@ -238,20 +238,23 @@ public static class InputContext
     }
 
     // Screens that sit over the map without taking input from it: tooltips, cursor captions, notifications, the
-    // location name banners and the debug console. Every other visible screen is a dialog, a selection panel or a
-    // full screen (inventory, map, journal, merchant) during which the hotkey does nothing.
+    // party status popups (GamePartyStatusScreen, shown on entering a location), the markers of things off screen
+    // (GameGeoPositioningScreen, shown in exploration and battle), the location name banners and the debug console.
+    // Every other visible screen is a dialog, a selection panel or a full screen (inventory, map, journal, merchant)
+    // during which the hotkey does nothing.
     private static readonly HashSet<Type> AreaToggleOverlayScreens =
     [
         typeof(TooltipScreen), typeof(GamepadTooltipScreen), typeof(CursorCaptionScreen), typeof(AllyCursorScreen),
-        typeof(GamepadCursorScreen), typeof(NotificationScreen), typeof(GuiConsoleScreen)
+        typeof(GamepadCursorScreen), typeof(NotificationScreen), typeof(GuiConsoleScreen),
+        typeof(GamePartyStatusScreen), typeof(GameGeoPositioningScreen)
     ];
 
     /// <summary>
     ///     The name of what keeps the area display hotkey from acting, or null when nothing does: a focused text
     ///     field (typing a V must stay a letter), or a visible screen other than the gameplay screen itself and the
-    ///     overlays above. The screens are the ones the game is dispatching the current key to
-    ///     (GuiManager.sortedScreens, filled for this key with every visible, loaded screen), so the check matches
-    ///     what is on screen at the press.
+    ///     overlays above. Every visible screen counts, including one still fading in or out: the game's own key
+    ///     dispatch list (GuiManager.sortedScreens) leaves those out unless they take keys while animating, so a
+    ///     dialog that is just opening would not stop the hotkey there.
     /// </summary>
     private static string AreaToggleBlocker(GameLocationBaseScreen screen)
     {
@@ -269,9 +272,9 @@ public static class InputContext
             return null;
         }
 
-        foreach (var other in gui.sortedScreens)
+        foreach (var other in gui.screensByType.Values)
         {
-            if (!other || other == screen || other is LabelScreen ||
+            if (!other || !other.Visible || other == screen || other is LabelScreen ||
                 AreaToggleOverlayScreens.Contains(other.GetType()))
             {
                 continue;
