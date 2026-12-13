@@ -50,6 +50,11 @@ internal static class LastingAreaStack
     private const float EdgeMargin = 8f;
     private const float PanelGap = 4f;
 
+    // The game's horizontal offset for a tooltip anchored to the dock: it places the hovered character's tooltip
+    // (GuiManager.ForceTooltip, anchor mode TOP_RIGHT) with its left edge at the dock's point plus 15 screen pixels,
+    // unscaled (TooltipPanel.DelayedShow, IL_0763-077c).
+    private const float DockTooltipOffset = 15f;
+
     // a held Page key or thumbstick scrolls again after the first pause, then at the repeat pace
     private const float FirstRepeatSeconds = 0.4f;
     private const float RepeatSeconds = 0.15f;
@@ -1341,7 +1346,9 @@ internal static class LastingAreaStack
 
         total += holdRoom;
 
-        var left = Mathf.Clamp(Mathf.Max(margin, dockLeft), margin,
+        // the column's outer edge (its coloured side bar is inside the panel) lines up with the game's tooltip
+        // edge, at the same x whether that tooltip is shown or not, so the column doesn't move as the hover changes
+        var left = Mathf.Clamp(dockLeft + DockTooltipOffset, margin,
             Mathf.Max(margin, screenWidth - margin - columnWidth));
         var floor = RaiseOverGamePanels(left, columnWidth, Mathf.Max(margin, dockFloor), gap);
         var ceiling = Ceiling(left, columnWidth, screenHeight, margin, gap);

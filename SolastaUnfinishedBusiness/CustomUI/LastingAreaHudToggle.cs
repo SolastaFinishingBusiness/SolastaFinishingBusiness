@@ -73,8 +73,9 @@ internal static class LastingAreaHudToggle
     }
 
     // The mod's glyph for a display mode: map cells under a label (outlines and panels), the cells alone (outlines
-    // only), the cells struck through (off). White on transparent like the Light button's own glyph, so the icon
-    // image's colour, kept from the copied Light button, gives both buttons the same shade.
+    // only), the cells struck through (off). Opaque white on transparent, drawn at the same share of the canvas as
+    // the Light button's glyph (about two thirds of its width, centred). The Light sprite's strokes are white at
+    // alpha 191 of 255, so the icon's opacity is set to match in IconAlpha rather than baked into these files.
     private static Sprite Icon(LastingAreaLayoutRules.DisplayMode mode)
     {
         var index = (int)mode;
@@ -92,6 +93,17 @@ internal static class LastingAreaHudToggle
         };
 
         return Icons[index] = Sprites.GetSpriteByGuid(reference.AssetGUID);
+    }
+
+    // The glyph's opacity: the Light sprite's own stroke opacity (191 of 255) while the display shows anything, so
+    // the toggle reads like an available Light button; less than half of that while the display is off, so the off
+    // state reads as switched off at a glance. Still clearly above an unavailable Light button (a quarter of the
+    // stroke opacity), as the toggle itself can always be clicked.
+    private static float IconAlpha(LastingAreaLayoutRules.DisplayMode mode)
+    {
+        const float LightStroke = 191f / 255f;
+
+        return mode == LastingAreaLayoutRules.DisplayMode.Off ? LightStroke * 0.45f : LightStroke;
     }
 
     // The hover text: what a click does next, with the bound hotkey after it, e.g. "Show only the area outlines (V)";
@@ -278,9 +290,9 @@ internal static class LastingAreaHudToggle
             _shownMode = mode;
             _shownKey = key;
 
-            // The modes differ by their glyph only: the copied button's inner group, which the game dims on the Light
-            // button when the cantrip can't be cast, stays at full strength, and the icon keeps the Light button's own
-            // colour.
+            // The modes differ by their glyph and the glyph's opacity (IconAlpha): the copied button's inner group,
+            // which the game dims to a quarter on the Light button when the cantrip can't be cast, stays at full
+            // strength, as the toggle can always be clicked.
             if (_inner)
             {
                 _inner.alpha = 1f;
@@ -291,6 +303,12 @@ internal static class LastingAreaHudToggle
             if (_icon)
             {
                 _icon.sprite = Icon(mode) ?? _icon.sprite;
+
+                // keeps the copied Light icon's tint (RGB 248) and sets only its opacity for the mode
+                var colour = _icon.color;
+
+                colour.a = IconAlpha(mode);
+                _icon.color = colour;
             }
 
             if (_tooltip)
