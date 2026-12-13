@@ -179,6 +179,7 @@ ModUi/&DeferFallDuringEldritchBlastMoves=Let a creature fall only after all forc
 ModUi/&DisableAutoEquip=Disable auto-equip of items in inventory
 ModUi/&DisableCastSpellPreRequisitesOnModFeats=Disable cast spell pre-requisites on mod <color=#D89555>feats</color> <b><i><color=#C04040E0>[Requires Restart]</color></i></b>
 ModUi/&DisableClassPrerequisitesOnModFeats=Disable level pre-requisites on <color=#D89555>feats</color>
+ModUi/&CastingPanelSlotsRowAtBottom=Show the shared spell slots and spell points row at the bottom of the spell casting panel <i><color=#F0DAA0>[off: at its top]</color></i>
 ModUi/&DisableMultilineSpellOffering=Disable multi-line spell offering on action bar <i><color=#F0DAA0>[mainly for controller users using non multicaster heroes]</color></i>
 ModUi/&DisableRacePrerequisitesOnModFeats=Disable race pre-requisites on <color=#D89555>feats</color>
 ModUi/&DisableSenseDarkVisionFromAllRaces=Disable <color=#D89555>Sense Dark Vision</color> from all playable races <b><i><color=#C04040E0>[Requires Restart]</color></i></b>

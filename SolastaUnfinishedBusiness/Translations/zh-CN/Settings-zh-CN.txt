@@ -183,6 +183,7 @@ ModUi/&DeferFallDuringEldritchBlastMoves=仅在单个动作造成的所有强制
 ModUi/&DisableAutoEquip=禁用库存中的物品自动装备
 ModUi/&DisableCastSpellPreRequisitesOnModFeats=禁用 mod <color=#D89555>专长</color> 上的施法先决条件<b><i><color=#C04040E0>[需要重启]</color></i></b>
 ModUi/&DisableClassPrerequisitesOnModFeats=禁用<color=#D89555>功绩</color>的等级先决条件
+ModUi/&CastingPanelSlotsRowAtBottom=在施法面板底部显示共享法术位和法术点数行<i><color=#F0DAA0>[关闭：在顶部]</color></i>
 ModUi/&DisableMultilineSpellOffering=禁用动作栏上的多行法术提供<i><color=#F0DAA0>[主要针对使用非兼职施法者英雄的手柄用户]</color></i>
 ModUi/&DisableRacePrerequisitesOnModFeats=禁用<color=#D89555>专长</color>的种族先决条件
 ModUi/&DisableSenseDarkVisionFromAllRaces=禁用所有可玩种族的<color=#D89555>黑暗视觉</color><b><i><color=#C04040E0>[需要重启]</color></i></b>

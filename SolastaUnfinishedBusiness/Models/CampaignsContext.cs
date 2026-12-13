@@ -374,7 +374,7 @@ internal static class CampaignsContext
             BindRows();
         }
 
-        // the shared slots strip or the spell points bar stands below every row (SharedSlotsStrip); it wraps
+        // the shared slots strip or the spell points bar stands below or above every row (SharedSlotsStrip); it wraps
         // its own cells within the same width. When it is drawn again while the panel is open, the panel's width
         // follows it.
         RectTransform stripRow = null;
