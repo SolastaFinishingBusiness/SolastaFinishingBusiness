@@ -271,10 +271,7 @@ internal static class ForcedMovementFallContext
         }
 
         // An aborted chain drops them instead (the game terminates it without queueing them).
-        if (manager.actionChainByCharacter != null &&
-            action.ActingCharacter != null &&
-            manager.actionChainByCharacter.TryGetValue(action.ActingCharacter, out var slot) &&
-            slot is { aborted: true })
+        if (manager.TryGetRunningActionChain(action.ActingCharacter, out var slot) && slot.aborted)
         {
             return;
         }
@@ -595,9 +592,8 @@ internal static class ForcedMovementFallContext
         var manager = ServiceRepository.GetService<IGameLocationActionService>() as GameLocationActionManager;
         var pushParams = drag.Params;
 
-        if (manager?.actionChainByCharacter != null &&
-            manager.actionChainByCharacter.TryGetValue(character, out var slot) &&
-            slot?.actionQueue != null &&
+        if (manager.TryGetRunningActionChain(character, out var slot) &&
+            slot.actionQueue != null &&
             slot.actionQueue.Any(queueSlot => queueSlot?.action?.ActionParams == pushParams))
         {
             return true;
@@ -1120,9 +1116,7 @@ internal static class ForcedMovementFallContext
             return false;
         }
 
-        if (manager.actionChainByCharacter != null &&
-            manager.actionChainByCharacter.TryGetValue(character, out var slot) &&
-            slot != null)
+        if (manager.TryGetRunningActionChain(character, out _))
         {
             return true;
         }
@@ -1278,9 +1272,7 @@ internal static class ForcedMovementFallContext
             return false;
         }
 
-        if (manager.actionChainByCharacter != null &&
-            manager.actionChainByCharacter.TryGetValue(character, out var slot) &&
-            slot != null)
+        if (manager.TryGetRunningActionChain(character, out var slot))
         {
             if (slot.actionQueue != null &&
                 slot.actionQueue.Any(queueSlot => queueSlot?.action?.ActionParams == actionParams))

@@ -1304,9 +1304,8 @@ internal static class GrappleContext
             return false;
         }
 
-        if (manager?.actionChainByCharacter == null ||
-            !manager.actionChainByCharacter.TryGetValue(character, out var slot) ||
-            slot?.actionQueue == null)
+        if (!manager.TryGetRunningActionChain(character, out var slot) ||
+            slot.actionQueue == null)
         {
             return true;
         }
