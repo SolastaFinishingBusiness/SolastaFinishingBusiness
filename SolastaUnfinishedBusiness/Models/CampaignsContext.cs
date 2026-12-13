@@ -521,11 +521,12 @@ internal static class CampaignsContext
         background.color = color;
     }
 
-    // How far the spells start from the row holder's left edge on a line that shows its spell list label: the row
-    // table's own left padding, then the line's left padding, the label's width and the line's spacing after it.
-    // Read from the first bound line and its table, after BindRows has worked out their layouts, so it follows the
-    // prefab's values. The shared slots strip or spell points bar is indented by this, so it lines up with the
-    // spells rather than with the labels. 0 when no line is bound.
+    // How far a line's content starts from the row holder's left edge on a line that shows its spell list label: the
+    // row table's own left padding plus the line's left padding. The label itself is out of the line's layout, and
+    // the game's SpellRepertoireLine.Bind sets the line's left padding to the label's width plus 8 when it shows the
+    // label, so that padding already makes room for it. Read from the first bound line with a shown label and its
+    // table. The shared slots strip or spell points bar is indented by this, so it lines up with the spells (or a
+    // line's own slot box) rather than with the labels. 0 when no such line is bound.
     private static float HeaderIndent(List<RectTransform> tables, List<List<SpellRepertoireLine>> lines)
     {
         for (var i = 0; i < lines.Count && i < tables.Count; i++)
@@ -541,9 +542,7 @@ internal static class CampaignsContext
                 var tableLayout = tables[i] ? tables[i].GetComponent<HorizontalOrVerticalLayoutGroup>() : null;
                 var lineLayout = line.layoutGroup;
 
-                return (tableLayout ? tableLayout.padding.left : 0) +
-                       (lineLayout ? lineLayout.padding.left + lineLayout.spacing : 0) +
-                       LayoutUtility.GetPreferredWidth(line.repertoireHeader);
+                return (tableLayout ? tableLayout.padding.left : 0) + (lineLayout ? lineLayout.padding.left : 0);
             }
         }
 
