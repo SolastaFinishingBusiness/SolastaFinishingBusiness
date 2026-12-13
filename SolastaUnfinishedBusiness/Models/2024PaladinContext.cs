@@ -280,15 +280,18 @@ public static partial class Tabletop2024Context
 
         if (Main.Settings.EnablePaladinSmite2024)
         {
-            features.TryAddRange(DivineSmite2024FeatureSet.FeatureSet);
+            // The feature set is what a Paladin reaching level 2 with the setting on gets (DivineSmite2024Unlock),
+            // and it is the entry the hero's Features list shows ("Paladin's Smite"); its member, the hidden
+            // auto-prepared spell feature, is granted through it, as the game's feature lookup
+            // (RulesetCharacterHero.EnumerateFeaturesToBrowse) looks inside feature sets and lists a feature once.
+            // So a hero who got here with the setting off, or had it switched off, gets the set back, not only the
+            // member. Members added on their own by older builds stay; they grant the same spell.
+            features.TryAdd(DivineSmite2024FeatureSet);
         }
         else
         {
-            // A Paladin who reached level 2 with the setting on holds the feature set itself under this tag (from
-            // DivineSmite2024Unlock), besides the members added above. The game's feature lookup
-            // (RulesetCharacterHero.EnumerateFeaturesToBrowse) looks inside feature sets, so a set left here would
-            // still grant the auto-prepared Divine Smite, and the loop below would prepare it again: the set goes
-            // too. Switching the setting back on adds the members only, which grant the same spell.
+            // The set would still grant the auto-prepared Divine Smite through the feature lookup, and the loop below
+            // would prepare it again, so the set goes along with any member held on its own.
             features.Remove(DivineSmite2024FeatureSet);
             features.RemoveAll(DivineSmite2024FeatureSet.FeatureSet);
         }
