@@ -688,7 +688,11 @@ internal static class LastingAreaStack
         var variant = (item.Band ? 1 : 0) | (full ? 2 : 0) | (gamepad ? 8 : 0) | (side << 4);
         var serial = unchecked((item.Entry.RowsSerial * 64L) + variant);
 
-        if (slot.Entry != item.Entry || slot.ContentKey != serial || slot.Scope != scope || !slot.Filled)
+        // Width and Height are screen pixels measured at the fill, so a change of the UI scale while the same areas
+        // stay hovered (the canvas follows the game's tooltip canvas every frame, EnsureCanvas) fills the panel again
+        // at the new scale; otherwise the column would be laid out with the old sizes.
+        if (slot.Entry != item.Entry || slot.ContentKey != serial || slot.Scope != scope || !slot.Filled ||
+            !Mathf.Approximately(slot.FilledScale, _canvas.scaleFactor))
         {
             Text.Clear();
             LastingAreaRows.AppendBlock(Text, item, full);
@@ -923,6 +927,7 @@ internal static class LastingAreaStack
         slot.Scope = scope;
         slot.Filled = true;
         slot.FilledFrame = Time.frameCount;
+        slot.FilledScale = _canvas.scaleFactor;
 
         // top-left corner as the handle, so the column's arithmetic is the same for every panel
         var rect = panel.RectTransform;
@@ -2222,6 +2227,9 @@ internal static class LastingAreaStack
 
         // the frame of the last fill: the panel is kept clear during it (ShowAfterFillFrame)
         internal int FilledFrame = -1;
+
+        // the canvas scale the panel was measured at (Width, Height)
+        internal float FilledScale;
         internal float Height;
         internal bool InUse;
 

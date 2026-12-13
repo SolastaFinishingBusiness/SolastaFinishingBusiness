@@ -1,5 +1,9 @@
 ﻿using System;
+using System.Collections.Generic;
+using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
 
 namespace SolastaUnfinishedBusiness.Models;
 
@@ -203,11 +207,13 @@ public static class InputContext
     ///     The area display hotkey (ToggleAreaEffects), handled before the game's own input: one press moves the
     ///     lasting area display one step, as a click on the HUD's area toggle does. True when the press was used, so
     ///     the caller stops the game from also acting on the key. A press is used only with the area panels setting
-    ///     on and no scripted sequence (a cutscene or a dialogue) playing. It reaches this method only through the
-    ///     gameplay screen's input handler, which the game calls for its focused screen alone, and while the mod
-    ///     manager's window is open that handler takes every key first (GameLocationBaseScreenPatcher).
+    ///     on, no scripted sequence (a cutscene or a dialogue) playing, and nothing open that takes the player's
+    ///     input away from the map (<see cref="AreaToggleBlocker" />). It reaches this method through the gameplay
+    ///     screen's input handler (GameLocationBaseScreenPatcher), which the game calls only after every screen
+    ///     sorted above it has declined the key (GuiManager.OnCommandJustActivated walks its visible screens from
+    ///     the top down), and most dialogs decline keys they don't use, so the dialog check is made here.
     /// </summary>
-    internal static bool HandleAreaToggle(InputCommands.Id command)
+    internal static bool HandleAreaToggle(GameLocationBaseScreen screen, InputCommands.Id command)
     {
         if ((InputCommandsExtra)command != InputCommandsExtra.ToggleAreaEffects ||
             !Main.Settings.ShowLastingAreaNotice ||
@@ -216,15 +222,72 @@ public static class InputContext
             return false;
         }
 
+        var blocker = AreaToggleBlocker(screen);
+
+        if (blocker != null)
+        {
+            // Not used: the key goes on to the game as usual, and the log names what stopped it.
+            Main.Info($"Area display hotkey ignored while {blocker} is open.");
+
+            return false;
+        }
+
         LastingAreaFilter.CycleMode();
 
         return true;
     }
 
+    // Screens that sit over the map without taking input from it: tooltips, cursor captions, notifications, the
+    // location name banners and the debug console. Every other visible screen is a dialog, a selection panel or a
+    // full screen (inventory, map, journal, merchant) during which the hotkey does nothing.
+    private static readonly HashSet<Type> AreaToggleOverlayScreens =
+    [
+        typeof(TooltipScreen), typeof(GamepadTooltipScreen), typeof(CursorCaptionScreen), typeof(AllyCursorScreen),
+        typeof(GamepadCursorScreen), typeof(NotificationScreen), typeof(GuiConsoleScreen)
+    ];
+
+    /// <summary>
+    ///     The name of what keeps the area display hotkey from acting, or null when nothing does: a focused text
+    ///     field (typing a V must stay a letter), or a visible screen other than the gameplay screen itself and the
+    ///     overlays above. The screens are the ones the game is dispatching the current key to
+    ///     (GuiManager.sortedScreens, filled for this key with every visible, loaded screen), so the check matches
+    ///     what is on screen at the press.
+    /// </summary>
+    private static string AreaToggleBlocker(GameLocationBaseScreen screen)
+    {
+        var selected = EventSystem.current ? EventSystem.current.currentSelectedGameObject : null;
+
+        if (selected &&
+            ((selected.TryGetComponent<TMP_InputField>(out var tmpField) && tmpField.isFocused) ||
+             (selected.TryGetComponent<InputField>(out var field) && field.isFocused)))
+        {
+            return "a text field";
+        }
+
+        if (ServiceRepository.GetService<IGuiService>() is not GuiManager gui)
+        {
+            return null;
+        }
+
+        foreach (var other in gui.sortedScreens)
+        {
+            if (!other || other == screen || other is LabelScreen ||
+                AreaToggleOverlayScreens.Contains(other.GetType()))
+            {
+                continue;
+            }
+
+            return other.GetType().Name;
+        }
+
+        return null;
+    }
+
     /// <summary>
     ///     The key bound to the area display hotkey, written as the game writes keys (CommandMapping.PrettyPrint:
-    ///     modifiers and key joined by "+", e.g. "V"); empty when its main binding is unset or there is no input
-    ///     service yet. Read from the live command table, so a rebinding shows at once.
+    ///     modifiers and key joined by "+", e.g. "V"): the main binding, or the secondary one when only that is set
+    ///     (PrettyPrint gives "" for an unset binding, a key code of -1); empty when neither is set or there is no
+    ///     input service yet. Read from the live command table, so a rebinding shows at once.
     /// </summary>
     internal static string AreaToggleKey()
     {
@@ -236,20 +299,23 @@ public static class InputContext
             return string.Empty;
         }
 
-        // The HUD toggle asks every frame; the text is made again only when the main binding changed, so an
-        // unchanged binding allocates nothing.
-        var binding = (mapping.PrimaryKeyCode, mapping.PrimaryModifier1, mapping.PrimaryModifier2);
+        // The HUD toggle asks every frame; the text is made again only when either binding changed, so unchanged
+        // bindings allocate nothing.
+        var binding = (mapping.PrimaryKeyCode, mapping.PrimaryModifier1, mapping.PrimaryModifier2,
+            mapping.SecondaryKeyCode, mapping.SecondaryModifier1, mapping.SecondaryModifier2);
 
         if (_areaToggleKeyText == null || binding != _areaToggleBinding)
         {
             _areaToggleBinding = binding;
-            _areaToggleKeyText = mapping.PrettyPrint(true) ?? string.Empty;
+            _areaToggleKeyText = mapping.PrimaryKeyCode != -1
+                ? mapping.PrettyPrint(true) ?? string.Empty
+                : mapping.PrettyPrint(false) ?? string.Empty;
         }
 
         return _areaToggleKeyText;
     }
 
-    private static (int, int, int) _areaToggleBinding;
+    private static (int, int, int, int, int, int) _areaToggleBinding;
     private static string _areaToggleKeyText;
 
     internal static string GetCommandName(InputCommands.Id command)
