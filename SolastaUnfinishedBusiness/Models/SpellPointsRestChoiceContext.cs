@@ -414,8 +414,8 @@ internal static class SpellPointsRestChoiceContext
     }
 
     // LocalCommandManager.SignalRestCompleted: the rest is over on every computer at the same tick. The choices
-    // received for it are applied in the order they arrived, to heroes still in the party whose classes still give
-    // spell points; then a long rest autosave held back meanwhile is asked for.
+    // received for it are applied (each hero's last one) to the heroes still in the party, whatever their classes
+    // give; then a long rest autosave held back meanwhile is asked for.
     internal static void OnRestCompleted()
     {
         if (!_restOpen)
