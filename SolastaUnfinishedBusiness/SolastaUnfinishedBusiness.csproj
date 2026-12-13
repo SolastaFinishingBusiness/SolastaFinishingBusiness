@@ -4,8 +4,8 @@
     <LangVersion>13</LangVersion>
     <TargetFramework>net481</TargetFramework>
     <AssemblyVersion>1.21.0</AssemblyVersion>
-    <!-- the DLL's product version is the mod's version alone (user direction, 2026-11-02: a release carries neither
-         "-dev" nor the commit); without this the SDK wrote "1.0.0+<commit>". Development builds add the commit below. -->
+    <!-- the DLL's product version is the mod's version alone, so a release carries neither "-dev" nor the commit;
+         otherwise the SDK writes "1.0.0+<commit>". Development builds add the commit below. -->
     <InformationalVersion>$(AssemblyVersion)</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <RepositoryUrl>https://github.com/SolastaFinishingBusiness/SolastaFinishingBusiness</RepositoryUrl>
@@ -69,7 +69,7 @@
     <DebugType>portable</DebugType>
   </PropertyGroup>
 
-  <!-- Development builds (user directions, 2026-11-02): debug builds and builds made with -p:FbDevelopmentBuild=true.
+  <!-- Development builds: debug builds and builds made with -p:FbDevelopmentBuild=true.
        Off by default, so a release build is never one; the workflow turns it on for every build but a version tag's.
        A development build has the development-only tools (FB_DEVELOPMENT, such as the multiplayer vote screen preview)
        and its version marked "-dev.<commit>" (StampBuildVersion). -->
@@ -278,9 +278,21 @@
     </Reference>
   </ItemGroup>
 
-  <Target Name="ZipTranslations" BeforeTargets="PreBuildEvent" Condition="('$(Configuration)' == 'Release' Or '$(Configuration)' == 'Release Install' Or '$(Configuration)' == 'Release Workflow')">
+  <Target Name="ZipTranslations" BeforeTargets="PreBuildEvent" Condition="('$(Configuration)' == 'Release' Or '$(Configuration)' == 'Release Install' Or '$(Configuration)' == 'Release Workflow' Or '$(Configuration)' == 'Debug Install')">
 <!--    <Exec Command="call ApplyTranslations.bat" />-->
-    <ZipDirectory Overwrite="true" SourceDirectory="$(ProjectDir)/Translations/" DestinationFile="$(ProjectDir)/Resources/Translations.zip" />
+    <!-- Development-<lang>.txt files hold the terms of development-only tools (FB_DEVELOPMENT): they are packed only into
+         development builds. The folder is staged so that a release build's Translations.zip leaves them out. Debug
+         Install, a development build, packs its own zip too, so it never embeds one left by a release build. -->
+    <PropertyGroup>
+      <TranslationsStageDir>$(IntermediateOutputPath)TranslationsStage/</TranslationsStageDir>
+    </PropertyGroup>
+    <ItemGroup>
+      <TranslationsToZip Include="$(ProjectDir)Translations/**/*.*" />
+      <TranslationsToZip Remove="$(ProjectDir)Translations/**/Development-*.txt" Condition="'$(FbDevelopment)' != 'true'" />
+    </ItemGroup>
+    <RemoveDir Directories="$(TranslationsStageDir)" />
+    <Copy SourceFiles="@(TranslationsToZip)" DestinationFiles="@(TranslationsToZip->'$(TranslationsStageDir)%(RecursiveDir)%(Filename)%(Extension)')" />
+    <ZipDirectory Overwrite="true" SourceDirectory="$(TranslationsStageDir)" DestinationFile="$(ProjectDir)/Resources/Translations.zip" />
   </Target>
 
   <ItemGroup Condition="('$(Configuration)' == 'Release' Or '$(Configuration)' == 'Release Install' Or '$(Configuration)' == 'Release Workflow')">
@@ -374,10 +386,9 @@
   </UsingTask>
 
   <!-- The same build version, worked out before compiling and compiled into the DLL as
-       [AssemblyMetadata("FbBuildVersion", ...)]. Unity Mod Manager shows and the multiplayer version check used to
-       publish only Info.json's version, which says what is installed, not which DLL the game loaded. At startup
-       UpdateContext compares the two, so a game still running older code under a newer Info.json says so (user
-       direction, 2026-11-10, after a player's game showed 1.14.0 and desynced until a restart). Runs before the SDK
+       [AssemblyMetadata("FbBuildVersion", ...)]. Info.json's version, which Unity Mod Manager shows,
+       says what is installed, not which DLL the game loaded. At startup
+       UpdateContext compares the two, so a game still running older code under a newer Info.json says so. Runs before the SDK
        collects the assembly attributes; the generated AssemblyInfo is rebuilt whenever the value changes. -->
   <Target Name="FbComputeBuildVersion" BeforeTargets="GetAssemblyAttributes">
     <Exec Condition="'$(FbDevelopment)'=='true'" Command="git rev-parse HEAD" ConsoleToMSBuild="true"

@@ -1,0 +1,2 @@
+ModUi/&MultiplayerSoloOnlineRoom=Héberger seul le prochain salon multijoueur <i><color=#F0DAA0>(privé, fermé, compté comme une partie multijoueur ; test de développement)</color></i>
+ModUi/&MultiplayerSoloOnlineRoomStatus=Salon en ligne solo : {0} ({1})

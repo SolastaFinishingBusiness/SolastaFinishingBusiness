@@ -1,0 +1,2 @@
+ModUi/&MultiplayerSoloOnlineRoom=Создать следующую сетевую комнату в одиночку <i><color=#F0DAA0>(закрытая, без входа, считается сетевой игрой; тест разработки)</color></i>
+ModUi/&MultiplayerSoloOnlineRoomStatus=Одиночная сетевая комната: {0} ({1})

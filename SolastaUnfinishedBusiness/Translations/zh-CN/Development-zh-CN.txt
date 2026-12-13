@@ -1,0 +1,2 @@
+ModUi/&MultiplayerSoloOnlineRoom=独自主持下一个多人房间 <i><color=#F0DAA0>(私密、关闭、视为多人游戏；开发测试)</color></i>
+ModUi/&MultiplayerSoloOnlineRoomStatus=单人在线房间：{0} ({1})

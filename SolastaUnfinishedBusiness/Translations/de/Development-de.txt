@@ -1,0 +1,2 @@
+ModUi/&MultiplayerSoloOnlineRoom=Den nächsten Mehrspielerraum allein hosten <i><color=#F0DAA0>(privat, geschlossen, gilt als Mehrspielerspiel; Entwicklungstest)</color></i>
+ModUi/&MultiplayerSoloOnlineRoomStatus=Solo-Onlineraum: {0} ({1})

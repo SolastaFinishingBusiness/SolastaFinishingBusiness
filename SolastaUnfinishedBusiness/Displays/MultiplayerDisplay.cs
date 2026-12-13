@@ -288,6 +288,26 @@ internal static class MultiplayerDisplay
         {
             MultiplayerSessionContext.FailNextSettingsPublish = toggle;
         }
+
+        // development builds only: the next room made on the host screen is a private one-player online room counted
+        // as a multiplayer game (SoloOnlineRoomContext); in memory only, never saved
+        UI.Label();
+        toggle = SoloOnlineRoomContext.Current != SoloOnlineRoomContext.State.Off;
+        if (SoloOnlineRoomContext.CanToggle)
+        {
+            if (UI.Toggle(Gui.Localize("ModUi/&MultiplayerSoloOnlineRoom"), ref toggle, UI.AutoWidth()))
+            {
+                SoloOnlineRoomContext.SetArmed(toggle);
+            }
+        }
+        else
+        {
+            // the toggle is hidden while the room is being created or in use, so the state can't change under it
+            UI.Label(Gui.Localize("ModUi/&MultiplayerSoloOnlineRoom"));
+        }
+
+        UI.Label(Gui.Format(Gui.Localize("ModUi/&MultiplayerSoloOnlineRoomStatus"),
+            SoloOnlineRoomContext.Current.ToString(), SoloOnlineRoomContext.RoomName ?? "-"));
 #endif
 
         UI.Label();

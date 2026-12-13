@@ -72,11 +72,11 @@ jobs:
           -p:FbDevelopmentBuild=${{ github.ref_type != 'tag' }}
       - name: Check development-only tools
         # each development-only tool's entry point must be in a test build (so this check means something) and must not
-        # be in a release build: the vote screen preview (MultiplayerVoteContext.StartPreview) and the update progress
-        # preview (UpdateContext.StartProgressPreview)
+        # be in a release build: the vote screen preview (MultiplayerVoteContext.StartPreview), the update progress
+        # preview (UpdateContext.StartProgressPreview) and the solo online room (SoloOnlineRoomContext)
         run: |
           dll=SolastaFiles/Mods/SolastaUnfinishedBusiness/SolastaUnfinishedBusiness.dll
-          for entry in StartPreview StartProgressPreview; do
+          for entry in StartPreview StartProgressPreview SoloOnlineRoomContext; do
             if grep -q -a "$entry" "$dll"; then found=true; else found=false; fi
             if [ "$GITHUB_REF_TYPE" = "tag" ] && [ "$found" = true ]; then
               echo "::error::The release build contains the development-only tool $entry"
@@ -87,6 +87,22 @@ jobs:
               exit 1
             fi
           done
+          # the development-only tools' terms (Translations/<lang>/Development-<lang>.txt) are packed into the
+          # embedded Translations.zip of development builds only; the DLL compresses them, so the zip is read instead
+          zip=SolastaUnfinishedBusiness/Resources/Translations.zip
+          if ! entries=$(unzip -Z1 "$zip") || [ -z "$entries" ]; then
+            echo "::error::Couldn't read the built translations ($zip)"
+            exit 1
+          fi
+          if grep -q 'Development-' <<< "$entries"; then found=true; else found=false; fi
+          if [ "$GITHUB_REF_TYPE" = "tag" ] && [ "$found" = true ]; then
+            echo "::error::The release build's translations contain the development-only terms"
+            exit 1
+          fi
+          if [ "$GITHUB_REF_TYPE" != "tag" ] && [ "$found" = false ]; then
+            echo "::error::The test build's translations are missing the development-only terms"
+            exit 1
+          fi
       - name: Zip Files
         run: |
           cd SolastaFiles/Mods
@@ -150,12 +166,20 @@ jobs:
           dotnet build SolastaUnfinishedBusiness.sln --no-restore --no-incremental -c "Release Workflow" \
             -p:FbDevelopmentBuild=false
           dll=SolastaFiles/Mods/SolastaUnfinishedBusiness/SolastaUnfinishedBusiness.dll
-          for entry in StartPreview StartProgressPreview; do
+          for entry in StartPreview StartProgressPreview SoloOnlineRoomContext; do
             if grep -q -a "$entry" "$dll"; then
               echo "::error::A release build would contain the development-only tool $entry"
               exit 1
             fi
           done
+          if ! entries=$(unzip -Z1 SolastaUnfinishedBusiness/Resources/Translations.zip) || [ -z "$entries" ]; then
+            echo "::error::Couldn't read a release build's translations"
+            exit 1
+          fi
+          if grep -q 'Development-' <<< "$entries"; then
+            echo "::error::A release build's translations would contain the development-only terms"
+            exit 1
+          fi
           built=$(jq -r .Version SolastaFiles/Mods/SolastaUnfinishedBusiness/Info.json)
           source=$(jq -r .Version SolastaUnfinishedBusiness/Info.json)
           if [ "$built" != "$source" ]; then
