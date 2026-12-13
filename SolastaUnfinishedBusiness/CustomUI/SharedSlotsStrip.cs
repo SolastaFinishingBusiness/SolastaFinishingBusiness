@@ -50,6 +50,9 @@ internal static class SharedSlotsStrip
     private const float PointsBarHeight = 8f;
     private const float PointsBarTop = 14f;
 
+    // the count's width on the box's right ("999 / 999" in the title's face); the caption takes the rest of the row
+    private const float PointsCountWidth = 80f;
+
     // the fills of the points bar: the pool up to its maximum in the pips' pale blue, then each further maximum's
     // worth alternates a muted purple and a muted gold; the track under them is a dark shade
     private static readonly Color PointsColor = new(0.70f, 0.87f, 0.98f);
@@ -880,7 +883,8 @@ internal static class SharedSlotsStrip
             titleRect.anchorMin = titleRect.anchorMax = new Vector2(0f, 0f);
             titleRect.pivot = new Vector2(0f, 0f);
             titleRect.anchoredPosition = new Vector2(PointsBoxInset, CellLabelBottom);
-            titleRect.sizeDelta = new Vector2((PointsBoxWidth / 2) - PointsBoxInset, CellLabelHeight);
+            titleRect.sizeDelta =
+                new Vector2(PointsBoxWidth - (2 * PointsBoxInset) - PointsCountWidth, CellLabelHeight);
 
             var caption = title.GetComponentInChildren<GuiLabel>(true);
 
@@ -923,7 +927,12 @@ internal static class SharedSlotsStrip
             countStyle = captionText.fontStyle;
             countSize = captionText.fontSize;
 
-            // the caption takes the font, style, size and colour of the casting panel's level footers ("CANTRIP")
+            // The caption takes the font, style, sizing, spacing and colour of the casting panel's level footers
+            // ("CANTRIP"). The footer's auto-sizing (20 down to 14) is kept on purpose: at a fixed 20 a SpectralSC
+            // line is 30.44 units tall (font ascender plus descender), more than the 30-unit caption rect, and the
+            // title's Ellipsis overflow mode makes TextMeshPro clear the whole text when its first line overflows
+            // vertically (TextMeshProUGUI.GenerateTextMesh), so the caption would not show at all. Auto-sizing
+            // shrinks it until it fits instead, as it does for the footer, and also for longer translations.
             var footer = LevelLabelText;
 
             // NOTE: don't use footer?. which bypasses Unity object lifetime check
@@ -932,7 +941,10 @@ internal static class SharedSlotsStrip
                 captionText.font = footer.font;
                 captionText.fontSharedMaterial = footer.fontSharedMaterial;
                 captionText.fontStyle = footer.fontStyle;
-                captionText.enableAutoSizing = false;
+                captionText.characterSpacing = footer.characterSpacing;
+                captionText.fontSizeMin = footer.fontSizeMin;
+                captionText.fontSizeMax = footer.fontSizeMax;
+                captionText.enableAutoSizing = footer.enableAutoSizing;
                 captionText.fontSize = footer.fontSize;
                 captionText.color = footer.color;
             }
@@ -947,7 +959,7 @@ internal static class SharedSlotsStrip
         labelRect.anchorMin = labelRect.anchorMax = new Vector2(1f, 0f);
         labelRect.pivot = new Vector2(1f, 0f);
         labelRect.anchoredPosition = new Vector2(-PointsBoxInset, CellLabelBottom);
-        labelRect.sizeDelta = new Vector2((PointsBoxWidth / 2) - PointsBoxInset, CellLabelHeight);
+        labelRect.sizeDelta = new Vector2(PointsCountWidth, CellLabelHeight);
         label.Text = $"{pool} / {max}";
 
         var labelText = label.GetComponent<TextMeshProUGUI>();
