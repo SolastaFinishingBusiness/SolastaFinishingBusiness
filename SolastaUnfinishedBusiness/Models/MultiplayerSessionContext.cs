@@ -349,6 +349,9 @@ internal static partial class MultiplayerSessionContext
     {
         if (IsOnlineRoom && PhotonNetwork.IsMasterClient)
         {
+            // the 2024 Divine Smite toggle waits for the save in an online room (ClassesDisplay), so the host's heroes
+            // change at the moment the settings go out to the clients; the switch is idempotent
+            Tabletop2024Context.SwitchPaladinDivineSmite();
             PublishSettings(PublishKind.Save);
         }
     }
