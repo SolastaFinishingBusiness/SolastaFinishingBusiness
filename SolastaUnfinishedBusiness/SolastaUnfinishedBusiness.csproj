@@ -3,7 +3,7 @@
   <PropertyGroup>
     <LangVersion>13</LangVersion>
     <TargetFramework>net481</TargetFramework>
-    <AssemblyVersion>1.20.1</AssemblyVersion>
+    <AssemblyVersion>1.21.0</AssemblyVersion>
     <!-- the DLL's product version is the mod's version alone, so a release carries neither "-dev" nor the commit;
          otherwise the SDK writes "1.0.0+<commit>". Development builds add the commit below. -->
     <InformationalVersion>$(AssemblyVersion)</InformationalVersion>
