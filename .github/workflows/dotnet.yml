@@ -90,7 +90,11 @@ jobs:
           # the development-only tools' terms (Translations/<lang>/Development-<lang>.txt) are packed into the
           # embedded Translations.zip of development builds only; the DLL compresses them, so the zip is read instead
           zip=SolastaUnfinishedBusiness/Resources/Translations.zip
-          if unzip -Z1 "$zip" | grep -q 'Development-'; then found=true; else found=false; fi
+          if ! entries=$(unzip -Z1 "$zip") || [ -z "$entries" ]; then
+            echo "::error::Couldn't read the built translations ($zip)"
+            exit 1
+          fi
+          if grep -q 'Development-' <<< "$entries"; then found=true; else found=false; fi
           if [ "$GITHUB_REF_TYPE" = "tag" ] && [ "$found" = true ]; then
             echo "::error::The release build's translations contain the development-only terms"
             exit 1
@@ -168,7 +172,11 @@ jobs:
               exit 1
             fi
           done
-          if unzip -Z1 SolastaUnfinishedBusiness/Resources/Translations.zip | grep -q 'Development-'; then
+          if ! entries=$(unzip -Z1 SolastaUnfinishedBusiness/Resources/Translations.zip) || [ -z "$entries" ]; then
+            echo "::error::Couldn't read a release build's translations"
+            exit 1
+          fi
+          if grep -q 'Development-' <<< "$entries"; then
             echo "::error::A release build's translations would contain the development-only terms"
             exit 1
           fi

@@ -1,4 +1,5 @@
 #if FB_DEVELOPMENT
+using System.Collections;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Reflection;
@@ -45,6 +46,19 @@ public static class SoloOnlineRoomPatcher
         public static void Postfix(string roomName, bool __result)
         {
             SoloOnlineRoomContext.OnPhotonCreateRoomResult(roomName, __result);
+        }
+    }
+
+    // The enumerator the game's CreateRoom is about to start, kept to tell when another network operation drops it.
+    [HarmonyPatch(typeof(NetworkingManager), "ConnectAndCreateRoom")]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class ConnectAndCreateRoom_Patch
+    {
+        [UsedImplicitly]
+        public static void Postfix(IEnumerator __result)
+        {
+            SoloOnlineRoomContext.OnCreateRoutineMade(__result);
         }
     }
 

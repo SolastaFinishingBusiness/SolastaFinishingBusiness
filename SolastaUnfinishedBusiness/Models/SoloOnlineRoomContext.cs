@@ -1,5 +1,6 @@
 #if FB_DEVELOPMENT
 using System;
+using System.Collections;
 using ExitGames.Client.Photon;
 using Photon.Pun;
 using Photon.Realtime;
@@ -27,8 +28,9 @@ namespace SolastaUnfinishedBusiness.Models;
 // - Active: the host joined that room, and its read-back options match. Only this state changes the game's behaviour.
 // Leaving or losing the Active room returns to Off. A creation that ends without a room returns to Armed, so the next
 // request is a solo room again: ConnectAndCreateRoom finishing without reaching PhotonNetwork.CreateRoom (no master
-// connection, IL_00cd), Photon refusing the call, the server refusing the room, or a disconnect after the request was
-// sent. A new host-screen request while Creating replaces the earlier one (NetworkingManager.CreateRoom resets the
+// connection, IL_00cd), the coroutine being dropped before that call (another network operation such as ListRooms,
+// QueryRoomInfo or JoinRoom resets NetworkingManager.connexionRoutine without running it to its end), Photon refusing
+// the call, the server refusing the room, or a disconnect after the request was sent. A new host-screen request while Creating replaces the earlier one (NetworkingManager.CreateRoom resets the
 // earlier coroutine before starting its own). The toggle can't change Creating or Active, so a request in flight always
 // keeps its private options.
 internal static class SoloOnlineRoomContext
@@ -58,6 +60,11 @@ internal static class SoloOnlineRoomContext
     // Whether the Creating request has reached PhotonNetwork.CreateRoom.
     private static bool _photonRequested;
 
+    // The ConnectAndCreateRoom enumerator of the Creating request. TA.Coroutine keeps a running enumerator on its stack
+    // until it ends; Reset clears the stack without running it again, so a request whose enumerator is no longer on
+    // connexionRoutine's stack was dropped.
+    private static IEnumerator _routine;
+
     private static int _rpcCount;
     private static bool _rpcCounterOn;
 
@@ -67,7 +74,16 @@ internal static class SoloOnlineRoomContext
     internal static string RoomName { get; private set; }
 
     // The toggle may only arm or disarm before a creation starts; every way a creation ends leads back to Armed or on.
-    internal static bool CanToggle => Current is State.Off or State.Armed;
+    // Reading it first ends a request whose coroutine was dropped, so the menu never stays locked by one.
+    internal static bool CanToggle
+    {
+        get
+        {
+            EndDroppedRequest();
+
+            return Current is State.Off or State.Armed;
+        }
+    }
 
     internal static void SetArmed(bool armed)
     {
@@ -104,6 +120,7 @@ internal static class SoloOnlineRoomContext
         }
 
         _photonRequested = false;
+        _routine = null;
 
         RoomName = "FB-solo-" + Guid.NewGuid().ToString("N").Substring(0, 12);
         roomInfo.roomName = RoomName;
@@ -154,6 +171,36 @@ internal static class SoloOnlineRoomContext
         Log($"room request {RoomName} ended before reaching Photon; back to armed");
         Current = State.Armed;
         RoomName = null;
+    }
+
+    // Postfix of NetworkingManager.ConnectAndCreateRoom: the enumerator it returns is the one CreateRoom starts next.
+    internal static void OnCreateRoutineMade(IEnumerator routine)
+    {
+        if (Current == State.Creating && !_photonRequested)
+        {
+            _routine = routine;
+        }
+    }
+
+    private static void EndDroppedRequest()
+    {
+        if (Current != State.Creating || _photonRequested || _routine == null)
+        {
+            return;
+        }
+
+        var manager = ServiceRepository.GetService<INetworkingService>() as NetworkingManager;
+        var stack = manager?.connexionRoutine?.Enumerators;
+
+        if (stack != null && stack.Contains(_routine))
+        {
+            return;
+        }
+
+        Log($"room request {RoomName} was dropped before reaching Photon; back to armed");
+        Current = State.Armed;
+        RoomName = null;
+        _routine = null;
     }
 
     // NetworkingManager.OnCreateRoomFailed (the server refused the room).
