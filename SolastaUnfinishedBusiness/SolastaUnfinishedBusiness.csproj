@@ -5,7 +5,7 @@
     <TargetFramework>net481</TargetFramework>
     <AssemblyVersion>1.21.0</AssemblyVersion>
     <!-- the DLL's product version is the mod's version alone, so a release carries neither "-dev" nor the commit;
-         without this the SDK wrote "1.0.0+<commit>". Development builds add the commit below. -->
+         otherwise the SDK writes "1.0.0+<commit>". Development builds add the commit below. -->
     <InformationalVersion>$(AssemblyVersion)</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <RepositoryUrl>https://github.com/SolastaFinishingBusiness/SolastaFinishingBusiness</RepositoryUrl>
@@ -386,8 +386,8 @@
   </UsingTask>
 
   <!-- The same build version, worked out before compiling and compiled into the DLL as
-       [AssemblyMetadata("FbBuildVersion", ...)]. Unity Mod Manager shows and the multiplayer version check used to
-       publish only Info.json's version, which says what is installed, not which DLL the game loaded. At startup
+       [AssemblyMetadata("FbBuildVersion", ...)]. Info.json's version, which Unity Mod Manager shows,
+       says what is installed, not which DLL the game loaded. At startup
        UpdateContext compares the two, so a game still running older code under a newer Info.json says so. Runs before the SDK
        collects the assembly attributes; the generated AssemblyInfo is rebuilt whenever the value changes. -->
   <Target Name="FbComputeBuildVersion" BeforeTargets="GetAssemblyAttributes">
