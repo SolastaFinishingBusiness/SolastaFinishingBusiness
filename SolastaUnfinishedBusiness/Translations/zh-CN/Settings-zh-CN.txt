@@ -377,6 +377,7 @@ ModUi/&EnableSpeechVoiceHelp=• 选择语音和叙述速度
 ModUi/&EnableStackableArtItems=启用堆叠<color=#D89555>艺术品</color> <i><color=#F0DAA0>[此设置禁用时无法拆分]</color></i>
 ModUi/&EnableStackableAxesAndDaggers=启用堆叠<color=#D89555>匕首</color>和<color=#D89555>手斧</color> <i><color=#F0DAA0>[禁用此设置时无法拆分]</color></i>
 ModUi/&EnableStatsOnHeroTooltip=在英雄的工具提示上显示统计数据<i><color=#F0DAA0>[例如：暴击、暴击失败等]</color></i>
+ModUi/&EnableHeroCardOnMapHover=在地图上悬停队伍英雄时显示生物样式的卡片<i><color=#F0DAA0>[肖像、体型和类型；按住Alt：护甲等级、生命值、移动速度和上面的统计数据]</color></i>
 ModUi/&EnableSumD20OnAlternateVotingSystem=<i>+ 此外，每个英雄都会增加一个 D20 掷骰来增加权重，以增加一点随机性 <color=#F0DAA0>[选择权重 = 投票数 * 英雄魅力调整值 + D20 掷骰]</color></i>
 ModUi/&EnableSurprisedToEnforceDisadvantage=启用<color=#D89555>惊讶</color>条件来强制执行主动劣势，而不是跳过一轮
 ModUi/&EnableTeleportToRemoveRestrained=启用<color=#D89555>传送</color>以移除目标的所有<color=#D89555>限制</color>条件
@@ -700,6 +701,7 @@ ModUi/&LogPerception=察觉 <i><color=#F0DAA0>[在日志中记录察觉请求和
 ModUi/&LogAiMoves=AI 移动 <i><color=#F0DAA0>[多人游戏：每个 AI 控制角色的移动目标或指定的格子，以及其选择的停止格子；每场战斗最多 200 行]</color></i>
 ModUi/&LogEncounterPopup=旅途遭遇窗口 <i><color=#F0DAA0>[打开、关闭和点击时，以及窗口打开期间的读档、退出或断线]</color></i>
 ModUi/&LogForcedMovement=穿过区域的强制移动 <i><color=#F0DAA0>[每次超过一格的推离或拉近：经过的格子、生物在每一格所处的区域，以及前后的生命值；每次启动最多 300 行]</color></i>
+ModUi/&LogAreaShades=持续区域色调 <i><color=#F0DAA0>[每次给持续区域分配或收回色调，以及为旧存档中的区域分配色调时：效果、施法者或机关、格子、回合与 tick、颜色系列与色调；用于玩家之间对比；每次启动最多 400 行]</color></i>
 ModUi/&LogAreaTurnLimit=范围效果每回合一次 <i><color=#F0DAA0>[战斗中受限制的范围效果每次作用于生物时：效果、生物、触发条件、回合，以及是被允许还是被抑制；每次启动最多 400 行]</color></i>
 ModUi/&MultiplayerMenu=多人游戏
 ModUi/&MultiplayerMinimumTickBuffer=<color=white>最小行动延迟（帧刻）</color> <i><color=#F0DAA0>[游戏默认4，只在所有人的延迟都允许时使用]</color></i>

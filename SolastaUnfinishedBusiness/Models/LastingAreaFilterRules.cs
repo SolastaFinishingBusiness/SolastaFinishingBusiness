@@ -188,9 +188,10 @@ internal static class LastingAreaFilterRules
     /// <summary>
     ///     Adds one hovered creature's (or the mover's) areas to the column: with a filter for that creature, the areas
     ///     that can't affect it are first taken out of <paramref name="found" />; then each remaining area not yet
-    ///     in the column is appended, and an area already there is replaced when <paramref name="replaces" /> says
-    ///     so (its damaging side). Called once per creature, so the column ends as the union of what each creature
-    ///     kept.
+    ///     in the column is appended, and an area already there is combined with the new one by
+    ///     <paramref name="merge" /> (listed first, found second), which keeps what either says (its damaging side, the
+    ///     cell its outline is drawn at). Called once per creature, so the column ends as the union of what each
+    ///     creature kept.
     /// </summary>
     internal static void MergeKept<T>(
         List<T> column,
@@ -198,7 +199,7 @@ internal static class LastingAreaFilterRules
         bool filtered,
         Func<T, bool> canAffect,
         Func<T, T, bool> sameArea,
-        Func<T, T, bool> replaces)
+        Func<T, T, T> merge)
     {
         if (filtered)
         {
@@ -224,9 +225,9 @@ internal static class LastingAreaFilterRules
             {
                 column.Add(area);
             }
-            else if (replaces(area, column[index]))
+            else
             {
-                column[index] = area;
+                column[index] = merge(column[index], area);
             }
         }
     }

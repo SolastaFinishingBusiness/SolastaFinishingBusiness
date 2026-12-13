@@ -173,19 +173,22 @@ internal static class LastingAreaRows
     /// </summary>
     internal static string SideColour(LastingAreaContext.Entry entry)
     {
-        if (entry.Effect is RulesetEffectEnvironment ||
-            !LastingAreaContext.TryGetCaster(entry.Effect, out var casterActor, out _) ||
-            casterActor == null)
+        return LastingAreaShades.FamilyOf(entry.Effect) switch
         {
-            return null;
-        }
-
-        return casterActor.Side switch
-        {
-            Side.Ally => AllyColour,
-            Side.Enemy => EnemyColour,
+            LastingAreaColourRules.Family.Ally => AllyColour,
+            LastingAreaColourRules.Family.Enemy => EnemyColour,
             _ => null
         };
+    }
+
+    /// <summary>
+    ///     The area's own colour as hex, shared by its outline and its panel's side marks: the shade the area was
+    ///     given when it was created (<see cref="LastingAreaShades" />), shown in the palette of its caster's current
+    ///     side family, the neutral family for a neutral caster or an area without one.
+    /// </summary>
+    internal static string AreaColour(LastingAreaContext.Entry entry)
+    {
+        return LastingAreaShades.Colour(entry.Effect);
     }
 
     private static string FormatTitle(RulesetEffect effect)

@@ -254,6 +254,7 @@ public class Settings : UnityModManager.ModSettings
     public bool LogEncounterPopup { get; set; } = true;
     public bool LogForcedMovement { get; set; } = true;
     public bool LogAreaTurnLimit { get; set; }
+    public bool LogAreaShades { get; set; } = true;
 
     // Gameplay - Multiplayer
     //
@@ -319,6 +320,8 @@ public class Settings : UnityModManager.ModSettings
     public bool EnableSumD20OnAlternateVotingSystem { get; set; }
     [Tag(Type = TagType.QoL)] public bool AllowMoreRealStateOnRestPanel { get; set; }
     [Tag(Type = TagType.QoL)] public bool EnableStatsOnHeroTooltip { get; set; }
+    // read from this computer's own settings (MultiplayerSessionContext.SettingsToSave), never from the host's copy
+    [Tag(Type = TagType.QoL)] public bool EnableHeroCardOnMapHover { get; set; } = true;
     public bool EnableAdditionalBackstoryDisplay { get; set; }
     public bool EnableExtendedProficienciesPanelDisplay { get; set; }
     public bool HideMonsterHitPoints { get; set; }

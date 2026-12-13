@@ -33,6 +33,29 @@ public static class RulesetEffectPatcher
             LastingAreaReveals.ExitSave(__instance);
         }
     }
+    //PATCH: lasting area shades: an area's shade is given back when its effect is terminated. Terminate is the one
+    //place that ends an effect (it calls the implementation service's TerminateEffect, location or campaign), and
+    //it clears the caster information right after marking the effect terminated, so the prefix captures what the
+    //release needs, and the postfix releases only if this call really terminated the effect.
+    [HarmonyPatch(typeof(RulesetEffect), nameof(RulesetEffect.Terminate))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    // ReSharper disable once InconsistentNaming
+    public static class Terminate_Patch
+    {
+        [UsedImplicitly]
+        public static void Prefix(RulesetEffect __instance, out object __state)
+        {
+            __state = LastingAreaShades.BeforeTerminate(__instance);
+        }
+
+        [UsedImplicitly]
+        public static void Postfix(RulesetEffect __instance, object __state)
+        {
+            LastingAreaShades.AfterTerminate(__instance, __state as LastingAreaShades.TerminationState);
+        }
+    }
+
     //PATCH: supports Oath of Ancients / Oath of Dread level 20 powers
     [HarmonyPatch(typeof(RulesetEffect), nameof(RulesetEffect.ConditionSaveRerollRequested))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]

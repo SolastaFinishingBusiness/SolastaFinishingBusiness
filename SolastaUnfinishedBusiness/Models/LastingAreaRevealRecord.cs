@@ -165,8 +165,9 @@ internal sealed class LastingAreaRevealRecord
     // Compares the next element's name on disk without consuming it. A persistent element starts with its name as
     // a length-prefixed (7-bit encoded) UTF-8 string. The bytes are compared one by one rather than read with
     // BinaryReader.ReadString, which throws on bytes that aren't a string: at the end of the holder the next bytes
-    // belong to whatever follows it.
-    private static bool IsNextElement(Stream stream, string elementName)
+    // belong to whatever follows it. Also used by the other records written after the same holder's elements
+    // (LastingAreaShadeRecord).
+    internal static bool IsNextElement(Stream stream, string elementName)
     {
         if (stream is not { CanSeek: true })
         {

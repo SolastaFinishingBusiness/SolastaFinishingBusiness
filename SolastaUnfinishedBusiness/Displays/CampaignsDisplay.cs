@@ -315,7 +315,11 @@ internal static class CampaignsDisplay
         if (UI.Toggle(Gui.Localize("ModUi/&EnableStatsOnHeroTooltip"), ref toggle, UI.AutoWidth()))
         {
             Main.Settings.EnableStatsOnHeroTooltip = toggle;
+            // the hero card's statistics rows follow this setting
+            HeroMapCard.Refresh();
         }
+
+        DisplayHeroCardOnMapHover();
 
         toggle = Main.Settings.EnableAdditionalBackstoryDisplay;
         if (UI.Toggle(Gui.Localize("ModUi/&EnableAdditionalBackstoryDisplay"), ref toggle, UI.AutoWidth()))
@@ -750,6 +754,32 @@ internal static class CampaignsDisplay
                     UI.Label(Gui.Localize("ModUi/&FormationHelp" + (y + 2)));
                 }
             }
+        }
+    }
+
+    // The hero card's setting is this computer's own (MultiplayerSessionContext.SettingsToSave), so a multiplayer
+    // guest can change it while the rest of the menu shows the host's settings greyed out (MenuManager sets
+    // GUI.enabled to false then); the previous state is put back after the control.
+    private static void DisplayHeroCardOnMapHover()
+    {
+        var settings = MultiplayerSessionContext.SettingsToSave;
+        var wasEnabled = GUI.enabled;
+
+        GUI.enabled = true;
+
+        try
+        {
+            var toggle = settings.EnableHeroCardOnMapHover;
+            if (UI.Toggle(Gui.Localize("ModUi/&EnableHeroCardOnMapHover"), ref toggle, UI.AutoWidth()))
+            {
+                settings.EnableHeroCardOnMapHover = toggle;
+                // a hero hovered on the map is shown again with or without the card at once
+                HeroMapCard.Refresh();
+            }
+        }
+        finally
+        {
+            GUI.enabled = wasEnabled;
         }
     }
 

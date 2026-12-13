@@ -390,6 +390,7 @@
     <EnableSumD20OnAlternateVotingSystem>false</EnableSumD20OnAlternateVotingSystem>
     <AllowMoreRealStateOnRestPanel>false</AllowMoreRealStateOnRestPanel>
     <EnableStatsOnHeroTooltip>false</EnableStatsOnHeroTooltip>
+    <EnableHeroCardOnMapHover>true</EnableHeroCardOnMapHover>
     <EnableAdditionalBackstoryDisplay>false</EnableAdditionalBackstoryDisplay>
     <EnableExtendedProficienciesPanelDisplay>false</EnableExtendedProficienciesPanelDisplay>
     <HideMonsterHitPoints>false</HideMonsterHitPoints>

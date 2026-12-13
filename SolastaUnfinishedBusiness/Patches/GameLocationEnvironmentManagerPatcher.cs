@@ -91,6 +91,14 @@ public static class GameLocationEnvironmentManagerPatcher
                     logExceptionMethod, "GameLocationEnvironmentManager.RegisterGlobalActiveEffect.LogException",
                     new CodeInstruction(OpCodes.Pop));
         }
+
+        //PATCH: lasting area shades: a lasting area the game has just created (postLoad false) gets its shade
+        [UsedImplicitly]
+        public static void Postfix(
+            GameLocationEnvironmentManager __instance, RulesetEffect activeEffect, bool postLoad)
+        {
+            LastingAreaShades.OnRegistered(__instance, activeEffect, postLoad);
+        }
     }
 
     [HarmonyPatch(typeof(GameLocationEnvironmentManager),
