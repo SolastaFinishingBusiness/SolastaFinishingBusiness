@@ -34,11 +34,13 @@ internal static class ItemHandOverContext
         return item != null && item == _devRefusedItem;
     }
 
-    // runs before LocalCommandManager.GrantItem's grant: a hand-over is a grant of an item some party hero carries as
-    // their drag marker
-    internal static void DevBeforeGrant(RulesetItem item)
+    // runs before LocalCommandManager.GrantItem's grant: a hand-over is a grant of an item some other party hero carries
+    // as their drag marker (a cancelled drag's grant goes back to the marked hero itself and isn't one)
+    internal static void DevBeforeGrant(RulesetCharacterHero receiver, RulesetItem item)
     {
-        if (!DevRefuseNextHandOver || FindDragSource(Gui.GameCampaign ? Gui.GameCampaign.Party : null, item) == null)
+        var source = FindDragSource(Gui.GameCampaign ? Gui.GameCampaign.Party : null, item);
+
+        if (!DevRefuseNextHandOver || source == null || source == receiver)
         {
             return;
         }

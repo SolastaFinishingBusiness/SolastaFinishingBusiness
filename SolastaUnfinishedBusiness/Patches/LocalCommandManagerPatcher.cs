@@ -151,9 +151,9 @@ public static class LocalCommandManagerPatcher
     {
 #if FB_DEVELOPMENT
         [UsedImplicitly]
-        public static void Prefix(RulesetItem item)
+        public static void Prefix(RulesetCharacterHero hero, RulesetItem item)
         {
-            ItemHandOverContext.DevBeforeGrant(item);
+            ItemHandOverContext.DevBeforeGrant(hero, item);
         }
 
         // the forced refusal ends with this grant however it ends (an exception, or a transpiler that didn't apply)
