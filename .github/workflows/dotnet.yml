@@ -72,11 +72,11 @@ jobs:
           -p:FbDevelopmentBuild=${{ github.ref_type != 'tag' }}
       - name: Check development-only tools
         # each development-only tool's entry point must be in a test build (so this check means something) and must not
-        # be in a release build: the vote screen preview (MultiplayerVoteContext.StartPreview) and the update progress
-        # preview (UpdateContext.StartProgressPreview)
+        # be in a release build: the vote screen preview (MultiplayerVoteContext.StartPreview), the update progress
+        # preview (UpdateContext.StartProgressPreview) and the solo online room (SoloOnlineRoomContext)
         run: |
           dll=SolastaFiles/Mods/SolastaUnfinishedBusiness/SolastaUnfinishedBusiness.dll
-          for entry in StartPreview StartProgressPreview; do
+          for entry in StartPreview StartProgressPreview SoloOnlineRoomContext; do
             if grep -q -a "$entry" "$dll"; then found=true; else found=false; fi
             if [ "$GITHUB_REF_TYPE" = "tag" ] && [ "$found" = true ]; then
               echo "::error::The release build contains the development-only tool $entry"
@@ -150,7 +150,7 @@ jobs:
           dotnet build SolastaUnfinishedBusiness.sln --no-restore --no-incremental -c "Release Workflow" \
             -p:FbDevelopmentBuild=false
           dll=SolastaFiles/Mods/SolastaUnfinishedBusiness/SolastaUnfinishedBusiness.dll
-          for entry in StartPreview StartProgressPreview; do
+          for entry in StartPreview StartProgressPreview SoloOnlineRoomContext; do
             if grep -q -a "$entry" "$dll"; then
               echo "::error::A release build would contain the development-only tool $entry"
               exit 1
