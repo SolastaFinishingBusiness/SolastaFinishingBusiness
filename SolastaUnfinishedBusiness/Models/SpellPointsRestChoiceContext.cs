@@ -425,9 +425,11 @@ internal static class SpellPointsRestChoiceContext
 
         _restOpen = false;
 
-        // The choices are applied, then the lists are cleared and a held autosave is asked for in a finally block:
-        // whatever happens while applying, the rest's state never carries over to the next rest and the long rest
-        // autosave is requested exactly once (it then holds whatever was applied, the same as the game's state).
+        // The lists are cleared and a held autosave is asked for in a finally block, so that an exception while
+        // applying the choices never loses the long rest autosave request (which only this method makes once a
+        // request was held back). The exception itself still propagates: the choices after the failed one are not
+        // applied, and the failed one may be partly applied (SetChoice changes the hero step by step), so the
+        // autosave holds whatever state the hero was left in, as the game's state does.
         try
         {
             ApplyReceivedChoices();
@@ -441,6 +443,7 @@ internal static class SpellPointsRestChoiceContext
             if (_saveHeld)
             {
                 _saveHeld = false;
+                // the game may still decline it (while loading, within its cooldown, or with another autosave pending)
                 ServiceRepository.GetService<IGameSerializationService>()
                     ?.CreateLongRestFinishedSaveGameWhenPossible();
             }
@@ -448,8 +451,10 @@ internal static class SpellPointsRestChoiceContext
     }
 
 #if FB_DEVELOPMENT
-    // Development tool: the next casting system choice applied at a rest's completion throws, to check that the
-    // other choices, the clean-up and the held autosave still happen (ApplyReceivedChoices).
+    // Development tool, single player only: right after the next casting system choice has been applied at a rest's
+    // completion, an exception is thrown, to check that the lists are cleared and the held autosave is still asked
+    // for (OnRestCompleted). It is ignored in an online room, where only this computer would throw, and cleared by
+    // Reset.
     internal static bool DevFailNextChoice { get; set; }
 #endif
 
@@ -484,25 +489,17 @@ internal static class SpellPointsRestChoiceContext
                 continue;
             }
 
-            // A choice that fails is logged and skipped, and the other heroes' choices are still applied. Every
-            // computer runs the same choices on the same state at the same tick, so a failure here is expected to
-            // happen on all of them alike.
-            try
-            {
-#if FB_DEVELOPMENT
-                if (DevFailNextChoice)
-                {
-                    DevFailNextChoice = false;
+            SpellPointsContext.SetChoice(hero, last[guid]);
 
-                    throw new InvalidOperationException("development test: the next casting system choice fails");
-                }
-#endif
-                SpellPointsContext.SetChoice(hero, last[guid]);
-            }
-            catch (Exception e)
+#if FB_DEVELOPMENT
+            if (DevFailNextChoice && !(Photon.Pun.PhotonNetwork.InRoom && !Photon.Pun.PhotonNetwork.OfflineMode))
             {
-                Main.Error($"[SpellPoints] the casting system choice for {hero.Name} failed and was skipped: {e}");
+                DevFailNextChoice = false;
+
+                throw new InvalidOperationException(
+                    $"development test: failure after applying the casting system choice for {hero.Name}");
             }
+#endif
         }
     }
 
@@ -533,6 +530,9 @@ internal static class SpellPointsRestChoiceContext
         Drafts.Clear();
         Sent.Clear();
         Uncertain.Clear();
+#if FB_DEVELOPMENT
+        DevFailNextChoice = false;
+#endif
     }
 
     #endregion

@@ -190,10 +190,12 @@ internal static class RulesDisplay
         UI.Label(Gui.Localize("ModUi/&UseAlternateSpellPointsSystemHelp"));
 
 #if FB_DEVELOPMENT
-        // development builds only: the next casting system choice applied when a rest completes throws, a test
-        // fixture for SpellPointsRestChoiceContext.ApplyReceivedChoices; in memory only, cleared once used
+        // development builds only, single player: an exception is thrown right after the next casting system choice
+        // applied when a rest completes, a test fixture for SpellPointsRestChoiceContext.OnRestCompleted; in memory
+        // only, cleared once used or by the context's Reset
         toggle = SpellPointsRestChoiceContext.DevFailNextChoice;
-        if (UI.Toggle("Dev: the next casting system choice applied at a rest fails", ref toggle, UI.AutoWidth()))
+        if (UI.Toggle("Dev: fail right after the next casting system choice applied at a rest (single player)",
+                ref toggle, UI.AutoWidth()))
         {
             SpellPointsRestChoiceContext.DevFailNextChoice = toggle;
         }
