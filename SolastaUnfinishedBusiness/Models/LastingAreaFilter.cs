@@ -48,8 +48,37 @@ internal static class LastingAreaFilter
         }
     }
 
-    /// <summary>Whether this player has hidden the area panels with the on-screen toggle (this computer's setting).</summary>
-    internal static bool PanelsHidden => MultiplayerSessionContext.SettingsToSave.HideLastingAreaPanels;
+    /// <summary>
+    ///     This player's display mode from the on-screen toggle or its hotkey (this computer's settings): the outlines
+    ///     and panels, the outlines only, or nothing.
+    /// </summary>
+    internal static LastingAreaLayoutRules.DisplayMode Mode
+    {
+        get
+        {
+            var settings = MultiplayerSessionContext.SettingsToSave;
+
+            return LastingAreaLayoutRules.ModeOf(settings.HideLastingAreaPanels, settings.ShowLastingAreaOutlinesOnly);
+        }
+    }
+
+    /// <summary>This player's placement choice for the column (this computer's setting, LastingAreaLayoutRules.Placement).</summary>
+    internal static int Placement => MultiplayerSessionContext.SettingsToSave.LastingAreaPlacement;
+
+    /// <summary>
+    ///     Moves this player's display mode one step along the toggle's cycle and writes this computer's settings file.
+    ///     Only the local file is written: the settings saved through the mod menu are also published to an online
+    ///     room by its host, and this choice is not a room setting.
+    /// </summary>
+    internal static void CycleMode()
+    {
+        var settings = MultiplayerSessionContext.SettingsToSave;
+        var (hidden, outlinesOnly) = LastingAreaLayoutRules.Next(Mode);
+
+        settings.HideLastingAreaPanels = hidden;
+        settings.ShowLastingAreaOutlinesOnly = outlinesOnly;
+        Main.SaveLocalSettingsNow();
+    }
 
     /// <summary>
     ///     Whether the area's effect can act on the creature, judged the way the game picks the targets of an area

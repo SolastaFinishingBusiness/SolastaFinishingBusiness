@@ -532,6 +532,36 @@ namespace SolastaUnfinishedBusiness.Properties {
         /// <summary>
         ///   Looks up a localized resource of type System.Byte[].
         /// </summary>
+        public static byte[] AreaToggleFull {
+            get {
+                object obj = ResourceManager.GetObject("AreaToggleFull", resourceCulture);
+                return ((byte[])(obj));
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized resource of type System.Byte[].
+        /// </summary>
+        public static byte[] AreaToggleOutlinesOnly {
+            get {
+                object obj = ResourceManager.GetObject("AreaToggleOutlinesOnly", resourceCulture);
+                return ((byte[])(obj));
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized resource of type System.Byte[].
+        /// </summary>
+        public static byte[] AreaToggleOff {
+            get {
+                object obj = ResourceManager.GetObject("AreaToggleOff", resourceCulture);
+                return ((byte[])(obj));
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized resource of type System.Byte[].
+        /// </summary>
         public static byte[] ArcaneWardPoints {
             get {
                 object obj = ResourceManager.GetObject("ArcaneWardPoints", resourceCulture);

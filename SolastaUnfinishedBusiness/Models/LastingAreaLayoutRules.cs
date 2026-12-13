@@ -428,4 +428,89 @@ internal static class LastingAreaLayoutRules
 
         return DockSide.None;
     }
+
+    /// <summary>What the lasting areas show on the map and beside the pointer.</summary>
+    internal enum DisplayMode
+    {
+        // the outlines on the map and the column of panels
+        Full,
+
+        // the outlines on the map only
+        OutlinesOnly,
+
+        // neither
+        Off
+    }
+
+    /// <summary>Where the column of panels stands (the stored value of the placement setting).</summary>
+    internal enum Placement
+    {
+        // docked at the screen's left edge for both views
+        Docked = 0,
+
+        // docked for the short view, beside the pointer for the detailed view
+        DockedShortView = 1,
+
+        // beside the pointer for both views
+        Pointer = 2
+    }
+
+    /// <summary>
+    ///     The display mode two stored booleans give: hidden wins over outlines-only, so any pair, including one an
+    ///     older build or a hand edit wrote, reads as exactly one mode.
+    /// </summary>
+    internal static DisplayMode ModeOf(bool hidden, bool outlinesOnly)
+    {
+        if (hidden)
+        {
+            return DisplayMode.Off;
+        }
+
+        return outlinesOnly ? DisplayMode.OutlinesOnly : DisplayMode.Full;
+    }
+
+    /// <summary>
+    ///     The next mode of the on-screen toggle's cycle (full, outlines only, off, full again), as the pair of booleans
+    ///     to store. Only these three pairs are ever written, so <see cref="ModeOf" /> reads each back unchanged.
+    /// </summary>
+    internal static (bool Hidden, bool OutlinesOnly) Next(DisplayMode mode)
+    {
+        return mode switch
+        {
+            DisplayMode.Full => (false, true),
+            DisplayMode.OutlinesOnly => (true, false),
+            _ => (false, false)
+        };
+    }
+
+    /// <summary>
+    ///     Whether the column is docked at the screen's left edge for this placement and view. An unknown stored value
+    ///     (a newer build's, or a hand edit) counts as the default, docked.
+    /// </summary>
+    internal static bool DocksLeft(int placement, bool showsDetails)
+    {
+        return placement switch
+        {
+            (int)Placement.Pointer => false,
+            (int)Placement.DockedShortView => !showsDetails,
+            _ => true
+        };
+    }
+
+    /// <summary>
+    ///     Whether a docked column can stand in <paramref name="space" /> (from its floor, the top of the game's tooltip
+    ///     or the HUD's tooltip dock, up to its ceiling). It can when the whole column fits (<paramref name="total" />:
+    ///     the panels, the gaps between them and the hold bar's row), or, when it has to scroll, when the band left
+    ///     between the hold bar's row and the two notes' rows still holds the tallest panel whole, so every panel can
+    ///     be scrolled into view without being cut. Otherwise the column goes beside the pointer for that frame.
+    /// </summary>
+    internal static bool DockedFits(float space, float total, float holdRoom, float noteRoom, float tallestPanel)
+    {
+        if (total <= space)
+        {
+            return true;
+        }
+
+        return space - holdRoom - (2f * noteRoom) >= tallestPanel;
+    }
 }

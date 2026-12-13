@@ -43,6 +43,7 @@ public static class InputContext
         inputManager.RegisterCommand((InputCommands.Id)InputCommandsExtra.SelectCharacter5, -1);
         inputManager.RegisterCommand((InputCommands.Id)InputCommandsExtra.SelectCharacter6, -1);
         inputManager.RegisterCommand((InputCommands.Id)InputCommandsExtra.Hide, -1);
+        inputManager.RegisterCommand((InputCommands.Id)InputCommandsExtra.ToggleAreaEffects, (int)KeyCode.V);
 
         RegisterVanillaCommand(InputCommands.Id.EditorRotate);
         RegisterVanillaCommand(InputCommands.Id.EditorKnudgeEast);
@@ -198,6 +199,59 @@ public static class InputContext
         }
     }
 
+    /// <summary>
+    ///     The area display hotkey (ToggleAreaEffects), handled before the game's own input: one press moves the
+    ///     lasting area display one step, as a click on the HUD's area toggle does. True when the press was used, so
+    ///     the caller stops the game from also acting on the key. A press is used only with the area panels setting
+    ///     on and no scripted sequence (a cutscene or a dialogue) playing. It reaches this method only through the
+    ///     gameplay screen's input handler, which the game calls for its focused screen alone, and while the mod
+    ///     manager's window is open that handler takes every key first (GameLocationBaseScreenPatcher).
+    /// </summary>
+    internal static bool HandleAreaToggle(InputCommands.Id command)
+    {
+        if ((InputCommandsExtra)command != InputCommandsExtra.ToggleAreaEffects ||
+            !Main.Settings.ShowLastingAreaNotice ||
+            ServiceRepository.GetService<INarrativeDirectionService>()?.CurrentSequence != null)
+        {
+            return false;
+        }
+
+        LastingAreaFilter.CycleMode();
+
+        return true;
+    }
+
+    /// <summary>
+    ///     The key bound to the area display hotkey, written as the game writes keys (CommandMapping.PrettyPrint:
+    ///     modifiers and key joined by "+", e.g. "V"); empty when its main binding is unset or there is no input
+    ///     service yet. Read from the live command table, so a rebinding shows at once.
+    /// </summary>
+    internal static string AreaToggleKey()
+    {
+        var mapping = ServiceRepository.GetService<IInputService>()
+            ?.GetCommandMapping((InputCommands.Id)InputCommandsExtra.ToggleAreaEffects);
+
+        if (mapping == null)
+        {
+            return string.Empty;
+        }
+
+        // The HUD toggle asks every frame; the text is made again only when the main binding changed, so an
+        // unchanged binding allocates nothing.
+        var binding = (mapping.PrimaryKeyCode, mapping.PrimaryModifier1, mapping.PrimaryModifier2);
+
+        if (_areaToggleKeyText == null || binding != _areaToggleBinding)
+        {
+            _areaToggleBinding = binding;
+            _areaToggleKeyText = mapping.PrettyPrint(true) ?? string.Empty;
+        }
+
+        return _areaToggleKeyText;
+    }
+
+    private static (int, int, int) _areaToggleBinding;
+    private static string _areaToggleKeyText;
+
     internal static string GetCommandName(InputCommands.Id command)
     {
         return (int)command > ModCommandBaseline
@@ -221,6 +275,9 @@ public static class InputContext
         FormationSet5,
         SelectCharacter5,
         SelectCharacter6,
-        Hide
+        Hide,
+
+        // appended: a command's number is its identity in the game's command table and in the saved key bindings
+        ToggleAreaEffects
     }
 }

@@ -125,6 +125,21 @@
   </resheader>
   <assembly alias="System.Windows.Forms"
             name="System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089"/>
+  <data name="AreaToggleFull" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\UI\AreaToggleFull.png;System.Byte[], mscorlib, Version=4.0.0.0, Culture=neutral,
+      PublicKeyToken=b03f5f7f11d50a3a
+    </value>
+  </data>
+  <data name="AreaToggleOutlinesOnly" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\UI\AreaToggleOutlinesOnly.png;System.Byte[], mscorlib, Version=4.0.0.0, Culture=neutral,
+      PublicKeyToken=b03f5f7f11d50a3a
+    </value>
+  </data>
+  <data name="AreaToggleOff" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\UI\AreaToggleOff.png;System.Byte[], mscorlib, Version=4.0.0.0, Culture=neutral,
+      PublicKeyToken=b03f5f7f11d50a3a
+    </value>
+  </data>
   <data name="ArcaneWardPoints" type="System.Resources.ResXFileRef, System.Windows.Forms">
     <value>..\Resources\UI\ArcaneWardPoints.png;System.Byte[], mscorlib, Version=4.0.0.0, Culture=neutral,
       PublicKeyToken=b03f5f7f11d50a3a

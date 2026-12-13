@@ -32,6 +32,12 @@ namespace SolastaUnfinishedBusiness.CustomUI;
 ///         column, scrolled out of view or not, also gets its outline on the map (<see cref="LastingAreaOutlines" />)
 ///         while the column is visible.
 ///     </para>
+///     <para>
+///         The column stands either beside the pointer (<see cref="Layout" />) or docked at the screen's left edge
+///         above the HUD's tooltip dock (<see cref="LayoutDocked" />), as this player's placement choice says
+///         (LastingAreaFilter.Placement). In the outlines-only display mode (LastingAreaFilter.Mode) the outlines are
+///         drawn with no column at all (<see cref="TickOutlinesOnly" />).
+///     </para>
 /// </summary>
 internal static class LastingAreaStack
 {
@@ -94,6 +100,14 @@ internal static class LastingAreaStack
     // whether the column was drawn visible at _shownFrame: false while it waits out its show delay (laid out but at
     // alpha 0), so an invisible column never takes the wheel, the Page keys or the stick
     private static bool _shownVisible;
+
+    // the frame the outlines were last drawn without the column (outlines-only mode), so a switch back to the full
+    // display on the same hover keeps the outlines' timing instead of starting the show delay again
+    private static int _outlinesOnlyFrame = -1;
+
+    // whether the last layout docked the column at the left edge: its panels then stack upward from the bottom, so the
+    // scroll inputs that move up reveal the next panels (see ForwardFrom)
+    private static bool _docked;
 
     // what is hovered (the things themselves, not their text); a change starts the column from its top
     private static long _hoverKey;
@@ -229,7 +243,7 @@ internal static class LastingAreaStack
     ///     While a move, teleport or Levitate destination is chosen, the areas come from that destination; otherwise
     ///     from the hovered creatures, or the hovered cell when there is none. Which of them are listed follows this
     ///     computer's display choices (<see cref="LastingAreaFilter" />): the ones that can affect each hovered
-    ///     creature, or the mover on its destination; none while the player has hidden the area panels.
+    ///     creature, or the mover on its destination; none while the player has turned the area display off.
     /// </summary>
     internal static void OnDisplayTooltip(CursorLocation cursor)
     {
@@ -259,8 +273,9 @@ internal static class LastingAreaStack
             return;
         }
 
-        // the on-screen toggle hides the area panels, which are all the column holds
-        if (LastingAreaFilter.PanelsHidden)
+        // The on-screen toggle or its hotkey turned the area display off: no outlines and no column. In the
+        // outlines-only mode the areas are still listed here, for their outlines (Tick).
+        if (LastingAreaFilter.Mode == LastingAreaLayoutRules.DisplayMode.Off)
         {
             return;
         }
@@ -507,6 +522,13 @@ internal static class LastingAreaStack
             return;
         }
 
+        if (LastingAreaFilter.Mode == LastingAreaLayoutRules.DisplayMode.OutlinesOnly)
+        {
+            TickOutlinesOnly(gui);
+
+            return;
+        }
+
         // what is hovered, apart from its text: a new hover starts at the top, and after the show delay when
         // nothing was shown before
         var hoverKey = 17L;
@@ -590,9 +612,11 @@ internal static class LastingAreaStack
             return;
         }
 
-        if (_shownFrame < Time.frameCount - 1 || previous == 0)
+        // Appearing from nothing: wait as long as the first panel's own class asks before a tooltip shows. A column
+        // coming back on a hover whose outlines were already drawn in the outlines-only mode (the mode switched while
+        // hovering) keeps their timing, so the outlines don't vanish for a show delay.
+        if (_shownFrame < Time.frameCount - 1 || (previous == 0 && _outlinesOnlyFrame < Time.frameCount - 1))
         {
-            // appearing from nothing: wait as long as the first panel's own class asks before a tooltip shows
             _visibleAt = Time.unscaledTime + Mathf.Max(0f, Shown[0].Definition.ShowDelay);
         }
 
@@ -679,6 +703,42 @@ internal static class LastingAreaStack
         SetSideMarks(slot, LastingAreaRows.AreaColour(item.Entry));
 
         return slot;
+    }
+
+    /// <summary>
+    ///     The outlines-only display mode's frame: the listed areas get their outlines on the map after the same show
+    ///     delay the column would wait (the area tooltip class's own), and no panel, bar or note is drawn. A column
+    ///     still on screen from the full mode (the mode switched while hovering) is put away, but the outlines keep
+    ///     their timing. The column is not visible, so the wheel, the Page keys and the stick stay the camera's.
+    /// </summary>
+    private static void TickOutlinesOnly(GuiManager gui)
+    {
+        HidePanels();
+
+        if (_shownFrame < Time.frameCount - 1)
+        {
+            _visibleAt = Time.unscaledTime + ShowDelay(gui);
+        }
+
+        _shownFrame = Time.frameCount;
+        _outlinesOnlyFrame = Time.frameCount;
+
+        if (Time.unscaledTime >= _visibleAt)
+        {
+            LastingAreaOutlines.Sync(Items);
+        }
+        else
+        {
+            LastingAreaOutlines.Hide();
+        }
+    }
+
+    // the area tooltip class's show delay, the one the column's first panel waits for
+    private static float ShowDelay(GuiManager gui)
+    {
+        return gui.tooltipClassDefinitions.TryGetValue(TooltipClassName, out var definition)
+            ? Mathf.Max(0f, definition.ShowDelay)
+            : 0f;
     }
 
     // The game's rule for the detailed view (TooltipScreen.ShowTooltip IL_000c-005b): either Alt, or the
@@ -939,13 +999,25 @@ internal static class LastingAreaStack
 
     private static void HideAll()
     {
+        HidePanels();
+        LastingAreaOutlines.Hide();
+        _shownFrame = -1;
+
+        // Whatever is hovered next, even the same areas again, is a new hover and starts both views at the top.
+        _hoverKey = 0;
+    }
+
+    // Puts the column away (its panels, bars and notes) and leaves the outlines as they are. Nothing on screen
+    // overflows afterwards, so the scroll inputs go back to the camera at once; a Page key already held for the
+    // column stays the column's until released (PageKeyTaken).
+    private static void HidePanels()
+    {
         foreach (var slot in Shown)
         {
             Release(slot);
         }
 
         Shown.Clear();
-        LastingAreaOutlines.Hide();
 
         HideBar(_holdBar);
         HideBar(_noteAbove);
@@ -956,12 +1028,9 @@ internal static class LastingAreaStack
             _canvasGroup.alpha = 0f;
         }
 
-        _shownFrame = -1;
         _shownVisible = false;
         _overflows = false;
-
-        // Whatever is hovered next, even the same areas again, is a new hover and starts both views at the top.
-        _hoverKey = 0;
+        _docked = false;
     }
 
     /// <summary>
@@ -1050,6 +1119,18 @@ internal static class LastingAreaStack
     /// </summary>
     private static void Layout(GuiManager gui)
     {
+        // Docked at the left edge when the player's placement asks for it in the view on screen (_view, set from the
+        // same reading of the hold key that chose the panels' scope this frame) and the docked column fits there;
+        // otherwise beside the pointer, below.
+        if (LastingAreaLayoutRules.DocksLeft(LastingAreaFilter.Placement, _view == 1) && LayoutDocked(gui))
+        {
+            _docked = true;
+
+            return;
+        }
+
+        _docked = false;
+
         var scale = _canvas.scaleFactor > 0f ? _canvas.scaleFactor : 1f;
         var margin = EdgeMargin * scale;
         var gap = PanelGap * scale;
@@ -1178,8 +1259,8 @@ internal static class LastingAreaStack
 
         PlacePanels(_first, _shownCount, left, bandTop + _inner, gap);
         PlaceHoldBar(gui, left, ceiling, columnWidth, scale);
-        PlaceNote(gui, ref _noteAbove, above, "UI/&LastingAreaMoreAbove", left, ceiling - holdRoom,
-            columnWidth, scale);
+        PlaceNote(gui, ref _noteAbove, above, "UI/&LastingAreaMoreAbove", "UI/&LastingAreaMoreAboveGamepad", true,
+            left, ceiling - holdRoom, columnWidth, scale);
 
         // "+N more" sits one gap under the lowest panel shown, as "+N above" sits one gap over the first. Only whole
         // panels are shown, so they seldom fill the band down to its bottom row; a note pinned to that row would
@@ -1190,8 +1271,230 @@ internal static class LastingAreaStack
         // bottom can lie under the floor.
         var shownBottom = _firstIsTall ? bandTop - _available : ShownBottom(bandTop, gap);
 
-        PlaceNote(gui, ref _noteBelow, _below, "UI/&LastingAreaMoreBelow", left,
-            Mathf.Max(shownBottom - gap, floor + barHeight), columnWidth, scale);
+        PlaceNote(gui, ref _noteBelow, _below, "UI/&LastingAreaMoreBelow", "UI/&LastingAreaMoreBelowGamepad", false,
+            left, Mathf.Max(shownBottom - gap, floor + barHeight), columnWidth, scale);
+    }
+
+    /// <summary>
+    ///     Places the column docked at the screen's left edge; false, with nothing placed, when it can't stand there
+    ///     this frame, and the column then goes beside the pointer (<see cref="Layout" />). All figures are screen
+    ///     pixels, as in <see cref="Layout" />.
+    ///     <list type="bullet">
+    ///         <item>
+    ///             Its left edge is the HUD's tooltip dock's (kept on screen), and its bottom (the floor) stands on the
+    ///             dock: the point the game docks its own tooltip at, just above the bottom-left hero panel and its
+    ///             weapon set row (<see cref="DockFloor" />). When one of the game's own tooltip panels is on screen
+    ///             over the column's stretch of the screen's width, the floor is raised to that panel's top, so the
+    ///             column stands on it (<see cref="RaiseOverGamePanels" />). Its top may reach the ceiling
+    ///             (<see cref="Ceiling" />: the screen's top, or the initiative bar's lower edge).
+    ///         </item>
+    ///         <item>
+    ///             The panels stack upward from the floor in the column's order, so the first panel always sits on the
+    ///             floor and the column grows toward the top; the hold bar sits on top of the highest panel.
+    ///         </item>
+    ///         <item>
+    ///             A column taller than the space scrolls: from the bottom, a row for "+N below" (the panels scrolled
+    ///             past), the band of whole panels standing on that row, the row for "+N more" (the panels still to
+    ///             come, shown one gap above the highest panel shown), then the hold bar's row. Only the area panels
+    ///             scroll; the game's own tooltip under the column never moves. The rows are kept whether or not a note
+    ///             shows, so a scroll step never changes how many panels fit.
+    ///         </item>
+    ///         <item>
+    ///             It can't stand there when the HUD's dock isn't there (no gameplay screen, or the hero panel hidden,
+    ///             as with the HUD toggled off), or when the band would be too short to hold the tallest panel whole
+    ///             (<see cref="LastingAreaLayoutRules.DockedFits" />).
+    ///         </item>
+    ///     </list>
+    /// </summary>
+    private static bool LayoutDocked(GuiManager gui)
+    {
+        if (!DockFloor(out var dockLeft, out var dockFloor))
+        {
+            return false;
+        }
+
+        var scale = _canvas.scaleFactor > 0f ? _canvas.scaleFactor : 1f;
+        var margin = EdgeMargin * scale;
+        var gap = PanelGap * scale;
+        var screenWidth = (float)Screen.width;
+        var screenHeight = (float)Screen.height;
+        var count = Shown.Count;
+        var columnWidth = 0f;
+        var tallest = 0f;
+        var total = gap * (count - 1);
+
+        foreach (var slot in Shown)
+        {
+            columnWidth = Mathf.Max(columnWidth, slot.Width);
+            tallest = Mathf.Max(tallest, slot.Height);
+            total += slot.Height;
+        }
+
+        var barHeight = BarHeight(gui, scale);
+        var holdRoom = _holdShown ? barHeight + gap : 0f;
+        var noteRoom = barHeight + gap;
+
+        total += holdRoom;
+
+        var left = Mathf.Clamp(Mathf.Max(margin, dockLeft), margin,
+            Mathf.Max(margin, screenWidth - margin - columnWidth));
+        var floor = RaiseOverGamePanels(left, columnWidth, Mathf.Max(margin, dockFloor), gap);
+        var ceiling = Ceiling(left, columnWidth, screenHeight, margin, gap);
+        var space = ceiling - floor;
+
+        if (space <= 0f || !LastingAreaLayoutRules.DockedFits(space, total, holdRoom, noteRoom, tallest))
+        {
+            return false;
+        }
+
+        _overflows = total > space;
+
+        if (!_overflows)
+        {
+            _first = 0;
+            _inner = 0f;
+            _shownCount = count;
+            _firstIsTall = false;
+            _below = 0;
+            HideBar(_noteAbove);
+            HideBar(_noteBelow);
+            SetViewport(0f, 0f, screenWidth, screenHeight, scale);
+
+            var top = PlacePanelsUp(0, count, left, floor, gap);
+
+            PlaceHoldBar(gui, left, top + holdRoom, columnWidth, scale);
+
+            return true;
+        }
+
+        var bandBottom = floor + noteRoom;
+        var bandTop = ceiling - holdRoom - noteRoom;
+
+        // DockedFits checked that the band holds the tallest panel whole, so no panel is cut and scrolled within
+        _available = bandTop - bandBottom;
+        _first = Mathf.Clamp(_first, 0, LastStart(gap));
+        _inner = 0f;
+        _firstIsTall = false;
+        _shownCount = WholePanelsFrom(_first, gap);
+        _below = count - _first - _shownCount;
+
+        SetViewport(0f, bandBottom, screenWidth, _available, scale);
+
+        for (var i = 0; i < count; i++)
+        {
+            var inView = i >= _first && i < _first + _shownCount;
+            var panelObject = Shown[i].Panel.gameObject;
+
+            // as in Layout: a panel scrolled back into view is kept clear for its first layout frame
+            if (inView && !panelObject.activeSelf)
+            {
+                Shown[i].FilledFrame = Time.frameCount;
+            }
+
+            panelObject.SetActive(inView);
+        }
+
+        var shownTop = PlacePanelsUp(_first, _shownCount, left, bandBottom, gap);
+
+        PlaceHoldBar(gui, left, ceiling, columnWidth, scale);
+
+        // "+N below" fills the bottom row, one gap under the first panel shown; "+N more" sits one gap over the
+        // highest panel shown, which never reaches past the band, so the note stays inside its own row
+        PlaceNote(gui, ref _noteAbove, _first, "UI/&LastingAreaMoreUnder", "UI/&LastingAreaMoreUnderGamepad", false,
+            left, floor + barHeight, columnWidth, scale);
+        PlaceNote(gui, ref _noteBelow, _below, "UI/&LastingAreaMoreBelow", "UI/&LastingAreaMoreBelowGamepad", true,
+            left, shownTop + gap + barHeight, columnWidth, scale);
+
+        return true;
+    }
+
+    /// <summary>
+    ///     The HUD's tooltip dock in screen pixels: the point the game docks its own tooltip at
+    ///     (GameLocationBaseScreen.UpdateTooltipDockPosition puts the dock's left edge 15 units left of the active
+    ///     hero panel and its bottom 8 units over that panel, plus the weapon set row for a hero and 80 more units
+    ///     with a controller: CharacterControlPanel.ComputeTooltipPosition IL_0006-00d8). False when there is no
+    ///     gameplay screen on show, or its hero panel is hidden (the HUD toggled off), so the dock means nothing.
+    /// </summary>
+    private static bool DockFloor(out float left, out float floor)
+    {
+        left = 0f;
+        floor = 0f;
+
+        var screen = ActiveLocationScreen();
+        var panel = screen ? screen.CharacterControlPanel : null;
+        var dock = screen ? screen.TooltipDock : null;
+
+        if (!panel || !panel.Visible || !panel.gameObject.activeInHierarchy || !dock)
+        {
+            return false;
+        }
+
+        var canvas = dock.GetComponentInParent<Canvas>();
+        var camera = canvas && canvas.rootCanvas.renderMode != RenderMode.ScreenSpaceOverlay
+            ? canvas.rootCanvas.worldCamera
+            : null;
+        var point = RectTransformUtility.WorldToScreenPoint(camera, dock.position);
+
+        left = point.x;
+        floor = point.y;
+
+        return true;
+    }
+
+    // the battle screen while it shows, otherwise the exploration screen while it shows
+    private static GameLocationBaseScreen ActiveLocationScreen()
+    {
+        var service = Gui.GuiService;
+
+        if (service == null)
+        {
+            return null;
+        }
+
+        GameLocationBaseScreen battle = service.GetScreen<GameLocationScreenBattle>();
+
+        if (battle && battle.Visible)
+        {
+            return battle;
+        }
+
+        GameLocationBaseScreen exploration = service.GetScreen<GameLocationScreenExploration>();
+
+        return exploration && exploration.Visible ? exploration : null;
+    }
+
+    /// <summary>
+    ///     The docked column's floor: one gap over the dock, or one gap over the top of each of the game's own tooltip
+    ///     panels (its panel and its secondary panel, each measured by itself after layout) that is visible, on screen
+    ///     and shares the column's stretch of the screen's width. Measured apart, the two panels never add the empty
+    ///     space between them or a panel standing beside the column.
+    /// </summary>
+    private static float RaiseOverGamePanels(float left, float columnWidth, float floor, float gap)
+    {
+        var screen = ServiceRepository.GetService<ITooltipService>() is GuiManager gui ? gui.tooltipScreen : null;
+        var raised = floor;
+
+        if (screen)
+        {
+            raised = RaiseOver(screen.currentTooltipPanel, left, columnWidth, raised, gap);
+            raised = RaiseOver(screen.secondaryTooltipPanel, left, columnWidth, raised, gap);
+        }
+
+        return raised + gap;
+    }
+
+    private static float RaiseOver(TooltipPanel panel, float left, float columnWidth, float floor, float gap)
+    {
+        var rect = default(Rect);
+
+        if (!AddPanelRect(panel, ref rect, false) ||
+            rect.xMax <= 0f || rect.xMin >= Screen.width || rect.yMax <= 0f || rect.yMin >= Screen.height ||
+            !CoversDock(left, columnWidth, rect, gap))
+        {
+            return floor;
+        }
+
+        return Mathf.Max(floor, rect.yMax);
     }
 
     /// <summary>
@@ -1419,6 +1722,32 @@ internal static class LastingAreaStack
         }
     }
 
+    // The docked column's panels, stacked upward from the given bottom in the column's order (the first one lowest).
+    // Returns the top of the highest panel placed.
+    private static float PlacePanelsUp(int first, int count, float left, float bottom, float gap)
+    {
+        var top = bottom;
+
+        for (var i = first; i < first + count; i++)
+        {
+            var slot = Shown[i];
+
+            if (!slot.Panel.gameObject.activeSelf)
+            {
+                slot.Panel.gameObject.SetActive(true);
+                // as in PlacePanels: a panel switched back on is kept clear for its first layout frame
+                slot.FilledFrame = Time.frameCount;
+            }
+
+            top = bottom + slot.Height;
+            slot.Panel.RectTransform.position = new Vector3(left, top, 0f);
+            ShowAfterFillFrame(slot);
+            bottom = top + gap;
+        }
+
+        return top;
+    }
+
     /// <summary>
     ///     Keeps a panel clear during the frame it was filled in, and draws it from the next. The game's own show
     ///     routine waits a frame between activating a panel and binding its parts (TooltipPanel.DelayedShow yields
@@ -1571,9 +1900,19 @@ internal static class LastingAreaStack
             gamepad, left, top, columnWidth, scale);
     }
 
-    // Shows, moves or hides one of the two scroll notes.
+    // Shows, moves or hides one of the two scroll notes. The terms are its keyboard and controller wordings, and
+    // pageUp says which Page key moves toward the panels it counts.
     private static void PlaceNote(
-        GuiManager gui, ref Bar note, int count, string term, float left, float top, float columnWidth, float scale)
+        GuiManager gui,
+        ref Bar note,
+        int count,
+        string term,
+        string gamepadTerm,
+        bool pageUp,
+        float left,
+        float top,
+        float columnWidth,
+        float scale)
     {
         if (count <= 0)
         {
@@ -1583,29 +1922,27 @@ internal static class LastingAreaStack
         }
 
         note ??= MakeBar(gui);
-        PlaceBar(note, FormatNote(term, count, Gui.GamepadActive), false, left, top, columnWidth, scale);
+        PlaceBar(note, FormatNote(term, gamepadTerm, pageUp, count, Gui.GamepadActive), false, left, top,
+            columnWidth, scale);
     }
 
     // "+N more. Scroll or <Page Down>." with the key written as the game writes "<Alt>" in its hold line; on a
     // controller the game's own right stick picture, from the table its tutorials use
     // (InputDefinitions.GamepadBindingSpriteIndexes, read by Gui.GetSpriteIndexOfAction), or the words when it
     // has none
-    private static string FormatNote(string term, int count, bool gamepad)
+    private static string FormatNote(string term, string gamepadTerm, bool pageUp, int count, bool gamepad)
     {
-        var below = term == "UI/&LastingAreaMoreBelow";
-
         if (!gamepad)
         {
             return Gui.Format(term, count.ToString(),
-                Gui.Localize(below ? "UI/&LastingAreaKeyPageDown" : "UI/&LastingAreaKeyPageUp"));
+                Gui.Localize(pageUp ? "UI/&LastingAreaKeyPageUp" : "UI/&LastingAreaKeyPageDown"));
         }
 
         var stick = InputDefinitions.GamepadBindingSpriteIndexes.TryGetValue("<Gamepad>/rightStick", out var index)
             ? $"<sprite index={index}>"
             : Gui.Localize("UI/&LastingAreaRightStick");
 
-        return Gui.Format(below ? "UI/&LastingAreaMoreBelowGamepad" : "UI/&LastingAreaMoreAboveGamepad",
-            count.ToString(), stick);
+        return Gui.Format(gamepadTerm, count.ToString(), stick);
     }
 
     #endregion
@@ -1734,7 +2071,14 @@ internal static class LastingAreaStack
             _pageRepeatAt = now + RepeatSeconds;
         }
 
-        Scroll(down);
+        Scroll(ForwardFrom(up, down));
+    }
+
+    // Whether a scroll input steps forward (to the next panels). Beside the pointer the next panels lie below, so the
+    // inputs that move down step forward; docked, they stack upward, so the inputs that move up do.
+    private static bool ForwardFrom(bool upward, bool downward)
+    {
+        return _docked ? upward : downward;
     }
 
     // Whether this Page key belongs to the column right now. It is taken when pressed while the column overflows,
@@ -1777,7 +2121,8 @@ internal static class LastingAreaStack
 
     /// <summary>
     ///     Stands in for the mouse wheel's View.OnPointerZoom call in View.HandleInputs (IL_02a0). While the column
-    ///     overflows, a wheel notch scrolls it instead of zooming: up to the earlier panels, down to the next. The
+    ///     overflows, a wheel notch scrolls it instead of zooming: toward the earlier panels or the next ones, in the
+    ///     direction they lie on screen (<see cref="ForwardFrom" />). The
     ///     game's height controls come first: with height targeting on (see <see cref="HeightControlsActive" />)
     ///     the wheel goes to the camera, which then steps the targeting height.
     /// </summary>
@@ -1785,7 +2130,7 @@ internal static class LastingAreaStack
     {
         if (delta != 0f && ScrollActive && !HeightControlsActive(view))
         {
-            Scroll(delta < 0f);
+            Scroll(ForwardFrom(delta > 0f, delta < 0f));
 
             return;
         }
@@ -1820,7 +2165,7 @@ internal static class LastingAreaStack
                 {
                     _stickRepeatAt = Time.unscaledTime +
                                      (_stickRepeatAt <= 0f ? FirstRepeatSeconds : RepeatSeconds);
-                    Scroll(delta < 0f);
+                    Scroll(ForwardFrom(delta > 0f, delta < 0f));
                 }
 
                 cameraMode.OnPointerScroll(0f);

@@ -24,6 +24,14 @@ public static class GameLocationBaseScreenPatcher
                 return false;
             }
 
+            //PATCH: the area display hotkey; a used press is the screen's, so the game doesn't also act on the key
+            if (InputContext.HandleAreaToggle(command))
+            {
+                __result = true;
+
+                return false;
+            }
+
             //PATCH: handles all hotkeys defined in the mod
             InputContext.HandleInput(__instance, command);
 

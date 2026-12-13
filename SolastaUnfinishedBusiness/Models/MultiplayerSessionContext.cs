@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
@@ -584,13 +584,51 @@ internal static partial class MultiplayerSessionContext
 
     #region Settings
 
+    // The settings that are each player's own display choices: every reader takes them from this computer's
+    // settings (SettingsToSave), never from the host's, so they are left out of the snapshot a host sends to the room.
+    // The local settings file still holds them (Unity Mod Manager's own serializer, without these overrides).
+    internal static readonly string[] LocalOnlySettings =
+    [
+        nameof(Settings.SmartLastingAreaContext),
+        nameof(Settings.SmartLastingAreasOnEnemies),
+        nameof(Settings.SmartLastingAreasOnAllies),
+        nameof(Settings.SmartLastingAreasOnMover),
+        nameof(Settings.HideLastingAreaPanels),
+        nameof(Settings.ShowLastingAreaOutlinesOnly),
+        nameof(Settings.LastingAreaPlacement)
+    ];
+
+    // One serializer for the room snapshot, made once: an XmlSerializer built with attribute overrides generates a new
+    // assembly each time and is never unloaded, so it must not be made per publish.
+    private static XmlSerializer _roomSerializer;
+
+    internal static XmlSerializer RoomSerializer
+    {
+        get
+        {
+            if (_roomSerializer != null)
+            {
+                return _roomSerializer;
+            }
+
+            var overrides = new XmlAttributeOverrides();
+
+            foreach (var name in LocalOnlySettings)
+            {
+                overrides.Add(typeof(Settings), name, new XmlAttributes { XmlIgnore = true });
+            }
+
+            return _roomSerializer = new XmlSerializer(typeof(Settings), overrides);
+        }
+    }
+
     private static byte[] Serialize(Settings settings)
     {
         using var memory = new MemoryStream();
 
         using (var gzip = new GZipStream(memory, CompressionMode.Compress, true))
         {
-            new XmlSerializer(typeof(Settings)).Serialize(gzip, settings);
+            RoomSerializer.Serialize(gzip, settings);
         }
 
         return memory.ToArray();
@@ -601,7 +639,7 @@ internal static partial class MultiplayerSessionContext
         using var memory = new MemoryStream(data);
         using var gzip = new GZipStream(memory, CompressionMode.Decompress);
 
-        return (Settings)new XmlSerializer(typeof(Settings)).Deserialize(gzip);
+        return (Settings)RoomSerializer.Deserialize(gzip);
     }
 
     private static string Hash(byte[] data)

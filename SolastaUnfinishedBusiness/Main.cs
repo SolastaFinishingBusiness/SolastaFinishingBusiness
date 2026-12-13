@@ -104,6 +104,26 @@ internal static class Main
         ModEntry?.OnSaveGUI?.Invoke(ModEntry);
     }
 
+    // Writes this computer's own settings file only (MultiplayerSessionContext.SettingsToSave: in a multiplayer room
+    // Main.Settings is the host's copy). Unlike SaveSettingsNow it doesn't go through the mod manager's save handler,
+    // which also has a host publish all its settings to the room, so it suits a choice that is this player's alone.
+    internal static void SaveLocalSettingsNow()
+    {
+        if (ModEntry == null)
+        {
+            return;
+        }
+
+        try
+        {
+            UnityModManager.ModSettings.Save(MultiplayerSessionContext.SettingsToSave, ModEntry);
+        }
+        catch (Exception e)
+        {
+            Error($"could not save the settings: {e.Message}");
+        }
+    }
+
     internal static void EnsureFolderExists(string path)
     {
         if (!Directory.Exists(path))
