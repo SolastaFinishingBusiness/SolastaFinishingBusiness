@@ -260,7 +260,23 @@ public static partial class Tabletop2024Context
     internal static void UpdatePaladinSmite(RulesetCharacterHero hero)
     {
         var tag = AttributeDefinitions.GetClassTag(Paladin, 2);
-        if (!hero.ActiveFeatures.TryGetValue(tag, out var features)) { return; }
+        if (!hero.ActiveFeatures.TryGetValue(tag, out var features))
+        {
+            // Below Paladin level 2 the hero has none of the smite features, but with Paladins casting from level 1
+            // it can have prepared Divine Smite by hand from the Paladin spell list. With the setting off the spell is
+            // no longer in that list, so it is taken out of the Paladin's prepared spells here. Only the Paladin's
+            // own list is touched, so other heroes' and other classes' prepared spells stay as they are on every
+            // load.
+            if (!Main.Settings.EnablePaladinSmite2024)
+            {
+                foreach (var repertoire in hero.SpellRepertoires.Where(x => x.SpellCastingClass == Paladin))
+                {
+                    repertoire.PreparedSpells.Remove(DivineSmiteSpell);
+                }
+            }
+
+            return;
+        }
 
         if (Main.Settings.EnablePaladinSmite2024)
         {
