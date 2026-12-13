@@ -47,7 +47,7 @@ public static class InputContext
         inputManager.RegisterCommand((InputCommands.Id)InputCommandsExtra.SelectCharacter5, -1);
         inputManager.RegisterCommand((InputCommands.Id)InputCommandsExtra.SelectCharacter6, -1);
         inputManager.RegisterCommand((InputCommands.Id)InputCommandsExtra.Hide, -1);
-        inputManager.RegisterCommand((InputCommands.Id)InputCommandsExtra.ToggleAreaEffects, (int)KeyCode.V);
+        inputManager.RegisterCommand((InputCommands.Id)InputCommandsExtra.ToggleAreaEffects, (int)KeyCode.G);
 
         RegisterVanillaCommand(InputCommands.Id.EditorRotate);
         RegisterVanillaCommand(InputCommands.Id.EditorKnudgeEast);
@@ -288,7 +288,7 @@ public static class InputContext
 
     /// <summary>
     ///     The key bound to the area display hotkey, written as the game writes keys (CommandMapping.PrettyPrint:
-    ///     modifiers and key joined by "+", e.g. "V"): the main binding, or the secondary one when only that is set
+    ///     modifiers and key joined by "+", e.g. "G"): the main binding, or the secondary one when only that is set
     ///     (PrettyPrint gives "" for an unset binding, a key code of -1); empty when neither is set or there is no
     ///     input service yet. Read from the live command table, so a rebinding shows at once.
     /// </summary>

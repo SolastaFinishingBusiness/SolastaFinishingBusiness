@@ -106,7 +106,7 @@ internal static class LastingAreaHudToggle
         return mode == LastingAreaLayoutRules.DisplayMode.Off ? LightStroke * 0.45f : LightStroke;
     }
 
-    // The hover text: what a click does next, with the bound hotkey after it, e.g. "Show only the area outlines (V)";
+    // The hover text: what a click does next, with the bound hotkey after it, e.g. "Show only the area outlines (G)";
     // without the key part when the hotkey is unbound.
     private static string HoverText(LastingAreaLayoutRules.DisplayMode mode, string key)
     {
