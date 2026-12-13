@@ -783,6 +783,67 @@ internal static class CampaignsDisplay
         }
     }
 
+    // The placement choices, in LastingAreaLayoutRules.Placement order (the stored value is the index)
+    private static readonly string[] LastingAreaPlacementTerms =
+    [
+        "ModUi/&LastingAreaPlacementDocked",
+        "ModUi/&LastingAreaPlacementDockedShortView",
+        "ModUi/&LastingAreaPlacementPointer"
+    ];
+
+    // The note on the HUD toggle and its hotkey (with the key bound now, read from the game's command table each draw,
+    // or where to bind one), then the column's placement as one choice per line. Called inside
+    // DisplaySmartLastingAreaContext's block, so it edits this computer's own settings like the Smart choices.
+    private static void DisplayLastingAreaDisplayChoices(Settings settings)
+    {
+        var key = InputContext.AreaToggleKey();
+
+        using (UI.HorizontalScope())
+        {
+            UI.Space(20f);
+            UI.Label(string.IsNullOrEmpty(key)
+                ? Gui.Localize("ModUi/&LastingAreaToggleHelpUnbound")
+                : Gui.Format("ModUi/&LastingAreaToggleHelp", key));
+        }
+
+        using (UI.HorizontalScope())
+        {
+            UI.Space(20f);
+            UI.Label(Gui.Localize("ModUi/&LastingAreaPlacement"));
+        }
+
+        var choices = new string[LastingAreaPlacementTerms.Length];
+
+        for (var i = 0; i < choices.Length; i++)
+        {
+            choices[i] = Gui.Localize(LastingAreaPlacementTerms[i]);
+        }
+
+        // an unknown stored value reads as the default, as LastingAreaLayoutRules.DocksLeft does
+        var placement = settings.LastingAreaPlacement;
+
+        if (placement < 0 || placement >= choices.Length)
+        {
+            placement = (int)LastingAreaLayoutRules.Placement.DockedShortView;
+        }
+
+        using (UI.HorizontalScope())
+        {
+            UI.Space(40f);
+
+            if (UI.SelectionGrid(ref placement, choices, choices.Length, 1, UI.Width(800f)))
+            {
+                settings.LastingAreaPlacement = placement;
+            }
+        }
+
+        using (UI.HorizontalScope())
+        {
+            UI.Space(40f);
+            UI.Label(Gui.Localize("ModUi/&LastingAreaPlacementHelp"));
+        }
+    }
+
     // The lasting area panels' display choices. They are this computer's own (MultiplayerSessionContext.SettingsToSave),
     // so a multiplayer guest can change them while the rest of the menu shows the host's settings greyed out
     // (MenuManager sets GUI.enabled to false then); the previous state is put back after these controls.
@@ -795,6 +856,8 @@ internal static class CampaignsDisplay
 
         try
         {
+            DisplayLastingAreaDisplayChoices(settings);
+
             using (UI.HorizontalScope())
             {
                 UI.Space(20f);

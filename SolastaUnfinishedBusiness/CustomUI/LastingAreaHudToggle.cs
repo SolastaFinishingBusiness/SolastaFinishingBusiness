@@ -1,4 +1,3 @@
-using SolastaUnfinishedBusiness.Api;
 using SolastaUnfinishedBusiness.Models;
 using UnityEngine;
 using UnityEngine.UI;
@@ -7,9 +6,11 @@ using Object = UnityEngine.Object;
 namespace SolastaUnfinishedBusiness.CustomUI;
 
 /// <summary>
-///     A toggle in the main HUD's weapon set row (InventoryShortcutsPanel) that hides or shows the lasting area panels
-///     for this player only: it flips this computer's HideLastingAreaPanels (MultiplayerSessionContext.SettingsToSave)
-///     and saves it at once. Shown only while the lasting area panels exist (ShowLastingAreaNotice).
+///     A toggle in the main HUD's weapon set row (InventoryShortcutsPanel) that steps through this player's lasting
+///     area display: the outlines on the map with their panels, the outlines only, then nothing
+///     (LastingAreaFilter.CycleMode, this computer's settings, saved at once). The area display hotkey
+///     (InputContext.HandleAreaToggle) takes the same step. Shown only while the lasting area panels exist
+///     (ShowLastingAreaNotice).
 ///     <para>
 ///         One toggle per panel, made on the panel's first main-HUD Bind as a copy of the panel's Cast Light button,
 ///         and kept as the panel's own child: not inside ConfigurationsTable, whose unbind returns every child to the
@@ -25,7 +26,8 @@ internal static class LastingAreaHudToggle
     // button. Used only until the row can be measured (ToggleView.Place).
     private const float InitialGap = 23f / 3f;
 
-    private static Sprite _icon;
+    // the glyph for each display mode, in LastingAreaLayoutRules.DisplayMode order
+    private static readonly Sprite[] Icons = new Sprite[3];
 
     /// <summary>Called after InventoryShortcutsPanel.Bind: adds the toggle to a main-HUD panel that has none yet.</summary>
     internal static void OnBind(InventoryShortcutsPanel panel)
@@ -56,25 +58,10 @@ internal static class LastingAreaHudToggle
         var button = copy.GetComponent<Button>();
 
         button.onClick = new Button.ButtonClickedEvent();
-        button.onClick.AddListener(Flip);
+        button.onClick.AddListener(LastingAreaFilter.CycleMode);
         button.interactable = true;
 
-        var icon = FindIcon(copy.transform);
-
-        if (icon)
-        {
-            icon.sprite = Icon() ?? icon.sprite;
-        }
-
-        copy.AddComponent<ToggleView>().Setup(panel, copy, icon);
-    }
-
-    private static void Flip()
-    {
-        var settings = MultiplayerSessionContext.SettingsToSave;
-
-        settings.HideLastingAreaPanels = !settings.HideLastingAreaPanels;
-        Main.SaveSettingsNow();
+        copy.AddComponent<ToggleView>().Setup(panel, copy, FindIcon(copy.transform));
     }
 
     // the Cast Light button's spell icon: CanvasGroup/Icon
@@ -85,22 +72,52 @@ internal static class LastingAreaHudToggle
         return icon ? icon.GetComponent<Image>() : null;
     }
 
-    // Spirit Guardians' spell icon, a ring around the caster, stands for "areas"
-    private static Sprite Icon()
+    // The mod's glyph for a display mode: map cells under a label (outlines and panels), the cells alone (outlines
+    // only), the cells struck through (off). Opaque white on transparent, drawn at the same share of the canvas as
+    // the Light button's glyph (about two thirds of its width, centred). The Light sprite's strokes are white at
+    // alpha 191 of 255, so the icon's opacity is set to match in IconAlpha rather than baked into these files.
+    private static Sprite Icon(LastingAreaLayoutRules.DisplayMode mode)
     {
-        if (_icon)
+        var index = (int)mode;
+
+        if (Icons[index])
         {
-            return _icon;
+            return Icons[index];
         }
 
-        var reference = DatabaseHelper.SpellDefinitions.SpiritGuardians.GuiPresentation.SpriteReference;
-
-        if (reference != null && reference.RuntimeKeyIsValid())
+        var reference = mode switch
         {
-            _icon = Gui.LoadAssetSync<Sprite>(reference);
-        }
+            LastingAreaLayoutRules.DisplayMode.Full => Sprites.AreaToggleFull,
+            LastingAreaLayoutRules.DisplayMode.OutlinesOnly => Sprites.AreaToggleOutlinesOnly,
+            _ => Sprites.AreaToggleOff
+        };
 
-        return _icon;
+        return Icons[index] = Sprites.GetSpriteByGuid(reference.AssetGUID);
+    }
+
+    // The glyph's opacity: the Light sprite's own stroke opacity (191 of 255) while the display shows anything, so
+    // the toggle reads like an available Light button; less than half of that while the display is off, so the off
+    // state reads as switched off at a glance. Still clearly above an unavailable Light button (a quarter of the
+    // stroke opacity), as the toggle itself can always be clicked.
+    private static float IconAlpha(LastingAreaLayoutRules.DisplayMode mode)
+    {
+        const float LightStroke = 191f / 255f;
+
+        return mode == LastingAreaLayoutRules.DisplayMode.Off ? LightStroke * 0.45f : LightStroke;
+    }
+
+    // The hover text: what a click does next, with the bound hotkey after it, e.g. "Show only the area outlines (G)";
+    // without the key part when the hotkey is unbound.
+    private static string HoverText(LastingAreaLayoutRules.DisplayMode mode, string key)
+    {
+        var action = Gui.Localize(mode switch
+        {
+            LastingAreaLayoutRules.DisplayMode.Full => "UI/&LastingAreaToggleToOutlinesOnly",
+            LastingAreaLayoutRules.DisplayMode.OutlinesOnly => "UI/&LastingAreaToggleToOff",
+            _ => "UI/&LastingAreaToggleToFull"
+        });
+
+        return string.IsNullOrEmpty(key) ? action : Gui.Format("UI/&LastingAreaToggleWithKey", action, key);
     }
 
     /// <summary>
@@ -117,7 +134,8 @@ internal static class LastingAreaHudToggle
         private CanvasGroup _inner;
         private GuiTooltip _tooltip;
         private Image _icon;
-        private bool? _shownHidden;
+        private LastingAreaLayoutRules.DisplayMode? _shownMode;
+        private string _shownKey;
 
         internal void Setup(InventoryShortcutsPanel panel, GameObject root, Image icon)
         {
@@ -260,32 +278,42 @@ internal static class LastingAreaHudToggle
             _group.interactable = available;
             _group.blocksRaycasts = available;
 
-            var hidden = LastingAreaFilter.PanelsHidden;
+            // the key is read every frame, so a rebinding in the game's settings shows at once
+            var mode = LastingAreaFilter.Mode;
+            var key = InputContext.AreaToggleKey();
 
-            if (_shownHidden == hidden)
+            if (_shownMode == mode && _shownKey == key)
             {
                 return;
             }
 
-            _shownHidden = hidden;
+            _shownMode = mode;
+            _shownKey = key;
 
-            // dimmed while the panels are hidden
+            // The modes differ by their glyph and the glyph's opacity (IconAlpha): the copied button's inner group,
+            // which the game dims to a quarter on the Light button when the cantrip can't be cast, stays at full
+            // strength, as the toggle can always be clicked.
             if (_inner)
             {
-                _inner.alpha = hidden ? 0.45f : 1f;
+                _inner.alpha = 1f;
                 _inner.interactable = true;
                 _inner.blocksRaycasts = true;
             }
 
             if (_icon)
             {
-                _icon.color = hidden ? new Color(0.6f, 0.6f, 0.6f, 1f) : Color.white;
+                _icon.sprite = Icon(mode) ?? _icon.sprite;
+
+                // keeps the copied Light icon's tint (RGB 248) and sets only its opacity for the mode
+                var colour = _icon.color;
+
+                colour.a = IconAlpha(mode);
+                _icon.color = colour;
             }
 
             if (_tooltip)
             {
-                // a term key, as the game gives the Light button's tooltip (InventoryShortcutsPanel.Refresh)
-                _tooltip.Content = hidden ? "UI/&LastingAreaPanelsShow" : "UI/&LastingAreaPanelsHide";
+                _tooltip.Content = HoverText(mode, key);
             }
         }
     }

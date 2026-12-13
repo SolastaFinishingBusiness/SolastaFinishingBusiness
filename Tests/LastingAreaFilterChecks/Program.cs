@@ -632,6 +632,50 @@ static bool IsSorted(List<ulong> values)
     return true;
 }
 
+// the HUD toggle's display modes: hidden wins, and the cycle writes only pairs that read back as the next mode
+Check("mode: neither flag is the full display",
+    LastingAreaLayoutRules.ModeOf(false, false) == LastingAreaLayoutRules.DisplayMode.Full);
+Check("mode: outlines-only flag",
+    LastingAreaLayoutRules.ModeOf(false, true) == LastingAreaLayoutRules.DisplayMode.OutlinesOnly);
+Check("mode: hidden flag is off",
+    LastingAreaLayoutRules.ModeOf(true, false) == LastingAreaLayoutRules.DisplayMode.Off);
+Check("mode: hidden wins over outlines-only",
+    LastingAreaLayoutRules.ModeOf(true, true) == LastingAreaLayoutRules.DisplayMode.Off);
+
+LastingAreaLayoutRules.DisplayMode Step(LastingAreaLayoutRules.DisplayMode mode)
+{
+    var (hidden, outlinesOnly) = LastingAreaLayoutRules.Next(mode);
+
+    return LastingAreaLayoutRules.ModeOf(hidden, outlinesOnly);
+}
+
+Check("cycle: full to outlines only",
+    Step(LastingAreaLayoutRules.DisplayMode.Full) == LastingAreaLayoutRules.DisplayMode.OutlinesOnly);
+Check("cycle: outlines only to off",
+    Step(LastingAreaLayoutRules.DisplayMode.OutlinesOnly) == LastingAreaLayoutRules.DisplayMode.Off);
+Check("cycle: off back to full",
+    Step(LastingAreaLayoutRules.DisplayMode.Off) == LastingAreaLayoutRules.DisplayMode.Full);
+Check("cycle: off never writes both flags", LastingAreaLayoutRules.Next(LastingAreaLayoutRules.DisplayMode.OutlinesOnly) == (true, false));
+
+// placement: which views dock at the left edge
+Check("placement docked: short view docks", LastingAreaLayoutRules.DocksLeft(0, false));
+Check("placement docked: detailed view docks", LastingAreaLayoutRules.DocksLeft(0, true));
+Check("placement short view: short view docks", LastingAreaLayoutRules.DocksLeft(1, false));
+Check("placement short view: detailed view at the pointer", !LastingAreaLayoutRules.DocksLeft(1, true));
+Check("placement pointer: short view at the pointer", !LastingAreaLayoutRules.DocksLeft(2, false));
+Check("placement pointer: detailed view at the pointer", !LastingAreaLayoutRules.DocksLeft(2, true));
+Check("placement unknown value reads as the default: short view docks", LastingAreaLayoutRules.DocksLeft(7, false));
+Check("placement unknown value reads as the default: detailed view at the pointer",
+    !LastingAreaLayoutRules.DocksLeft(7, true));
+
+// whether a docked column fits: whole, or scrolling with the tallest panel whole in the band
+Check("docked: a column that fits", LastingAreaLayoutRules.DockedFits(500f, 400f, 30f, 30f, 300f));
+Check("docked: scrolling, band holds the tallest panel",
+    LastingAreaLayoutRules.DockedFits(500f, 900f, 30f, 30f, 410f));
+Check("docked: scrolling, band too short for the tallest panel",
+    !LastingAreaLayoutRules.DockedFits(500f, 900f, 30f, 30f, 411f));
+Check("docked: exact fit needs no scrolling", LastingAreaLayoutRules.DockedFits(400f, 400f, 30f, 30f, 400f));
+
 Console.WriteLine(failures == 0 ? "all checks passed" : $"{failures} check(s) failed");
 
 return failures == 0 ? 0 : 1;

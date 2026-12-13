@@ -64,6 +64,16 @@ public static class Sprites
 
     internal static Texture CollapsedTexture => GetSpriteByGuid(Collapsed.AssetGUID)?.texture;
 
+    // the HUD's lasting area toggle, one white glyph per display mode (LastingAreaHudToggle)
+    internal static AssetReferenceSprite AreaToggleFull =>
+        GetSprite("AreaToggleFull", Resources.AreaToggleFull, 128);
+
+    internal static AssetReferenceSprite AreaToggleOutlinesOnly =>
+        GetSprite("AreaToggleOutlinesOnly", Resources.AreaToggleOutlinesOnly, 128);
+
+    internal static AssetReferenceSprite AreaToggleOff =>
+        GetSprite("AreaToggleOff", Resources.AreaToggleOff, 128);
+
     #endregion
 
     #region Actions

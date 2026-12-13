@@ -484,9 +484,14 @@ public static class SettingsContext
         [UsedImplicitly]
         string ToggleHud { get; set; }
 
-        [SettingTypeKeyMapping("VttCamera", DisplayFooter = false, SortOrder = 1022)]
+        [SettingTypeKeyMapping("VttCamera", DisplayFooter = true, SortOrder = 1022)]
         [UsedImplicitly]
         string VttCamera { get; set; }
+
+        // cycles the lasting area display (outlines and panels, outlines only, off), like the HUD's area toggle
+        [SettingTypeKeyMapping("ToggleAreaEffects", DisplayFooter = false, SortOrder = 1023)]
+        [UsedImplicitly]
+        string ToggleAreaEffects { get; set; }
 
         [SettingTypeKeyMapping("FormationSet1", DisplayFooter = true, SortOrder = 1031)]
         [UsedImplicitly]
@@ -576,6 +581,7 @@ public static class SettingsContext
         private string _spawnEncounter = UserPreferences.GetValue("Settings/Keyboard/SpawnEncounter");
         private string _teleportParty = UserPreferences.GetValue("Settings/Keyboard/TeleportParty");
         private string _toggleHud = UserPreferences.GetValue("Settings/Keyboard/ToggleHud");
+        private string _toggleAreaEffects = UserPreferences.GetValue("Settings/Keyboard/ToggleAreaEffects");
         private string _vttCamera = UserPreferences.GetValue("Settings/Keyboard/VttCamera");
 
         public bool ModHeader { get; set; }
@@ -717,6 +723,16 @@ public static class SettingsContext
             }
         }
 
+        public string ToggleAreaEffects
+        {
+            get => _toggleAreaEffects;
+            set
+            {
+                _toggleAreaEffects = value;
+                UserPreferences.SetValue<string>("Settings/Keyboard/ToggleAreaEffects", _toggleAreaEffects);
+            }
+        }
+
         public string VttCamera
         {
             get => _vttCamera;
@@ -829,6 +845,7 @@ public static class SettingsContext
             _spawnEncounter = string.Empty;
             _teleportParty = string.Empty;
             _toggleHud = string.Empty;
+            _toggleAreaEffects = string.Empty;
             _vttCamera = string.Empty;
             _enableShiftToSnapLineSpells = false;
             _enableCtrlClickDragToBypassQuestItemsOnDrop = false;
