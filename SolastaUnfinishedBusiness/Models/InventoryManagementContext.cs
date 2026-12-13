@@ -25,8 +25,6 @@ internal static class InventoryManagementContext
 
     private static readonly List<MerchantCategoryDefinition> ItemCategories = [];
 
-    private static readonly List<RulesetInventorySlot> Filtered = [];
-    private static bool _dirty = true;
 
     public static bool Enabled => Main.Settings.EnableInventoryFilteringAndSorting;
     // && (!Global.IsMultiplayer || Main.Settings.AllowSortingInMultiplayer);
@@ -350,12 +348,12 @@ internal static class InventoryManagementContext
 
     public static void BindInventory(ContainerPanel panel)
     {
-        if (!panel.TryGetComponent<InventoryContainerPanelMarker>(out _))
+        if (!panel.TryGetComponent<InventoryContainerPanelMarker>(out var marker))
         {
-            panel.gameObject.AddComponent<InventoryContainerPanelMarker>();
+            marker = panel.gameObject.AddComponent<InventoryContainerPanelMarker>();
         }
 
-        Reset();
+        marker.Invalidate();
     }
 
     public static void UnbindInventory(ContainerPanel panel)
@@ -366,13 +364,16 @@ internal static class InventoryManagementContext
         {
             Object.DestroyImmediate(marker);
         }
-
-        Reset();
     }
 
     public static void Refresh(ContainerPanel panel, bool light = false)
     {
-        Reset();
+        // the panel's filtered and sorted list is worked out again the next time the panel reads its slots
+        if (panel.TryGetComponent<InventoryContainerPanelMarker>(out var marker))
+        {
+            marker.Invalidate();
+        }
+
         if (light) { return; }
 
         var container = panel.Container;
@@ -384,38 +385,81 @@ internal static class InventoryManagementContext
         panel.Bind(container, character, dropHandler, slotsRefreshed);
     }
 
-    private static void Reset()
-    {
-        _dirty = true;
-        Filtered.Clear();
-    }
-
     private static List<RulesetInventorySlot> GetFilteredAndSorted(ContainerPanel panel)
     {
-        return panel.TryGetComponent<InventoryContainerPanelMarker>(out _)
-            ? FilterAndSort(panel.Container)
+        return panel.TryGetComponent<InventoryContainerPanelMarker>(out var marker)
+            ? FilterAndSort(marker, panel.Container)
             : panel.Container.InventorySlots;
     }
 
-    private static List<RulesetInventorySlot> FilterAndSort(RulesetContainer container)
+    /// <summary>
+    ///     The slots a marked panel shows, in the order it shows them: the container's slots that pass the item
+    ///     filters, sorted by the chosen sort. The list is kept on the panel's marker, so each panel has its own, and
+    ///     is worked out again after the panel's contents or the filters change (Refresh) or when the panel shows
+    ///     another container. It is a copy: the container's own slot order is never changed.
+    /// </summary>
+    private static List<RulesetInventorySlot> FilterAndSort(InventoryContainerPanelMarker marker,
+        RulesetContainer container)
     {
-        if (!_dirty)
+        if (!marker.Dirty && marker.Container == container)
         {
-            return Filtered;
+            return marker.Filtered;
         }
 
-        Filtered.Clear();
-        Filtered.AddRange(container.InventorySlots.Where(slot => FilterItem(slot.EquipedItem, container)));
+        var filtered = marker.Filtered;
+
+        filtered.Clear();
+        filtered.AddRange(container.InventorySlots.Where(slot => FilterItem(slot.EquipedItem, container)));
 
         if (SortGuiDropdown.value > 0)
         {
-            Filtered.Sort(ItemSort);
+            filtered.Sort(ItemSort);
         }
 
-        _dirty = false;
+        marker.Container = container;
+        marker.Dirty = false;
 
-        return Filtered;
+        return filtered;
+    }
+
+    /// <summary>
+    ///     Puts every slot box the panel kept from its last redraw at its slot's place in the current list.
+    ///     ContainerPanel.RefreshVisibleSlots works out a place for each slot in view, but only moves boxes it binds
+    ///     anew; a box whose slot was already in view keeps the place it was drawn at. The game's own slot order never
+    ///     changes, so that is enough there. With the item filters and sort, slots change places whenever an item
+    ///     arrives or leaves (empty slots sort last), and a kept box would stay at its old place, leaving its new
+    ///     place blank until the slot scrolled out of view and back.
+    /// </summary>
+    internal static void PlaceKeptSlotBoxes(ContainerPanel panel)
+    {
+        if (!panel.TryGetComponent<InventoryContainerPanelMarker>(out _))
+        {
+            return;
+        }
+
+        foreach (var box in panel.boundSlotBoxes)
+        {
+            // boxes bound in this redraw already stand at their place; setting it again changes nothing
+            if (box && box.InventorySlot != null && panel.slotPositions.TryGetValue(box.InventorySlot, out var place))
+            {
+                box.RectTransform.anchoredPosition = place;
+            }
+        }
     }
 }
 
-public class InventoryContainerPanelMarker : MonoBehaviour;
+/// <summary>
+///     Marks the container panel that shows its slots filtered and sorted, and holds that panel's list of them.
+/// </summary>
+public class InventoryContainerPanelMarker : MonoBehaviour
+{
+    internal readonly List<RulesetInventorySlot> Filtered = [];
+    internal RulesetContainer Container;
+    internal bool Dirty = true;
+
+    internal void Invalidate()
+    {
+        Dirty = true;
+        Filtered.Clear();
+    }
+}
