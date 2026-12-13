@@ -29,9 +29,14 @@ internal static class SharedSlotsStrip
     private const string SlotPrefabPath = "Gui/Prefabs/Location/Magic/SlotStatus";
     private const string PactSlotPrefabPath = "Gui/Prefabs/Location/Magic/SlotStatusWarlock";
 
-    // a cell holds the level's numeral above its pips, without the slot box's title
+    // a cell holds the level's pips above its numeral, without the slot box's title
     private const float CellHeight = 62f;
     private const float CellLabelHeight = 30f;
+    // the pip table's height in the game's slot box (SpellSlotTable), and its inset from the cell's top edge
+    private const float CellPipsHeight = 24f;
+    private const float CellPipsTop = 6f;
+    // the numeral's and the points box's text inset from the box's bottom edge
+    private const float CellLabelBottom = 2f;
     private const float CellSideInset = 20f;
     private const float CellSpacing = 8f;
     private const float StripLineSpacing = 4f;
@@ -39,11 +44,11 @@ internal static class SharedSlotsStrip
     // the most rows of spells the game puts in a level's column on the character sheet
     private const int MaxSpellRows = 4;
 
-    // the points box: as tall as a strip cell, its caption and count side by side, its bar along the bottom
+    // the points box: as tall as a strip cell, its bar along the top, its caption and count side by side under it
     private const float PointsBoxWidth = 300f;
     private const float PointsBoxInset = 14f;
     private const float PointsBarHeight = 8f;
-    private const float PointsBarBottom = 12f;
+    private const float PointsBarTop = 14f;
 
     // the fills of the points bar: the pool up to its maximum in the pips' pale blue, then each further maximum's
     // worth alternates a muted purple and a muted gold; the track under them is a dark shade
@@ -53,6 +58,7 @@ internal static class SharedSlotsStrip
     private static readonly Color TrackColor = new(0f, 0f, 0f, 0.45f);
 
     private static SpellRepertoireLine _linePrefab;
+    private static TextMeshProUGUI _levelLabelText;
     private static GameObject _slotPrefab;
     private static GameObject _pactSlotPrefab;
 
@@ -63,6 +69,34 @@ internal static class SharedSlotsStrip
         ? _linePrefab
         // ReSharper disable once Unity.UnknownResource
         : _linePrefab = Resources.Load<GameObject>(LinePrefabPath).GetComponent<SpellRepertoireLine>();
+
+    // The text of a spell level's footer on the casting panel ("CANTRIP", "I", "II" …): the level label of the
+    // SpellsByLevelBox prefab the casting panel's lines are built from. The points box's caption copies its look.
+    [CanBeNull]
+    private static TextMeshProUGUI LevelLabelText
+    {
+        get
+        {
+            // NOTE: don't use ?? on Unity objects, which bypasses Unity object lifetime check
+            if (_levelLabelText)
+            {
+                return _levelLabelText;
+            }
+
+            var levelBox = LinePrefab.spellsByLevelPrefab
+                ? LinePrefab.spellsByLevelPrefab.GetComponent<SpellsByLevelBox>()
+                : null;
+
+            if (!levelBox || !levelBox.slotStatusTable || !levelBox.slotStatusTable.levelLabel)
+            {
+                return null;
+            }
+
+            _levelLabelText = levelBox.slotStatusTable.levelLabel.GetComponent<TextMeshProUGUI>();
+
+            return _levelLabelText;
+        }
+    }
 
     private static GameObject SlotPrefab => _slotPrefab
         ? _slotPrefab
@@ -703,7 +737,8 @@ internal static class SharedSlotsStrip
 
     // A cell made from the game's slot box of a spell list with its own slots (the Warlock's): its background and
     // frame, its numeral and its pip table, without its title, and with the level's pips: the ordinary pips for
-    // shared slots, the pact slot pips for the pact slots.
+    // shared slots, the pact slot pips for the pact slots. The pips stand along the cell's top and the numeral
+    // under them, where the game's box has the numeral above the pips.
     private static void MakeCell(RectTransform line, StripCell cell, float width)
     {
         var prefab = LinePrefab;
@@ -741,13 +776,22 @@ internal static class SharedSlotsStrip
         var label = group.transform.Find(prefab.uniqueLevelSlotLabel.name).GetComponent<GuiLabel>();
         var labelRect = label.RectTransform;
 
-        labelRect.anchorMin = labelRect.anchorMax = new Vector2(0.5f, 1f);
-        labelRect.pivot = new Vector2(0.5f, 1f);
-        labelRect.anchoredPosition = new Vector2(0f, -2f);
+        // the numeral along the cell's bottom
+        labelRect.anchorMin = labelRect.anchorMax = new Vector2(0.5f, 0f);
+        labelRect.pivot = new Vector2(0.5f, 0f);
+        labelRect.anchoredPosition = new Vector2(0f, CellLabelBottom);
         labelRect.sizeDelta = new Vector2(labelRect.sizeDelta.x, CellLabelHeight);
         label.Text = Gui.ToRoman(cell.Level);
 
         var table = (RectTransform)group.transform.Find(prefab.uniqueLevelSlotTable.name);
+
+        // the pip table keeps the prefab's width (stretched across the box less its insets) but moves from the box's
+        // bottom edge to its top edge, above the numeral
+        table.anchorMin = new Vector2(0f, 1f);
+        table.anchorMax = new Vector2(1f, 1f);
+        table.pivot = new Vector2(0.5f, 1f);
+        table.anchoredPosition = new Vector2(0f, -CellPipsTop);
+        table.sizeDelta = new Vector2(table.sizeDelta.x, CellPipsHeight);
 
         for (var i = table.childCount - 1; i >= 0; i--)
         {
@@ -772,8 +816,9 @@ internal static class SharedSlotsStrip
     }
 
     // Draws the points box into the row: a cell of the strip's kind (the game's slot box background and frame) with
-    // the "Spell Points" caption on the left, the points over the maximum on the right,
-    // and a thin bar along its bottom with two fills (the full one under and the top one, BarFills).
+    // a thin bar along its top with two fills (the full one under and the top one, BarFills), and under it the
+    // "Spell Points" caption on the left, in the look of the casting panel's level footers, and the points over the
+    // maximum on the right.
     private static void DrawBar(RectTransform row, int pool, int max)
     {
         Clear(row);
@@ -812,7 +857,7 @@ internal static class SharedSlotsStrip
             table.gameObject.SetActive(false);
         }
 
-        // the slot box's title, its small grey capitals, carries the caption on the box's upper left
+        // the slot box's title carries the caption on the box's lower left
         var title = box.transform.Find("SpellSlotsTitle");
         TextMeshProUGUI captionText = null;
 
@@ -822,9 +867,9 @@ internal static class SharedSlotsStrip
             var titleRect = (RectTransform)title;
 
             title.gameObject.SetActive(true);
-            titleRect.anchorMin = titleRect.anchorMax = new Vector2(0f, 1f);
-            titleRect.pivot = new Vector2(0f, 1f);
-            titleRect.anchoredPosition = new Vector2(PointsBoxInset, -2f);
+            titleRect.anchorMin = titleRect.anchorMax = new Vector2(0f, 0f);
+            titleRect.pivot = new Vector2(0f, 0f);
+            titleRect.anchoredPosition = new Vector2(PointsBoxInset, CellLabelBottom);
             titleRect.sizeDelta = new Vector2((PointsBoxWidth / 2) - PointsBoxInset, CellLabelHeight);
 
             var caption = title.GetComponentInChildren<GuiLabel>(true);
@@ -854,15 +899,44 @@ internal static class SharedSlotsStrip
             }
         }
 
-        // the slot box's level numeral shows the points on the box's upper right, in its green but in the caption's
-        // font and size, the plain face the spell screens use for their labels and numbers
+        // The count below keeps the title's plain face, so it is read before the caption takes the footer's look.
+        TMP_FontAsset countFont = null;
+        Material countMaterial = null;
+        var countStyle = FontStyles.Normal;
+        var countSize = 0f;
+
+        // NOTE: don't use captionText?. which bypasses Unity object lifetime check
+        if (captionText)
+        {
+            countFont = captionText.font;
+            countMaterial = captionText.fontSharedMaterial;
+            countStyle = captionText.fontStyle;
+            countSize = captionText.fontSize;
+
+            // the caption takes the font, style, size and colour of the casting panel's level footers ("CANTRIP")
+            var footer = LevelLabelText;
+
+            // NOTE: don't use footer?. which bypasses Unity object lifetime check
+            if (footer)
+            {
+                captionText.font = footer.font;
+                captionText.fontSharedMaterial = footer.fontSharedMaterial;
+                captionText.fontStyle = footer.fontStyle;
+                captionText.enableAutoSizing = false;
+                captionText.fontSize = footer.fontSize;
+                captionText.color = footer.color;
+            }
+        }
+
+        // the slot box's level numeral shows the points on the box's lower right, in its green but in the title's
+        // plain face and size, the one the spell screens use for their labels and numbers
         var label = box.transform.Find(prefab.uniqueLevelSlotLabel.name).GetComponent<GuiLabel>();
         var labelRect = label.RectTransform;
 
         label.name = "PointsLabel";
-        labelRect.anchorMin = labelRect.anchorMax = new Vector2(1f, 1f);
-        labelRect.pivot = new Vector2(1f, 1f);
-        labelRect.anchoredPosition = new Vector2(-PointsBoxInset, -2f);
+        labelRect.anchorMin = labelRect.anchorMax = new Vector2(1f, 0f);
+        labelRect.pivot = new Vector2(1f, 0f);
+        labelRect.anchoredPosition = new Vector2(-PointsBoxInset, CellLabelBottom);
         labelRect.sizeDelta = new Vector2((PointsBoxWidth / 2) - PointsBoxInset, CellLabelHeight);
         label.Text = $"{pool} / {max}";
 
@@ -874,25 +948,25 @@ internal static class SharedSlotsStrip
             labelText.alignment = TextAlignmentOptions.MidlineRight;
             labelText.enableWordWrapping = false;
 
-            // NOTE: don't use captionText?. which bypasses Unity object lifetime check
-            if (captionText)
+            // NOTE: don't use countFont?. which bypasses Unity object lifetime check
+            if (countFont)
             {
-                labelText.font = captionText.font;
-                labelText.fontSharedMaterial = captionText.fontSharedMaterial;
-                labelText.fontStyle = captionText.fontStyle;
+                labelText.font = countFont;
+                labelText.fontSharedMaterial = countMaterial;
+                labelText.fontStyle = countStyle;
                 labelText.enableAutoSizing = false;
-                labelText.fontSize = captionText.fontSize;
+                labelText.fontSize = countSize;
             }
         }
 
-        // the bar: a dark track along the box's bottom, the full fill over it and the top fill over that
+        // the bar: a dark track along the box's top, the full fill over it and the top fill over that
         var track = NewRect("PointsTrack", box.transform);
 
-        track.anchorMin = new Vector2(0f, 0f);
-        track.anchorMax = new Vector2(1f, 0f);
-        track.pivot = new Vector2(0.5f, 0f);
-        track.offsetMin = new Vector2(PointsBoxInset, PointsBarBottom);
-        track.offsetMax = new Vector2(-PointsBoxInset, PointsBarBottom + PointsBarHeight);
+        track.anchorMin = new Vector2(0f, 1f);
+        track.anchorMax = new Vector2(1f, 1f);
+        track.pivot = new Vector2(0.5f, 1f);
+        track.offsetMin = new Vector2(PointsBoxInset, -(PointsBarTop + PointsBarHeight));
+        track.offsetMax = new Vector2(-PointsBoxInset, -PointsBarTop);
         track.gameObject.AddComponent<Image>().color = TrackColor;
 
         var (topColor, topShare, underColor) = BarFills(pool, max);
