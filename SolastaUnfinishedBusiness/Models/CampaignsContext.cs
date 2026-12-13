@@ -379,7 +379,8 @@ internal static class CampaignsContext
         // follows it.
         RectTransform stripRow = null;
 
-        stripRow = SharedSlotsStrip.BindCastingPanel(__instance, holder, maxRowWidth, FitWidth);
+        stripRow = SharedSlotsStrip.BindCastingPanel(
+            __instance, holder, maxRowWidth, showHeader ? HeaderIndent(tables, lines) : 0f, FitWidth);
 
         FitWidth();
 
@@ -479,6 +480,7 @@ internal static class CampaignsContext
                         segment.MinLevel,
                         segment.MaxLevel,
                         segment.Primary);
+                    OpaqueHeader(line);
                     // the panel's controller navigation (SelectDefaultControlImpl) looks for spells in this list
                     // only
                     spellRepertoireLines.Add(line);
@@ -493,6 +495,59 @@ internal static class CampaignsContext
                 LayoutRebuilder.ForceRebuildLayoutImmediate(table);
             }
         }
+    }
+
+    // Makes a line's spell list label (the class name standing on its left edge) opaque. The line prefab draws the
+    // label's background at 75% opacity, so whatever is behind the panel showed through it. Set on every bind, as
+    // the lines come from a pool; the label's frame image is already opaque.
+    private static void OpaqueHeader(SpellRepertoireLine line)
+    {
+        // NOTE: don't use repertoireHeader?. which bypasses Unity object lifetime check
+        if (!line.repertoireHeader)
+        {
+            return;
+        }
+
+        var background = line.repertoireHeader.GetComponent<Image>();
+
+        if (!background)
+        {
+            return;
+        }
+
+        var color = background.color;
+
+        color.a = 1f;
+        background.color = color;
+    }
+
+    // How far the spells start from the row holder's left edge on a line that shows its spell list label: the row
+    // table's own left padding, then the line's left padding, the label's width and the line's spacing after it.
+    // Read from the first bound line and its table, after BindRows has worked out their layouts, so it follows the
+    // prefab's values. The shared slots strip or spell points bar is indented by this, so it lines up with the
+    // spells rather than with the labels. 0 when no line is bound.
+    private static float HeaderIndent(List<RectTransform> tables, List<List<SpellRepertoireLine>> lines)
+    {
+        for (var i = 0; i < lines.Count && i < tables.Count; i++)
+        {
+            foreach (var line in lines[i])
+            {
+                // NOTE: don't use line?. which bypasses Unity object lifetime check
+                if (!line || !line.repertoireHeader || !line.repertoireHeader.gameObject.activeSelf)
+                {
+                    continue;
+                }
+
+                var tableLayout = tables[i] ? tables[i].GetComponent<HorizontalOrVerticalLayoutGroup>() : null;
+                var lineLayout = line.layoutGroup;
+
+                return (tableLayout ? tableLayout.padding.left : 0) +
+                       (lineLayout ? lineLayout.padding.left + lineLayout.spacing : 0) +
+                       LayoutUtility.GetPreferredWidth(line.repertoireHeader);
+            }
+        }
+
+        return 0f;
     }
 
     /// <summary>

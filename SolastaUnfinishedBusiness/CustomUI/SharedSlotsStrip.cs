@@ -238,15 +238,17 @@ internal static class SharedSlotsStrip
     // neither. The holder's vertical layout stacks its children from the top, and the rows' tables are all in it
     // already (SpellSelectionPanelRowsBind binds the strip after its last row pass), so the last child stands under
     // the lowest row and the first above the highest. The setting is read here only, so a change shows the next time
-    // the panel is bound. "resized" is called whenever the row is drawn again, as its width may change.
+    // the panel is bound. "indent" moves the row's content right by that many units, where the panel's spells start
+    // after their spell list labels; the row then wraps its cells within what is left of "maxWidth". "resized" is
+    // called whenever the row is drawn again, as its width may change.
     [CanBeNull]
     internal static RectTransform BindCastingPanel(
-        SpellSelectionPanel panel, RectTransform holder, float maxWidth, Action resized)
+        SpellSelectionPanel panel, RectTransform holder, float maxWidth, float indent, Action resized)
     {
         UnbindCastingPanel();
 
         var hero = panel.Caster?.RulesetCharacter?.GetOriginalHero();
-        var row = MakeRow(hero, holder, maxWidth, () => PactCellWanted(panel, hero), resized);
+        var row = MakeRow(hero, holder, maxWidth, () => PactCellWanted(panel, hero), resized, indent);
 
         if (!row)
         {
@@ -527,10 +529,12 @@ internal static class SharedSlotsStrip
     private const string RowName = "FbSharedSlotsRow";
 
     // Makes the strip or the bar for the hero under "parent", drawn at once, or null when the hero gets neither.
+    // "indent" is a left padding of the row's layout: its content starts that far in, and the row's preferred width
+    // (read by the casting panel's width fitting) includes it. A "maxWidth" of 0 means no width limit, and stays 0.
     [CanBeNull]
     private static RectTransform MakeRow(
         [CanBeNull] RulesetCharacterHero hero, Transform parent, float maxWidth, Func<bool> pactCellWanted,
-        Action resized)
+        Action resized, float indent = 0f)
     {
         var strip = ShowsStrip(hero);
 
@@ -543,6 +547,7 @@ internal static class SharedSlotsStrip
         var layout = row.gameObject.AddComponent<VerticalLayoutGroup>();
 
         layout.spacing = StripLineSpacing;
+        layout.padding = new RectOffset(Mathf.RoundToInt(indent), 0, 0, 0);
         layout.childAlignment = TextAnchor.UpperLeft;
         layout.childControlWidth = false;
         layout.childControlHeight = true;
@@ -559,7 +564,7 @@ internal static class SharedSlotsStrip
         view.Hero = hero;
         view.Listen();
         view.Strip = strip;
-        view.MaxWidth = maxWidth;
+        view.MaxWidth = maxWidth > 0f ? Math.Max(1f, maxWidth - indent) : maxWidth;
         view.PactCellWanted = pactCellWanted;
         view.Resized = resized;
         view.Element = row.gameObject.AddComponent<LayoutElement>();

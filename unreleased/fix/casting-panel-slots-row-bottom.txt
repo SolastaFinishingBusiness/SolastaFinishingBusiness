@@ -1,2 +1,3 @@
 - The shared spell slots strip and the spell points box can now sit at the bottom of the spell casting panel, under the spells: Mod UI > Gameplay > General, "Show the shared spell slots and spell points row at the bottom of the spell casting panel", on by default. Off keeps them at the top, as before. The character sheet keeps them above the spells either way.
+- On the spell casting panel the strip and the box now line up with the spells instead of with the class labels, and the class labels are opaque, so nothing behind the panel shows through them.
 - Not tested with a controller, in multiplayer, or at other screen sizes.
