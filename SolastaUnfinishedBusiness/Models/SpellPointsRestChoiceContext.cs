@@ -425,14 +425,21 @@ internal static class SpellPointsRestChoiceContext
 
         _restOpen = false;
 
-        // The lists are cleared and a held autosave is asked for in a finally block, so that an exception while
-        // applying the choices never loses the long rest autosave request (which only this method makes once a
-        // request was held back). The exception itself still propagates: the choices after the failed one are not
-        // applied, and the failed one may be partly applied (SetChoice changes the hero step by step), so the
-        // autosave holds whatever state the hero was left in, as the game's state does.
+        // An exception while applying the choices is logged here and not passed on. In single player the game calls
+        // SignalRestCompleted directly from RestModal.OnRestCompletedAndWaitOver, so an exception passed on would cut
+        // that method short: the rest screen stays open, RefreshAllHeroes doesn't run and the game's own long rest
+        // autosave request (user campaigns only) is never made. The choices after the failed one are not applied, and
+        // the failed one may be partly applied (SetChoice changes the hero step by step), so the log says so. The
+        // lists are cleared and a held autosave (multiplayer, where the completion runs as an ordered command after
+        // the request) is asked for in any case.
         try
         {
             ApplyReceivedChoices();
+        }
+        catch (Exception e)
+        {
+            Main.Error("[SpellPoints] applying the casting system choices failed; the choices after it were not " +
+                       $"applied, and the hero it failed on may be partly changed: {e}");
         }
         finally
         {
@@ -452,9 +459,8 @@ internal static class SpellPointsRestChoiceContext
 
 #if FB_DEVELOPMENT
     // Development tool, single player only: right after the next casting system choice has been applied at a rest's
-    // completion, an exception is thrown, to check that the lists are cleared and the held autosave is still asked
-    // for (OnRestCompleted). It is ignored in an online room, where only this computer would throw, and cleared by
-    // Reset.
+    // completion, an exception is thrown, to check that the rest still finishes normally (OnRestCompleted). It is
+    // ignored in an online room, where only this computer would throw, and cleared by Reset.
     internal static bool DevFailNextChoice { get; set; }
 #endif
 
