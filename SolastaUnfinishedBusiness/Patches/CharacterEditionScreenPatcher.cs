@@ -52,8 +52,16 @@ public static class CharacterEditionScreenPatcher
     public static class OnFinishCb_Patch
     {
         [UsedImplicitly]
-        public static void Prefix([NotNull] CharacterEditionScreen __instance)
+        public static void Prefix([NotNull] CharacterEditionScreen __instance, bool continueLevelUp)
         {
+            //PATCH: remembers a Next Level pressed in a multiplayer game, for OnFinishCbDone_Patch. Taken at the
+            //press because leaving the room before the acknowledgement turns the game back into a local one
+            if (__instance is CharacterLevelUpScreen levelUpScreen && !__instance.onFinishCbLocked)
+            {
+                CharacterLevelUpScreenPatcher.PendingFinish =
+                    continueLevelUp && Global.IsMultiplayer ? levelUpScreen : null;
+            }
+
             //PATCH: sends the prepared spells chosen in the level up right before the game's finalize command, so
             //every computer has them when it finalizes the hero. Finish and Next Level both come through here; the
             //lock is the method's own guard against a second press, which sends nothing either
@@ -90,12 +98,32 @@ public static class CharacterEditionScreenPatcher
         ///     opens the editor. The start of the method (release, clearing the hero, unlocking Finish) is the game's
         ///     own, repeated as is; OriginScreen is left alone, as the game's continuation does, so the final finish
         ///     or cancel still returns to it. Single player keeps the game's method.
+        ///     Whether Next Level was pressed in a multiplayer game comes from OnFinishCb_Patch, not from the state
+        ///     at this point. Leaving the room also runs this acknowledgement without the finalize, refresh and
+        ///     clean commands sent before it; the level being built then still has its building data (the clean
+        ///     command clears it), so it is ended as a plain Finish would end it (release, hide, back to the origin
+        ///     screen) instead of starting another level on it. OnFinishCb skips RemoveHeroFromCurrentlyLevelingUp
+        ///     for Next Level (IL_005a), so that reservation is lifted here on this computer, or the hero's level up
+        ///     button would stay "in progress".
         /// </remarks>
         [UsedImplicitly]
-        public static bool Prefix([NotNull] CharacterEditionScreen __instance, bool continueLevelUp)
+        public static bool Prefix([NotNull] CharacterEditionScreen __instance, ref bool continueLevelUp)
         {
-            if (!continueLevelUp || !Global.IsMultiplayer || __instance is not CharacterLevelUpScreen levelUpScreen)
+            var nextLevelInMultiplayer = CharacterLevelUpScreenPatcher.PendingFinish == __instance;
+
+            CharacterLevelUpScreenPatcher.PendingFinish = null;
+
+            if (!continueLevelUp || !nextLevelInMultiplayer || __instance is not CharacterLevelUpScreen levelUpScreen)
             {
+                return true;
+            }
+
+            if (__instance.currentHero is { buildingData: not null } unfinishedHero)
+            {
+                Main.Info("Next Level: the level's finish commands didn't run (room left); the level up ends here");
+                __instance.CharacterBuildingService.RemoveHeroFromCurrentlyLevelingUp(unfinishedHero);
+                continueLevelUp = false;
+
                 return true;
             }
 

@@ -14,6 +14,13 @@ public static class CharacterLevelUpScreenPatcher
     /// </summary>
     internal static CharacterLevelUpScreen PendingContinuation { get; set; }
 
+    /// <summary>
+    ///     The level up screen whose Next Level was pressed in a multiplayer game and whose finish acknowledgement
+    ///     (CharacterEditionScreen.OnFinishCbDone) hasn't arrived yet; null otherwise. Set by
+    ///     CharacterEditionScreenPatcher.OnFinishCb_Patch, read and cleared by its OnFinishCbDone_Patch.
+    /// </summary>
+    internal static CharacterLevelUpScreen PendingFinish { get; set; }
+
     [HarmonyPatch(typeof(CharacterLevelUpScreen), nameof(CharacterLevelUpScreen.OnInitiateLevelUpInGameDone))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
     [UsedImplicitly]
@@ -29,8 +36,10 @@ public static class CharacterLevelUpScreenPatcher
         ///     ExecuteAllLocalActionReceivedCallbacks) invokes every pending acknowledgement without running its
         ///     command, so the editor would open on missing building data and throw inside the room's teardown. In
         ///     that case, or with the game gone, the hidden editor stays hidden and the screen it was opened from is
-        ///     brought back while a game still exists. The first level-up's acknowledgement (no pending Next Level)
-        ///     keeps the game's behaviour.
+        ///     brought back while a game still exists. The hero's leveling-up reservation, kept across both levels
+        ///     (OnFinishCb skips RemoveHeroFromCurrentlyLevelingUp for Next Level), is lifted on this computer, as
+        ///     no finish or cancel will lift it now. The level finished before is complete and stays. The first
+        ///     level-up's acknowledgement (no pending Next Level) keeps the game's behaviour.
         /// </remarks>
         [UsedImplicitly]
         public static bool Prefix([NotNull] CharacterLevelUpScreen __instance)
@@ -50,6 +59,11 @@ public static class CharacterLevelUpScreenPatcher
             }
 
             Main.Info("Next Level: the level up command didn't run (room left or game gone); the editor stays closed");
+
+            if (hero != null)
+            {
+                __instance.CharacterBuildingService.RemoveHeroFromCurrentlyLevelingUp(hero);
+            }
 
             __instance.currentHero = null;
 
