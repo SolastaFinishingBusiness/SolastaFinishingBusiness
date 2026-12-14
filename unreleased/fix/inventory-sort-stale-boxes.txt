@@ -1,2 +1,0 @@
-- With the inventory filter or sort in use, items in the inventory grid no longer go blank or stay in their old places after an item is moved out (for example dragged to another hero); every item is drawn at its place in the sorted list right away, without scrolling.
-- Not tested in game: two computers.
