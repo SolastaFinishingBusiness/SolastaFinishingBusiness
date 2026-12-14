@@ -1,3 +1,3 @@
 - Fixed an item handed to another hero by dropping it on their portrait, or with the item's "give to" menu, being lost when that hero couldn't carry it at the moment the hand-over happened (possible in multiplayer when another player loaded the hero during the drag). The item now goes back to the hero who was moving it, even if that puts them over their carrying limit.
 - In single player, dropping an item on the portrait of a hero who can't carry it (on the character screen or at a merchant) now refuses the drop with the game's "cannot carry" message and leaves the item where it was.
-- Not tested in game: two computers.
+- Not tested in game: two computers, the item's "give to" menu (shown only with a gamepad), and a drop on a merchant's portrait.
