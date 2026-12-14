@@ -1,2 +1,2 @@
 - Fixed a hero whose class doesn't use a spellbook (a Sorcerer, for example) treating the spells in a carried spellbook as their own at level-up: those spells could be "unlearned" for a free extra pick while nothing was lost, and couldn't be picked as new spells, by hand or automatically. Spellbooks now count only for Wizards (and other classes that learn from a spellbook).
-- Not tested in game: two computers.
+- Tested in game in single player only (development build 2034af2b). Not tested in game: two computers, and whether AUTO now picks a book's spell for a Sorcerer (the round's AUTO picks were of a higher level than the book held).
