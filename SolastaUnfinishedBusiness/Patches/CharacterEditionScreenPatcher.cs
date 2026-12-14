@@ -59,7 +59,9 @@ public static class CharacterEditionScreenPatcher
             if (__instance is CharacterLevelUpScreen levelUpScreen && !__instance.onFinishCbLocked)
             {
                 CharacterLevelUpScreenPatcher.PendingFinish =
-                    continueLevelUp && Global.IsMultiplayer ? levelUpScreen : null;
+                    continueLevelUp && ServiceRepository.GetService<INetworkingService>() is { IsMultiplayerGame: true }
+                        ? levelUpScreen
+                        : null;
             }
 
             //PATCH: sends the prepared spells chosen in the level up right before the game's finalize command, so
@@ -99,14 +101,14 @@ public static class CharacterEditionScreenPatcher
         ///     own, repeated as is; OriginScreen is left alone, as the game's continuation does, so the final finish
         ///     or cancel still returns to it. Single player keeps the game's method.
         ///     Whether Next Level was pressed in a multiplayer game comes from OnFinishCb_Patch, not from the state
-        ///     at this point. Leaving the room also runs this acknowledgement without the finalize, refresh and
-        ///     clean commands sent before it, or after them but before this acknowledgement's own RPC. Either way the
-        ///     room is gone (NetworkingManager.OnLeftRoom IL_000f reassigns the local command services before the
-        ///     drain at IL_003d, so the game no longer counts as multiplayer), and no further level is started on it:
-        ///     the level up is ended as a plain Finish would end it (release, hide, back to the origin screen). The
-        ///     same is done if the level being built still has its building data, which the clean command clears.
-        ///     OnFinishCb skips RemoveHeroFromCurrentlyLevelingUp for Next Level (IL_005a), so that reservation is
-        ///     lifted here on this computer, or the hero's level up button would stay "in progress".
+        ///     at this point. Leaving the room or losing the connection also runs this acknowledgement, from
+        ///     NetworkingManager.ExecuteAllLocalActionReceivedCallbacks, whether or not the finalize, refresh and
+        ///     clean commands sent before it have run. No further level is started then: the level up ends as the
+        ///     game's own plain Finish ends in that drain (release, hide, back to the origin screen), or, on a screen
+        ///     already unloaded (CharacterEditionScreen.Unload clears the cached building service the game's method
+        ///     uses at IL_0012), only its hero and Finish lock are cleared. OnFinishCb skips
+        ///     RemoveHeroFromCurrentlyLevelingUp for Next Level (IL_005a), so that reservation is lifted here on this
+        ///     computer, or the hero's level up button would stay "in progress".
         /// </remarks>
         [UsedImplicitly]
         public static bool Prefix([NotNull] CharacterEditionScreen __instance, ref bool continueLevelUp)
@@ -120,15 +122,22 @@ public static class CharacterEditionScreenPatcher
                 return true;
             }
 
-            var finishingHero = __instance.currentHero;
-
-            if (!Global.IsMultiplayer || finishingHero is { buildingData: not null })
+            if (CharacterLevelUpScreenPatcher.InConnectionLossDrain)
             {
                 Main.Info("Next Level: the room was left before the next level could start; the level up ends here");
-                CharacterLevelUpScreenPatcher.LiftLevelingUpReservation(finishingHero);
-                continueLevelUp = false;
+                CharacterLevelUpScreenPatcher.LiftLevelingUpReservation(__instance.currentHero);
 
-                return true;
+                if (__instance.CharacterBuildingService != null)
+                {
+                    continueLevelUp = false;
+
+                    return true;
+                }
+
+                __instance.currentHero = null;
+                __instance.onFinishCbLocked = false;
+
+                return false;
             }
 
             // IL_0000-0012: ReleasePortraitOnFinish is false for the level up screen
