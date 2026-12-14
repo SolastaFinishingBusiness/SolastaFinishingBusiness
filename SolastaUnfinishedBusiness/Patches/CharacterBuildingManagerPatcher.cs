@@ -728,6 +728,26 @@ public static class CharacterBuildingManagerPatcher
     [UsedImplicitly]
     public static class EnumerateKnownAndAcquiredSpells_Patch
     {
+        //PATCH: a carried spellbook only counts as known spells for a repertoire that learns its spells from a
+        //spellbook. The game's method adds every repertoire's EnumerateAvailableScribedSpells, which lists every
+        //spellbook in the inventory whatever the repertoire's class, so a Sorcerer carrying a Wizard's book saw the
+        //book's spells as known at level-up: it could unlearn them (gaining a pick while losing nothing), and
+        //neither the learning step nor the automatic picks offered them. The game's other readers of carried
+        //books (spell preparation, auto-prepare, ApplyFeatureCastSpell) already check the spell knowledge first.
+        [UsedImplicitly]
+        public static IEnumerable<CodeInstruction> Transpiler([NotNull] IEnumerable<CodeInstruction> instructions)
+        {
+            var enumerateScribedMethod =
+                typeof(RulesetSpellRepertoire).GetMethod(nameof(RulesetSpellRepertoire.EnumerateAvailableScribedSpells));
+            var myEnumerateScribedMethod =
+                new Func<RulesetSpellRepertoire, List<SpellDefinition>>(LevelUpHelper.ScribedSpellsIfSpellbookCaster)
+                    .Method;
+
+            return instructions.ReplaceCalls(enumerateScribedMethod,
+                "CharacterBuildingManager.EnumerateKnownAndAcquiredSpells",
+                new CodeInstruction(OpCodes.Call, myEnumerateScribedMethod));
+        }
+
         [UsedImplicitly]
         public static void Postfix(
             [NotNull] CharacterHeroBuildingData heroBuildingData,

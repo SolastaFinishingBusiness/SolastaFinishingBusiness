@@ -879,6 +879,21 @@ internal static class LevelUpHelper
         }
     }
 
+    /// <summary>
+    ///     The spells scribed in the carried spellbooks, for a repertoire whose spells are learned from a spellbook
+    ///     (SpellKnowledge.Spellbook); an empty list for any other repertoire, whose known spells never come from
+    ///     a book. Replaces the unconditional EnumerateAvailableScribedSpells call in
+    ///     CharacterBuildingManager.EnumerateKnownAndAcquiredSpells. A new list is returned for the other
+    ///     repertoires because the caller adds the result to its own list and keeps no reference to it.
+    /// </summary>
+    internal static List<SpellDefinition> ScribedSpellsIfSpellbookCaster(RulesetSpellRepertoire repertoire)
+    {
+        return repertoire.SpellCastingFeature &&
+               repertoire.SpellCastingFeature.SpellKnowledge == SpellKnowledge.Spellbook
+            ? repertoire.EnumerateAvailableScribedSpells()
+            : [];
+    }
+
     internal static void EnumerateKnownAndAcquiredSpells(
         [NotNull] CharacterHeroBuildingData heroBuildingData,
         List<SpellDefinition> __result)

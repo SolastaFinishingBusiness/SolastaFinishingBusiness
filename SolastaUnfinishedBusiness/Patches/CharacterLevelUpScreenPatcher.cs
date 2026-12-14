@@ -7,6 +7,115 @@ namespace SolastaUnfinishedBusiness.Patches;
 [UsedImplicitly]
 public static class CharacterLevelUpScreenPatcher
 {
+    /// <summary>
+    ///     The level up screen waiting for the acknowledgement of a Next Level started in a multiplayer game
+    ///     (CharacterEditionScreenPatcher.OnFinishCbDone_Patch); null otherwise. Set on the computer that pressed
+    ///     Next Level only, and cleared when that acknowledgement arrives.
+    /// </summary>
+    internal static CharacterLevelUpScreen PendingContinuation { get; set; }
+
+    /// <summary>
+    ///     The level up screen whose Next Level was pressed in a multiplayer game and whose finish acknowledgement
+    ///     (CharacterEditionScreen.OnFinishCbDone) hasn't arrived yet; null otherwise. Set by
+    ///     CharacterEditionScreenPatcher.OnFinishCb_Patch, read and cleared by its OnFinishCbDone_Patch.
+    /// </summary>
+    internal static CharacterLevelUpScreen PendingFinish { get; set; }
+
+    /// <summary>
+    ///     True while NetworkingManager.ExecuteAllLocalActionReceivedCallbacks runs. The game calls it only from
+    ///     OnLeftRoom and OnDisconnected, and it invokes every pending command acknowledgement, whether or not its
+    ///     command has run, then forgets them all.
+    /// </summary>
+    internal static bool InConnectionLossDrain { get; private set; }
+
+    /// <summary>
+    ///     Removes the hero from this computer's list of heroes currently leveling up (CharacterBuildingManager), for
+    ///     a Next Level that ends without its next level. Uses the service from the repository rather than the
+    ///     screen's cached one, which CharacterEditionScreen.Unload clears (IL_0008). Removing a hero not in the list
+    ///     does nothing.
+    /// </summary>
+    internal static void LiftLevelingUpReservation(RulesetCharacterHero hero)
+    {
+        if (hero == null)
+        {
+            return;
+        }
+
+        ServiceRepository.GetService<ICharacterBuildingService>()?.RemoveHeroFromCurrentlyLevelingUp(hero);
+    }
+
+    [HarmonyPatch(typeof(CharacterLevelUpScreen), nameof(CharacterLevelUpScreen.OnInitiateLevelUpInGameDone))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class OnInitiateLevelUpInGameDone_Patch
+    {
+        /// <summary>
+        ///     Shows a Next Level editor only if its LevelUpCharacter command has really run.
+        /// </summary>
+        /// <remarks>
+        ///     The acknowledgement normally arrives once the command has run on this computer, which creates the
+        ///     hero's building data (RulesetCharacterHero.buildingData, cleared by CleanHeroBuildingData when the
+        ///     previous level was finished). Leaving the room or losing the connection (InConnectionLossDrain) also
+        ///     invokes it, whether or not the command has run. If the command has run, the game's method shows the
+        ///     editor as it does for a first level-up's acknowledgement in that drain, and cancelling it there undoes
+        ///     only the new level. If it hasn't, the editor would open on missing building data and throw, so with no
+        ///     building data, an unloaded screen (no cached building service) or the game gone, the hidden editor stays hidden and the screen it was opened from is
+        ///     brought back while a game still exists. The hero's leveling-up reservation, kept across both levels
+        ///     (OnFinishCb skips RemoveHeroFromCurrentlyLevelingUp for Next Level), is lifted on this computer, as
+        ///     no finish or cancel will lift it now. The level finished before is complete and stays. The first
+        ///     level-up's acknowledgement (no pending Next Level) keeps the game's behaviour.
+        /// </remarks>
+        [UsedImplicitly]
+        public static bool Prefix([NotNull] CharacterLevelUpScreen __instance)
+        {
+            if (PendingContinuation != __instance)
+            {
+                return true;
+            }
+
+            PendingContinuation = null;
+
+            var hero = __instance.currentHero;
+
+            if (Gui.Game && __instance.CharacterBuildingService != null && hero is { buildingData: not null })
+            {
+                return true;
+            }
+
+            Main.Info("Next Level: the level up command didn't run (room left or game gone); the editor stays closed");
+
+            LiftLevelingUpReservation(hero);
+
+            __instance.currentHero = null;
+
+            if (Gui.Game && __instance.CharacterBuildingService != null)
+            {
+                __instance.RestoreOriginScreen();
+            }
+
+            return false;
+        }
+    }
+
+    [HarmonyPatch(typeof(NetworkingManager), nameof(NetworkingManager.ExecuteAllLocalActionReceivedCallbacks))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class ExecuteAllLocalActionReceivedCallbacks_Patch
+    {
+        [UsedImplicitly]
+        public static void Prefix()
+        {
+            InConnectionLossDrain = true;
+        }
+
+        // A finalizer, so the flag is cleared even when an acknowledgement throws
+        [UsedImplicitly]
+        public static void Finalizer()
+        {
+            InConnectionLossDrain = false;
+        }
+    }
+
     [HarmonyPatch(typeof(CharacterLevelUpScreen), nameof(CharacterLevelUpScreen.InitiateLevelUpInGame))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
     [UsedImplicitly]
