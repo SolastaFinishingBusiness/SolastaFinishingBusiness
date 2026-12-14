@@ -96,6 +96,14 @@ public static class ContainerPanelPatcher
                 instance.anchoredPosition = c;
             }
         }
+
+        // The filtered and sorted list moves slots to other places when an item arrives or leaves, so the boxes the
+        // redraw kept are moved to their slots' new places too (see InventoryManagementContext.PlaceKeptSlotBoxes).
+        [UsedImplicitly]
+        internal static void Postfix(ContainerPanel __instance)
+        {
+            InventoryManagementContext.PlaceKeptSlotBoxes(__instance);
+        }
     }
 
     //PATCH: Enable Inventory Filtering and Sorting
