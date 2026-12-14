@@ -84,7 +84,8 @@ public static class CharacterEditionScreenPatcher
         ///     spell changes on the hero.
         ///     Here the screen is hidden through GuiPanel.Hide, which also clears its Visible flag, so the game's own
         ///     acknowledgement (OnInitiateLevelUpInGameDone, the same one the first level-up uses) can Show it again
-        ///     once the command has run. The commands sent, and their order, are unchanged, so every computer applies
+        ///     once the command has run (CharacterLevelUpScreenPatcher checks that it has: leaving the room runs every
+        ///     pending acknowledgement without its command). The commands sent, and their order, are unchanged, so every computer applies
         ///     the same building steps; only the computer that started the level-up gets the acknowledgement and
         ///     opens the editor. The start of the method (release, clearing the hero, unlocking Finish) is the game's
         ///     own, repeated as is; OriginScreen is left alone, as the game's continuation does, so the final finish
@@ -109,6 +110,7 @@ public static class CharacterEditionScreenPatcher
             __instance.onFinishCbLocked = false;
 
             levelUpScreen.Hide(true);
+            CharacterLevelUpScreenPatcher.PendingContinuation = levelUpScreen;
             levelUpScreen.InitiateLevelUpInGame(hero, false);
 
             return false;
