@@ -63,4 +63,55 @@ public static class CharacterEditionScreenPatcher
             }
         }
     }
+
+    [HarmonyPatch(typeof(CharacterEditionScreen), nameof(CharacterEditionScreen.OnFinishCbDone))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class OnFinishCbDone_Patch
+    {
+        /// <summary>
+        ///     Next Level in a multiplayer game: opens the next level's editor only once the game has run the
+        ///     LevelUpCharacter command that creates the hero's building data.
+        /// </summary>
+        /// <remarks>
+        ///     The game's continuation (IL_0049-0059) calls OnEndHide, then InitiateLevelUpInGame, which only sends
+        ///     LevelUpCharacter and registers OnInitiateLevelUpInGameDone as its acknowledgement, and then calls
+        ///     OnBeginShow at once. Locally the command runs inside the send, so the data exists by then; in a
+        ///     multiplayer game the command is an RPC that runs a few ticks later, so the editor's first stage reads
+        ///     building data that isn't there yet ("Couldn't get reserved building data", then a
+        ///     NullReferenceException in CharacterBuildingManager.HasAnyActivePoolOfType). The level just finished is
+        ///     already committed, so cancelling that broken editor removed the finished class level and left its
+        ///     spell changes on the hero.
+        ///     Here the screen is hidden through GuiPanel.Hide, which also clears its Visible flag, so the game's own
+        ///     acknowledgement (OnInitiateLevelUpInGameDone, the same one the first level-up uses) can Show it again
+        ///     once the command has run. The commands sent, and their order, are unchanged, so every computer applies
+        ///     the same building steps; only the computer that started the level-up gets the acknowledgement and
+        ///     opens the editor. The start of the method (release, clearing the hero, unlocking Finish) is the game's
+        ///     own, repeated as is; OriginScreen is left alone, as the game's continuation does, so the final finish
+        ///     or cancel still returns to it. Single player keeps the game's method.
+        /// </remarks>
+        [UsedImplicitly]
+        public static bool Prefix([NotNull] CharacterEditionScreen __instance, bool continueLevelUp)
+        {
+            if (!continueLevelUp || !Global.IsMultiplayer || __instance is not CharacterLevelUpScreen levelUpScreen)
+            {
+                return true;
+            }
+
+            // IL_0000-0012: ReleasePortraitOnFinish is false for the level up screen
+            __instance.CharacterBuildingService.ReleaseCharacter(__instance.currentHero,
+                __instance.ReleasePortraitOnFinish);
+
+            // IL_0027-0037
+            var hero = __instance.currentHero;
+
+            __instance.currentHero = null;
+            __instance.onFinishCbLocked = false;
+
+            levelUpScreen.Hide(true);
+            levelUpScreen.InitiateLevelUpInGame(hero, false);
+
+            return false;
+        }
+    }
 }
