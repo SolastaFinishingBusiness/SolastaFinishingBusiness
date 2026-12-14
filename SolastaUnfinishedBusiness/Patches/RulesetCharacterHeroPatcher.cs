@@ -1955,4 +1955,28 @@ public static class RulesetCharacterHeroPatcher
             __result = true;
         }
     }
+
+#if FB_DEVELOPMENT
+    //PATCH: development builds only: while a hand-over forced to be refused (ItemHandOverContext.DevRefuseNextHandOver)
+    // is granted, the receiver can't carry that item. Heroes override CanCarryItem (weight against capacity), and the
+    // grant's carry check is a virtual call, so the hero's override is the one patched.
+    [HarmonyPatch(typeof(RulesetCharacterHero), nameof(RulesetCharacterHero.CanCarryItem))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class CanCarryItem_Patch
+    {
+        [UsedImplicitly]
+        public static bool Prefix(RulesetItem equipmentItem, ref bool __result)
+        {
+            if (!ItemHandOverContext.IsDevRefusedItem(equipmentItem))
+            {
+                return true;
+            }
+
+            __result = false;
+
+            return false;
+        }
+    }
+#endif
 }

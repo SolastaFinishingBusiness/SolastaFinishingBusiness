@@ -1,4 +1,4 @@
-using SolastaUnfinishedBusiness.Api.ModKit;
+﻿using SolastaUnfinishedBusiness.Api.ModKit;
 
 namespace SolastaUnfinishedBusiness.Displays;
 
@@ -89,6 +89,12 @@ internal static class LoggingDisplay
         UI.Label();
         UI.Toggle(Gui.Localize("ModUi/&DevThrowInNextItemCommand"),
             ref Models.InventorySlotsContext.DevThrowInNextItemCommand, UI.AutoWidth());
+
+        // development builds only: the next hand-over of an item to another hero is refused as if they couldn't carry
+        // it (ItemHandOverContext.DevRefuseNextHandOver); it switches itself off
+        UI.Label();
+        UI.Toggle(Gui.Localize("ModUi/&DevRefuseNextHandOver"),
+            ref Models.ItemHandOverContext.DevRefuseNextHandOver, UI.AutoWidth());
 #endif
     }
 }
