@@ -6,17 +6,18 @@ Finishing Business is a fork of the Solasta mod [Unfinished Business](https://gi
 
 # How to install
 
+The steps below are for Windows. On macOS, follow the [macOS installation steps](Documentation/Install.md#macos). If you already have Unfinished Business or Finishing Business installed, follow [Upgrading an existing install](Documentation/Install.md#upgrading-an-existing-install) before copying any files.
+
 1. Install **Unity Mod Manager (UMM) 0.27.10** for Solasta, if you don't have it yet. Get it from the files of [Unity Mod Manager on Nexus Mods](https://www.nexusmods.com/site/mods/21?tab=files); the right download is named `UnityModManager-21-0-27-10-….zip`, and it may be listed under older files.
-   - **Only UMM 0.24.0 to 0.27.10 work.** Newer UMM versions aren't compatible with Solasta mods, and the original mod's [installation guide](https://github.com/EnderWiggin/SolastaUnfinishedBusiness/wiki/Install) warns that other versions break your heroes and saves. Versions before 0.24.0 refuse to load the mod (its minimum, `ManagerVersion` in `Info.json`).
+   - **Only UMM 0.24.0 to 0.27.10 work.** Newer UMM versions aren't compatible with Solasta mods, and other versions break your heroes and saves (see the [installation guide](Documentation/Install.md)). Versions before 0.24.0 refuse to load the mod (its minimum, `ManagerVersion` in `Info.json`).
    - The releases are built against UMM 0.24.2 and tested in game with UMM 0.27.10.
-   - On macOS, use the original mod's [macOS UMM build](https://github.com/EnderWiggin/SolastaUnfinishedBusiness/blob/dev/MacOS/SolastaUnfinishedBusiness-UMM-MACOS.zip).
 2. Download `SolastaUnfinishedBusiness.zip` from the latest of this fork's [releases](https://github.com/SolastaFinishingBusiness/SolastaFinishingBusiness/releases).
 3. Extract it into Solasta's `Mods` folder, so you get `Mods\SolastaUnfinishedBusiness\` with `Info.json` and `SolastaUnfinishedBusiness.dll` inside. Keep that folder name.
 4. Start Solasta and press <kbd>Ctrl</kbd>+<kbd>F10</kbd> to open Unity Mod Manager. The mod is listed as **Finishing Business**.
 
-Finishing Business replaces Unfinished Business; don't install both. Both use the same mod ID and folder, so extracting over an existing Unfinished Business install upgrades it and keeps your `Settings` folder. In multiplayer, every player needs the same Finishing Business version.
+Finishing Business replaces Unfinished Business; don't install both. Both use the same mod ID and folder, so Finishing Business upgrades an existing Unfinished Business install (see [Upgrading an existing install](Documentation/Install.md#upgrading-an-existing-install)). In multiplayer, every player needs the same Finishing Business version.
 
-The original mod's [installation guide](https://github.com/EnderWiggin/SolastaUnfinishedBusiness/wiki/Install) has more detail on Unity Mod Manager.
+The [installation guide](Documentation/Install.md) has step-by-step instructions with screenshots for Windows and macOS.
 
 ## Finding a save in vanilla Solasta
 
