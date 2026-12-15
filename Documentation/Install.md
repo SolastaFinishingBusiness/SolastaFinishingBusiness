@@ -16,7 +16,7 @@ Finishing Business version.
 If the mod is already installed and UMM works, skip to
 [Upgrading an existing install](#upgrading-an-existing-install).
 
-**Step 1: install Unity Mod Manager (UMM)**
+**Step 1: Install Unity Mod Manager (UMM)**
 
 * Have you read the warning above? Are you sure? Please go back and read it.
 * Download UMM 0.27.10 from [Unity Mod Manager on Nexus Mods](https://www.nexusmods.com/site/mods/21?tab=files). The
@@ -32,7 +32,7 @@ If the mod is already installed and UMM works, skip to
 **Hint:** Doorstop Proxy is the preferred install method, but it doesn't work on some Windows setups. If you don't
 see the UMM window when the game starts, use the Assembly method instead.
 
-**Step 2: install Finishing Business**
+**Step 2: Install Finishing Business**
 
 * Download `SolastaUnfinishedBusiness.zip` from the latest of the
   [releases](https://github.com/SolastaFinishingBusiness/SolastaFinishingBusiness/releases).
@@ -51,7 +51,7 @@ see the UMM window when the game starts, use the Assembly method instead.
 If the mod is already installed and UMM works, skip to
 [Upgrading an existing install](#upgrading-an-existing-install).
 
-**Step 1: install Unity Mod Manager (UMM)**
+**Step 1: Install Unity Mod Manager (UMM)**
 
 * Download the [custom macOS UMM](../MacOS/SolastaUnfinishedBusiness-UMM-MACOS.zip), unzip it and leave its
   **Contents** folder open in a Finder window.
@@ -70,7 +70,7 @@ If the mod is already installed and UMM works, skip to
 
   ![Merging the Contents folder](../Media/macos-02.png)
 
-**Step 2: install Finishing Business**
+**Step 2: Install Finishing Business**
 
 * Create the folder **/Applications/Mods**. Tip: this is the same Applications folder that holds the apps for all
   users. In Finder, click *Applications* on the left bar and create the `Mods` folder there.
