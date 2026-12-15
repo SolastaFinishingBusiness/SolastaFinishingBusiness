@@ -6,6 +6,8 @@ Finishing Business is a fork of the Solasta mod [Unfinished Business](https://gi
 
 # How to install
 
+The steps below are for Windows. On macOS, follow the [macOS installation steps](Documentation/Install.md#macos).
+
 1. Install **Unity Mod Manager (UMM) 0.27.10** for Solasta, if you don't have it yet. Get it from the files of [Unity Mod Manager on Nexus Mods](https://www.nexusmods.com/site/mods/21?tab=files); the right download is named `UnityModManager-21-0-27-10-….zip`, and it may be listed under older files.
    - **Only UMM 0.24.0 to 0.27.10 work.** Newer UMM versions aren't compatible with Solasta mods, and other versions break your heroes and saves (see the [installation guide](Documentation/Install.md)). Versions before 0.24.0 refuse to load the mod (its minimum, `ManagerVersion` in `Info.json`).
    - The releases are built against UMM 0.24.2 and tested in game with UMM 0.27.10.
