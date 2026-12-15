@@ -13,6 +13,9 @@ Finishing Business version.
 
 ## Windows
 
+If the mod is already installed and UMM works, skip to
+[Upgrading an existing install](#upgrading-an-existing-install).
+
 **Step 1: install Unity Mod Manager (UMM)**
 
 * Have you read the warning above? Are you sure? Please go back and read it.
@@ -44,6 +47,9 @@ see the UMM window when the game starts, use the Assembly method instead.
 * Start Solasta and press <kbd>Ctrl</kbd>+<kbd>F10</kbd> to open UMM. The mod is listed as **Finishing Business**.
 
 ## macOS
+
+If the mod is already installed and UMM works, skip to
+[Upgrading an existing install](#upgrading-an-existing-install).
 
 **Step 1: install Unity Mod Manager (UMM)**
 
@@ -82,12 +88,15 @@ isn't replaced. It does ship three presets (`empty.xml`, `hiddenHax.xml` and `za
 replace any preset of yours with the same file name.
 
 1. Back up `Settings.xml` and the `Settings` folder.
-2. Extract or copy the new release's files **into** the existing `SolastaUnfinishedBusiness` folder, overwriting the
+2. Download `SolastaUnfinishedBusiness.zip` from the latest of the
+   [releases](https://github.com/SolastaFinishingBusiness/SolastaFinishingBusiness/releases) and extract it to a
+   temporary folder.
+3. Copy the new release's files **into** the existing `SolastaUnfinishedBusiness` folder, overwriting the
    files it has. Don't delete or replace the folder itself.
    * On macOS, choose **Merge** if Finder offers it. If Finder offers only **Stop** and **Replace** for a folder (such
      as `Settings`), choose **Stop**, open the matching folders on both sides and copy the files in one by one.
-3. If your settings or a preset are gone afterwards, copy them back from the backup (a preset under a new name, if a
-   shipped preset now uses its name).
+4. If your settings are gone afterwards, copy `Settings.xml` back from the backup. If a shipped preset overwrote one of
+   yours, copy your preset from the backup into `Settings` under a new file name.
 
 ## Updating
 
