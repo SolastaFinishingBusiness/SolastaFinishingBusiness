@@ -68,20 +68,26 @@ see the UMM window when the game starts, use the Assembly method instead.
 
 * Create the folder **/Applications/Mods**. Tip: this is the same Applications folder that holds the apps for all
   users. In Finder, click *Applications* on the left bar and create the `Mods` folder there.
+* If **/Applications/Mods/SolastaUnfinishedBusiness** already exists, stop here and follow
+  [Upgrading an existing install](#upgrading-an-existing-install) before copying any files.
 * Download `SolastaUnfinishedBusiness.zip` from the latest of the
   [releases](https://github.com/SolastaFinishingBusiness/SolastaFinishingBusiness/releases), unzip it and copy the
-  `SolastaUnfinishedBusiness` folder into **/Applications/Mods**. If that folder already exists, follow
-  [Upgrading an existing install](#upgrading-an-existing-install) instead.
+  `SolastaUnfinishedBusiness` folder into **/Applications/Mods**.
 
 ## Upgrading an existing install
 
-Your mod settings are `Settings.xml` and the `Settings` folder inside the `SolastaUnfinishedBusiness` folder. The
-release doesn't include a `Settings.xml`, so they survive as long as the folder isn't replaced:
+Inside the `SolastaUnfinishedBusiness` folder, `Settings.xml` holds your current mod settings and the `Settings` folder
+holds saved presets. The release has no `Settings.xml`, so your current settings stay as they are as long as the folder
+isn't replaced. It does ship three presets (`empty.xml`, `hiddenHax.xml` and `zappastuff.xml`) in `Settings`, which
+replace any preset of yours with the same file name.
 
 1. Back up `Settings.xml` and the `Settings` folder.
 2. Extract or copy the new release's files **into** the existing `SolastaUnfinishedBusiness` folder, overwriting the
-   files it has (on macOS, choose **Merge** if Finder offers it). Don't delete or replace the folder itself.
-3. If your settings are gone afterwards, put the backup back.
+   files it has. Don't delete or replace the folder itself.
+   * On macOS, choose **Merge** if Finder offers it. If Finder offers only **Stop** and **Replace** for a folder (such
+     as `Settings`), choose **Stop**, open the matching folders on both sides and copy the files in one by one.
+3. If your settings or a preset are gone afterwards, copy them back from the backup (a preset under a new name, if a
+   shipped preset now uses its name).
 
 ## Updating
 
