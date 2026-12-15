@@ -7,9 +7,8 @@ Adapted from the original Unfinished Business [installation guide](https://githu
 > Finishing Business is tested in game with UMM 0.27.10.
 
 Finishing Business replaces Unfinished Business: don't install both. Both use the same mod ID and the same
-`SolastaUnfinishedBusiness` folder, so Finishing Business upgrades an existing Unfinished Business install. Your mod
-settings are `Settings.xml` and the `Settings` folder inside that folder: back them up first, and if the folder already
-exists, copy the new files into it rather than replacing the whole folder. In multiplayer, every player needs the same
+`SolastaUnfinishedBusiness` folder, so Finishing Business upgrades an existing Unfinished Business install (see
+[Upgrading an existing install](#upgrading-an-existing-install)). In multiplayer, every player needs the same
 Finishing Business version.
 
 ## Windows
@@ -34,6 +33,8 @@ see the UMM window when the game starts, use the Assembly method instead.
 
 * Download `SolastaUnfinishedBusiness.zip` from the latest of the
   [releases](https://github.com/SolastaFinishingBusiness/SolastaFinishingBusiness/releases).
+* If you already have Unfinished Business or Finishing Business installed, follow
+  [Upgrading an existing install](#upgrading-an-existing-install) instead.
 * Drag and drop the zip onto UMM's *Mods* tab.
   * Or extract it into Solasta's `Mods` folder, so you get `Mods\SolastaUnfinishedBusiness\` with `Info.json` and
     `SolastaUnfinishedBusiness.dll` inside. Keep that folder name.
@@ -46,8 +47,8 @@ see the UMM window when the game starts, use the Assembly method instead.
 
 **Step 1: install Unity Mod Manager (UMM)**
 
-* Download the [custom macOS UMM](../MacOS/SolastaUnfinishedBusiness-UMM-MACOS.zip), unzip it and copy the
-  **Contents** folder to the clipboard.
+* Download the [custom macOS UMM](../MacOS/SolastaUnfinishedBusiness-UMM-MACOS.zip), unzip it and leave its
+  **Contents** folder open in a Finder window.
 * Open Steam or GOG, go to your game library, select Solasta and choose *Browse Local Files*.
 
   ![Browse Local Files in Steam](../Media/macos-00.png)
@@ -56,9 +57,10 @@ see the UMM window when the game starts, use the Assembly method instead.
 
   ![Show Package Contents on Solasta](../Media/macos-01.png)
 
-* Hold <kbd>Option</kbd> and drag the downloaded **Contents** folder into the package, then choose **Merge**. If Finder
-  offers only **Replace**, stop: replacing the folder removes game files. Instead, open both folders and copy the
-  supplied files into their matching places.
+* Hold <kbd>Option</kbd> and drag the downloaded **Contents** folder into the package, next to the game's own
+  **Contents** folder, then choose **Merge**. If Finder offers only **Stop** and **Replace**, choose **Stop**: replacing
+  removes game files. Instead, open the matching folders on both sides and copy the supplied files in one by one,
+  leaving the game's own folders in place.
 
   ![Merging the Contents folder](../Media/macos-02.png)
 
@@ -68,12 +70,22 @@ see the UMM window when the game starts, use the Assembly method instead.
   users. In Finder, click *Applications* on the left bar and create the `Mods` folder there.
 * Download `SolastaUnfinishedBusiness.zip` from the latest of the
   [releases](https://github.com/SolastaFinishingBusiness/SolastaFinishingBusiness/releases), unzip it and copy the
-  `SolastaUnfinishedBusiness` folder into **/Applications/Mods**. If that folder already exists, copy the new files
-  into it instead, keeping `Settings.xml` and the `Settings` folder.
+  `SolastaUnfinishedBusiness` folder into **/Applications/Mods**. If that folder already exists, follow
+  [Upgrading an existing install](#upgrading-an-existing-install) instead.
+
+## Upgrading an existing install
+
+Your mod settings are `Settings.xml` and the `Settings` folder inside the `SolastaUnfinishedBusiness` folder. The
+release doesn't include a `Settings.xml`, so they survive as long as the folder isn't replaced:
+
+1. Back up `Settings.xml` and the `Settings` folder.
+2. Extract or copy the new release's files **into** the existing `SolastaUnfinishedBusiness` folder, overwriting the
+   files it has (on macOS, choose **Merge** if Finder offers it). Don't delete or replace the folder itself.
+3. If your settings are gone afterwards, put the backup back.
 
 ## Updating
 
 Once installed, Finishing Business offers new versions itself: at the main menu when an update is out, or with
 *Check for updates* in Mod UI > Gameplay > General. On Windows, *Restart* installs the update and starts the game
 again. On macOS the update is installed straight away: quit and reopen Solasta afterwards. You can also install a newer
-release by hand as in step 2.
+release by hand as in [Upgrading an existing install](#upgrading-an-existing-install).
