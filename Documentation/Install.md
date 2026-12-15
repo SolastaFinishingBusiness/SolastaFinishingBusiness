@@ -91,8 +91,8 @@ replace any preset of yours with the same file name.
 2. Download `SolastaUnfinishedBusiness.zip` from the latest of the
    [releases](https://github.com/SolastaFinishingBusiness/SolastaFinishingBusiness/releases) and extract it to a
    temporary folder.
-3. Copy the new release's files **into** the existing `SolastaUnfinishedBusiness` folder, overwriting the
-   files it has. Don't delete or replace the folder itself.
+3. Copy everything inside the extracted `SolastaUnfinishedBusiness` folder **into** your existing
+   `SolastaUnfinishedBusiness` folder, overwriting the files it has. Don't delete or replace the folder itself.
    * On macOS, choose **Merge** if Finder offers it. If Finder offers only **Stop** and **Replace** for a folder (such
      as `Settings`), choose **Stop**, open the matching folders on both sides and copy the files in one by one.
 4. If your settings are gone afterwards, copy `Settings.xml` back from the backup. If a shipped preset overwrote one of
