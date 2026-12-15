@@ -15,14 +15,16 @@ public static class SpellBoxPatcher
     [UsedImplicitly]
     public static class Bind_Patch
     {
-        private static string _extraTag;
-
         [UsedImplicitly]
         public static void Prefix(
             ref bool autoPrepared,
             ref bool extraSpell,
-            ref string tag)
+            ref string tag,
+            out string __state)
         {
+            // The class or subclass tag of this call, handed to its Postfix through Harmony's per-call state
+            __state = null;
+
             if (string.IsNullOrEmpty(tag))
             {
                 return;
@@ -33,7 +35,7 @@ public static class SpellBoxPatcher
                 || tag.StartsWith(LevelUpHelper.ExtraSubclassTag))
             {
                 //store original extra tag and reset both - actual texts would be handled on Postfix for this case
-                _extraTag = tag;
+                __state = tag;
                 autoPrepared = false;
                 extraSpell = false;
                 return;
@@ -51,17 +53,15 @@ public static class SpellBoxPatcher
         }
 
         [UsedImplicitly]
-        public static void Postfix(SpellBox __instance)
+        public static void Postfix(SpellBox __instance, string __state)
         {
             //PATCH: show actual class/subclass name in the multiclass tag during spell selection on level up
-            if (string.IsNullOrEmpty(_extraTag))
+            if (string.IsNullOrEmpty(__state))
             {
                 return;
             }
 
-            var parts = _extraTag.Split('|');
-
-            _extraTag = null;
+            var parts = __state.Split('|');
 
             if (parts.Length != 2)
             {
@@ -74,19 +74,22 @@ public static class SpellBoxPatcher
             const string CLASS_FORMAT = "Screen/&ClassExtraSpellDescriptionFormat";
             const string SUBCLASS_FORMAT = "Screen/&SubclassClassExtraSpellDescriptionFormat";
 
-            //__instance.autoPreparedTitle.Text = "Screen/&MulticlassExtraSpellTitle";
-
+            // The game's SpellBox.Bind wrote the raw tag (e.g. "@Class|Wizard") as the box's origin label, as the Prefix
+            // cleared both label flags; the label and its tooltip are replaced with the class or subclass title here.
+            // An unknown definition leaves the game's text.
             switch (type)
             {
                 case LevelUpHelper.ExtraClassTag when
                     DatabaseHelper.TryGetDefinition<CharacterClassDefinition>(name, out var classDef):
                     name = classDef.FormatTitle();
+                    __instance.autoPreparedTitle.Text = name;
                     __instance.autoPreparedTooltip.Content = Gui.Format(CLASS_FORMAT, name);
                     break;
 
                 case LevelUpHelper.ExtraSubclassTag when
                     DatabaseHelper.TryGetDefinition<CharacterSubclassDefinition>(name, out var subDef):
                     name = subDef.FormatTitle();
+                    __instance.autoPreparedTitle.Text = name;
                     __instance.autoPreparedTooltip.Content = Gui.Format(SUBCLASS_FORMAT, name);
                     break;
             }
