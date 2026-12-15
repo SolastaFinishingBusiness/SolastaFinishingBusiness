@@ -1,0 +1,2 @@
+- **Installation guide:** a step-by-step guide for Windows and macOS is now in the repository (Documentation/Install.md), adapted from the original mod's guide, and the README links to it.
+- Documentation only; nothing changes in game.
