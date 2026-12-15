@@ -1,0 +1,3 @@
+- Fixed the level-up spell step showing a wrong origin label on greyed spells known from another source when "Enable selection of cantrips or spells already learned from other sources" is on: a racial spell such as a Tiefling's Hellish Rebuke read "DOMAIN" instead of "HERITAGE". The label of a spell that also comes from a domain, patron or feat is kept.
+- Fixed spells known from another class showing "@CLASS|WIZARD" (and similar) as their label in the level-up spell step; the label now shows the class or subclass name.
+- Not yet tested in game.

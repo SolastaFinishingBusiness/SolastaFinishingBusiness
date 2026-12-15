@@ -717,16 +717,30 @@ internal static class MulticlassGameUi
             }
         }
 
+        // Origin tags for spells greyed only because another repertoire knows them, applied below as a fallback
+        var otherRepertoireFallbackTags = new Dictionary<SpellDefinition, string>();
+
         if (!spellTag.Contains(AttributeDefinitions.TagRace)) // this is a patch over original TA code
         {
             CollectAllAutoPreparedSpells(group, localHeroCharacter, allSpells, group.autoPreparedSpells);
 
             FilterMulticlassBleeding(group, localHeroCharacter, allSpells, group.autoPreparedSpells, pointPool,
-                group.extraSpellsMap);
+                group.extraSpellsMap, otherRepertoireFallbackTags);
         }
 
         //Properly tag and not allow to pick spells that are auto-prepared from various features
         LevelUpHelper.EnumerateExtraSpells(group.extraSpellsMap, localHeroCharacter);
+
+        // A greyed spell needs an origin tag: the game's SpellBox.Bind only writes its origin label when the tag is not
+        // empty, but still shows the label, so an untagged greyed box keeps the text of whatever spell the pooled box
+        // showed before (a racial spell read "DOMAIN"). Feature tags (domain, patron, feat) were added above and take
+        // precedence, as SpellsByLevelGroup.CommonBind reads extraSpellsMap before tagBySpell; the other repertoire's
+        // tag only fills a label that would otherwise be missing.
+        foreach (var pair in otherRepertoireFallbackTags
+                     .Where(pair => !group.extraSpellsMap.ContainsKey(pair.Key) && !tagBySpell.ContainsKey(pair.Key)))
+        {
+            group.extraSpellsMap.Add(pair.Key, pair.Value);
+        }
 
         // this is required to support when other caster is whole list
         var keys = group.extraSpellsMap.Keys.Where(x => !allSpells.Contains(x));
@@ -801,7 +815,8 @@ internal static class MulticlassGameUi
         [NotNull] List<SpellDefinition> allSpells,
         [NotNull] List<SpellDefinition> autoPreparedSpells,
         PointPool pointPool,
-        IDictionary<SpellDefinition, string> extraSpellsMap)
+        IDictionary<SpellDefinition, string> extraSpellsMap,
+        IDictionary<SpellDefinition, string> otherRepertoireFallbackTags)
     {
         var spellsOverriden = pointPool.spellListOverride;
         var spellLevel = __instance.SpellLevel;
@@ -841,9 +856,20 @@ internal static class MulticlassGameUi
             allSpells.TryAdd(spell);
 
             //allow re-learning already known spells from other classes
-            if (!Main.Settings.EnableRelearnSpells || !allowedSpells.Contains(spell))
+            var relearnable = Main.Settings.EnableRelearnSpells && allowedSpells.Contains(spell);
+
+            if (relearnable)
             {
-                autoPreparedSpells.TryAdd(spell);
+                continue;
+            }
+
+            autoPreparedSpells.TryAdd(spell);
+
+            // With relearning on, the tag above isn't written, so this greyed spell (one not on the current class's
+            // list) would have no origin label; the caller adds this tag once feature tags are in place
+            if (Main.Settings.EnableRelearnSpells)
+            {
+                otherRepertoireFallbackTags.TryAdd(spell, pair.Value);
             }
         }
 
