@@ -131,6 +131,7 @@ ModUi/&AllowAllPlayersOnNarrativeSequences=<i>+ 允许所有玩家参与叙事�
 ModUi/&DisableCutsceneHeightOrderSmallParties=过场动画中4人或更少的队伍保持游戏原有顺序 <i><color=#F0DAA0>[否则所有队伍按身高站位，最矮的站在前排中间]</color></i>
 ModUi/&DevCutsceneHeroLimit=开发版本：过场动画英雄 <i><color=#F0DAA0>[只有队伍中前N名成员参与过场动画；0 = 全部；不保存]</color></i>
 ModUi/&DevRefuseNextHandOver=开发版本：拒绝下一次物品交付 <i><color=#F0DAA0>[下一个拖到其他英雄头像上或通过物品菜单给出的物品会被拒绝，就像该英雄无法携带一样；在与其他玩家的游戏中会导致不同步；不保存]</color></i>
+ModUi/&DevUnguardedRestPreviews=开发版：允许休息界面更改英雄（未修复的行为） <i><color=#F0DAA0>[休息界面预览休息可恢复的内容时，会像未修复时一样再次结束受休息限制的效果、为祈唤充能并重置计数器，用于测试对比；会使与其他玩家的游戏不同步；不保存]</color></i>
 ModUi/&DevThrowInNextItemCommand=开发版本：让下一条物品指令失败 <i><color=#F0DAA0>[下一条改变背包的物品栏指令在将背包加入队列后抛出错误，用于检查没有残留状态；会使多人游戏不同步；不保存]</color></i>
 ModUi/&AllowAlliesToPerceiveRangerGloomStalkerInNaturalDarkness=允许盟友在自然黑暗中感知<b>GloomStalker</b>
 ModUi/&AllowAnyClassToWearSylvanArmor=允许任何职业穿戴<color=#D89555>木精灵护甲</color>或<color=#D89555>光明使者服饰</color>

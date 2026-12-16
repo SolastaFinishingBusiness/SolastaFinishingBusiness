@@ -2138,14 +2138,21 @@ public static class RulesetCharacterPatcher
 
             __state = scope;
             Tabletop2024Context.BeginChannelDivinityRest(__instance, simulate, scope);
+
+            //PATCH: marks a simulated rest's start for the diagnostics (RestPreviewContext)
+            RestPreviewContext.Begin(__instance, restType, simulate);
         }
 
         // Only matters when the game's ApplyRest threw during a simulated rest: the postfix didn't run, so the
         // stored shared Channel Divinity count is put back here. After a postfix that ran there is nothing to do.
         [UsedImplicitly]
-        public static Exception Finalizer(Exception __exception, RulesetCharacter __instance, object __state)
+        // Also marks a simulated rest's end for the diagnostics; here rather than in the postfix, which returns early
+        // for a long rest.
+        public static Exception Finalizer(Exception __exception, RulesetCharacter __instance, RestType restType,
+            bool simulate, object __state)
         {
             Tabletop2024Context.RestoreChannelDivinityShared(__instance, __state as ChannelDivinityRules.RestScope);
+            RestPreviewContext.End(__instance, restType, simulate);
 
             return __exception;
         }
@@ -2303,6 +2310,13 @@ public static class RulesetCharacterPatcher
             var myRestoreAllSpellSlotsMethod =
                 new Action<RulesetSpellRepertoire, RulesetCharacter, RestType>(RestoreAllSpellSlots).Method;
 
+            //PATCH: a simulated rest (the rest screen's recovery list) doesn't recharge invocations: the game's call
+            // to RulesetInvocation.Recharge for long rest invocations (IL_00b1) isn't guarded by simulate
+            // (RestPreviewContext)
+            var rechargeInvocationMethod = typeof(RulesetInvocation).GetMethod("Recharge");
+            var myRechargeInvocationMethod =
+                new Action<RulesetInvocation, bool>(RestPreviewContext.RechargeInvocation).Method;
+
             return instructions
                 .ReplaceCalls(bind,
                     "RulesetCharacter.ApplyRest.MaxUses",
@@ -2312,7 +2326,11 @@ public static class RulesetCharacterPatcher
                     "RulesetCharacter.ApplyRest.RestoreAllSpellSlots",
                     new CodeInstruction(OpCodes.Ldarg_0),
                     new CodeInstruction(OpCodes.Ldarg_1),
-                    new CodeInstruction(OpCodes.Call, myRestoreAllSpellSlotsMethod));
+                    new CodeInstruction(OpCodes.Call, myRestoreAllSpellSlotsMethod))
+                .ReplaceCalls(rechargeInvocationMethod,
+                    "RulesetCharacter.ApplyRest.RechargeInvocation",
+                    new CodeInstruction(OpCodes.Ldarg_2),
+                    new CodeInstruction(OpCodes.Call, myRechargeInvocationMethod));
         }
 
         private static int GetMaxUsesOfPower(
@@ -2349,6 +2367,37 @@ public static class RulesetCharacterPatcher
             // The Warlock's list of a multiclass caster also holds the shared slots, which a short rest doesn't
             // give back: only the pact slots spent are taken off, in every list that shares them.
             SharedSpellsContext.RestorePactSlots(hero, SharedSpellsContext.GetWarlockUsedSlots(hero));
+        }
+    }
+
+    //PATCH: a simulated long rest (the rest screen's recovery list) changes nothing: the game's ApplyLongRest still
+    // removes permanent temporary hit points, resets the knockout immunity count and ends every condition with a
+    // LongRest special interruption when simulate is set (IL_0028-006c), and adds nothing to the recovery list
+    // (RestPreviewContext). Skipping it also covers RulesetCharacterHero.ApplyLongRest's base call.
+    [HarmonyPatch(typeof(RulesetCharacter), nameof(RulesetCharacter.ApplyLongRest))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class ApplyLongRest_Patch
+    {
+        [UsedImplicitly]
+        public static bool Prefix(bool simulate)
+        {
+            return !RestPreviewContext.Guarded(simulate);
+        }
+    }
+
+    //PATCH: a simulated short rest changes nothing: the game's ApplyShortRest ends every condition with a ShortRest
+    // special interruption whether or not simulate is set (IL_0000-0004), and does nothing else (RestPreviewContext).
+    // Skipping it also covers the base calls of the hero's and the monster's overrides.
+    [HarmonyPatch(typeof(RulesetCharacter), nameof(RulesetCharacter.ApplyShortRest))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class ApplyShortRest_Patch
+    {
+        [UsedImplicitly]
+        public static bool Prefix(bool simulate)
+        {
+            return !RestPreviewContext.Guarded(simulate);
         }
     }
 

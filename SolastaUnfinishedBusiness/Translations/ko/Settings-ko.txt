@@ -131,6 +131,7 @@ ModUi/&AllowAllPlayersOnNarrativeSequences=<i>+ 내러티브 시퀀스에서 모
 ModUi/&DisableCutsceneHeightOrderSmallParties=컷신에서 4명 이하 파티는 게임 원래 순서 유지 <i><color=#F0DAA0>[끄면 모든 파티가 키 순서로 서며, 가장 작은 캐릭터가 앞줄 가운데에 섭니다]</color></i>
 ModUi/&DevCutsceneHeroLimit=개발 버전: 컷신 영웅 <i><color=#F0DAA0>[파티의 처음 N명만 참여; 0 = 전원; 저장되지 않음]</color></i>
 ModUi/&DevRefuseNextHandOver=개발 빌드: 다음 아이템 전달 거부 <i><color=#F0DAA0>[다음에 다른 영웅의 초상화에 놓거나 아이템 메뉴로 건넨 아이템을 그 영웅이 들 수 없는 것처럼 거부합니다. 다른 플레이어와의 게임에서는 동기화가 어긋납니다. 저장되지 않음]</color></i>
+ModUi/&DevUnguardedRestPreviews=개발 버전: 휴식 화면이 영웅을 변경하도록 허용(수정 전 동작) <i><color=#F0DAA0>[휴식으로 회복되는 것의 미리보기가 수정 전처럼 휴식으로 끝나는 효과를 끝내고, 기원을 재충전하고, 카운터를 초기화합니다(테스트 비교용). 다른 플레이어와의 게임에서 동기화가 어긋납니다. 저장되지 않음]</color></i>
 ModUi/&DevThrowInNextItemCommand=개발 버전: 다음 아이템 명령 실패시키기 <i><color=#F0DAA0>[가방을 변경하는 다음 인벤토리 명령이 가방을 대기열에 넣은 직후 오류를 일으킵니다(열린 상태로 남는 것이 없는지 확인용). 멀티플레이 동기화가 어긋납니다. 저장되지 않음]</color></i>
 ModUi/&AllowAlliesToPerceiveRangerGloomStalkerInNaturalDarkness=자연스러운 어둠 속에서 아군이 <b>GloomStalker</b>를 인식하도록 허용합니다.
 ModUi/&AllowAnyClassToWearSylvanArmor=모든 직업군이 <color=#D89555>실반 갑옷</color> 또는 <color=#D89555>빛을 가져오는 옷</color>을 착용할 수 있도록 허용합니다.
