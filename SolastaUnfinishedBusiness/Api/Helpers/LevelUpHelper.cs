@@ -899,7 +899,8 @@ internal static class LevelUpHelper
     ///     merges, over every repertoire, the known cantrips and spells, the scribed spells and the tagged extra
     ///     spells, then this level-up's bonus cantrips, acquired cantrips and acquired spells (each skipping the
     ///     tagToIgnore key). The level-up steps treat every spell in it as already known by the class being levelled:
-    ///     not offered as a new pick, drawn as picked or known, and offered for unlearning.
+    ///     not offered as a new pick, and drawn as picked or known. The unlearn step offers those of them it finds
+    ///     eligible (RefreshUnlearning leaves out tagged extra spells, among others).
     ///     With relearning on, spells known only by another class, the race or a feat are removed, so the class
     ///     being levelled can learn them again. Spells that belong to the levelled class or to this level-up stay
     ///     (see GetLevelledClassSpells), even when another source knows them too.
