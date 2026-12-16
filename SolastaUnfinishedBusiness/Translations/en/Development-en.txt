@@ -1,2 +1,6 @@
 ModUi/&MultiplayerSoloOnlineRoom=Host the next multiplayer room alone <i><color=#F0DAA0>(private, closed, counted as a multiplayer game; development test)</color></i>
 ModUi/&MultiplayerSoloOnlineRoomStatus=Solo online room: {0} ({1})
+ModUi/&DevUnguardedRestPreviews=Development build: let rest screens change heroes (unfixed behaviour) <i><color=#F0DAA0>[the rest screen's preview of what a rest recovers ends rest-limited effects, recharges invocations and resets counters again, as without the fix, for comparison in tests; desyncs a game with other players; not saved]</color></i>
+ModUi/&DevRefuseNextHandOver=Development build: refuse the next item hand-over <i><color=#F0DAA0>[the next item dropped on another hero's portrait or given through the item's menu is refused as if that hero couldn't carry it; desyncs a game with other players; not saved]</color></i>
+ModUi/&DevThrowInNextItemCommand=Development build: fail the next item command <i><color=#F0DAA0>[the next inventory command that changes a bag throws an error after queuing it, to check that nothing is left open; desyncs a multiplayer game; not saved]</color></i>
+ModUi/&DevCutsceneHeroLimit=Development build: cutscene heroes <i><color=#F0DAA0>[only the first N party members take part in cutscenes; 0 = everyone; not saved]</color></i>

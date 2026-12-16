@@ -1,2 +1,6 @@
 ModUi/&MultiplayerSoloOnlineRoom=다음 멀티플레이어 방을 혼자 호스트 <i><color=#F0DAA0>(비공개, 닫힘, 멀티플레이어 게임으로 간주; 개발용 테스트)</color></i>
 ModUi/&MultiplayerSoloOnlineRoomStatus=솔로 온라인 방: {0} ({1})
+ModUi/&DevUnguardedRestPreviews=개발 버전: 휴식 화면이 영웅을 변경하도록 허용(수정 전 동작) <i><color=#F0DAA0>[휴식으로 회복되는 것의 미리보기가 수정 전처럼 휴식으로 끝나는 효과를 끝내고, 기원을 재충전하고, 카운터를 초기화합니다(테스트 비교용). 다른 플레이어와의 게임에서 동기화가 어긋납니다. 저장되지 않음]</color></i>
+ModUi/&DevRefuseNextHandOver=개발 빌드: 다음 아이템 전달 거부 <i><color=#F0DAA0>[다음에 다른 영웅의 초상화에 놓거나 아이템 메뉴로 건넨 아이템을 그 영웅이 들 수 없는 것처럼 거부합니다. 다른 플레이어와의 게임에서는 동기화가 어긋납니다. 저장되지 않음]</color></i>
+ModUi/&DevThrowInNextItemCommand=개발 버전: 다음 아이템 명령 실패시키기 <i><color=#F0DAA0>[가방을 변경하는 다음 인벤토리 명령이 가방을 대기열에 넣은 직후 오류를 일으킵니다(열린 상태로 남는 것이 없는지 확인용). 멀티플레이 동기화가 어긋납니다. 저장되지 않음]</color></i>
+ModUi/&DevCutsceneHeroLimit=개발 버전: 컷신 영웅 <i><color=#F0DAA0>[파티의 처음 N명만 참여; 0 = 전원; 저장되지 않음]</color></i>

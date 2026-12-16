@@ -95,6 +95,12 @@ internal static class LoggingDisplay
         UI.Label();
         UI.Toggle(Gui.Localize("ModUi/&DevRefuseNextHandOver"),
             ref Models.ItemHandOverContext.DevRefuseNextHandOver, UI.AutoWidth());
+
+        // development builds only: simulated rests (the rest screen's recovery list) change the hero again as the
+        // unpatched game does (RestPreviewContext.DevUnguardedPreviews); stays on until switched off
+        UI.Label();
+        UI.Toggle(Gui.Localize("ModUi/&DevUnguardedRestPreviews"),
+            ref Models.RestPreviewContext.DevUnguardedPreviews, UI.AutoWidth());
 #endif
     }
 }

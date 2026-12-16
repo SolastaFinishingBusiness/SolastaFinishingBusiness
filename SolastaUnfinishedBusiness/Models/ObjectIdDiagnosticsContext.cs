@@ -362,6 +362,14 @@ internal static class ObjectIdDiagnosticsContext
         Marker("counter reset");
     }
 
+    // a simulated rest (the rest screen's recovery list, RestPreviewContext): a plain entry at its start and end, with
+    // the hero and the counter, so a trace shows allocations made inside it; it doesn't open or extend a window
+    internal static void RestPreview(RulesetCharacter character, RuleDefinitions.RestType restType, bool begin)
+    {
+        Add("marker", Counter, character?.Guid ?? 0, character, false,
+            $"rest preview {(begin ? "begin" : "end")} {restType}");
+    }
+
     internal static void Revealed(GameLocationCharacter character)
     {
         Add("reveal", Counter, character?.RulesetCharacter?.Guid ?? 0, character?.RulesetCharacter, false,

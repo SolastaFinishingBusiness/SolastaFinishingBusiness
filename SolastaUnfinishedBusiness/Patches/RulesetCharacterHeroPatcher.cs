@@ -1956,6 +1956,35 @@ public static class RulesetCharacterHeroPatcher
         }
     }
 
+    //PATCH: a simulated long rest (the rest screen's recovery list) changes nothing: the hero's override gives the
+    // attunement allowance back (attunementCapital = 1, IL_0008-000a) before its own simulate checks, and everything
+    // else it does for a simulated rest is in the base method, skipped the same way (RestPreviewContext)
+    [HarmonyPatch(typeof(RulesetCharacterHero), nameof(RulesetCharacterHero.ApplyLongRest))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class ApplyLongRest_Patch
+    {
+        [UsedImplicitly]
+        public static bool Prefix(bool simulate)
+        {
+            return !RestPreviewContext.Guarded(simulate);
+        }
+    }
+
+    //PATCH: a simulated short rest changes nothing: the hero's override gives the attunement allowance back
+    // (attunementCapital = 1, IL_0007-0009) before its own simulate check (RestPreviewContext)
+    [HarmonyPatch(typeof(RulesetCharacterHero), nameof(RulesetCharacterHero.ApplyShortRest))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class ApplyShortRest_Patch
+    {
+        [UsedImplicitly]
+        public static bool Prefix(bool simulate)
+        {
+            return !RestPreviewContext.Guarded(simulate);
+        }
+    }
+
 #if FB_DEVELOPMENT
     //PATCH: development builds only: while a hand-over forced to be refused (ItemHandOverContext.DevRefuseNextHandOver)
     // is granted, the receiver can't carry that item. Heroes override CanCarryItem (weight against capacity), and the
