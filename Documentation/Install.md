@@ -104,26 +104,54 @@ Finishing Business checks for updates at startup. You can also select *Check for
 Mod UI > Gameplay > General. Choose **Update** to download and verify a release. Choosing **Later**
 at this first prompt skips the download.
 
-After installation, choose **Close Game** at the main menu and start Solasta again yourself.
-Choosing **Later** here leaves your current session on the old version. The new build takes effect
-the next time you launch the game. In multiplayer, everyone should restart and check their versions
+The update is installed beside the version you are playing. **Solasta doesn't restart automatically.**
+At the main menu, choose **Close Game**, then start Solasta again yourself from Steam or your usual
+launcher. Choosing **Later** keeps your current session on the old version; the new build takes effect
+the next time you start the game. In multiplayer, everyone should restart and check their versions
 before rejoining.
+
+An update replaces the mod's shipped presets (`empty.xml`, `hiddenHax.xml` and `zappastuff.xml`) and its
+portraits and guides at the mod root. Your `Settings.xml` and your own presets are never changed. Before
+anything changes, the update saves a backup of the version you were playing and of every file it
+replaces in `FinishingBusinessUpdates/Transactions/fb2`, next to the game's `Mods` folder. The two most
+recent updates are kept there; older backups and unused version folders are removed at a later start.
+
+If some of the mod's files are in use (for example by antivirus software), the update tries again,
+then puts everything back and says so. Close any program that uses the mod's files and try again.
 
 **Upgrading from 1.20.2 or earlier** uses the updater already on your computer. On Windows it may
 still run its installer and restart the game. To avoid running the old installer, or if antivirus
 software blocked it, close Solasta and follow [Upgrading an existing install](#upgrading-an-existing-install).
-You don't need to restore a quarantined file. The new updater never starts the old installer.
+You don't need to restore a quarantined file. The first start of the new version removes the old
+installer and moves the old version's backup into the new backup folder.
 
 ### Reverting an update
 
-In-game updates put each build in a separate folder under `Versions`. Keep this folder together
-with the root `Info.json`. Your settings and presets stay at the mod root. When a compatible,
-verified backup is available, you can roll back in the mod menu and restart manually.
+In-game updates put each build in a separate folder under `Versions`, which the root `Info.json`
+selects. Keep this folder together with the root `Info.json`. Your settings and presets stay at the
+mod root.
 
-If FB no longer loads, close Solasta and back up the mod folder. In `Mods/SolastaUnfinishedBusiness`,
-open `Info.json.previous` in a text editor. Check that its `Version` is the build you want and
-that the DLL named by `AssemblyName` still exists relative to the mod folder. If both checks pass,
-copy `Info.json.previous` over `Info.json` and start Solasta. If either file is missing, the DLL is
-damaged, or you need a version from before side-by-side updates, reinstall the corresponding
-[release ZIP](https://github.com/SolastaFinishingBusiness/SolastaFinishingBusiness/releases)
-with the game closed using the manual upgrade steps above.
+Rollback in Mod UI > Gameplay > General goes back one update at a time: it restores the version the
+latest update replaced, from that update's backup, even if its version folder was removed. The
+shipped presets, portraits and guides go back to that version's. Solasta doesn't restart
+automatically: close the game, then start it again yourself.
+
+**Going back to 1.20.2 or earlier** takes two restarts, because those versions only load from the
+mod's root folder:
+
+1. Rollback first moves the version you are playing into its own folder. Close the game and start
+   it again yourself.
+2. At the main menu you are asked to **Finish**. The old version's files are put back at the mod
+   root. Close the game and start it again yourself once more.
+
+Choosing **Stop** at the second step keeps the version you are playing, and its backup stays for
+later. A version restored this way has the old updater again: if updating from it fails, install the
+new release by hand with [Upgrading an existing install](#upgrading-an-existing-install).
+
+Rollback isn't offered, or says why it can't be done, when the backup is damaged, when the version
+was installed by hand, or when it is older than 1.10.0. In that case, or if FB no longer loads, close
+Solasta and reinstall the
+[release ZIP](https://github.com/SolastaFinishingBusiness/SolastaFinishingBusiness/releases) of the
+version you want with the game closed, using the manual upgrade steps above. If a message says an
+update or rollback couldn't be finished, do the same: the updater changes nothing until the mod has
+been reinstalled, and the message names the folder that holds the backup.
