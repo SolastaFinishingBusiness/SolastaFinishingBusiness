@@ -42,7 +42,7 @@ internal static class SpeechContext
 
     private static readonly string PiperFolder =
         Path.Combine(
-            Main.ModFolder,
+            Main.UserFolder,
             Path.Combine(
                 RuntimeInformation.IsOSPlatform(OSPlatform.Linux)
                     ? "piper_linux_x86_64" // linux unzips to piper_linux_x86_64/piper folder
@@ -52,7 +52,7 @@ internal static class SpeechContext
                             : "."), // windows unzips to ./piper folder
                 "piper"));
 
-    private static readonly string VoicesFolder = Path.Combine(Main.ModFolder, Path.Combine("..", "Voices"));
+    private static readonly string VoicesFolder = Path.Combine(Main.UserFolder, Path.Combine("..", "Voices"));
 
     [NotNull] private static readonly WaveOutEvent SpeechEvent = new();
 
@@ -352,7 +352,7 @@ internal static class SpeechContext
 
         var message = "Piper successfully downloaded.";
         var filename = Path.GetFileName(url);
-        var fullZipFile = Path.Combine(Main.ModFolder, filename);
+        var fullZipFile = Path.Combine(Main.UserFolder, filename);
         using var wc = new WebClient();
 
         try
@@ -364,7 +364,7 @@ internal static class SpeechContext
             else
             {
                 wc.DownloadFile(url, fullZipFile);
-                ZipFile.ExtractToDirectory(fullZipFile, Main.ModFolder);
+                ZipFile.ExtractToDirectory(fullZipFile, Main.UserFolder);
                 File.Delete(fullZipFile);
 
                 if (!TryGetExecutablePath(out _))

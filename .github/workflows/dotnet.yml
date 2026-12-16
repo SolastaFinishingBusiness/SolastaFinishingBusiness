@@ -107,6 +107,19 @@ jobs:
         run: |
           cd SolastaFiles/Mods
           zip -r -q "$GITHUB_WORKSPACE/SolastaUnfinishedBusiness.zip" SolastaUnfinishedBusiness
+      - name: Verify the flat update package
+        run: |
+          # Existing installations check for the DLL at the root before accepting a ZIP.
+          archive=SolastaUnfinishedBusiness.zip
+          root=SolastaUnfinishedBusiness
+          entries=$(unzip -Z1 "$archive")
+          test "$(grep -Fxc "$root/$root.dll" <<< "$entries")" = 1
+          test "$(grep -Fxc "$root/Info.json" <<< "$entries")" = 1
+          unzip -p "$archive" "$root/Info.json" | jq -e '.AssemblyName == "SolastaUnfinishedBusiness.dll" and .FbPayloadFormat == 1'
+          if grep -Ei '\.exe$' <<< "$entries"; then
+            echo "::error::The update archive contains an executable"
+            exit 1
+          fi
       - name: Check the build's version
         # a tag's build carries exactly the tag, and its DLL's product version no commit ("+<commit>"); any other build
         # the source version marked with "-dev." and the commit

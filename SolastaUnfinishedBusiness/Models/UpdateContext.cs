@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -50,17 +50,18 @@ internal static class UpdateContext
     [CanBeNull] private static string _progressMessageText;
     private static bool _progressMessageHasBar;
 
-    private static string ArchiveFolder => Path.Combine(Main.ModFolder, ArchiveFolderName);
+    private static string ArchiveFolder => Path.Combine(Main.UserFolder, ArchiveFolderName);
 
     // beside the game's Mods folder, never inside the mod folder the update replaces
     private static string UpdatesFolder =>
-        Path.GetFullPath(Path.Combine(Main.ModFolder, "..", "..", "FinishingBusinessUpdates"));
+        Path.GetFullPath(Path.Combine(Main.UserFolder, "..", "..", "FinishingBusinessUpdates"));
 
     private static string TransactionsFolder => Path.Combine(UpdatesFolder, "Transactions");
     private static string ResultFile => Path.Combine(UpdatesFolder, "result.txt");
     private static string LogFile => Path.Combine(UpdatesFolder, "installer.log");
 
     private static InfoJson Info { get; set; }
+    private static ModPayloadStore Payloads { get; set; }
     private static string InstalledVersion { get; set; }
     private static string LatestVersion { get; set; }
     private static RollbackTarget Previous { get; set; }
@@ -126,10 +127,11 @@ internal static class UpdateContext
 
     internal static void Load()
     {
-        var infoPayload = File.ReadAllText(Path.Combine(Main.ModFolder, "Info.json"));
+        var infoPayload = File.ReadAllText(Path.Combine(Main.UserFolder, "Info.json"));
 
         Info = JsonConvert.DeserializeObject<InfoJson>(infoPayload);
         InstalledVersion = Info.Version;
+        Payloads = new ModPayloadStore(Main.UserFolder, Main.ModFolder, LoadedBuildVersion);
 
         var driver = new GameObject("FbUpdater");
 
@@ -302,6 +304,48 @@ internal static class UpdateContext
     #endregion
 
     #region Updating
+
+    // Called on the worker thread. Each download has a private name so another game
+    // instance cannot truncate a package while it is being verified.
+    private static void DownloadAndInstall(string version)
+    {
+        var (url, size, sha256) = FetchPackageInfo(version);
+        Directory.CreateDirectory(UpdatesFolder);
+        var package = Path.Combine(UpdatesFolder, Guid.NewGuid().ToString("N") + ".zip");
+        try
+        {
+            using (var wc = NewWebClient())
+            using (var input = wc.OpenRead(url) ?? throw new IOException("no download stream"))
+            using (var output = new FileStream(package, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                var buffer = new byte[81920];
+                long done = 0;
+                int read;
+
+                while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
+                {
+                    output.Write(buffer, 0, read);
+                    done += read;
+                    Progress = size > 0 ? (int)Math.Min(100, done * 100 / size) : 0;
+                }
+            }
+
+            MainThread.Enqueue(() => State = UpdateState.Verifying);
+            Payloads.Install(package, version, size, sha256);
+        }
+        finally
+        {
+            // A cleanup failure must never report a committed manifest switch as failed.
+            try
+            {
+                File.Delete(package);
+            }
+            catch (Exception e)
+            {
+                MainThread.Enqueue(() => Main.Error($"Could not remove update download: {e.Message}"));
+            }
+        }
+    }
 
     internal static void UpdateMod()
     {
@@ -483,7 +527,7 @@ internal static class UpdateContext
         try
         {
             Directory.CreateDirectory(TransactionsFolder);
-            ModInstallTransaction.Apply(staged, Main.ModFolder, transaction);
+            ModInstallTransaction.Apply(staged, Main.UserFolder, transaction);
             State = UpdateState.Installed;
             StateDetail = version;
             ShowMessage(Gui.Format("Message/&UpdateInstalledRestart", version), "Message/&MessageOkTitle");
@@ -549,7 +593,7 @@ internal static class UpdateContext
     // Windows only: the helper waits for this game to exit, then installs (or rolls back) and starts the game again
     private static bool StartInstaller(string mode, string version, string staged, string transaction)
     {
-        var installer = Path.Combine(Main.ModFolder, InstallerName);
+        var installer = Path.Combine(Main.UserFolder, InstallerName);
 
         if (!IsWindows || !File.Exists(installer))
         {
@@ -575,7 +619,7 @@ internal static class UpdateContext
                 "--pid", game.Id.ToString(),
                 "--mode", mode,
                 "--version", version,
-                "--target", Main.ModFolder,
+                "--target", Main.UserFolder,
                 "--transaction", transaction,
                 "--result", ResultFile,
                 "--log", LogFile,
@@ -855,7 +899,7 @@ internal static class UpdateContext
 
         try
         {
-            ModInstallTransaction.Recover(Main.ModFolder, target.Folder);
+            ModInstallTransaction.Recover(Main.UserFolder, target.Folder);
             Previous = FindRollbackTarget();
             ShowMessage(Gui.Format("Message/&UpdateRolledBackRestart", target.Version), "Message/&MessageOkTitle");
         }
@@ -878,7 +922,7 @@ internal static class UpdateContext
 
             foreach (var added in File.ReadAllLines(addedList).Where(x => x.Length > 0))
             {
-                var file = Path.Combine(Main.ModFolder, added);
+                var file = Path.Combine(Main.UserFolder, added);
 
                 if (File.Exists(file))
                 {
@@ -889,7 +933,7 @@ internal static class UpdateContext
             foreach (var archived in Directory.GetFiles(archive, "*", SearchOption.AllDirectories)
                          .Where(file => file != addedList))
             {
-                var destFile = Path.Combine(Main.ModFolder, archived.Substring(archive.Length + 1));
+                var destFile = Path.Combine(Main.UserFolder, archived.Substring(archive.Length + 1));
 
                 Directory.CreateDirectory(Path.GetDirectoryName(destFile)!);
 

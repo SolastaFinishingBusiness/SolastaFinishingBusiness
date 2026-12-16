@@ -12,7 +12,7 @@ public static class PortraitsContext
     private static readonly Dictionary<string, Texture2D> CustomHeroPortraits = new();
     private static readonly Dictionary<string, Texture2D> CustomMonsterPortraits = new();
 
-    internal static readonly string PortraitsFolder = $"{Main.ModFolder}/Portraits";
+    internal static readonly string PortraitsFolder = $"{Main.UserFolder}/Portraits";
     private static readonly string PreGenFolder = $"{PortraitsFolder}/PreGen";
     private static readonly string PersonalFolder = $"{PortraitsFolder}/Personal";
     private static readonly string MonstersFolder = $"{PortraitsFolder}/Monsters";

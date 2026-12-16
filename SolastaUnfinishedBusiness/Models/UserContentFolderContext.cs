@@ -136,7 +136,7 @@ internal static class UserContentFolderContext
     // the last save's report, read by the editor that started it
     private static SaveReport _last;
 
-    private static string BackupFolder => Path.GetFullPath(Path.Combine(Main.ModFolder, "../UserContentBackup"));
+    private static string BackupFolder => Path.GetFullPath(Path.Combine(Main.UserFolder, "../UserContentBackup"));
 
     internal static string TopFolder(Kind kind) => kind == Kind.Campaign
         ? TacticalAdventuresApplication.UserCampaignsDirectory
