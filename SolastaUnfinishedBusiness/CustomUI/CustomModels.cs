@@ -333,12 +333,23 @@ public static class CustomModels
     }
     // ReSharper enable file InconsistentNaming
 
+    private static string ModelsCacheFolder()
+    {
+        var build = Models.UpdateContext.LoadedBuildVersion ?? Main.ModVersion ?? "unknown";
+        var name = new string(build.Select(c => char.IsLetterOrDigit(c) || c is '.' or '-' ? c : '_').ToArray());
+
+        return Path.Combine(Path.GetDirectoryName(Main.UserFolder) ?? Main.UserFolder, "ModelsCache", name);
+    }
+
     private static bool TryReadObjectAndCorrespondingMaterialFiles(
         string pathModel, string filename, out ObjectFile objFile)
     {
         objFile = new ObjectFile();
 
-        var pathCache = Path.Combine(pathModel, "../../../ModelsCache");
+        // The parsed-model cache is kept per build, beside the mod's folder: builds installed side by side read
+        // models from their own Versions/ folder, and a cache is only checked against its .obj file's write time, so a
+        // shared cache could hand one build another build's model.
+        var pathCache = ModelsCacheFolder();
 
         if (!Directory.Exists(pathCache))
         {
