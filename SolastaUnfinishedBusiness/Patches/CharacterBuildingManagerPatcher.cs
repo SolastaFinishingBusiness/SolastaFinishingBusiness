@@ -751,10 +751,11 @@ public static class CharacterBuildingManagerPatcher
         [UsedImplicitly]
         public static void Postfix(
             [NotNull] CharacterHeroBuildingData heroBuildingData,
+            string tagToIgnore,
             List<SpellDefinition> __result)
         {
             //PATCH: ensures the level up process only presents / offers spells from current class
-            LevelUpHelper.EnumerateKnownAndAcquiredSpells(heroBuildingData, __result);
+            LevelUpHelper.EnumerateKnownAndAcquiredSpells(heroBuildingData, tagToIgnore, __result);
         }
     }
 
