@@ -346,9 +346,10 @@ public static class CustomModels
     {
         objFile = new ObjectFile();
 
-        // The parsed-model cache is kept per build, beside the mod's folder: builds installed side by side read
-        // models from their own Versions/ folder, and a cache is only checked against its .obj file's write time, so a
-        // shared cache could hand one build another build's model.
+        // The parsed-model cache is kept per build, beside the mod's folder, and each cache file is named after the
+        // content of the .obj and .mtl files it was parsed from: builds installed side by side read models from their
+        // own Versions/ folder, and a file restored or copied keeps an older write time, so a check by time alone could
+        // hand one build another build's model.
         var pathCache = ModelsCacheFolder();
 
         if (!Directory.Exists(pathCache))
@@ -357,11 +358,10 @@ public static class CustomModels
         }
 
         var pathObjFile = Path.Combine(pathModel, $"{filename}.obj");
-        var pathCacheFile = Path.Combine(pathCache, $"{filename}.cache");
+        var pathCacheFile = Path.Combine(pathCache, $"{filename}.{ModelContentKey(pathModel, filename)}.cache");
 
         if (File.Exists(pathObjFile) &&
             File.Exists(pathCacheFile) &&
-            File.GetLastWriteTime(pathCacheFile) >= File.GetLastWriteTime(pathObjFile) &&
             Deserialize(pathCacheFile, ref objFile))
         {
             Main.Info($"Read {filename} from cache.");
@@ -444,6 +444,23 @@ public static class CustomModels
 
             return false;
         }
+    }
+
+    // The first 16 hex digits of the SHA-256 of the model's .obj file followed by its .mtl file (each absent one adds
+    // nothing), so a cache is used only for exactly the files it was made from.
+    private static string ModelContentKey(string pathModel, string filename)
+    {
+        using var sha = System.Security.Cryptography.SHA256.Create();
+        foreach (var extension in new[] { ".obj", ".mtl" })
+        {
+            var path = Path.Combine(pathModel, filename + extension);
+            var bytes = File.Exists(path) ? File.ReadAllBytes(path) : Array.Empty<byte>();
+            sha.TransformBlock(bytes, 0, bytes.Length, null, 0);
+        }
+
+        sha.TransformFinalBlock([], 0, 0);
+
+        return string.Concat(sha.Hash.Take(8).Select(b => b.ToString("x2")));
     }
 
     private static bool TryReadMaterialFile(string modelPath, string filename, List<NewMtl> materials)

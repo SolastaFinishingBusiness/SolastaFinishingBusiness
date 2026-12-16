@@ -431,7 +431,7 @@ internal static class UpdateContext
     // two-step rollback. Nothing that was loaded changes, so the session goes on with the running build; the player is
     // asked at the main menu whether to close the game now. Previous is dropped: it was checked against the manifest
     // this switch replaced.
-    private static void OnSwitched(string version, ModPayloadStore.OfferMode mode)
+    private static void OnSwitched(string version, ModPayloadStore.OfferMode mode, string recovered = null)
     {
         _switching = false;
         State = UpdateState.Installed;
@@ -445,13 +445,18 @@ internal static class UpdateContext
             _ => $"Rolled back to {version}; it is loaded at the next start of the game"
         });
 
+        if (recovered != null)
+        {
+            Main.Info($"Edited copies of the mod's files were saved in {recovered}");
+        }
+
         void Prompt()
         {
-            ShowClosePrompt(version, mode);
+            ShowClosePrompt(version, mode, recovered);
         }
 
         // the progress message (or nothing) is showing at the main menu: the question replaces it at once
-        if (AtMainMenu && (!MessageShowing || ProgressMessageShowing))
+        if (MainMenuVisible && (!MessageShowing || ProgressMessageShowing))
         {
             _progressMessageText = null;
             Prompt();
@@ -471,7 +476,9 @@ internal static class UpdateContext
 
     // Close Game quits only on this explicit choice and only at the main menu, so no game in progress is lost. The
     // game isn't started again: the player starts it, which loads the build Info.json now names. Later keeps playing.
-    private static void ShowClosePrompt(string version, ModPayloadStore.OfferMode mode)
+    // When the rollback saved the player's edited copies of shipped files, where they are is part of the same message,
+    // so it is read before the game is closed.
+    private static void ShowClosePrompt(string version, ModPayloadStore.OfferMode mode, string recovered = null)
     {
         var term = mode switch
         {
@@ -481,7 +488,13 @@ internal static class UpdateContext
             _ => "Message/&UpdateRolledBackClose"
         };
 
-        ShowMessage(Gui.Format(term, version), "Message/&UpdateCloseGameTitle", () =>
+        var text = Gui.Format(term, version);
+        if (recovered != null)
+        {
+            text += "\n\n" + Gui.Format("Message/&UpdateEditedKept", recovered);
+        }
+
+        ShowMessage(text, "Message/&UpdateCloseGameTitle", () =>
         {
             // checked again on the click: a game may have been loaded while the question was open
             if (MainMenuVisible)
@@ -491,7 +504,7 @@ internal static class UpdateContext
                 return;
             }
 
-            PendingPrompts.Add(() => ShowClosePrompt(version, mode));
+            PendingPrompts.Add(() => ShowClosePrompt(version, mode, recovered));
         }, "Message/&MessageLaterTitle");
     }
 
@@ -732,6 +745,15 @@ internal static class UpdateContext
                 break;
         }
 
+        if (report.ResourcesIncomplete)
+        {
+            Main.Error($"Files of the running build {LoadedBuildVersion} are missing, changed or loaded from elsewhere; " +
+                       "nothing was cleaned up");
+            PendingPrompts.Add(() => ShowMessage(
+                Gui.Format("Message/&UpdateResourcesIncomplete", LoadedBuildVersion ?? InstalledVersion),
+                "Message/&MessageOkTitle", severity: MessageModal.Severity.Serious3));
+        }
+
         if (report.RecoveryPending)
         {
             Main.Error($"An update or rollback couldn't be settled; its backup is in {report.RecoveryFolder}");
@@ -758,20 +780,22 @@ internal static class UpdateContext
         }
 
         var target = Previous!;
+        // the version being left, shown beside the one being restored ({1} and {0} of the questions)
+        var current = LoadedBuildVersion ?? InstalledVersion;
 
         switch (target.Mode)
         {
             case ModPayloadStore.OfferMode.Payload:
-                ShowMessage(Gui.Format("Message/&UpdateRollbackAsk", target.Version), "Message/&MessageOkTitle",
+                ShowMessage(Gui.Format("Message/&UpdateRollbackAsk", target.Version, current), "Message/&MessageOkTitle",
                     () => Rollback(target), "Message/&MessageCancelTitle");
                 break;
             case ModPayloadStore.OfferMode.LegacyBridge:
-                ShowMessage(Gui.Format("Message/&UpdateRollbackAskLegacy", target.Version), "Message/&MessageOkTitle",
-                    () => Rollback(target), "Message/&MessageCancelTitle");
+                ShowMessage(Gui.Format("Message/&UpdateRollbackAskLegacy", target.Version, current),
+                    "Message/&MessageOkTitle", () => Rollback(target), "Message/&MessageCancelTitle");
                 break;
             case ModPayloadStore.OfferMode.LegacyFinish:
                 // Cancel here ends the two-step rollback: this build stays, and the backup stays for later
-                ShowMessage(Gui.Format("Message/&UpdateRollbackAskLegacyFinish", target.Version),
+                ShowMessage(Gui.Format("Message/&UpdateRollbackAskLegacyFinish", target.Version, current),
                     "Message/&UpdateRollbackFinishTitle", () => Rollback(target), "Message/&UpdateRollbackStopTitle",
                     CancelLegacyRollback);
                 break;
@@ -838,13 +862,15 @@ internal static class UpdateContext
             try
             {
                 ModPayloadStore.OfferMode mode;
+                string recovered;
 
                 lock (StoreGate)
                 {
                     mode = Payloads.Rollback(target.Id);
+                    recovered = Payloads.LastRecoveredFolder;
                 }
 
-                MainThread.Enqueue(() => OnSwitched(target.Version, mode));
+                MainThread.Enqueue(() => OnSwitched(target.Version, mode, recovered));
             }
             catch (Exception e)
             {
@@ -1077,11 +1103,11 @@ internal static class UpdateContext
             "ChangeLog", OpenChangeLog);
     }
 
-    // at the main menu (no game loaded, no other message open), one prompt at a time
+    // at the main menu (its screen showing, no game loaded, no other message open), one prompt at a time; a null game
+    // alone is also true while a game loads, when a Close Game answered would end that load
     private static void ShowPendingPrompt()
     {
-        if (PendingPrompts.Count == 0 || Gui.GuiService == null ||
-            ServiceRepository.GetService<IGameService>()?.Game != null)
+        if (PendingPrompts.Count == 0 || !MainMenuVisible)
         {
             return;
         }
