@@ -106,9 +106,10 @@ jobs:
             exit 1
           fi
       - name: Write the package inventory
-        # FbInventory.json lists every file of the package with its SHA-256 (upper-case hex, '/' separators), all but
-        # itself. The in-game updater installs a download only when its files match this list exactly, and later
-        # rolls back, relocates or prunes a build only by the files it lists.
+        # FbInventory.json lists every file of the package with its SHA-256 (upper-case hex, '/' separators) and its
+        # length in bytes, all but itself. The in-game updater installs a download only when its files match this list
+        # exactly, later rolls back, relocates or prunes a build only by the files it lists, and checks the lengths at
+        # each start before it cleans anything up.
         run: |
           python3 - <<'PY'
           import hashlib, json, os
@@ -116,6 +117,7 @@ jobs:
           with open(os.path.join(root, "Info.json"), encoding="utf-8-sig") as f:
               version = json.load(f)["Version"]
           files = {}
+          lengths = {}
           for folder, _, names in os.walk(root):
               for name in names:
                   path = os.path.join(folder, name)
@@ -123,9 +125,12 @@ jobs:
                   if rel == "FbInventory.json":
                       continue
                   with open(path, "rb") as f:
-                      files[rel] = hashlib.sha256(f.read()).hexdigest().upper()
+                      data = f.read()
+                  files[rel] = hashlib.sha256(data).hexdigest().upper()
+                  lengths[rel] = len(data)
           with open(os.path.join(root, "FbInventory.json"), "w", encoding="utf-8", newline="\n") as f:
-              json.dump({"version": version, "files": dict(sorted(files.items()))}, f, indent=1)
+              json.dump({"version": version, "files": dict(sorted(files.items())),
+                         "lengths": dict(sorted(lengths.items()))}, f, indent=1)
           print(f"{len(files)} files listed for {version}")
           PY
       - name: Zip Files
@@ -145,7 +150,7 @@ jobs:
             echo "::error::The update archive contains an executable"
             exit 1
           fi
-          # the zip's files are exactly the inventory's, with the same hashes
+          # the zip's files are exactly the inventory's, with the same hashes and lengths
           python3 - "$archive" <<'PY'
           import hashlib, json, sys, zipfile
           prefix = "SolastaUnfinishedBusiness/"
@@ -155,6 +160,10 @@ jobs:
               listed = inventory["files"]
               actual = {n[len(prefix):]: hashlib.sha256(z.read(n)).hexdigest().upper()
                         for n in names if n != prefix + "FbInventory.json"}
+              sizes = {n[len(prefix):]: z.getinfo(n).file_size for n in names if n != prefix + "FbInventory.json"}
+          if inventory.get("lengths") != sizes:
+              print("::error::FbInventory.json's lengths don't match the zip")
+              sys.exit(1)
           if actual != listed:
               missing = sorted(set(listed) - set(actual)); extra = sorted(set(actual) - set(listed))
               changed = sorted(k for k in set(listed) & set(actual) if listed[k] != actual[k])

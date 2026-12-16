@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -32,8 +33,8 @@ namespace SolastaUnfinishedBusiness.Models;
 // - shared files (Settings/, Portraits/, Documentation/) live at the mod root, beside the player's own presets and
 //   portraits, and the shipped ones are always overwritten by an update and by an intentional rollback.
 //
-// Every release ZIP carries FbInventory.json, made by the build workflow from the files it packs: their paths and
-// SHA-256. It is what tells this store which files at the mod root belong to a flat build. Releases made before it
+// Every release ZIP carries FbInventory.json, made by the build workflow from the files it packs: their paths,
+// SHA-256 and lengths. It is what tells this store which files at the mod root belong to a flat build. Releases made before it
 // existed are described by historical inventories made from their published ZIPs (see the legacy import).
 internal sealed partial class ModPayloadStore
 {
@@ -43,6 +44,9 @@ internal sealed partial class ModPayloadStore
     internal const string InventoryName = "FbInventory.json";
     private const string Receipt = ".fb-receipt.json";
     private const string Owner = ".fb-owned";
+    // marks a staging folder under Versions/ as this store's, naming it; only a folder with it is ever removed whole
+    private const string StageOwner = ".fb-stage";
+    private const string InstallerLock = ".fb-installer.lock";
     private const string Invalid = "Message/&UpdateVerifyContents";
     private const string HelperName = "FinishingBusinessInstaller.exe";
 
@@ -81,6 +85,13 @@ internal sealed partial class ModPayloadStore
     internal Func<string, long> FreeSpace { get; set; } = DefaultFreeSpace;
     internal int MaxPath { get; set; } = Path.DirectorySeparatorChar == '\\' ? 259 : int.MaxValue;
     internal int RetryDelayMs { get; set; } = 300;
+
+    // Whether a Solasta process other than this one runs (see DefaultOtherProcessRunning), and the assemblies loaded
+    // in this game with the file each came from (see LoadedFromRunningFolder).
+    internal Func<bool> OtherProcessRunning { get; set; } = DefaultOtherProcessRunning;
+
+    internal Func<IEnumerable<(string Name, string Location)>> LoadedAssemblies { get; set; } =
+        DefaultLoadedAssemblies;
 
     internal ModPayloadStore(string modRoot, string assemblyFolder, string runningVersion, string updatesFolder,
         IDictionary<string, IDictionary<string, string>> historicalInventories = null)
@@ -221,12 +232,16 @@ internal sealed partial class ModPayloadStore
         }
         finally
         {
-            TryDelete(temporary);
+            TryDelete(temporary, CheckPath);
         }
     }
 
-    private static void TryDelete(string path)
+    // Deletes a file if it is there, after the caller's check that the path lies in the tree it may change (CheckPath,
+    // CheckTx or the updates folder's): a path found by name or read from a record is never deleted unchecked. A file
+    // another program still holds stays, for a later start.
+    private static void TryDelete(string path, Action<string> check)
     {
+        check(path);
         try
         {
             if (File.Exists(path))
@@ -404,15 +419,19 @@ internal sealed partial class ModPayloadStore
         lease = null;
     }
 
+    // Another game may use this installation's files: one holding a lease, the former updater's helper holding its
+    // lock, or any other Solasta process (a game still loading takes its lease only once the mod loads, and a build
+    // older than leases never takes one).
     private bool OtherGameRunning()
     {
-        if (!Directory.Exists(versions))
+        if (OtherProcessRunning())
         {
-            return false;
+            return true;
         }
 
         var live = false;
-        foreach (var path in Directory.GetFiles(versions, ".fb-lease-*"))
+        var leases = Directory.Exists(versions) ? Directory.GetFiles(versions, ".fb-lease-*") : Array.Empty<string>();
+        foreach (var path in leases)
         {
             if (lease != null && path.Equals(lease.Name, Paths))
             {
@@ -425,7 +444,7 @@ internal sealed partial class ModPayloadStore
                 {
                 }
 
-                TryDelete(path);
+                TryDelete(path, CheckPath);
             }
             catch (IOException)
             {
@@ -438,7 +457,7 @@ internal sealed partial class ModPayloadStore
         }
 
         // the former helper's lock: an install by the old updater may still be running
-        var helperLock = Path.Combine(root, ".fb-installer.lock");
+        var helperLock = Path.Combine(root, InstallerLock);
         if (File.Exists(helperLock))
         {
             try
@@ -454,6 +473,69 @@ internal sealed partial class ModPayloadStore
         }
 
         return live;
+    }
+
+    // Process names can't tell which installation a game runs from, so any other Solasta process counts. When the
+    // processes can't be listed, one is assumed to run, so nothing is removed.
+    private static bool DefaultOtherProcessRunning()
+    {
+        try
+        {
+            using var self = Process.GetCurrentProcess();
+            var found = false;
+            foreach (var process in Process.GetProcessesByName("Solasta"))
+            {
+                using (process)
+                {
+                    found |= process.Id != self.Id;
+                }
+            }
+
+            return found;
+        }
+        catch (Exception)
+        {
+            return true;
+        }
+    }
+
+    // Takes the former updater's lock for the clean-up done at the main menu: its helper opens the same file without
+    // sharing before it changes anything, so one started meanwhile by an older game fails before it starts. The file
+    // is removed when released. Null when another process holds it.
+    private FileStream HoldInstallerLock()
+    {
+        var path = Path.Combine(root, InstallerLock);
+        CheckPath(path);
+        try
+        {
+            return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1,
+                FileOptions.DeleteOnClose);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    private static IEnumerable<(string Name, string Location)> DefaultLoadedAssemblies()
+    {
+        var list = new List<(string, string)>();
+        foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+        {
+            try
+            {
+                if (!assembly.IsDynamic && !string.IsNullOrEmpty(assembly.Location))
+                {
+                    list.Add((assembly.GetName().Name, assembly.Location));
+                }
+            }
+            catch (Exception e) when (e is NotSupportedException or IOException or ArgumentException)
+            {
+                // an assembly loaded from bytes has no file to check
+            }
+        }
+
+        return list;
     }
 
     #endregion
@@ -637,6 +719,33 @@ internal sealed partial class ModPayloadStore
         return ((JObject)receipt["files"])!.Properties()
             .ToDictionary(x => x.Name, x => (string)x.Value, StringComparer.Ordinal);
     }
+
+    // Each listed file's length in bytes, from a receipt or an FbInventory.json ("lengths"), or null when the list has
+    // none (inventories written before lengths were added).
+    private static Dictionary<string, long> Lengths(JObject list) =>
+        (list["lengths"] as JObject)?.Properties().ToDictionary(x => x.Name, x => (long)x.Value,
+            StringComparer.Ordinal);
+
+    // The lengths of the running build's files, from the same list RunningBuildFiles reads, or null.
+    private Dictionary<string, long> RunningBuildLengths()
+    {
+        try
+        {
+            return Lengths(Read(RunningFlat ? Path.Combine(root, InventoryName) : Path.Combine(running, Receipt)));
+        }
+        catch (Exception e) when (IsInvalid(e))
+        {
+            return null;
+        }
+    }
+
+    // A build's identity: one hash over its build files' paths and hashes. Two folders holding the same files (a
+    // build and its later restore into a folder of another name) have the same identity.
+    private static string BuildIdentity(IEnumerable<KeyValuePair<string, string>> files) =>
+        HashBytes(Encoding.UTF8.GetBytes(string.Concat(files.OrderBy(x => x.Key, StringComparer.Ordinal)
+            .Select(x => x.Key + "\t" + x.Value.ToUpperInvariant() + "\n"))));
+
+    private string RunningIdentity() => RunningBuildFiles() is { } files ? BuildIdentity(files) : null;
 
     private static bool IsInvalid(Exception e) =>
         e is IOException or UnauthorizedAccessException or InvalidDataException or JsonException

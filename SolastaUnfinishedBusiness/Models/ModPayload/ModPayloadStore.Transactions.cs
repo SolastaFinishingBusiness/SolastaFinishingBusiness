@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using Newtonsoft.Json.Linq;
 
 namespace SolastaUnfinishedBusiness.Models;
@@ -17,6 +18,9 @@ namespace SolastaUnfinishedBusiness.Models;
 // - shared/: the shared files at the mod root as they were before the change ("shared" lists each path, whether it
 //   existed, and its hash before and after), used to undo a failed change and by an intentional rollback;
 // - incoming/: the shared files an update brings, staged before any is written to the mod root.
+//
+// Beside the records, fb2/history.json keeps the line of confirmed changes (see Advance), so which record is the
+// latest never depends on which record folders are still there.
 //
 // The fb2 folder holds no journal.xml, "complete" or "recovered" file: the former updater's scanner (which looks for a
 // journal in each direct child of Transactions) and its clean-up (which deletes direct children with those markers)
@@ -70,7 +74,10 @@ internal sealed partial class ModPayloadStore
         internal string AfterHash => (string)State["afterHash"];
         internal string Source => (string)State["source"];
         internal bool Rollbackable => (bool?)State["rollbackable"] ?? false;
-        internal bool Pinned => (bool?)State["pinned"] ?? false;
+
+        // a record that settled without its before-images being used (overtaken by another Info.json, or the backup of
+        // a legacy rollback the old release now runs from): trimmed only once two later changes are confirmed
+        internal bool Held => (bool?)State["held"] ?? false;
 
         internal JObject Shared => State["shared"] as JObject ?? new JObject();
         internal JObject BuildFiles => State["buildFiles"] as JObject ?? new JObject();
@@ -173,7 +180,8 @@ internal sealed partial class ModPayloadStore
                 }
 
                 var state = Read(path);
-                if ((int?)state["format"] == 2 && (string)state["id"] == Path.GetFileName(folder))
+                if ((int?)state["format"] == 2 && (string)state["id"] == Path.GetFileName(folder) &&
+                    ValidRecord(state))
                 {
                     list.Add(new Tx(folder, state));
                 }
@@ -185,6 +193,29 @@ internal sealed partial class ModPayloadStore
         }
 
         return list.OrderBy(x => x.Order).ToList();
+    }
+
+    // Every name a record gives that later becomes part of a path is checked before the record is used: version folder
+    // names, the former updater's folder name, record ids it refers to, and every relative path it lists. A record
+    // that fails is left on disk and never acted on, so no path read from it is ever deleted.
+    private static bool ValidRecord(JObject state)
+    {
+        static bool FolderKey(string key) => string.IsNullOrEmpty(key) || ValidFolderName(key);
+
+        static bool LegacyName(string name) =>
+            name == null || ValidRelative(name) && !name.Contains("/") && !name.Equals("fb2", Paths);
+
+        static bool RecordId(string id) => id == null || Regex.IsMatch(id, "^[0-9]{12}-[0-9a-f]{4}$");
+
+        static bool RelativeList(JToken list) =>
+            list is null or { Type: JTokenType.Null } || list is JObject files &&
+            files.Properties().All(x => ValidRelative(x.Name));
+
+        return FolderKey((string)state["from"]?["folder"]) && FolderKey((string)state["to"]?["folder"]) &&
+               FolderKey((string)state["relocatedTo"]) && LegacyName((string)state["legacy"]) &&
+               LegacyName((string)state["legacyMarker"]) && RecordId((string)state["source"]) &&
+               RelativeList(state["shared"]) && RelativeList(state["buildFiles"]) &&
+               RelativeList(state["relocationFiles"]);
     }
 
     private byte[] Selector(Tx tx, string which)
@@ -216,7 +247,7 @@ internal sealed partial class ModPayloadStore
                     Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
                     Retry(() =>
                     {
-                        TryDelete(destination);
+                        TryDelete(destination, CheckTx);
                         CopyFlushed(source, destination);
                     });
                     if (Hash(destination) != file.Value)
@@ -275,7 +306,7 @@ internal sealed partial class ModPayloadStore
                 Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
                 Retry(() =>
                 {
-                    TryDelete(copy);
+                    TryDelete(copy, CheckTx);
                     CopyFlushed(destination, copy);
                 });
                 entry["existed"] = true;
@@ -400,7 +431,7 @@ internal sealed partial class ModPayloadStore
         }
         finally
         {
-            TryDelete(temporary);
+            TryDelete(temporary, CheckPath);
         }
 
         return true;
@@ -415,14 +446,151 @@ internal sealed partial class ModPayloadStore
 
     #endregion
 
+    #region History
+
+    // fb2/history.json: { "head": <id>, "entries": { <id>: { "predecessor": <id>|null, "from": <version>,
+    // "to": <version>, "build": <identity of the build the change installed> } } }. An entry is added when an update
+    // or an import is confirmed, and the head moves back to its predecessor when a rollback of it is confirmed.
+    // Without the file (records written before it existed), it is rebuilt from the confirmed records, in order.
+    private string HistoryPath => Path.Combine(transactions, "history.json");
+
+    private JObject LoadHistory(List<Tx> txs)
+    {
+        try
+        {
+            CheckTx(HistoryPath);
+            if (File.Exists(HistoryPath) && Read(HistoryPath) is { } read && read["entries"] is JObject)
+            {
+                return read;
+            }
+        }
+        catch (Exception e) when (IsInvalid(e))
+        {
+            // rebuilt below from the records
+        }
+
+        var history = new JObject { ["head"] = null, ["entries"] = new JObject() };
+        foreach (var tx in txs.Where(x => x.Kind is TxKind.Update or TxKind.Import && x.Status == TxState.Healthy))
+        {
+            Advance(history, tx);
+        }
+
+        return history;
+    }
+
+    private void SaveHistory(JObject history)
+    {
+        CheckTx(transactions);
+        Directory.CreateDirectory(transactions);
+        var temporary = HistoryPath + "." + Guid.NewGuid().ToString("N").Substring(0, 8);
+        CheckTx(temporary);
+        WriteNew(temporary, history.ToString());
+        if (File.Exists(HistoryPath))
+        {
+            Replace(temporary, HistoryPath);
+        }
+        else
+        {
+            File.Move(temporary, HistoryPath);
+        }
+    }
+
+    // A confirmed update or import becomes the head. Its predecessor is the old head only when the old head installed
+    // the very build this change replaced (same identity); otherwise (a manual install came between) the line starts
+    // again, and nothing before it is offered.
+    private static void Advance(JObject history, Tx tx)
+    {
+        var entries = (JObject)history["entries"]!;
+        var head = (string)history["head"];
+        var predecessor = head != null && entries[head] is JObject old && (string)old["build"] != null &&
+                          (string)old["build"] == (string)tx.State["fromBuild"]
+            ? head
+            : null;
+        entries[tx.Id] = new JObject
+        {
+            ["predecessor"] = predecessor,
+            ["from"] = tx.FromVersion,
+            ["to"] = tx.ToVersion,
+            ["build"] = (string)tx.State["toBuild"]
+        };
+        history["head"] = tx.Id;
+    }
+
+    // A confirmed rollback of the head's change: the head goes back to the change before it.
+    private static void StepBack(JObject history, string sourceId)
+    {
+        if ((string)history["head"] == sourceId)
+        {
+            history["head"] = history["entries"]?[sourceId]?["predecessor"];
+        }
+    }
+
+    // The ids the history still needs: the head and its predecessor (the two restore points kept).
+    private static HashSet<string> HistoryKeep(JObject history)
+    {
+        var keep = new HashSet<string>();
+        var head = (string)history["head"];
+        if (head != null)
+        {
+            keep.Add(head);
+            if ((string)history["entries"]?[head]?["predecessor"] is { } predecessor)
+            {
+                keep.Add(predecessor);
+            }
+        }
+
+        return keep;
+    }
+
+    #endregion
+
+    #region Pins
+
+    // A bridge record (the first step of a two-step legacy rollback) is active from its creation until it is
+    // cancelled, reverted, superseded, or its second step went live.
+    private static bool ActiveBridge(Tx tx) =>
+        tx.Kind == TxKind.Bridge && !tx.Terminal && tx.Status != TxState.Healthy;
+
+    // Records that must stay as they are, derived from the records themselves rather than from flags written on the
+    // backup: an active bridge and the legacy backup it uses, and the backup of a legacy restore that has gone live
+    // but can't be confirmed by the old release. A bridge that never went live, or one cancelled, pins nothing.
+    private static HashSet<string> PinnedIds(IEnumerable<Tx> txs)
+    {
+        var pinned = new HashSet<string>();
+        foreach (var tx in txs)
+        {
+            if (ActiveBridge(tx))
+            {
+                pinned.Add(tx.Id);
+                if (tx.Source != null)
+                {
+                    pinned.Add(tx.Source);
+                }
+            }
+            else if (tx.Kind == TxKind.LegacyRestore && !tx.Terminal && tx.Source != null)
+            {
+                pinned.Add(tx.Source);
+            }
+        }
+
+        return pinned;
+    }
+
+    #endregion
+
     #region Reconciliation
 
     // Settles records an earlier session left unfinished, by what is actually on disk rather than by the last state
     // written: a record whose Info.json is live counts as selected even if the crash came before it said so; one whose
     // Info.json never changed has its shared files put back; one overtaken by another Info.json (a manual reinstall)
-    // is superseded. Runs at every start, under the lock, before anything else changes.
+    // is superseded, and kept (Held) for its before-images. Putting files back deletes and overwrites, so it waits
+    // while another game may use the files (the record stays as it is until a later start). A legacy restore the old
+    // release went live with is settled here too, by the first capable build that starts after it. Runs at every start,
+    // under the lock, before anything else changes.
     private void Reconcile(List<Tx> txs)
     {
+        bool? otherGame = null;
+        var history = (JObject)null;
         foreach (var tx in txs.Where(x => !x.Terminal && x.Status is not (TxState.Healthy or TxState.Bridged)))
         {
             switch (LiveSide(tx))
@@ -431,6 +599,13 @@ internal sealed partial class ModPayloadStore
                     SetState(tx, TxState.Selected);
                     break;
                 case "before" when tx.Status is not TxState.Selected:
+                    otherGame ??= OtherGameRunning();
+                    if (otherGame.Value)
+                    {
+                        break;
+                    }
+
+                    MarkLegacyRecovered(tx, null, false);
                     if (!RevertShared(tx))
                     {
                         tx.State["message"] = "Message/&UpdateRecoveryLocked";
@@ -442,13 +617,38 @@ internal sealed partial class ModPayloadStore
                     break;
                 case "before":
                     // selected, but Info.json is back to the old one: something else put it back
-                    SetState(tx, TxState.Superseded);
+                    MarkLegacyRecovered(tx, null, false);
+                    Supersede(tx);
                     break;
                 case "other" or "missing":
-                    SetState(tx, TxState.Superseded);
+                    Supersede(tx);
+                    if (tx.Kind == TxKind.LegacyRestore && tx.Status == TxState.Superseded &&
+                        txs.FirstOrDefault(x => x.Id == tx.Source) is { } source && source.Status == TxState.Healthy)
+                    {
+                        // the old release ran from the restored files and something installed another build since:
+                        // the legacy backup did its job
+                        source.State["held"] = true;
+                        SetState(source, TxState.Consumed);
+                        history ??= LoadHistory(txs);
+                        StepBack(history, source.Id);
+                        SaveHistory(history);
+                    }
+
                     break;
             }
         }
+    }
+
+    // Overtaken by another Info.json. A record holding before-images (shared files, or a build backup) stays as long
+    // as a normal backup would, as it may hold the only copy of a file the player wants back.
+    private void Supersede(Tx tx)
+    {
+        if (tx.Shared.Count > 0 || tx.BuildFiles.Count > 0)
+        {
+            tx.State["held"] = true;
+        }
+
+        SetState(tx, TxState.Superseded);
     }
 
     #endregion

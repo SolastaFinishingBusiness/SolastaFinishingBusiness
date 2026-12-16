@@ -21,6 +21,10 @@ internal sealed partial class ModPayloadStore
         internal string Version { get; set; }
         internal bool RecoveryPending { get; set; }
         internal string RecoveryFolder { get; set; }
+
+        // a file of the running build is missing or not its recorded length, or one of its DLLs was loaded from
+        // elsewhere in the mod folder: nothing was cleaned up, and the player is told to repair or roll back
+        internal bool ResourcesIncomplete { get; set; }
     }
 
     // At load: settles unfinished records. Doesn't delete or move anything else.
@@ -41,15 +45,25 @@ internal sealed partial class ModPayloadStore
 
     // At the main menu, after the mod was enabled: confirms the change that selected the running build, then does
     // the housekeeping that change allows. Returns what to tell the player.
+    //
+    // The housekeeping (importing the former updater's backup, which removes files at the root, then trimming,
+    // relocation, pruning and the former updater's leftovers) deletes files, so it runs only when the running build's
+    // files check out (ResourcesConfirmed), no change is in progress or pinned, and no other game can be using the
+    // files: no other game's lease, no other Solasta process (a game still loading, or a build older than leases,
+    // holds no lease), and the former updater's lock free. That lock is then held until the housekeeping ends, so the
+    // former updater's helper can't start an install under it.
     internal StartupReport ConfirmStarted()
     {
         using var gate = Lock();
         Identify(out _);
-        RequireResources();
+        var cleanUp = ResourcesConfirmed(out var resourcesComplete);
         var txs = LoadTxs();
         Reconcile(txs);
         var report = Report(txs);
+        report.ResourcesIncomplete = !resourcesComplete;
 
+        var history = LoadHistory(txs);
+        var historyChanged = !File.Exists(HistoryPath);
         foreach (var tx in txs.Where(x => x.Status == TxState.Selected && x.ToVersion == loadedVersion &&
                                           FolderOf(x.ToFolder).Equals(running, Paths)))
         {
@@ -71,9 +85,36 @@ internal sealed partial class ModPayloadStore
             SetState(tx, TxState.Healthy);
             if (tx.Kind == TxKind.Rollback && txs.FirstOrDefault(x => x.Id == tx.Source) is { } source)
             {
-                source.State["pinned"] = false;
                 SetState(source, TxState.Consumed);
+                StepBack(history, source.Id);
             }
+            else if (tx.Kind == TxKind.Update)
+            {
+                Advance(history, tx);
+            }
+
+            historyChanged = true;
+        }
+
+        if (historyChanged)
+        {
+            SaveHistory(history);
+        }
+
+        txs = LoadTxs();
+        if (!cleanUp ||
+            txs.Any(x => x.Status is TxState.Recovery or TxState.Selected or TxState.Applying or TxState.Ready
+                or TxState.Preparing) || PinnedIds(txs).Count > 0 || OtherGameRunning())
+        {
+            // a change in progress, a two-step rollback halfway, another game, or an unconfirmed build: nothing is
+            // removed now
+            return report;
+        }
+
+        using var installerLock = HoldInstallerLock();
+        if (installerLock == null)
+        {
+            return report;
         }
 
         // A flat build installed by the former updater (or by hand) has no record yet: import the former updater's
@@ -84,48 +125,79 @@ internal sealed partial class ModPayloadStore
             ImportLegacy();
         }
 
-        txs = LoadTxs();
-        if (txs.Any(x => x.Status is TxState.Recovery or TxState.Selected or TxState.Applying or TxState.Ready ||
-                         x.Pinned) || OtherGameRunning())
-        {
-            // a change in progress, a two-step rollback halfway, or another game: nothing is removed now
-            return report;
-        }
-
-        Retain(txs);
+        Retain(LoadTxs());
         Relocate(LoadTxs());
         Prune(LoadTxs());
         RemoveLeftovers();
         return report;
     }
 
-    // The resources this build needs beside its DLL are there.
-    private void RequireResources()
+    // Whether this start may remove files. The running build's file list must be known (without one the start is
+    // still confirmed, but nothing is cleaned up); every file on it must be there with its recorded length (lengths
+    // only: nothing is hashed at a normal start); and every DLL the build ships that this game loaded from inside the
+    // mod folder must have come from the running build's folder (one loaded from the root or another version folder
+    // means the game runs a mix of builds). complete is false only when one of those checks failed. A DLL of the same
+    // name loaded from outside the mod folder (another mod's copy) belongs to no build here and isn't counted.
+    private bool ResourcesConfirmed(out bool complete)
     {
+        complete = true;
         Require(File.Exists(Path.Combine(running, Dll)), "Message/&UpdateNotIdentified");
         var files = RunningBuildFiles();
-        if (files == null)
+        var lengths = RunningBuildLengths();
+        if (files == null || lengths == null)
         {
-            return;
+            return false;
         }
 
-        foreach (var folder in new[] { "UnofficialTranslations/", "BlenderModels/" })
+        // Info.json and FbInventory.json are records about the build, not loaded by it (a flat build's Info.json is
+        // the selector, and its inventory can't list its own length)
+        foreach (var file in files.Where(x => x.Key is not (InfoName or InventoryName)))
         {
-            if (files.Keys.Any(x => x.StartsWith(folder, StringComparison.Ordinal)))
-            {
-                Require(Directory.Exists(Path.Combine(running, folder.TrimEnd('/'))), "Message/&UpdateNotIdentified");
-            }
+            var info = new FileInfo(Under(running, file.Key));
+            complete &= lengths.TryGetValue(file.Key, out var length) && info.Exists && info.Length == length;
         }
+
+        var shipped = new HashSet<string>(
+            files.Keys.Where(x => !x.Contains("/") && x.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)),
+            StringComparer.OrdinalIgnoreCase);
+        foreach (var (name, location) in LoadedAssemblies())
+        {
+            if (!shipped.Contains(name + ".dll"))
+            {
+                continue;
+            }
+
+            string path;
+            try
+            {
+                path = Normalize(location);
+            }
+            catch (Exception e) when (IsInvalid(e) || e is NotSupportedException)
+            {
+                continue;
+            }
+
+            var inMod = path.StartsWith(root + Path.DirectorySeparatorChar, Paths);
+            complete &= !inMod || Path.GetDirectoryName(path)!.Equals(running, Paths);
+        }
+
+        return complete;
     }
 
     #region Legacy import
 
     // The former updater's backups are folders directly under Transactions with a journal.xml (each file the update
     // wrote, and whether it existed before), backup/ (the replaced files), staged/ (the update) and a "complete" marker.
-    // The newest complete one whose update is the running build is copied into an fb2 record of its own, checked file
-    // by file against the historical inventory of the release it backs up. Files the old release had that the update
-    // didn't replace aren't in the backup; they are taken from the mod root when their content is exactly the old
-    // release's. The former updater's helper program is never part of it. The legacy folder isn't changed.
+    // The newest complete one whose update is the running build is copied into an fb2 record of its own:
+    // - the old release's build files, checked file by file against the historical inventory of that release. Files
+    //   the old release had that the update didn't replace aren't in the backup; they are taken from the mod root when
+    //   their content is exactly the old release's. The former updater's helper program is never part of it.
+    // - the shared files the update wrote (presets, portraits, guides): the backup's copy whatever its content (a
+    //   preset the player had edited is what a rollback must put back), or an absence record for a file the update
+    //   added.
+    // The journal must list exactly the files of the update's staged FbInventory.json, and that inventory must be the
+    // running build's; otherwise which files the update touched is unknown and the record can't be rolled back. The
+    // legacy folder isn't changed.
     private void ImportLegacy()
     {
         if (!Directory.Exists(legacyTransactions))
@@ -146,12 +218,7 @@ internal sealed partial class ModPayloadStore
             try
             {
                 CheckTx(folder);
-                var staged = Path.Combine(folder, "staged", Id, InfoName);
-                if (!File.Exists(staged))
-                {
-                    staged = Path.Combine(folder, "staged", InfoName);
-                }
-
+                var staged = StagedFile(folder, InfoName);
                 if (!File.Exists(staged) || (string)Read(staged)["Version"] != loadedVersion)
                 {
                     continue;
@@ -167,40 +234,74 @@ internal sealed partial class ModPayloadStore
         }
     }
 
+    // A file of the update the former updater staged: staged/<mod id>/<path> or staged/<path>, by the helper version.
+    private string StagedFile(string folder, string relative)
+    {
+        var nested = InTx(folder, "staged/" + Id + "/" + relative);
+        return File.Exists(InTx(folder, "staged/" + Id + "/" + InfoName)) ? nested : InTx(folder, "staged/" + relative);
+    }
+
+    // The update's staged inventory, when the journal lists exactly its files (and the inventory itself) and it is the
+    // inventory of the build now running at the root; otherwise null.
+    private Dictionary<string, string> StagedInventory(string folder, Dictionary<string, bool> journal)
+    {
+        var path = StagedFile(folder, InventoryName);
+        var live = Path.Combine(root, InventoryName);
+        if (!File.Exists(path) || !File.Exists(live) || Hash(path) != Hash(live))
+        {
+            return null;
+        }
+
+        var inventory = ReadInventory(path, loadedVersion);
+        var touched = new HashSet<string>(inventory.Keys, StringComparer.Ordinal) { InventoryName };
+        return touched.SetEquals(journal.Keys) ? inventory : null;
+    }
+
     private void Import(string folder)
     {
-        var backupInfo = Path.Combine(folder, "backup", InfoName);
+        var backupInfo = InTx(folder, "backup/" + InfoName);
         var before = File.ReadAllBytes(backupInfo);
         var oldVersion = (string)Parse(before)["Version"];
-        var journal = ReadJournal(Path.Combine(folder, "journal.xml"));
+        var journalPath = InTx(folder, "journal.xml");
+        var journal = ReadJournal(journalPath);
         var current = File.ReadAllBytes(manifest);
         var tx = NewTx(TxKind.Import, oldVersion, "", "legacy", loadedVersion, "", before, current);
         tx.State["legacy"] = Path.GetFileName(folder);
-        tx.State["journalHash"] = Hash(Path.Combine(folder, "journal.xml"));
+        tx.State["journalHash"] = Hash(journalPath);
+        tx.State["toBuild"] = RunningIdentity();
         tx.State["notified"] = true;
+        // the journal itself, under a name the former updater's scanner never looks for
+        var journalCopy = InTx(tx.Folder, "legacy/journal.copy");
+        Directory.CreateDirectory(Path.GetDirectoryName(journalCopy)!);
+        CopyFlushed(journalPath, journalCopy);
+        Require(Hash(journalCopy) == (string)tx.State["journalHash"]);
 
         var inventory = historical.TryGetValue(oldVersion, out var known) ? known : null;
         if (inventory == null)
         {
             tx.State["reason"] = "Message/&UpdateRollbackNoInventory";
             SetState(tx, TxState.Healthy);
+            AddToHistory(tx);
             return;
         }
 
+        var stagedInventory = StagedInventory(folder, journal);
         var listed = new JObject();
-        var complete = HashBytes(before) == inventory[InfoName];
-        foreach (var file in inventory.Where(x => !IsHelper(x.Key)))
+        var complete = stagedInventory != null && HashBytes(before) == inventory[InfoName];
+        foreach (var file in inventory.Where(x => !IsHelper(x.Key) && !IsShared(x.Key)))
         {
             if (!complete)
             {
                 break;
             }
 
-            var fromBackup = Path.Combine(folder, "backup", file.Key.Replace('/', Path.DirectorySeparatorChar));
+            // a build file the update replaced comes from the backup; one it didn't touch, from the root unchanged; one
+            // the journal says the update added can't have been the old release's
+            var fromBackup = InTx(folder, "backup/" + file.Key);
             var fromRoot = Under(root, file.Key);
-            var source = journal.TryGetValue(file.Key, out var existed) && existed && File.Exists(fromBackup)
-                ? fromBackup
-                : !journal.ContainsKey(file.Key) && File.Exists(fromRoot) && Hash(fromRoot) == file.Value
+            var source = journal.TryGetValue(file.Key, out var existed)
+                ? existed && File.Exists(fromBackup) ? fromBackup : null
+                : File.Exists(fromRoot) && Hash(fromRoot) == file.Value
                     ? fromRoot
                     : null;
             if (source == null)
@@ -216,7 +317,41 @@ internal sealed partial class ModPayloadStore
             listed[file.Key] = file.Value;
         }
 
+        var shared = new JObject();
+        foreach (var entry in journal.Where(x => IsShared(x.Key)))
+        {
+            if (!complete)
+            {
+                break;
+            }
+
+            var record = new JObject { ["after"] = stagedInventory![entry.Key], ["existed"] = entry.Value };
+            if (entry.Value)
+            {
+                var fromBackup = InTx(folder, "backup/" + entry.Key);
+                if (!File.Exists(fromBackup))
+                {
+                    // the journal says the file existed, but its saved copy is gone: not an absence
+                    complete = false;
+                    break;
+                }
+
+                var copy = InTx(tx.Folder, "shared/" + entry.Key);
+                Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
+                CopyFlushed(fromBackup, copy);
+                record["before"] = Hash(copy);
+                Require(record["before"]!.ToString() == Hash(fromBackup));
+            }
+            else
+            {
+                record["before"] = null;
+            }
+
+            shared[entry.Key] = record;
+        }
+
         tx.State["buildFiles"] = complete ? listed : new JObject();
+        tx.State["shared"] = complete ? shared : new JObject();
         tx.State["rollbackable"] = complete;
         if (!complete)
         {
@@ -224,6 +359,7 @@ internal sealed partial class ModPayloadStore
         }
 
         SetState(tx, TxState.Healthy);
+        AddToHistory(tx);
         if (!complete)
         {
             return;
@@ -237,7 +373,7 @@ internal sealed partial class ModPayloadStore
             if (newer != null && !newer.ContainsKey(file.Key) && !journal.ContainsKey(file.Key) &&
                 HashOrNull(Under(root, file.Key)) == file.Value)
             {
-                TryDelete(InRoot(file.Key));
+                TryDelete(InRoot(file.Key), CheckPath);
             }
         }
 
@@ -250,6 +386,18 @@ internal sealed partial class ModPayloadStore
         {
             DeleteTree(old, CheckTx);
         }
+    }
+
+    // A confirmed import starts the history (it has no predecessor: the former updater kept none).
+    private void AddToHistory(Tx tx)
+    {
+        var history = LoadHistory(LoadTxs());
+        if (history["entries"]![tx.Id] == null)
+        {
+            Advance(history, tx);
+        }
+
+        SaveHistory(history);
     }
 
     // journal.xml: <files><file path="..." existed="true|false"/>...</files>, read without DTDs or external entities.
@@ -272,18 +420,20 @@ internal sealed partial class ModPayloadStore
 
     #region Retention
 
-    // Keeps the two newest completed updates (an imported legacy backup counts as one, together with its legacy
-    // folder); removes older ones, and records no longer needed: undone or overtaken changes, used backups, and
-    // finished rollbacks. A record another one still refers to is kept.
+    // Keeps the head of the history and its predecessor (see Advance; an imported legacy backup counts as one, together
+    // with its legacy folder), every record another one still refers to or pins, and a held record until two later
+    // changes are confirmed. Removes the rest once settled: older updates, undone or overtaken changes, used backups,
+    // finished rollbacks.
     private void Retain(List<Tx> txs)
     {
-        var referenced = new HashSet<string>(txs.Where(x => !x.Terminal && x.Source != null).Select(x => x.Source));
-        var keep = new HashSet<string>(txs.Where(x => x.Kind is TxKind.Update or TxKind.Import &&
-                                                      x.Status == TxState.Healthy)
-            .OrderByDescending(x => x.Order).Take(2).Select(x => x.Id));
+        var keep = HistoryKeep(LoadHistory(txs));
+        keep.UnionWith(txs.Where(x => !x.Terminal && x.Source != null).Select(x => x.Source));
+        keep.UnionWith(PinnedIds(txs));
+        var confirmed = txs.Where(x => x.Kind is TxKind.Update or TxKind.Import or TxKind.Rollback &&
+                                       x.Status is TxState.Healthy or TxState.Consumed).ToList();
         foreach (var tx in txs)
         {
-            if (keep.Contains(tx.Id) || referenced.Contains(tx.Id) || tx.Pinned)
+            if (keep.Contains(tx.Id) || tx.Held && confirmed.Count(x => x.Order > tx.Order) < 2)
             {
                 continue;
             }
@@ -299,8 +449,10 @@ internal sealed partial class ModPayloadStore
                 var legacy = (string)tx.State["legacy"];
                 if (!string.IsNullOrEmpty(legacy))
                 {
+                    // only a folder of the former updater's (it has a journal) is removed with the record
                     var legacyFolder = Path.Combine(legacyTransactions, legacy);
-                    if (Directory.Exists(legacyFolder))
+                    CheckTx(legacyFolder);
+                    if (File.Exists(Path.Combine(legacyFolder, "journal.xml")))
                     {
                         DeleteTree(legacyFolder, CheckTx);
                     }
@@ -351,29 +503,36 @@ internal sealed partial class ModPayloadStore
         }
     }
 
+    // The list of files to move and remove is recorded in the record before the first root file is deleted, so a later
+    // start finishes from the record even after a locked file stopped the removal halfway. FbInventory.json, which
+    // tells a flat build's files apart, is removed last, once every other file is gone.
     private void RelocateFlat(Tx tx)
     {
         var inventoryPath = Path.Combine(root, InventoryName);
-        if (!File.Exists(inventoryPath))
+        var files = (tx.State["relocationFiles"] as JObject)?.Properties()
+            .ToDictionary(x => x.Name, x => (string)x.Value, StringComparer.Ordinal);
+        if (files == null)
         {
-            tx.State["relocated"] = "done";
-            Save(tx);
-            return;
-        }
+            if (!File.Exists(inventoryPath))
+            {
+                tx.State["relocated"] = "done";
+                Save(tx);
+                return;
+            }
 
-        Dictionary<string, string> files;
-        try
-        {
-            files = ReadInventory(inventoryPath, tx.FromVersion).Where(x => !IsShared(x.Key))
-                .ToDictionary(x => x.Key, x => x.Value);
-            files[InventoryName] = Hash(inventoryPath);
-        }
-        catch (Exception e) when (IsInvalid(e))
-        {
-            // the root holds another build's inventory (a manual install since): not this record's to move
-            tx.State["relocated"] = "done";
-            Save(tx);
-            return;
+            try
+            {
+                files = ReadInventory(inventoryPath, tx.FromVersion).Where(x => !IsShared(x.Key))
+                    .ToDictionary(x => x.Key, x => x.Value, StringComparer.Ordinal);
+                files[InventoryName] = Hash(inventoryPath);
+            }
+            catch (Exception e) when (IsInvalid(e))
+            {
+                // the root holds another build's inventory (a manual install since): not this record's to move
+                tx.State["relocated"] = "done";
+                Save(tx);
+                return;
+            }
         }
 
         var present = files.Where(x => x.Key != InfoName && HashOrNull(Under(root, x.Key)) == x.Value).ToList();
@@ -410,14 +569,7 @@ internal sealed partial class ModPayloadStore
                         Require(Hash(destination) == file.Value);
                     }
 
-                    WriteNew(Path.Combine(stage, Owner), name);
-                    WriteNew(Path.Combine(stage, Receipt),
-                        new JObject
-                        {
-                            ["format"] = 2, ["version"] = tx.FromVersion, ["files"] = JObject.FromObject(files)
-                        }.ToString());
-                    Directory.Move(stage, Path.Combine(versions, name));
-                    createdThisSession.Add(Path.Combine(versions, name));
+                    Promote(stage, name, tx.FromVersion, files);
                     target = name;
                     tx.State["relocatedTo"] = name;
                     Save(tx);
@@ -429,14 +581,22 @@ internal sealed partial class ModPayloadStore
             }
         }
 
+        if (tx.State["relocationFiles"] is not JObject)
+        {
+            tx.State["relocationFiles"] = JObject.FromObject(files);
+            Save(tx);
+        }
+
+        Fault("relocate:recorded");
         var remaining = false;
-        foreach (var file in present)
+        foreach (var file in present.Where(x => x.Key != InventoryName))
         {
             try
             {
+                Fault("relocate:delete:" + file.Key);
                 Retry(() => File.Delete(InRoot(file.Key)));
             }
-            catch (Exception e) when (Transient(e))
+            catch (Exception e) when (e is not SimulatedCrashException && Transient(e))
             {
                 remaining = true;
             }
@@ -444,12 +604,19 @@ internal sealed partial class ModPayloadStore
 
         foreach (var cache in Directory.GetFiles(root).Where(x => IsUmmCache(Path.GetFileName(x))))
         {
-            TryDelete(cache);
+            TryDelete(cache, CheckPath);
         }
 
-        if (!remaining)
+        if (!remaining && present.Any(x => x.Key == InventoryName))
         {
-            TryDelete(inventoryPath);
+            try
+            {
+                Retry(() => File.Delete(InRoot(InventoryName)));
+            }
+            catch (Exception e) when (Transient(e))
+            {
+                remaining = true;
+            }
         }
 
         foreach (var folder in new[] { "UnofficialTranslations", "BlenderModels" })
@@ -519,8 +686,14 @@ internal sealed partial class ModPayloadStore
             {
                 if (name.StartsWith(".s-", StringComparison.Ordinal))
                 {
-                    // a staging folder no operation holds any more (they only exist while the lock is held)
-                    DeleteTree(directory, CheckPath);
+                    // A staging folder no operation holds any more (they only exist while the lock is held), removed
+                    // whole only when its marker says this store made it; any other folder of that name stays.
+                    var marker = Path.Combine(directory, StageOwner);
+                    CheckPath(marker);
+                    if (File.Exists(marker) && File.ReadAllText(marker) == name)
+                    {
+                        DeleteTree(directory, CheckPath);
+                    }
                 }
                 else if (ValidFolderName(name))
                 {
@@ -548,7 +721,7 @@ internal sealed partial class ModPayloadStore
         var removable = paths.Where(p =>
         {
             var relative = RelativeOf(directory, p);
-            return relative is not (Owner or Receipt) &&
+            return relative is not (Owner or Receipt or StageOwner) &&
                    (IsUmmCache(relative) || listed.TryGetValue(relative, out var hash) && Hash(p) == hash);
         }).ToList();
 
@@ -564,8 +737,10 @@ internal sealed partial class ModPayloadStore
         }
 
         DeleteEmptyDirectories(directory, CheckPath, false);
-        if (paths.Count == removable.Count + paths.Count(p => RelativeOf(directory, p) is Owner or Receipt))
+        if (paths.Count == removable.Count +
+            paths.Count(p => RelativeOf(directory, p) is Owner or Receipt or StageOwner))
         {
+            TryDelete(Path.Combine(directory, StageOwner), CheckPath);
             File.Delete(Path.Combine(directory, Receipt));
             File.Delete(marker);
             DeleteEmptyDirectories(directory, CheckPath, true);
@@ -577,8 +752,7 @@ internal sealed partial class ModPayloadStore
     #region Former updater's leftovers
 
     // Removes what the former updater left that nothing uses any more: its helper program (only a copy whose content
-    // is one of the published releases'), the helper's copy and texts beside the Mods folder, its lock file, its
-    // download folders, and an Info.json.previous an earlier development build of this updater wrote. Result logs,
+    // is one of the published releases'), the helper's copy and texts beside the Mods folder, its download folders, and an Info.json.previous an earlier development build of this updater wrote. Result logs,
     // the install log, Archive/ and the Transactions records stay.
     private void RemoveLeftovers()
     {
@@ -614,7 +788,7 @@ internal sealed partial class ModPayloadStore
             RemoveHelper(installer, CheckUpdates);
             if (!File.Exists(Path.Combine(installer, HelperName)))
             {
-                TryDelete(Path.Combine(installer, "texts.txt"));
+                TryDelete(Path.Combine(installer, "texts.txt"), CheckUpdates);
                 try
                 {
                     DeleteEmptyDirectories(installer, CheckUpdates, true);
@@ -623,24 +797,6 @@ internal sealed partial class ModPayloadStore
                 {
                     // left for a later start
                 }
-            }
-        }
-
-        var helperLock = Path.Combine(root, ".fb-installer.lock");
-        if (File.Exists(helperLock))
-        {
-            try
-            {
-                CheckPath(helperLock);
-                using (new FileStream(helperLock, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
-                {
-                }
-
-                File.Delete(helperLock);
-            }
-            catch (Exception e) when (IsInvalid(e))
-            {
-                // in use by a former updater still running
             }
         }
 
@@ -687,7 +843,7 @@ internal sealed partial class ModPayloadStore
             if (name.Length == 32 && Guid.TryParseExact(name, "N", out _) &&
                 File.GetLastWriteTimeUtc(file) < DateTime.UtcNow.AddDays(-1))
             {
-                TryDelete(file);
+                TryDelete(file, path => CheckUnder(path, updates, "Message/&UpdateLinkedRoot"));
             }
         }
     }

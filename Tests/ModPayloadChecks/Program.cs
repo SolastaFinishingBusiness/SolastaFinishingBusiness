@@ -23,6 +23,8 @@ var sandboxes = Path.Combine(AppContext.BaseDirectory, "fixtures");
 var checks = 0;
 string sandbox = null, root = null, updates = null, info = null, versions = null, fb2 = null, legacyTx = null;
 var historical = new Dictionary<string, IDictionary<string, string>>();
+// another Solasta process (a game still loading, or an older build) as process enumeration would see it
+var otherProcess = false;
 
 void Check(bool ok, string message)
 {
@@ -76,17 +78,24 @@ Dictionary<string, byte[]> ReleaseFiles(string version) => new()
     ["Documentation/Guide.md"] = Encoding.UTF8.GetBytes("guide " + version)
 };
 
-byte[] Inventory(string version, Dictionary<string, byte[]> files) => Encoding.UTF8.GetBytes(new JObject
-{
-    ["version"] = version,
-    ["files"] = new JObject(files.Select(f => new JProperty(f.Key, Sha(f.Value))))
-}.ToString());
+// FbInventory.json as the build workflow writes it: each file's SHA-256 and length (lengths left out for a build
+// made before they were added)
+byte[] Inventory(string version, Dictionary<string, byte[]> files, bool lengths = true) => Encoding.UTF8.GetBytes(
+    new JObject
+    {
+        ["version"] = version,
+        ["files"] = new JObject(files.Select(f => new JProperty(f.Key, Sha(f.Value)))),
+        ["lengths"] = lengths ? new JObject(files.Select(f => new JProperty(f.Key, f.Value.Length))) : null
+    }.ToString());
 
 // A release ZIP as the build workflow makes it: one SolastaUnfinishedBusiness/ folder with FbInventory.json.
+// listed changes the files before the inventory is made (a release with other files), change after it (a package
+// that doesn't match its inventory).
 (string path, long size, string sha) Package(string version, Action<Dictionary<string, byte[]>> change = null,
-    bool withInventory = true, string extraEntry = null)
+    bool withInventory = true, string extraEntry = null, Action<Dictionary<string, byte[]>> listed = null)
 {
     var files = ReleaseFiles(version);
+    listed?.Invoke(files);
     var inventory = Inventory(version, files);
     change?.Invoke(files);
     var path = Path.Combine(sandbox, version + "-" + Guid.NewGuid().ToString("N").Substring(0, 4) + ".zip");
@@ -131,7 +140,17 @@ ModPayloadStore Boot()
     var manifest = JObject.Parse(File.ReadAllText(info));
     var assembly = (string)manifest["AssemblyName"];
     var folder = assembly == dll ? root : Path.Combine(root, "Versions", assembly.Split('/')[1]);
-    return new ModPayloadStore(root, folder, (string)manifest["Version"], updates, historical) { RetryDelayMs = 1 };
+    return Hooked(new ModPayloadStore(root, folder, (string)manifest["Version"], updates, historical));
+}
+
+// The test process isn't Solasta and loads its own copy of the mod's DLL: the process check reads otherProcess, and
+// the loaded assemblies are the ones a game started from the store's running folder would have.
+ModPayloadStore Hooked(ModPayloadStore store)
+{
+    store.RetryDelayMs = 1;
+    store.OtherProcessRunning = () => otherProcess;
+    store.LoadedAssemblies = () => [(id, Path.Combine(store.RunningFolder, dll + ".1.cache"))];
+    return store;
 }
 
 // A start that reaches the main menu.
@@ -175,6 +194,66 @@ void Expect<T>(Action action, string message, string term = null) where T : Exce
     }
 
     Check(false, message + " (no exception)");
+}
+
+// The files of release 1.20.2 as the former updater installed it flat, with its historical inventory; the shipped
+// preset's content at the root is given (the player may have edited it).
+Dictionary<string, byte[]> LegacyFiles() => new()
+{
+    ["Info.json"] = Manifest(legacyVersion),
+    [dll] = "legacy dll"u8.ToArray(),
+    ["Mono.Cecil.dll"] = "legacy cecil"u8.ToArray(),
+    ["UnofficialTranslations/xx/a.txt"] = "legacy lang"u8.ToArray(),
+    ["UnofficialTranslations/old/x.txt"] = "dropped language"u8.ToArray(),
+    ["Settings/empty.xml"] = "legacy preset"u8.ToArray(),
+    ["FinishingBusinessInstaller.exe"] = "helper"u8.ToArray(),
+    ["FinishingBusinessInstaller.exe.config"] = "helper config"u8.ToArray()
+};
+
+void SetUpLegacy(string preset)
+{
+    var legacy = LegacyFiles();
+    historical[legacyVersion] = legacy.ToDictionary(x => x.Key, x => Sha(x.Value));
+    legacy["Settings/empty.xml"] = Encoding.UTF8.GetBytes(preset);
+    foreach (var file in legacy)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(RootFile(file.Key))!);
+        File.WriteAllBytes(RootFile(file.Key), file.Value);
+    }
+}
+
+// the former helper: back up each file the update replaces, record the journal, write the update flat
+void LegacyHelperInstall(string folderName, string version)
+{
+    var tx = Path.Combine(legacyTx, folderName);
+    var files = ReleaseFiles(version);
+    files["FbInventory.json"] = Inventory(version, ReleaseFiles(version));
+    var journal = new XElement("files");
+    foreach (var file in files)
+    {
+        var existed = File.Exists(RootFile(file.Key));
+        if (existed)
+        {
+            var backup = Path.Combine(tx, "backup", file.Key.Replace('/', Path.DirectorySeparatorChar));
+            Directory.CreateDirectory(Path.GetDirectoryName(backup)!);
+            File.Copy(RootFile(file.Key), backup);
+        }
+
+        var staged = Path.Combine(tx, "staged", file.Key.Replace('/', Path.DirectorySeparatorChar));
+        Directory.CreateDirectory(Path.GetDirectoryName(staged)!);
+        File.WriteAllBytes(staged, file.Value);
+        journal.Add(new XElement("file", new XAttribute("path", file.Key.Replace('/', '\\')),
+            new XAttribute("existed", existed)));
+    }
+
+    journal.Save(Path.Combine(tx, "journal.xml"));
+    foreach (var file in files)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(RootFile(file.Key))!);
+        File.WriteAllBytes(RootFile(file.Key), file.Value);
+    }
+
+    File.WriteAllText(Path.Combine(tx, "complete"), "");
 }
 
 const string a = "2.0.0-dev.aaaaaaaa", b = "2.0.0-dev.bbbbbbbb", c = "2.0.0-dev.cccccccc", d = "2.0.0";
@@ -406,7 +485,7 @@ try
 
         var other = Boot();
         other.AcquireLease();
-        var second = new ModPayloadStore(root, Path.Combine(versions, c), c, updates, historical) { RetryDelayMs = 1 };
+        var second = Hooked(new ModPayloadStore(root, Path.Combine(versions, c), c, updates, historical));
         second.Prepare();
         second.ConfirmStarted();
         Check(File.Exists(Path.Combine(old, dll)), "nothing pruned while another game runs");
@@ -439,61 +518,12 @@ try
     }
 
     // ---------------------------------------------------------------------------------------------------------------
-    // The former updater's update from 1.20.2 to B, then the two-step rollback to 1.20.2.
+    // The former updater's update from 1.20.2 to B, then the two-step rollback to 1.20.2. The player had edited the
+    // shipped preset before that update: the import still holds a complete backup, and the rollback puts the edited
+    // preset back (a before-image is the file as it was, not the release's copy).
     {
         NewSandbox();
-        var legacy = new Dictionary<string, byte[]>
-        {
-            ["Info.json"] = Manifest(legacyVersion),
-            [dll] = "legacy dll"u8.ToArray(),
-            ["Mono.Cecil.dll"] = "legacy cecil"u8.ToArray(),
-            ["UnofficialTranslations/xx/a.txt"] = "legacy lang"u8.ToArray(),
-            ["UnofficialTranslations/old/x.txt"] = "dropped language"u8.ToArray(),
-            ["Settings/empty.xml"] = "legacy preset"u8.ToArray(),
-            ["FinishingBusinessInstaller.exe"] = "helper"u8.ToArray(),
-            ["FinishingBusinessInstaller.exe.config"] = "helper config"u8.ToArray()
-        };
-        historical[legacyVersion] = legacy.ToDictionary(x => x.Key, x => Sha(x.Value));
-        foreach (var file in legacy)
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(RootFile(file.Key))!);
-            File.WriteAllBytes(RootFile(file.Key), file.Value);
-        }
-
-        // the former helper: back up each file the update replaces, record the journal, write the update flat
-        void LegacyHelperInstall(string folderName, string version)
-        {
-            var tx = Path.Combine(legacyTx, folderName);
-            var files = ReleaseFiles(version);
-            files["FbInventory.json"] = Inventory(version, ReleaseFiles(version));
-            var journal = new XElement("files");
-            foreach (var file in files)
-            {
-                var existed = File.Exists(RootFile(file.Key));
-                if (existed)
-                {
-                    var backup = Path.Combine(tx, "backup", file.Key.Replace('/', '\\').Replace('\\', Path.DirectorySeparatorChar));
-                    Directory.CreateDirectory(Path.GetDirectoryName(backup)!);
-                    File.Copy(RootFile(file.Key), backup);
-                }
-
-                var staged = Path.Combine(tx, "staged", file.Key.Replace('/', Path.DirectorySeparatorChar));
-                Directory.CreateDirectory(Path.GetDirectoryName(staged)!);
-                File.WriteAllBytes(staged, file.Value);
-                journal.Add(new XElement("file", new XAttribute("path", file.Key.Replace('/', '\\')),
-                    new XAttribute("existed", existed)));
-            }
-
-            journal.Save(Path.Combine(tx, "journal.xml"));
-            foreach (var file in files)
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(RootFile(file.Key))!);
-                File.WriteAllBytes(RootFile(file.Key), file.Value);
-            }
-
-            File.WriteAllText(Path.Combine(tx, "complete"), "");
-        }
-
+        SetUpLegacy("edited legacy preset");
         // an older complete backup of the former updater, which the import supersedes
         Directory.CreateDirectory(Path.Combine(legacyTx, "1.20.1-old", "backup"));
         File.WriteAllText(Path.Combine(legacyTx, "1.20.1-old", "journal.xml"), "<files />");
@@ -502,7 +532,7 @@ try
         File.WriteAllText(RootFile("FinishingBusinessInstaller.exe.unknown"), "unrelated");
         File.WriteAllText(info + ".previous", Encoding.UTF8.GetString(Manifest(a)));
         Directory.CreateDirectory(Path.Combine(updates, "installer"));
-        File.WriteAllBytes(Path.Combine(updates, "installer", "FinishingBusinessInstaller.exe"), legacy["FinishingBusinessInstaller.exe"]);
+        File.WriteAllBytes(Path.Combine(updates, "installer", "FinishingBusinessInstaller.exe"), LegacyFiles()["FinishingBusinessInstaller.exe"]);
         File.WriteAllText(Path.Combine(updates, "installer", "texts.txt"), "texts");
         Directory.CreateDirectory(Path.Combine(updates, b, "staged"));
 
@@ -519,7 +549,7 @@ try
             "helper copy and old download removed");
         Check(!File.Exists(info + ".previous"), "stale Info.json.previous removed");
         Check(!File.Exists(RootFile("UnofficialTranslations/old/x.txt")), "dropped legacy language moved into the record");
-        Check(Directory.GetFiles(fb2).Length == 0 &&
+        Check(Directory.GetFiles(fb2).Select(Path.GetFileName).SequenceEqual(["history.json"]) &&
               Directory.GetDirectories(fb2).All(x => !File.Exists(Path.Combine(x, "journal.xml")) &&
                                                      !File.Exists(Path.Combine(x, "complete")) &&
                                                      !File.Exists(Path.Combine(x, "recovered"))),
@@ -554,11 +584,11 @@ try
 
         Check(Boot().Rollback(offer.Id) == Mode.LegacyFinish, "second step");
         Check(SelectedVersion() == legacyVersion && Selected() == "" &&
-              File.ReadAllBytes(info).SequenceEqual(legacy["Info.json"]), "old Info.json published");
+              File.ReadAllBytes(info).SequenceEqual(LegacyFiles()["Info.json"]), "old Info.json published");
         Check(Text(dll) == "legacy dll" && Text("Mono.Cecil.dll") == "legacy cecil" &&
               Text("UnofficialTranslations/xx/a.txt") == "legacy lang" &&
               Text("UnofficialTranslations/old/x.txt") == "dropped language" &&
-              Text("Settings/empty.xml") == "legacy preset", "old release's files restored");
+              Text("Settings/empty.xml") == "edited legacy preset", "old release's files restored");
         Check(!File.Exists(RootFile("BlenderModels/model.obj")) && !File.Exists(RootFile("FbInventory.json")),
             "the newer build's own files removed from the root");
         Check(!File.Exists(RootFile("FinishingBusinessInstaller.exe")), "helper not restored");
@@ -591,6 +621,349 @@ try
         var offer = Boot().Offer();
         Check(offer.Mode == Mode.Unavailable && offer.Reason == "Message/&UpdateRollbackNoInventory",
             "no inventory: manual reinstall only");
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // A rollback keeps a durable copy of every shared file the player changed after the update, outside the records:
+    // an edited preset it replaces and an edited file the update added (which the rollback removes). The copies stay
+    // after the records that held them are trimmed.
+    {
+        NewSandbox();
+        FlatInstall(a);
+        Start();
+        var (addedPackage, addedSize, addedSha) =
+            Package(b, listed: f => f["Portraits/added.png"] = "added by b"u8.ToArray());
+        Boot().Install(addedPackage, b, addedSize, addedSha);
+        Start();
+        File.WriteAllText(RootFile("Settings/empty.xml"), "edited after b");
+        File.WriteAllText(RootFile("Portraits/added.png"), "edited added file");
+        File.WriteAllText(RootFile("Settings/mine.xml"), "player preset, changed");
+        var store = Boot();
+        var offer = store.Offer();
+        Check(store.Rollback(offer.Id) == Mode.Payload, "rollback with edited shared files");
+        var kept = store.LastRecoveredFolder;
+        Check(kept != null && kept.StartsWith(Path.Combine(updates, "Recovered")), "edited copies kept beside the records");
+        Check(File.ReadAllText(Path.Combine(kept, "Settings", "empty.xml")) == "edited after b" &&
+              File.ReadAllText(Path.Combine(kept, "Portraits", "added.png")) == "edited added file",
+            "both edited files copied");
+        Check(!File.Exists(Path.Combine(kept, "Documentation", "Guide.md")) &&
+              !File.Exists(Path.Combine(kept, "Settings", "mine.xml")), "unchanged and unrelated files not copied");
+        Check(Text("Settings/empty.xml") == "preset " + a && !File.Exists(RootFile("Portraits/added.png")),
+            "rollback restored and removed them");
+        Check(Records().Last()["recovered"]!.ToString() == kept, "the rollback record names the copies");
+        Start();
+        foreach (var version in new[] { c, d })
+        {
+            Install(Boot(), version);
+            Start();
+        }
+
+        Check(Records().All(x => (string)x["kind"] != "rollback") &&
+              File.ReadAllText(Path.Combine(kept, "Settings", "empty.xml")) == "edited after b",
+            "copies outlive the trimmed rollback record");
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // A change overtaken by a manual install keeps its before-images (held) until two later changes are confirmed.
+    {
+        NewSandbox();
+        FlatInstall(a);
+        Start();
+        File.WriteAllText(RootFile("Settings/empty.xml"), "edited before c");
+        Install(Boot(), c);
+        var pending = Records().Last();
+        FlatInstall(d);
+        File.WriteAllBytes(info, Manifest(d));
+        Start();
+        var held = Records().Single(x => (string)x["id"] == (string)pending["id"]);
+        Check((string)held["state"] == "superseded" && (bool)held["held"]!, "the overtaken update is held");
+        Check(File.ReadAllText(Path.Combine(fb2, (string)held["id"]!, "shared", "Settings", "empty.xml")) ==
+              "edited before c", "its before-image of the edited preset is kept");
+        Install(Boot(), b);
+        Start();
+        Check(Records().Any(x => (string)x["id"] == (string)pending["id"]), "kept after one later change");
+        Install(Boot(), a);
+        Start();
+        Check(Records().All(x => (string)x["id"] != (string)pending["id"]), "trimmed after two later changes");
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // Another Solasta process (a game still loading, or an older build, which take no lease), or the former updater's
+    // lock held: nothing is deleted at the main menu or by reconciliation, and the legacy import waits too.
+    {
+        NewSandbox();
+        FlatInstall(a);
+        Start();
+        Install(Boot(), b);
+        Start();
+        Install(Boot(), c);
+        var old = Path.Combine(versions, b);
+        otherProcess = true;
+        Start();
+        Check(File.Exists(Path.Combine(old, dll)), "no pruning while another Solasta process runs");
+        otherProcess = false;
+
+        var helperLock = new FileStream(RootFile(".fb-installer.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite,
+            FileShare.None);
+        Start();
+        Check(File.Exists(Path.Combine(old, dll)), "no pruning while the former updater's lock is held");
+        helperLock.Dispose();
+        Start();
+        Check(!File.Exists(Path.Combine(old, dll)), "pruned once both are gone");
+        Check(!File.Exists(RootFile(".fb-installer.lock")), "the lock taken for the clean-up is removed");
+
+        // a crash while shared files were written, then a start while another game runs: nothing is put back yet, and
+        // no update starts over the unsettled record
+        var store = Boot();
+        store.Fault = name =>
+        {
+            if (name == "install:shared:Documentation/Guide.md")
+            {
+                throw new ModPayloadStore.SimulatedCrashException();
+            }
+        };
+        Expect<ModPayloadStore.SimulatedCrashException>(() => Install(store, d), "crash while writing shared files");
+        otherProcess = true;
+        Boot().Prepare();
+        Check(Text("Settings/empty.xml") == "preset " + d && (string)Records().Last()["state"] == "applying",
+            "the revert waits while another game runs");
+        Expect<ModPayloadException>(() => Install(Boot(), d), "no update over an unsettled record",
+            "Message/&UpdateOtherGame");
+        otherProcess = false;
+        Boot().Prepare();
+        Check(Text("Settings/empty.xml") == "preset " + c && (string)Records().Last()["state"] == "reverted",
+            "put back once the other game is gone");
+    }
+
+    {
+        NewSandbox();
+        SetUpLegacy("legacy preset");
+        LegacyHelperInstall("2.0.0-20261217", b);
+        otherProcess = true;
+        Start();
+        Check(Records().Count == 0 && File.Exists(RootFile("UnofficialTranslations/old/x.txt")),
+            "no legacy import (and none of its deletions) while another game runs");
+        otherProcess = false;
+        Start();
+        Check(Records().Single()["kind"]!.ToString() == "import", "imported at a later start");
+        historical.Remove(legacyVersion);
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // Deletions only where this store's own records or markers say so.
+    {
+        NewSandbox();
+        FlatInstall(a);
+        Start();
+        // a folder named like a staging folder but without this store's marker, and one with it
+        Directory.CreateDirectory(Path.Combine(versions, ".s-foreign0"));
+        File.WriteAllText(Path.Combine(versions, ".s-foreign0", "file.txt"), "not ours");
+        Directory.CreateDirectory(Path.Combine(versions, ".s-0000abcd"));
+        File.WriteAllText(Path.Combine(versions, ".s-0000abcd", ".fb-stage"), ".s-0000abcd");
+        File.WriteAllText(Path.Combine(versions, ".s-0000abcd", dll), "left by a crash");
+        // a record naming another folder than a former updater's as its legacy folder
+        var victim = Path.Combine(legacyTx, "fb2");
+        var forged = Path.Combine(fb2, "260101000000-dead");
+        Directory.CreateDirectory(forged);
+        File.WriteAllText(Path.Combine(forged, "state.json"), new JObject
+        {
+            ["format"] = 2, ["id"] = "260101000000-dead", ["kind"] = "import", ["order"] = 1, ["state"] = "superseded",
+            ["legacy"] = "fb2", ["from"] = new JObject { ["version"] = a, ["folder"] = "..\\.." },
+            ["to"] = new JObject { ["version"] = b, ["folder"] = "" }
+        }.ToString());
+        Start();
+        Check(File.ReadAllText(Path.Combine(versions, ".s-foreign0", "file.txt")) == "not ours",
+            "an unmarked staging-like folder is kept");
+        Check(!Directory.Exists(Path.Combine(versions, ".s-0000abcd")), "a marked leftover stage is removed");
+        Check(Directory.Exists(victim) && File.Exists(Path.Combine(forged, "state.json")),
+            "a record with an invalid path is never acted on");
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // The history, not the folder names, says which build is running: a restore into a renamed folder (the original
+    // name still taken by a companion's file) still offers the next rollback; a missing latest record makes the
+    // rollback unavailable instead of offering an older one.
+    {
+        NewSandbox();
+        FlatInstall(a);
+        Start();
+        Install(Boot(), b);
+        Start();
+        Install(Boot(), c);
+        Start();
+        File.WriteAllText(Path.Combine(versions, c, "companion.cfg"), "companion");
+        Install(Boot(), d);
+        Start();
+        Check(Directory.Exists(Path.Combine(versions, c)), "C's folder stays for the companion's file");
+        var store = Boot();
+        Check(store.Rollback(store.Offer().Id) == Mode.Payload && Selected() == c + "-2", "D -> C into C-2");
+        Start();
+        var offer = Boot().Offer();
+        Check(offer.Mode == Mode.Payload && offer.Version == b, "C-2 is C: the rollback to B is offered");
+        Boot().Rollback(offer.Id);
+        Start();
+        Check(SelectedVersion() == b, "rolled back to B");
+
+        NewSandbox();
+        FlatInstall(a);
+        Start();
+        Install(Boot(), b);
+        Start();
+        Install(Boot(), c);
+        Start();
+        var latest = Records().Last(x => (string)x["kind"] == "update");
+        Directory.Delete(Path.Combine(fb2, (string)latest["id"]!), true);
+        offer = Boot().Offer();
+        Check(offer.Mode == Mode.Unavailable && offer.Version == b, "missing latest record: unavailable, not A");
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // The legacy import trusts a former updater's backup only when its journal lists exactly the update's staged
+    // inventory, and that inventory is the running build's.
+    {
+        NewSandbox();
+        SetUpLegacy("legacy preset");
+        LegacyHelperInstall("2.0.0-20261217", b);
+        var journal = Path.Combine(legacyTx, "2.0.0-20261217", "journal.xml");
+        var xml = XElement.Load(journal);
+        xml.Elements("file").First(x => ((string)x.Attribute("path"))!.StartsWith("Portraits")).Remove();
+        xml.Save(journal);
+        Start();
+        var offer = Boot().Offer();
+        Check(offer.Mode == Mode.Unavailable && offer.Reason == "Message/&UpdateRollbackIncomplete",
+            "a journal that doesn't match the staged inventory isn't trusted");
+        historical.Remove(legacyVersion);
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // The two-step rollback's bridge record drives its pins: a bridge that crashed before going live pins nothing; while
+    // a bridge is active no update starts; the former updater's marker is written before Info.json changes and taken
+    // back when it never does.
+    {
+        NewSandbox();
+        SetUpLegacy("legacy preset");
+        LegacyHelperInstall("2.0.0-20261217", b);
+        Start();
+        var store = Boot();
+        store.Fault = name =>
+        {
+            if (name == "bridge:ready")
+            {
+                throw new ModPayloadStore.SimulatedCrashException();
+            }
+        };
+        var offer = store.Offer();
+        Expect<ModPayloadStore.SimulatedCrashException>(() => store.Rollback(offer.Id), "crash in step 1");
+        File.WriteAllText(info + ".previous", Encoding.UTF8.GetString(Manifest(a)));
+        Start();
+        Check(Records().Any(x => (string)x["kind"] == "bridge" && (string)x["state"] == "reverted") ||
+              Records().All(x => (string)x["kind"] != "bridge"), "the bridge that never went live is settled");
+        Check(!File.Exists(info + ".previous"), "and pins nothing: the clean-up runs");
+        offer = Boot().Offer();
+        Check(offer.Mode == Mode.LegacyBridge, "step 1 offered again");
+
+        Boot().Rollback(offer.Id);
+        Start();
+        Expect<ModPayloadException>(() => Install(Boot(), c), "no update while a bridge is active",
+            "Message/&UpdateBridgePending");
+
+        var marker = Path.Combine(legacyTx, "2.0.0-20261217", "recovered");
+        store = Boot();
+        store.Fault = name =>
+        {
+            if (name == "legacy:marked")
+            {
+                throw new ModPayloadStore.SimulatedCrashException();
+            }
+        };
+        offer = store.Offer();
+        Expect<ModPayloadStore.SimulatedCrashException>(() => store.Rollback(offer.Id), "crash after the marker");
+        Check(File.Exists(marker), "the marker is written before Info.json changes");
+        Boot().Prepare();
+        Check(!File.Exists(marker) && Selected() == b, "the marker is taken back when Info.json never changed");
+
+        offer = Boot().Offer();
+        Check(Boot().Rollback(offer.Id) == Mode.LegacyFinish && File.Exists(marker), "step 2");
+        var import = Records().Single(x => (string)x["kind"] == "import");
+        Check((string)import["state"] == "healthy", "the legacy backup isn't used up before the old release runs");
+        FlatInstall(c);
+        Start();
+        import = Records().Single(x => (string)x["kind"] == "import");
+        Check((string)import["state"] == "consumed" && (bool)import["held"]!,
+            "used up, and held, once a later build settles the restore");
+        historical.Remove(legacyVersion);
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // Relocation records its file list before deleting, deletes FbInventory.json last, and finishes from the record.
+    {
+        NewSandbox();
+        FlatInstall(a);
+        Start();
+        Install(Boot(), b);
+        var store = Boot();
+        store.Prepare();
+        store.Fault = name =>
+        {
+            if (name == "relocate:delete:Mono.Cecil.dll")
+            {
+                throw new IOException("locked");
+            }
+        };
+        store.ConfirmStarted();
+        Check(File.Exists(RootFile("Mono.Cecil.dll")) && File.Exists(RootFile("FbInventory.json")) &&
+              !File.Exists(RootFile(dll)), "a locked file stops the removal before FbInventory.json");
+        File.Delete(RootFile("FbInventory.json"));
+        Start();
+        Check(!File.Exists(RootFile("Mono.Cecil.dll")), "the next start finishes from the recorded list");
+        Check((string)Records().First(x => (string)x["kind"] == "update")["relocated"] == "done", "relocation done");
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // Clean-up only after the running build's files check out: every listed file there with its length, and its DLLs
+    // loaded from its own folder. Without lengths the start is still confirmed, but nothing is removed.
+    {
+        NewSandbox();
+        FlatInstall(a);
+        Start();
+        Install(Boot(), b);
+        Start();
+        Install(Boot(), c);
+        File.AppendAllText(Path.Combine(versions, c, "UnofficialTranslations", "xx", "a.txt"), "!");
+        var report = Start();
+        Check(report.Event == "updated" && report.ResourcesIncomplete, "a file of the wrong length is reported");
+        Check(File.Exists(Path.Combine(versions, b, dll)), "and nothing is removed");
+        File.WriteAllText(Path.Combine(versions, c, "UnofficialTranslations", "xx", "a.txt"), "lang " + c);
+
+        var store = Boot();
+        store.LoadedAssemblies = () =>
+            [(id, Path.Combine(versions, c, dll)), ("Mono.Cecil", RootFile("Mono.Cecil.dll"))];
+        store.Prepare();
+        Check(store.ConfirmStarted().ResourcesIncomplete && File.Exists(Path.Combine(versions, b, dll)),
+            "a shipped DLL loaded from the root is reported, nothing removed");
+        store = Boot();
+        store.LoadedAssemblies = () => [("Mono.Cecil", Path.Combine(sandbox, "OtherMod", "Mono.Cecil.dll"))];
+        Check(!store.ConfirmStarted().ResourcesIncomplete && !File.Exists(Path.Combine(versions, b, dll)),
+            "a copy from outside the mod folder isn't this build's; clean-up runs");
+
+        NewSandbox();
+        var files = ReleaseFiles(a);
+        files["FbInventory.json"] = Inventory(a, ReleaseFiles(a), false);
+        foreach (var file in files)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(RootFile(file.Key))!);
+            File.WriteAllBytes(RootFile(file.Key), file.Value);
+        }
+
+        File.WriteAllText(info + ".previous", Encoding.UTF8.GetString(Manifest(a)));
+        report = Start();
+        Check(!report.ResourcesIncomplete && File.Exists(info + ".previous"),
+            "a flat build without lengths is confirmed, but nothing is cleaned up");
+        Install(Boot(), b);
+        report = Start();
+        Check(report.Event == "updated" && !report.ResourcesIncomplete && !File.Exists(info + ".previous") &&
+              !File.Exists(RootFile(dll)), "the next build's receipt has lengths, so its start cleans up");
+        Check(Boot().Offer().Mode == Mode.Payload, "and it can be rolled back");
     }
 
     // ---------------------------------------------------------------------------------------------------------------
