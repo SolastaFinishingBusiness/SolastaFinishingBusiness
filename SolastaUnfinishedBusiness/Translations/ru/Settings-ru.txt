@@ -611,7 +611,6 @@ ModUi/&UpdateStatusCheckFailed=Не удалось проверить обнов
 ModUi/&UpdateStatusAvailable=Доступна версия {0}
 ModUi/&UpdateStatusDownloading=Загрузка версии {0}: {1}%
 ModUi/&UpdateStatusVerifying=Проверка загрузки версии {0}…
-ModUi/&UpdateStatusQueued=Версия {0} загружена и проверена; она установится при выходе из игры
 ModUi/&UpdateStatusInstalled=Версия {0} установлена; перезапустите игру, чтобы её использовать
 ModUi/&UpdateStatusFailed=Обновление не удалось: {0}
 ModUi/&UseAlternateSpellPointsSystem=Герои по умолчанию используют альтернативную систему <color=#D89555>Очков заклинаний</color> <i><color=#F0DAA0>[запас очков заклинаний, растущий с уровнем заклинателя, вместо ячеек заклинаний]</color></i>

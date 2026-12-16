@@ -611,7 +611,6 @@ ModUi/&UpdateStatusCheckFailed=업데이트를 확인하지 못했습니다: {0}
 ModUi/&UpdateStatusAvailable=버전 {0}을(를) 사용할 수 있습니다
 ModUi/&UpdateStatusDownloading=버전 {0} 다운로드 중: {1}%
 ModUi/&UpdateStatusVerifying=버전 {0} 다운로드를 확인하는 중…
-ModUi/&UpdateStatusQueued=버전 {0}의 다운로드와 확인이 끝났습니다; 게임을 종료하면 설치됩니다
 ModUi/&UpdateStatusInstalled=버전 {0}이(가) 설치되었습니다; 사용하려면 게임을 다시 시작하세요
 ModUi/&UpdateStatusFailed=업데이트에 실패했습니다: {0}
 ModUi/&UseAlternateSpellPointsSystem=영웅은 기본적으로 <color=#D89555>변형 주문 포인트</color> 규칙을 사용합니다 <i><color=#F0DAA0>[주문 슬롯 대신 주문자 레벨에 따라 늘어나는 주문 포인트 풀]</color></i>

@@ -611,7 +611,6 @@ ModUi/&UpdateStatusCheckFailed=Não foi possível procurar atualizações: {0}
 ModUi/&UpdateStatusAvailable=A versão {0} está disponível
 ModUi/&UpdateStatusDownloading=Baixando a versão {0}: {1}%
 ModUi/&UpdateStatusVerifying=Verificando o download da versão {0}…
-ModUi/&UpdateStatusQueued=A versão {0} foi baixada e verificada; será instalada quando você sair do jogo
 ModUi/&UpdateStatusInstalled=A versão {0} está instalada; reinicie o jogo para usá-la
 ModUi/&UpdateStatusFailed=A atualização falhou: {0}
 ModUi/&UseAlternateSpellPointsSystem=Os heróis usam por padrão as regras de <color=#D89555>pontos de magia variantes</color> <i><color=#F0DAA0>[um conjunto de pontos de magia que aumenta com o nível de conjurador, no lugar dos espaços de magia]</color></i>

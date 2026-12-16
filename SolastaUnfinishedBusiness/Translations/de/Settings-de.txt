@@ -611,7 +611,6 @@ ModUi/&UpdateStatusCheckFailed=Suche nach Updates fehlgeschlagen: {0}
 ModUi/&UpdateStatusAvailable=Version {0} ist verfügbar
 ModUi/&UpdateStatusDownloading=Version {0} wird heruntergeladen: {1}%
 ModUi/&UpdateStatusVerifying=Download von Version {0} wird geprüft…
-ModUi/&UpdateStatusQueued=Version {0} ist heruntergeladen und geprüft; sie wird beim Beenden des Spiels installiert
 ModUi/&UpdateStatusInstalled=Version {0} ist installiert; starte das Spiel neu, um sie zu verwenden
 ModUi/&UpdateStatusFailed=Das Update ist fehlgeschlagen: {0}
 ModUi/&UseAlternateSpellPointsSystem=Helden verwenden standardmäßig die Regeln für <color=#D89555>abweichende Zauberpunkte</color> <i><color=#F0DAA0>[ein Pool an Zauberpunkten, der mit der Zauberstufe ansteigt, statt Zauberplätzen]</color></i>

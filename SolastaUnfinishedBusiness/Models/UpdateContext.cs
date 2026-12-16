@@ -3,11 +3,9 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
-using System.IO.Compression;
 using System.Linq;
 using System.Net;
 using System.Runtime.InteropServices;
-using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Xml.Linq;
@@ -21,29 +19,34 @@ using Debug = UnityEngine.Debug;
 
 namespace SolastaUnfinishedBusiness.Models;
 
-// The in-game updater. Checking, downloading and verifying run in the background, so launch and play stay responsive,
-// and an update found by the automatic check is only offered at the main menu. A download is verified against the
-// release's published size and SHA-256 and its contents are checked before anything is installed. On Windows the
-// verified update is installed after the game exits, by a helper (FinishingBusinessInstaller.exe, copied outside the
-// mod folder) that applies it through ModInstallTransaction, keeps a backup, writes its result and starts the game
-// again; the next start reports that result, so starting the helper never counts as an installed update. Elsewhere,
-// where open files can be replaced, it is installed at once and needs a restart. Rollback restores the backup of the
-// last update, through the same helper, and is only offered while that backup is complete.
+// The in-game updater. Checking, downloading, verifying and switching builds run in the background, so launch and play
+// stay responsive, and an update found by the automatic check is only offered at the main menu. A download is verified
+// against the release's published size and SHA-256, then ModPayloadStore unpacks it into a new folder of its own beside
+// the running build and switches the root Info.json to it. The running DLL and its files are never touched, so the
+// switch takes effect at the next start of the game; no helper process runs and the game is never restarted by the
+// mod. Rollback switches Info.json back to the verified build the last switch replaced. After either switch the player
+// is asked at the main menu whether to close the game now (Close Game) or keep playing the running build (Later).
+// Results and backups of the former helper-based updater (FinishingBusinessUpdates) are only read: its last result is
+// reported once, and its transactions are logged so a migration can be diagnosed, but never applied.
 internal static class UpdateContext
 {
     private const string PackageName = "SolastaUnfinishedBusiness.zip";
-    private const string InstallerName = "FinishingBusinessInstaller.exe";
-    private const string ModId = "SolastaUnfinishedBusiness";
 
-    // backups of in-game updates made before 1.9.1, which replaced files while the game ran
+    // backups of in-game updates made before 1.9.1, which replaced files while the game ran (read for diagnostics only)
     private const string ArchiveFolderName = "Archive";
     private const string AddedFilesList = "added-files.txt";
 
-    // older update backups beyond these are removed once a newer update is reported
-    private const int KeptTransactions = 2;
-
     private static readonly ConcurrentQueue<Action> MainThread = new();
     private static readonly List<Action> PendingPrompts = [];
+
+    // Serializes every ModPayloadStore call made from worker threads. The store's own file lock fails at once instead
+    // of waiting, so without this an update started while the startup inspection still runs would fail spuriously.
+    private static readonly object StoreGate = new();
+
+    // True from the start of an install or rollback until its result reaches the main thread. Together with the
+    // Installed state (set once a switch succeeded) this allows at most one switch per game session: Info.json then
+    // names a build the running code doesn't match, and a second switch would be checked against a stale manifest.
+    private static bool _switching;
 
     // the text last put in the download's progress message, or null when that message isn't open, and whether that
     // message has the progress bar
@@ -52,13 +55,12 @@ internal static class UpdateContext
 
     private static string ArchiveFolder => Path.Combine(Main.UserFolder, ArchiveFolderName);
 
-    // beside the game's Mods folder, never inside the mod folder the update replaces
+    // beside the game's Mods folder: downloads in progress, and the former update helper's result and transactions
     private static string UpdatesFolder =>
         Path.GetFullPath(Path.Combine(Main.UserFolder, "..", "..", "FinishingBusinessUpdates"));
 
     private static string TransactionsFolder => Path.Combine(UpdatesFolder, "Transactions");
     private static string ResultFile => Path.Combine(UpdatesFolder, "result.txt");
-    private static string LogFile => Path.Combine(UpdatesFolder, "installer.log");
 
     private static InfoJson Info { get; set; }
     private static ModPayloadStore Payloads { get; set; }
@@ -71,11 +73,11 @@ internal static class UpdateContext
     internal static int Progress { get; private set; }
 
     internal static bool InProgress => State is UpdateState.Checking or UpdateState.Downloading or UpdateState.Verifying;
-    internal static bool IsUpdateAvailable => State == UpdateState.Available;
-    internal static bool CanCheck => !InProgress && State is not (UpdateState.Queued or UpdateState.Installed);
-    internal static bool CanRollback => Previous != null && !InProgress && State != UpdateState.Queued;
+    internal static bool IsUpdateAvailable => State == UpdateState.Available && !_switching;
+    internal static bool CanCheck => !InProgress && !_switching && State != UpdateState.Installed;
 
-    private static bool IsWindows => RuntimeInformation.IsOSPlatform(OSPlatform.Windows);
+    internal static bool CanRollback =>
+        Previous != null && Payloads != null && !InProgress && !_switching && State != UpdateState.Installed;
 
     internal enum UpdateState
     {
@@ -86,7 +88,8 @@ internal static class UpdateContext
         Available,
         Downloading,
         Verifying,
-        Queued,
+
+        // a build switch (update or rollback) succeeded; it takes effect at the next start of the game
         Installed,
         Failed
     }
@@ -131,7 +134,16 @@ internal static class UpdateContext
 
         Info = JsonConvert.DeserializeObject<InfoJson>(infoPayload);
         InstalledVersion = Info.Version;
-        Payloads = new ModPayloadStore(Main.UserFolder, Main.ModFolder, LoadedBuildVersion);
+
+        try
+        {
+            Payloads = new ModPayloadStore(Main.UserFolder, Main.ModFolder, LoadedBuildVersion);
+        }
+        catch (Exception e)
+        {
+            // without the store the mod still runs; Update then fails with this reason and Rollback isn't offered
+            Main.Error($"The update store can't be opened: {e.Message}");
+        }
 
         var driver = new GameObject("FbUpdater");
 
@@ -140,7 +152,8 @@ internal static class UpdateContext
 
         CheckLoadedVersion();
         ReportInstallResult();
-        Previous = FindRollbackTarget();
+        LogLegacyBackups();
+        InspectPayloads();
         CustomModels.AlertIfModelsNotFound();
 
         if (Main.Settings.DisplayModMessage == 0)
@@ -163,7 +176,6 @@ internal static class UpdateContext
         UpdateState.Available => Gui.Format("ModUi/&UpdateStatusAvailable", LatestVersion),
         UpdateState.Downloading => Gui.Format("ModUi/&UpdateStatusDownloading", LatestVersion, Progress.ToString()),
         UpdateState.Verifying => Gui.Format("ModUi/&UpdateStatusVerifying", LatestVersion),
-        UpdateState.Queued => Gui.Format("ModUi/&UpdateStatusQueued", StateDetail),
         UpdateState.Installed => Gui.Format("ModUi/&UpdateStatusInstalled", StateDetail),
         UpdateState.Failed => Gui.Format("ModUi/&UpdateStatusFailed", StateDetail),
         _ => string.Empty
@@ -219,6 +231,12 @@ internal static class UpdateContext
     // a failed check is never reported as up to date
     private static void OnChecked(string version, string error, bool manual)
     {
+        // a result that arrives after the state moved on (a switch started meanwhile) is dropped
+        if (State != UpdateState.Checking)
+        {
+            return;
+        }
+
         if (error != null)
         {
             State = UpdateState.CheckFailed;
@@ -331,7 +349,14 @@ internal static class UpdateContext
             }
 
             MainThread.Enqueue(() => State = UpdateState.Verifying);
-            Payloads.Install(package, version, size, sha256);
+            var store = Payloads ?? throw new IOException("the update store couldn't be opened (see the mod log)");
+
+            lock (StoreGate)
+            {
+                // verifies the package again from one open handle, unpacks it beside the running build and replaces
+                // Info.json last; it throws, leaving Info.json as it was, on any failure before that
+                store.Install(package, version, size, sha256);
+            }
         }
         finally
         {
@@ -347,9 +372,11 @@ internal static class UpdateContext
         }
     }
 
+    // Downloads the release, lets ModPayloadStore verify and unpack it beside the running build and switch Info.json to
+    // it. The running files stay as they are, so the new build is only loaded at the next start of the game.
     internal static void UpdateMod()
     {
-        if (State != UpdateState.Available)
+        if (State != UpdateState.Available || _switching)
         {
             ShowMessage(StatusText, "Message/&MessageOkTitle");
 
@@ -360,18 +387,23 @@ internal static class UpdateContext
 
         State = UpdateState.Downloading;
         Progress = 0;
+        _switching = true;
 
         ThreadPool.QueueUserWorkItem(_ =>
         {
             try
             {
-                var staged = DownloadAndVerify(version);
+                DownloadAndInstall(version);
 
-                MainThread.Enqueue(() => OnStaged(version, staged));
+                MainThread.Enqueue(() => OnSwitched(version, false));
             }
             catch (Exception e)
             {
-                MainThread.Enqueue(() => Fail(version, e.Message));
+                MainThread.Enqueue(() =>
+                {
+                    _switching = false;
+                    Fail(version, e.Message);
+                });
             }
         });
 
@@ -379,81 +411,6 @@ internal static class UpdateContext
         // still closing that message (MessageModal.OnEndHide calls the button's handler, then GuiPanel.OnEndHide, which
         // unhooks the input-scheme handler that a message shown inside the handler would just have hooked)
         MainThread.Enqueue(ShowProgressMessage);
-    }
-
-    // background thread: the release's package, checked against its published size and SHA-256, then its contents;
-    // returns the staged mod folder
-    private static string DownloadAndVerify(string version)
-    {
-        var folder = Path.Combine(UpdatesFolder, version);
-        var package = Path.Combine(folder, PackageName);
-        var staged = Path.Combine(folder, "staged");
-        var (url, size, sha256) = FetchPackageInfo(version);
-
-        Directory.CreateDirectory(folder);
-
-        using (var wc = NewWebClient())
-        using (var input = wc.OpenRead(url) ?? throw new IOException("no download stream"))
-        using (var output = File.Create(package))
-        {
-            var buffer = new byte[81920];
-            long done = 0;
-            int read;
-
-            while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
-            {
-                output.Write(buffer, 0, read);
-                done += read;
-                Progress = size > 0 ? (int)Math.Min(100, done * 100 / size) : 0;
-            }
-        }
-
-        MainThread.Enqueue(() => State = UpdateState.Verifying);
-
-        if (new FileInfo(package).Length != size)
-        {
-            throw new InvalidDataException("Message/&UpdateVerifySize");
-        }
-
-        using (var stream = File.OpenRead(package))
-        using (var hash = SHA256.Create())
-        {
-            var actual = BitConverter.ToString(hash.ComputeHash(stream)).Replace("-", string.Empty);
-
-            if (!actual.Equals(sha256, StringComparison.OrdinalIgnoreCase))
-            {
-                throw new InvalidDataException("Message/&UpdateVerifyHash");
-            }
-        }
-
-        if (Directory.Exists(staged))
-        {
-            Directory.Delete(staged, true);
-        }
-
-        Extract(package, staged);
-
-        var mod = Path.Combine(staged, ModId);
-        var info = Path.Combine(mod, "Info.json");
-        var infoJson = File.Exists(info) ? JsonConvert.DeserializeObject<JObject>(File.ReadAllText(info)) : null;
-
-        if (infoJson?["Id"]?.Value<string>() != ModId || infoJson["Version"]?.Value<string>() != version ||
-            !File.Exists(Path.Combine(mod, ModId + ".dll")) ||
-            Directory.GetFiles(staged, "*", SearchOption.AllDirectories).Any(x => Path.GetDirectoryName(x) != mod &&
-                !Path.GetFullPath(x).StartsWith(mod + Path.DirectorySeparatorChar)))
-        {
-            throw new InvalidDataException("Message/&UpdateVerifyContents");
-        }
-
-        // the player's own settings are never replaced
-        if (Directory.GetFiles(mod, "Settings.xml", SearchOption.AllDirectories).Length > 0)
-        {
-            throw new InvalidDataException("Message/&UpdateVerifySettings");
-        }
-
-        File.Delete(package);
-
-        return mod;
     }
 
     // the release's package: its download address, size and the SHA-256 GitHub publishes for it
@@ -479,71 +436,79 @@ internal static class UpdateContext
             digest.Substring("sha256:".Length));
     }
 
-    // every entry must land inside the staging folder
-    private static void Extract(string package, string destination)
+    // Main thread, after Info.json names another verified build (an update or a rollback). Nothing that was loaded
+    // changes, so the session goes on with the running build; the player is asked at the main menu whether to close the
+    // game now. Previous is dropped: it was checked against the manifest this switch replaced.
+    private static void OnSwitched(string version, bool rolledBack)
     {
-        var root = Path.GetFullPath(destination) + Path.DirectorySeparatorChar;
+        _switching = false;
+        State = UpdateState.Installed;
+        StateDetail = version;
+        Previous = null;
+        Main.Info(rolledBack
+            ? $"Rolled back to {version}; it is loaded at the next start of the game"
+            : $"Installed {version}; it is loaded at the next start of the game");
 
-        using var archive = ZipFile.OpenRead(package);
-
-        foreach (var entry in archive.Entries)
+        void Prompt()
         {
-            var path = Path.GetFullPath(Path.Combine(root, entry.FullName));
-
-            if (!path.StartsWith(root, StringComparison.OrdinalIgnoreCase))
-            {
-                throw new InvalidDataException("Message/&UpdateVerifyContents");
-            }
-
-            if (entry.FullName.EndsWith("/") || entry.FullName.EndsWith("\\"))
-            {
-                Directory.CreateDirectory(path);
-
-                continue;
-            }
-
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            entry.ExtractToFile(path, false);
+            ShowClosePrompt(version, rolledBack);
         }
-    }
 
-    private static void OnStaged(string version, string staged)
-    {
-        var transaction = Path.Combine(TransactionsFolder, $"{version}-{DateTime.Now:yyyyMMdd-HHmmss}");
-
-        if (StartInstaller("install", version, staged, transaction))
+        // the progress message (or nothing) is showing at the main menu: the question replaces it at once
+        if (AtMainMenu && (!MessageShowing || ProgressMessageShowing))
         {
-            State = UpdateState.Queued;
-            StateDetail = version;
-            // "Would you like to restart Solasta to install the mod?" with Restart and Later: quitting is the restart,
-            // since the helper installs the update and starts the game again
-            ShowMessage(Gui.Format("Message/&UpdateQueued", version), "Message/&UpdateRestartTitle", Application.Quit,
-                "Message/&MessageLaterTitle");
+            _progressMessageText = null;
+            Prompt();
 
             return;
         }
 
-        // without the helper (not Windows, or no helper in this build) the files are replaced now
-        try
-        {
-            Directory.CreateDirectory(TransactionsFolder);
-            ModInstallTransaction.Apply(staged, Main.UserFolder, transaction);
-            State = UpdateState.Installed;
-            StateDetail = version;
-            ShowMessage(Gui.Format("Message/&UpdateInstalledRestart", version), "Message/&MessageOkTitle");
-        }
-        catch (Exception e)
-        {
-            Main.Error($"Failed to install update {version}: {e}");
-            // untouched: stopped before its journal (written just before the first change), or put everything back
-            var untouched = !File.Exists(Path.Combine(transaction, "journal.xml")) ||
-                            File.Exists(Path.Combine(transaction, "recovered"));
+        PendingPrompts.Add(Prompt);
 
-            Fail(version, Gui.Format(untouched
-                ? "Message/&UpdateFailedRestored"
-                : "Message/&UpdateFailedNotRestored", e.Message, transaction));
+        // in a game the question waits for the main menu; an open progress message is replaced by a note saying so
+        if (ProgressMessageShowing)
+        {
+            _progressMessageText = null;
+            ShowMessage(Gui.Format("Message/&UpdateSwitchedAskLater", version), "Message/&MessageOkTitle");
         }
     }
+
+    // Close Game quits only on this explicit choice and only at the main menu, so no game in progress is lost. The
+    // game isn't started again: the player starts it, which loads the build Info.json now names. Later keeps playing.
+    private static void ShowClosePrompt(string version, bool rolledBack)
+    {
+        ShowMessage(Gui.Format(rolledBack ? "Message/&UpdateRolledBackClose" : "Message/&UpdateInstalledClose", version),
+            "Message/&UpdateCloseGameTitle", () =>
+            {
+                if (AtMainMenu)
+                {
+                    Application.Quit();
+
+                    return;
+                }
+
+                // a game was loaded while the question was open: ask again at the next main menu
+                PendingPrompts.Add(() => ShowClosePrompt(version, rolledBack));
+            }, "Message/&MessageLaterTitle");
+    }
+
+    private static bool AtMainMenu =>
+        Gui.GuiService != null && ServiceRepository.GetService<IGameService>()?.Game == null;
+
+    private static bool MessageShowing
+    {
+        get
+        {
+            var messageModal = Gui.GuiService?.GetScreen<MessageModal>();
+
+            return messageModal && messageModal.Visible;
+        }
+    }
+
+    // the message showing is still the download's progress message (see RefreshProgressMessage)
+    private static bool ProgressMessageShowing =>
+        _progressMessageText != null && MessageShowing &&
+        Gui.GuiService.GetScreen<MessageModal>().contentLabel.Text == _progressMessageText;
 
     // Unity Mod Manager reads Info.json, then loads the DLL through its own cached copy, named only by the DLL file's
     // time (SolastaUnfinishedBusiness.dll.<id>.cache, read from UMM 0.27.10). Whatever the cause, when the code
@@ -590,115 +555,12 @@ internal static class UpdateContext
             severity: MessageModal.Severity.Serious3);
     }
 
-    // Windows only: the helper waits for this game to exit, then installs (or rolls back) and starts the game again
-    private static bool StartInstaller(string mode, string version, string staged, string transaction)
-    {
-        var installer = Path.Combine(Main.UserFolder, InstallerName);
-
-        if (!IsWindows || !File.Exists(installer))
-        {
-            return false;
-        }
-
-        try
-        {
-            var folder = Path.Combine(UpdatesFolder, "installer");
-            var copy = Path.Combine(folder, InstallerName);
-
-            Directory.CreateDirectory(folder);
-            Directory.CreateDirectory(TransactionsFolder);
-            File.Copy(installer, copy, true);
-
-            using var game = Process.GetCurrentProcess();
-
-            // Solasta_Data sits beside Solasta.exe
-            var executable = Path.Combine(Path.GetDirectoryName(Application.dataPath)!,
-                Path.GetFileName(Application.dataPath).Replace("_Data", string.Empty) + ".exe");
-            var arguments = new List<string>
-            {
-                "--pid", game.Id.ToString(),
-                "--mode", mode,
-                "--version", version,
-                "--target", Main.UserFolder,
-                "--transaction", transaction,
-                "--result", ResultFile,
-                "--log", LogFile,
-                "--relaunch", executable
-            };
-
-            if (staged != null)
-            {
-                arguments.AddRange(["--source", staged]);
-            }
-
-            // the helper's window texts, in the game's language (the helper can't read the mod's translations). Best
-            // effort: if the file can't be written, the helper still starts and shows its English texts. Letting the
-            // exception through would make StartInstaller fail, and the caller would then install (or roll back) in
-            // place while the game was running.
-            var texts = Path.Combine(folder, "texts.txt");
-
-            try
-            {
-                WriteInstallerTexts(texts, mode, version);
-                arguments.AddRange(["--texts", texts]);
-            }
-            catch (Exception e)
-            {
-                Main.Error($"Couldn't write the update helper's texts, so it shows them in English: {e.Message}");
-            }
-
-            // not hidden: the helper shows a small window once the game has closed its window (not
-            // before: this runs before the player picks Restart or Later), so the player can see the update being
-            // installed and that Solasta starts again by itself (Steam shows the game as running, STOP, the whole
-            // time). CreateNoWindow only concerns consoles.
-            Process.Start(new ProcessStartInfo(copy,
-                string.Join(" ", arguments.Select(x => "\"" + x.TrimEnd('\\') + "\"")))
-            {
-                UseShellExecute = false, CreateNoWindow = true
-            });
-
-            Main.Info($"Update helper started ({mode} {version}); it acts after the game exits");
-
-            return true;
-        }
-        catch (Exception e)
-        {
-            Main.Error($"Couldn't start the update helper: {e.Message}");
-
-            return false;
-        }
-    }
-
-    // key=value lines, UTF-8, read by the helper's InstallWindow; line breaks inside a text are written as "\n". The
-    // version is filled in here, so the helper only shows the texts. A missing or unreadable file makes it use English.
-    private static void WriteInstallerTexts(string path, string mode, string version)
-    {
-        string Line(string key, string text) => key + "=" + text.Replace("\r", string.Empty).Replace("\n", "\\n");
-
-        var okLabel = Gui.Localize("Message/&MessageOkTitle");
-
-        File.WriteAllLines(path,
-        [
-            Line("title", Gui.Localize("Message/&UpdateInstallerTitle")),
-            Line("waiting", Gui.Localize("Message/&UpdateInstallerWaiting")),
-            Line("working", Gui.Format(mode == "rollback"
-                ? "Message/&UpdateInstallerRollingBack"
-                : "Message/&UpdateInstallerInstalling", version)),
-            Line("starting", Gui.Localize("Message/&UpdateInstallerStarting")),
-            Line("failed", Gui.Localize("Message/&UpdateInstallerFailed")),
-            Line("hint", Gui.Localize("Message/&UpdateInstallerHint")),
-            Line("notstarted", Gui.Localize("Message/&UpdateInstallerNotStarted")),
-            // names the window's own button ({0}), which must be pressed before Steam offers Play again
-            Line("notstartedhint", Gui.Format("Message/&UpdateInstallerNotStartedHint", okLabel)),
-            Line("close", okLabel)
-        ], new System.Text.UTF8Encoding(false));
-    }
-
     #endregion
 
     #region Results and rollback
 
-    // the helper's result from the last exit, reported once and then kept beside it under its time
+    // the former update helper's result from the last exit (an update made by a build that still used the helper),
+    // reported once and then kept beside it under its time
     private static void ReportInstallResult()
     {
         if (!File.Exists(ResultFile))
@@ -758,15 +620,31 @@ internal static class UpdateContext
 
         PendingPrompts.Add(() => ShowMessage(message, "Message/&MessageOkTitle",
             severity: succeeded ? MessageModal.Severity.Informative1 : MessageModal.Severity.Serious3));
+    }
 
-        if (Value("status") == "installed")
+    // Logs the newest backup the former updaters left (a helper transaction, or an archive of the in-game updater
+    // before 1.9.1), so a migration problem can be traced in the mod log. Those backups are never applied: they would
+    // replace files of the running build in place.
+    private static void LogLegacyBackups()
+    {
+        try
         {
-            RemoveOldTransactions();
+            var backup = FindLegacyBackup();
+
+            if (backup != null)
+            {
+                Main.Info($"Backup of the former updater found (not used for rollback): version {backup.Version}" +
+                          $"{(backup.Unfinished ? ", unfinished install" : string.Empty)}, in {backup.Folder}");
+            }
+        }
+        catch (Exception e)
+        {
+            Main.Error($"Couldn't read the former updater's backups: {e.Message}");
         }
     }
 
-    // the newest update backup that is complete enough to put back, or a backup of the old in-game updater
-    private static RollbackTarget FindRollbackTarget()
+    // the newest helper transaction whose backup is complete, or else the newest archive of the old in-game updater
+    private static LegacyBackup FindLegacyBackup()
     {
         if (Directory.Exists(TransactionsFolder))
         {
@@ -778,20 +656,20 @@ internal static class UpdateContext
                     continue;
                 }
 
-                var target = TransactionTarget(folder);
+                var backup = TransactionBackup(folder);
 
-                if (target != null)
+                if (backup != null)
                 {
-                    return target;
+                    return backup;
                 }
             }
         }
 
-        return LegacyTarget();
+        return ArchiveBackup();
     }
 
     // every file the journal says existed must still be in the backup, and the backup must say which version it is
-    private static RollbackTarget TransactionTarget(string folder)
+    private static LegacyBackup TransactionBackup(string folder)
     {
         try
         {
@@ -805,16 +683,10 @@ internal static class UpdateContext
             }
 
             var version = ReadVersion(Path.Combine(backup, "Info.json"));
-            var unfinished = !File.Exists(Path.Combine(folder, "complete"));
 
-            // a finished update only rolls back from the version it installed
-            if (string.IsNullOrEmpty(version) ||
-                (!unfinished && ReadVersion(Path.Combine(folder, "staged", "Info.json")) != InstalledVersion))
-            {
-                return null;
-            }
-
-            return new RollbackTarget(version, folder, unfinished);
+            return string.IsNullOrEmpty(version)
+                ? null
+                : new LegacyBackup(version, folder, !File.Exists(Path.Combine(folder, "complete")));
         }
         catch
         {
@@ -829,7 +701,7 @@ internal static class UpdateContext
             : null;
     }
 
-    private static RollbackTarget LegacyTarget()
+    private static LegacyBackup ArchiveBackup()
     {
         if (!Directory.Exists(ArchiveFolder))
         {
@@ -837,31 +709,56 @@ internal static class UpdateContext
         }
 
         var archive = Directory.GetDirectories(ArchiveFolder)
-            .Where(x => CompareVersions(Path.GetFileName(x), InstalledVersion) < 0)
             .Where(x => File.Exists(Path.Combine(x, AddedFilesList)) && File.Exists(Path.Combine(x, "Info.json")))
             .OrderByDescending(x => Path.GetFileName(x), Comparer<string>.Create(CompareVersions))
             .FirstOrDefault();
 
-        return archive == null ? null : new RollbackTarget(Path.GetFileName(archive), archive, false, true);
+        return archive == null ? null : new LegacyBackup(Path.GetFileName(archive), archive, false);
     }
 
-    private static void RemoveOldTransactions()
+    // Worker thread: ModPayloadStore.Inspect checks the running build against the root Info.json, prunes folders no
+    // build needs any more, and returns the build the last switch replaced when that build is still intact and
+    // payload-aware. Only that build is offered for rollback; older versions need a manual reinstall.
+    private static void InspectPayloads()
     {
-        try
+        if (Payloads == null)
         {
-            foreach (var old in Directory.GetDirectories(TransactionsFolder)
-                         .Where(x => File.Exists(Path.Combine(x, "complete")) ||
-                                     File.Exists(Path.Combine(x, "recovered")))
-                         .OrderByDescending(Directory.GetCreationTimeUtc)
-                         .Skip(KeptTransactions))
+            return;
+        }
+
+        ThreadPool.QueueUserWorkItem(_ =>
+        {
+            try
             {
-                Directory.Delete(old, true);
+                (string version, string folder) found;
+
+                lock (StoreGate)
+                {
+                    found = Payloads.Inspect();
+                }
+
+                if (found.version != null)
+                {
+                    MainThread.Enqueue(() => OnInspected(found.version, found.folder));
+                }
             }
-        }
-        catch (Exception e)
+            catch (Exception e)
+            {
+                MainThread.Enqueue(() =>
+                    Main.Error($"The installed builds couldn't be checked, so Rollback isn't offered: {e.Message}"));
+            }
+        });
+    }
+
+    private static void OnInspected(string version, string folder)
+    {
+        // a switch made meanwhile replaced the manifest this target was checked against
+        if (State == UpdateState.Installed)
         {
-            Main.Error($"Couldn't remove old update backups: {e.Message}");
+            return;
         }
+
+        Previous = new RollbackTarget(version, folder);
     }
 
     internal static void DisplayRollbackMessage()
@@ -871,98 +768,69 @@ internal static class UpdateContext
             return;
         }
 
-        ShowMessage(Gui.Format(Previous.Unfinished ? "Message/&UpdateRollbackUnfinished" : "Message/&UpdateRollbackAsk",
-                Previous.Version, Previous.Folder),
-            "Message/&MessageOkTitle", Rollback, "Message/&MessageCancelTitle");
-    }
-
-    private static void Rollback()
-    {
         var target = Previous;
 
-        if (target.Legacy)
-        {
-            LegacyRollback(target);
-
-            return;
-        }
-
-        if (StartInstaller("rollback", target.Version, null, target.Folder))
-        {
-            State = UpdateState.Queued;
-            StateDetail = target.Version;
-            ShowMessage(Gui.Format("Message/&UpdateRollbackQueued", target.Version), "Message/&UpdateQuitNow",
-                Application.Quit, "Message/&MessageLaterTitle");
-
-            return;
-        }
-
-        try
-        {
-            ModInstallTransaction.Recover(Main.UserFolder, target.Folder);
-            Previous = FindRollbackTarget();
-            ShowMessage(Gui.Format("Message/&UpdateRolledBackRestart", target.Version), "Message/&MessageOkTitle");
-        }
-        catch (Exception e)
-        {
-            Main.Error($"Failed to roll back to {target.Version}: {e}");
-            ShowMessage(Gui.Format("Message/&UpdateRollbackFailed", target.Version, e.Message, target.Folder),
-                "Message/&MessageOkTitle", severity: MessageModal.Severity.Serious3);
-        }
+        ShowMessage(Gui.Format("Message/&UpdateRollbackAsk", target.Version, target.Folder),
+            "Message/&MessageOkTitle", () => Rollback(target), "Message/&MessageCancelTitle");
     }
 
-    // puts back the files the old in-game updater replaced and removes the ones it added
-    private static void LegacyRollback(RollbackTarget target)
+    // Switches Info.json back to the target build on a worker thread. A confirmation answered after another switch
+    // started or finished, or after the target changed, does nothing: the store would check it against a stale manifest.
+    private static void Rollback(RollbackTarget target)
     {
-        var archive = target.Folder;
-
-        try
+        if (!CanRollback || Previous != target)
         {
-            var addedList = Path.Combine(archive, AddedFilesList);
+            return;
+        }
 
-            foreach (var added in File.ReadAllLines(addedList).Where(x => x.Length > 0))
+        _switching = true;
+
+        ThreadPool.QueueUserWorkItem(_ =>
+        {
+            try
             {
-                var file = Path.Combine(Main.UserFolder, added);
-
-                if (File.Exists(file))
+                lock (StoreGate)
                 {
-                    File.Delete(file);
-                }
-            }
-
-            foreach (var archived in Directory.GetFiles(archive, "*", SearchOption.AllDirectories)
-                         .Where(file => file != addedList))
-            {
-                var destFile = Path.Combine(Main.UserFolder, archived.Substring(archive.Length + 1));
-
-                Directory.CreateDirectory(Path.GetDirectoryName(destFile)!);
-
-                if (File.Exists(destFile))
-                {
-                    File.Delete(destFile);
+                    Payloads.Rollback(target.Version);
                 }
 
-                File.Move(archived, destFile);
+                MainThread.Enqueue(() => OnSwitched(target.Version, true));
             }
-
-            Directory.Delete(archive, true);
-            Previous = FindRollbackTarget();
-            ShowMessage(Gui.Format("Message/&UpdateRolledBackRestart", target.Version), "Message/&MessageOkTitle");
-        }
-        catch (Exception err)
-        {
-            Main.Error($"Failed to roll back mod: {err.Message}: {err.StackTrace}");
-            ShowMessage(Gui.Format("Message/&UpdateRollbackFailed", target.Version, err.Message, archive),
-                "Message/&MessageOkTitle", severity: MessageModal.Severity.Serious3);
-        }
+            catch (Exception e)
+            {
+                MainThread.Enqueue(() => OnRollbackFailed(target, e.Message));
+            }
+        });
     }
 
-    private sealed class RollbackTarget(string version, string folder, bool unfinished, bool legacy = false)
+    // The store checks everything before its one File.Replace of Info.json, so a failure leaves the running build's
+    // manifest in place and the target offered. A File.Replace that fails part-way (the OS can leave the original under
+    // its backup name) is not detected here.
+    private static void OnRollbackFailed(RollbackTarget target, string reason)
+    {
+        _switching = false;
+
+        if (reason.StartsWith("Message/&"))
+        {
+            reason = Gui.Localize(reason);
+        }
+
+        Main.Error($"Failed to roll back to {target.Version}: {reason}");
+        ShowMessage(Gui.Format("Message/&UpdateRollbackFailed", target.Version, reason), "Message/&MessageOkTitle",
+            severity: MessageModal.Severity.Serious3);
+    }
+
+    private sealed class RollbackTarget(string version, string folder)
+    {
+        internal string Version { get; } = version;
+        internal string Folder { get; } = folder;
+    }
+
+    private sealed class LegacyBackup(string version, string folder, bool unfinished)
     {
         internal string Version { get; } = version;
         internal string Folder { get; } = folder;
         internal bool Unfinished { get; } = unfinished;
-        internal bool Legacy { get; } = legacy;
     }
 
     #endregion
@@ -972,6 +840,12 @@ internal static class UpdateContext
     // Update and Later; Later only closes it, and the changelog stays a button in the mod menu
     private static void DisplayUpdateMessage()
     {
+        // a prompt queued at launch is stale once an update or rollback has started or finished
+        if (State != UpdateState.Available || _switching)
+        {
+            return;
+        }
+
         ShowMessage(Gui.Format("Message/&UpdateAvailable", LatestVersion, InstalledVersion),
             "Message/&MessageUpdateTitle", UpdateMod, "Message/&MessageLaterTitle");
     }
@@ -979,7 +853,7 @@ internal static class UpdateContext
     // The download's progress, in a message of the game's own UI that stays open while the update downloads and is
     // checked. The message says what is happening, with the bar under it (CustomUI.UpdateProgressBar: the game's own
     // timer bar, full while the download is checked). Its one button, Hide, only closes it: the download goes on, and
-    // what comes next (the message offering to restart Solasta, or the failure) opens by itself, replacing
+    // what comes next (the message offering to close Solasta, or the failure) opens by itself, replacing
     // this message if it is still open (MessageModal.Show re-shows the modal with the new
     // content). The text and the bar are updated in place (RefreshProgressMessage) while this message is the one
     // showing. Without the game's bar (its window not loaded) the text shows the percentage instead.
@@ -1125,8 +999,8 @@ internal static class UpdateContext
 #if FB_DEVELOPMENT
     // A development tool (compiled only into development builds, FB_DEVELOPMENT, like the vote screen preview): shows the
     // progress message with made-up progress, so the bar can be seen without a real update. It fills over
-    // PreviewDownloadSeconds, stays full for PreviewCheckSeconds, then shows the downloaded message with the real one's
-    // Restart and Later, where Restart only closes it; nothing is downloaded or installed, and the game never quits.
+    // PreviewDownloadSeconds, stays full for PreviewCheckSeconds, then shows the installed message with the real one's
+    // Close Game and Later, where Close Game only closes it; nothing is downloaded or installed, and the game never quits.
     private const string PreviewVersion = "9.9.9";
     private const float PreviewDownloadSeconds = 12f;
     private const float PreviewCheckSeconds = 3f;
@@ -1150,8 +1024,8 @@ internal static class UpdateContext
         _previewStart = -1f;
         _progressMessageText = null;
         UpdateProgressBar.Remove();
-        // the real message's buttons, but neither quits: Restart only closes the preview
-        ShowMessage(Gui.Format("Message/&UpdateQueued", PreviewVersion), "Message/&UpdateRestartTitle", null,
+        // the real message's buttons, but neither quits: Close Game only closes the preview
+        ShowMessage(Gui.Format("Message/&UpdateInstalledClose", PreviewVersion), "Message/&UpdateCloseGameTitle", null,
             "Message/&MessageLaterTitle");
     }
 #endif

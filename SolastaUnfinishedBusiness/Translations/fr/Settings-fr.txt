@@ -611,7 +611,6 @@ ModUi/&UpdateStatusCheckFailed=Impossible de rechercher des mises à jour : {0}
 ModUi/&UpdateStatusAvailable=La version {0} est disponible
 ModUi/&UpdateStatusDownloading=Téléchargement de la version {0} : {1} %
 ModUi/&UpdateStatusVerifying=Vérification du téléchargement de la version {0}…
-ModUi/&UpdateStatusQueued=La version {0} est téléchargée et vérifiée ; elle sera installée quand vous quitterez le jeu
 ModUi/&UpdateStatusInstalled=La version {0} est installée ; redémarrez le jeu pour l'utiliser
 ModUi/&UpdateStatusFailed=La mise à jour a échoué : {0}
 ModUi/&UseAlternateSpellPointsSystem=Les héros utilisent par défaut les règles de <color=#D89555>points de sorts variants</color> <i><color=#F0DAA0>[une réserve de points de sorts qui augmente avec le niveau de lanceur, à la place des emplacements de sorts]</color></i>

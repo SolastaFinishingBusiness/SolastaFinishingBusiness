@@ -615,7 +615,6 @@ ModUi/&UpdateStatusCheckFailed=Couldn't check for updates: {0}
 ModUi/&UpdateStatusAvailable=Version {0} is available
 ModUi/&UpdateStatusDownloading=Downloading version {0}: {1}%
 ModUi/&UpdateStatusVerifying=Checking the download of version {0}…
-ModUi/&UpdateStatusQueued=Version {0} is downloaded and verified; it is installed when you quit the game
 ModUi/&UpdateStatusInstalled=Version {0} is installed; restart the game to use it
 ModUi/&UpdateStatusFailed=The update failed: {0}
 ModUi/&UseAlternateSpellPointsSystem=Heroes use <color=#D89555>variant spell points</color> rules by default <i><color=#F0DAA0>[a pool of spell points that increases with caster level, in place of spell slots]</color></i>

@@ -611,7 +611,6 @@ ModUi/&UpdateStatusCheckFailed=无法检查更新：{0}
 ModUi/&UpdateStatusAvailable=版本 {0} 可用
 ModUi/&UpdateStatusDownloading=正在下载版本 {0}：{1}%
 ModUi/&UpdateStatusVerifying=正在校验版本 {0} 的下载…
-ModUi/&UpdateStatusQueued=版本 {0} 已下载并校验；将在退出游戏时安装
 ModUi/&UpdateStatusInstalled=版本 {0} 已安装；重新启动游戏后生效
 ModUi/&UpdateStatusFailed=更新失败：{0}
 ModUi/&UseAlternateSpellPointsSystem=英雄默认使用<color=#D89555>变体法术点</color>规则<i><color=#F0DAA0>[用随施法者等级增加的法术点池代替法术位]</color></i>
