@@ -894,8 +894,20 @@ internal static class LevelUpHelper
             : [];
     }
 
+    /// <summary>
+    ///     Postfix of CharacterBuildingManager.EnumerateKnownAndAcquiredSpells for multiclass heroes. The game's list
+    ///     merges, over every repertoire, the known cantrips and spells, the scribed spells and the tagged extra
+    ///     spells, then this level-up's bonus cantrips, acquired cantrips and acquired spells (each skipping the
+    ///     tagToIgnore key). The level-up steps treat every spell in it as already known by the class being levelled:
+    ///     not offered as a new pick, drawn as picked or known, and offered for unlearning.
+    ///     With relearning on, spells known only by another class, the race or a feat are removed, so the class
+    ///     being levelled can learn them again. Spells that belong to the levelled class or to this level-up stay
+    ///     (see GetLevelledClassSpells), even when another source knows them too.
+    ///     With relearning off, only the spells the class may use stay.
+    /// </summary>
     internal static void EnumerateKnownAndAcquiredSpells(
         [NotNull] CharacterHeroBuildingData heroBuildingData,
+        string tagToIgnore,
         List<SpellDefinition> __result)
     {
         var hero = heroBuildingData.HeroCharacter;
@@ -909,14 +921,66 @@ internal static class LevelUpHelper
         if (Main.Settings.EnableRelearnSpells)
         {
             var otherClassesKnownSpells = GetOtherClassesKnownSpells(hero);
+            var levelledClassSpells = GetLevelledClassSpells(heroBuildingData, tagToIgnore, hero);
 
-            __result.RemoveAll(x => otherClassesKnownSpells.ContainsKey(x));
+            __result.RemoveAll(x => otherClassesKnownSpells.ContainsKey(x) && !levelledClassSpells.Contains(x));
         }
         else
         {
             var allowedSpells = GetAllowedSpells(hero);
 
             __result.RemoveAll(x => !allowedSpells.Contains(x));
+        }
+    }
+
+    /// <summary>
+    ///     The spells in EnumerateKnownAndAcquiredSpells' list that belong to the class being levelled or to this
+    ///     level-up, which the relearning filter must keep even when another source also knows them:
+    ///     - this level-up's acquired cantrips, acquired spells and bonus cantrips, under every tag except
+    ///     tagToIgnore (the game's own rule for the same three dictionaries). Removing them made a pick drawn as
+    ///     learnable (grey) once its step was complete, and let the automatic picks choose it a second time;
+    ///     - the levelled class's repertoire: its known cantrips and spells, its tagged extra spells, and its scribed
+    ///     spells when it learns from a spellbook (the same rule as ScribedSpellsIfSpellbookCaster). Removing them
+    ///     offered a spell the class already knows as a new pick and left it out of the unlearn step.
+    ///     A whole-list or fixed-list class's other list spells and auto-prepared spells are not added: the game's
+    ///     list doesn't hold them either. A class taken for the first time has no repertoire yet, so only this
+    ///     level-up's spells are kept.
+    /// </summary>
+    [NotNull]
+    private static HashSet<SpellDefinition> GetLevelledClassSpells(
+        [NotNull] CharacterHeroBuildingData heroBuildingData,
+        string tagToIgnore,
+        [NotNull] RulesetCharacterHero hero)
+    {
+        var spells = new HashSet<SpellDefinition>();
+
+        AddTaggedSpells(heroBuildingData.AcquiredCantrips);
+        AddTaggedSpells(heroBuildingData.AcquiredSpells);
+        AddTaggedSpells(heroBuildingData.BonusCantrips);
+
+        var selectedRepertoire = GetSelectedClassOrSubclassRepertoire(hero);
+
+        if (selectedRepertoire == null)
+        {
+            return spells;
+        }
+
+        spells.UnionWith(selectedRepertoire.KnownCantrips);
+        spells.UnionWith(selectedRepertoire.KnownSpells);
+        spells.UnionWith(selectedRepertoire.EnumerateAvailableExtraSpells());
+        spells.UnionWith(ScribedSpellsIfSpellbookCaster(selectedRepertoire));
+
+        return spells;
+
+        void AddTaggedSpells(Dictionary<string, List<SpellDefinition>> spellsByTag)
+        {
+            foreach (var taggedSpells in spellsByTag)
+            {
+                if (taggedSpells.Key != tagToIgnore)
+                {
+                    spells.UnionWith(taggedSpells.Value);
+                }
+            }
         }
     }
 
