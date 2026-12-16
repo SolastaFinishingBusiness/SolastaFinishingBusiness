@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net9.0</TargetFramework>
+    <!-- The fixture doubles as a managed DLL with the exact identity the updater expects. -->
+    <AssemblyName>SolastaUnfinishedBusiness</AssemblyName>
+    <AssemblyVersion>2.0.0</AssemblyVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../SolastaUnfinishedBusiness/Models/ModPayloadStore.cs" Link="ModPayloadStore.cs" />
+    <Reference Include="Newtonsoft.Json">
+      <HintPath>../../SolastaFiles/Solasta_Data/Managed/Newtonsoft.Json.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+</Project>

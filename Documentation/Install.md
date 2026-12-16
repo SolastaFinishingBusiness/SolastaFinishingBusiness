@@ -100,7 +100,30 @@ replace any preset of yours with the same file name.
 
 ## Updating
 
-Once installed, Finishing Business offers new versions itself: at the main menu when an update is out, or with
-*Check for updates* in Mod UI > Gameplay > General. On Windows, *Restart* installs the update and starts the game
-again. On macOS the update is installed straight away: quit and reopen Solasta afterwards. You can also install a newer
-release by hand as in [Upgrading an existing install](#upgrading-an-existing-install).
+Finishing Business checks for updates at startup. You can also select *Check for updates* in
+Mod UI > Gameplay > General. Choose **Update** to download and verify a release. Choosing **Later**
+at this first prompt skips the download.
+
+After installation, choose **Close Game** at the main menu and start Solasta again yourself.
+Choosing **Later** here leaves your current session on the old version. The new build takes effect
+the next time you launch the game. In multiplayer, everyone should restart and check their versions
+before rejoining.
+
+**Upgrading from 1.20.2 or earlier** uses the updater already on your computer. On Windows it may
+still run its installer and restart the game. To avoid running the old installer, or if antivirus
+software blocked it, close Solasta and follow [Upgrading an existing install](#upgrading-an-existing-install).
+You don't need to restore a quarantined file. The new updater never starts the old installer.
+
+### Reverting an update
+
+In-game updates put each build in a separate folder under `Versions`. Keep this folder together
+with the root `Info.json`. Your settings and presets stay at the mod root. When a compatible,
+verified backup is available, you can roll back in the mod menu and restart manually.
+
+If FB no longer loads, close Solasta and back up the mod folder. In `Mods/SolastaUnfinishedBusiness`,
+open `Info.json.previous` in a text editor. Check that its `Version` is the build you want and
+that the DLL named by `AssemblyName` still exists relative to the mod folder. If both checks pass,
+copy `Info.json.previous` over `Info.json` and start Solasta. If either file is missing, the DLL is
+damaged, or you need a version from before side-by-side updates, reinstall the corresponding
+[release ZIP](https://github.com/SolastaFinishingBusiness/SolastaFinishingBusiness/releases)
+with the game closed using the manual upgrade steps above.
