@@ -1,2 +1,3 @@
 ModUi/&MultiplayerSoloOnlineRoom=Host the next multiplayer room alone <i><color=#F0DAA0>(private, closed, counted as a multiplayer game; development test)</color></i>
 ModUi/&MultiplayerSoloOnlineRoomStatus=Solo online room: {0} ({1})
+ModUi/&DevUnguardedRestPreviews=Development build: let rest screens change heroes (unfixed behaviour) <i><color=#F0DAA0>[the rest screen's preview of what a rest recovers ends rest-limited effects, recharges invocations and resets counters again, as without the fix, for comparison in tests; desyncs a game with other players; not saved]</color></i>

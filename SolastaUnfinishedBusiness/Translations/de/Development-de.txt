@@ -1,2 +1,3 @@
 ModUi/&MultiplayerSoloOnlineRoom=Den nächsten Mehrspielerraum allein hosten <i><color=#F0DAA0>(privat, geschlossen, gilt als Mehrspielerspiel; Entwicklungstest)</color></i>
 ModUi/&MultiplayerSoloOnlineRoomStatus=Solo-Onlineraum: {0} ({1})
+ModUi/&DevUnguardedRestPreviews=Entwicklungsversion: Rastbildschirme dürfen Helden verändern (Verhalten ohne Korrektur) <i><color=#F0DAA0>[die Vorschau des Rastbildschirms auf das, was eine Rast wiederherstellt, beendet wieder rastbegrenzte Effekte, lädt Anrufungen auf und setzt Zähler zurück, wie ohne die Korrektur, zum Vergleich in Tests; bringt ein Spiel mit anderen Spielern aus dem Takt; wird nicht gespeichert]</color></i>

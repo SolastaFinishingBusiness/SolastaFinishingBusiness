@@ -1,2 +1,3 @@
 ModUi/&MultiplayerSoloOnlineRoom=Héberger seul le prochain salon multijoueur <i><color=#F0DAA0>(privé, fermé, compté comme une partie multijoueur ; test de développement)</color></i>
 ModUi/&MultiplayerSoloOnlineRoomStatus=Salon en ligne solo : {0} ({1})
+ModUi/&DevUnguardedRestPreviews=Version de développement : laisser les écrans de repos modifier les héros (comportement non corrigé) <i><color=#F0DAA0>[l'aperçu de l'écran de repos de ce qu'un repos récupère met de nouveau fin aux effets limités par le repos, recharge les invocations et remet les compteurs à zéro, comme sans le correctif, pour comparer lors des tests ; désynchronise une partie avec d'autres joueurs ; non enregistré]</color></i>

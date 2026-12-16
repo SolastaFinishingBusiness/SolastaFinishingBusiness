@@ -1,2 +1,3 @@
 ModUi/&MultiplayerSoloOnlineRoom=Alojar solo la próxima sala multijugador <i><color=#F0DAA0>(privada, cerrada, cuenta como partida multijugador; prueba de desarrollo)</color></i>
 ModUi/&MultiplayerSoloOnlineRoomStatus=Sala en línea en solitario: {0} ({1})
+ModUi/&DevUnguardedRestPreviews=Versión de desarrollo: dejar que las pantallas de descanso cambien a los héroes (comportamiento sin corregir) <i><color=#F0DAA0>[la vista previa de la pantalla de descanso de lo que recupera un descanso vuelve a terminar efectos limitados por descanso, recargar invocaciones y reiniciar contadores, como sin la corrección, para comparar en pruebas; desincroniza una partida con otros jugadores; no se guarda]</color></i>

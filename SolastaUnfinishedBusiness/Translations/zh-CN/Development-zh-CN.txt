@@ -1,2 +1,3 @@
 ModUi/&MultiplayerSoloOnlineRoom=独自主持下一个多人房间 <i><color=#F0DAA0>(私密、关闭、视为多人游戏；开发测试)</color></i>
 ModUi/&MultiplayerSoloOnlineRoomStatus=单人在线房间：{0} ({1})
+ModUi/&DevUnguardedRestPreviews=开发版：允许休息界面更改英雄（未修复的行为） <i><color=#F0DAA0>[休息界面预览休息可恢复的内容时，会像未修复时一样再次结束受休息限制的效果、为祈唤充能并重置计数器，用于测试对比；会使与其他玩家的游戏不同步；不保存]</color></i>
