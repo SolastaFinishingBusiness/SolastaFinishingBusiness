@@ -105,6 +105,29 @@ jobs:
             echo "::error::The test build's translations are missing the development-only terms"
             exit 1
           fi
+      - name: Write the package inventory
+        # FbInventory.json lists every file of the package with its SHA-256 (upper-case hex, '/' separators), all but
+        # itself. The in-game updater installs a download only when its files match this list exactly, and later
+        # rolls back, relocates or prunes a build only by the files it lists.
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os
+          root = "SolastaFiles/Mods/SolastaUnfinishedBusiness"
+          with open(os.path.join(root, "Info.json"), encoding="utf-8-sig") as f:
+              version = json.load(f)["Version"]
+          files = {}
+          for folder, _, names in os.walk(root):
+              for name in names:
+                  path = os.path.join(folder, name)
+                  rel = os.path.relpath(path, root).replace(os.sep, "/")
+                  if rel == "FbInventory.json":
+                      continue
+                  with open(path, "rb") as f:
+                      files[rel] = hashlib.sha256(f.read()).hexdigest().upper()
+          with open(os.path.join(root, "FbInventory.json"), "w", encoding="utf-8", newline="\n") as f:
+              json.dump({"version": version, "files": dict(sorted(files.items()))}, f, indent=1)
+          print(f"{len(files)} files listed for {version}")
+          PY
       - name: Zip Files
         run: |
           cd SolastaFiles/Mods
@@ -122,6 +145,23 @@ jobs:
             echo "::error::The update archive contains an executable"
             exit 1
           fi
+          # the zip's files are exactly the inventory's, with the same hashes
+          python3 - "$archive" <<'PY'
+          import hashlib, json, sys, zipfile
+          prefix = "SolastaUnfinishedBusiness/"
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              names = [n for n in z.namelist() if not n.endswith("/")]
+              inventory = json.loads(z.read(prefix + "FbInventory.json").decode("utf-8-sig"))
+              listed = inventory["files"]
+              actual = {n[len(prefix):]: hashlib.sha256(z.read(n)).hexdigest().upper()
+                        for n in names if n != prefix + "FbInventory.json"}
+          if actual != listed:
+              missing = sorted(set(listed) - set(actual)); extra = sorted(set(actual) - set(listed))
+              changed = sorted(k for k in set(listed) & set(actual) if listed[k] != actual[k])
+              print(f"::error::FbInventory.json doesn't match the zip: missing {missing[:5]}, extra {extra[:5]}, changed {changed[:5]}")
+              sys.exit(1)
+          print(f"inventory matches {len(actual)} files")
+          PY
       - name: Check the build's version
         # a tag's build carries exactly the tag, and its DLL's product version no commit ("+<commit>"); any other build
         # the source version marked with "-dev." and the commit
