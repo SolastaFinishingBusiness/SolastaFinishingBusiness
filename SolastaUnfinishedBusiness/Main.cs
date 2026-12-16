@@ -17,8 +17,11 @@ namespace SolastaUnfinishedBusiness;
 
 internal static class Main
 {
-    // Bundled resources follow the assembly. Player data must survive a change of payload.
+    // The folder of the loaded DLL: the build's own files (translations, models). With the side-by-side updater it is
+    // a folder under Versions/; with a flat install it is the mod root.
     internal static readonly string ModFolder = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
+    // The mod folder UMM lists (its Info.json chooses the build): settings, presets, portraits, documentation and
+    // other files every build shares.
     internal static string UserFolder { get; private set; }
     private static ModManager<Core, Settings> Mod { get; set; }
     private static UnityModManager.ModEntry ModEntry { get; set; }
@@ -166,17 +169,6 @@ internal static class Main
         EnsureFolderExists(SettingsFolder);
         PortraitsContext.EnsureFolderExists();
         SaveByLocationContext.EnsureFoldersExist();
-
-        // Populate writable defaults before enumerating presets. Missing optional assets
-        // or a read-only installation must not prevent the mod from starting.
-        try
-        {
-            new ModPayloadStore(UserFolder, ModFolder, ModVersion).SeedDefaults();
-        }
-        catch (Exception e)
-        {
-            modEntry.Logger.Error($"Could not add missing presets or portraits: {e.Message}");
-        }
 
         try
         {

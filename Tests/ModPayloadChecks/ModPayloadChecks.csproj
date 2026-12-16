@@ -5,9 +5,14 @@
     <!-- The fixture doubles as a managed DLL with the exact identity the updater expects. -->
     <AssemblyName>SolastaUnfinishedBusiness</AssemblyName>
     <AssemblyVersion>2.0.0</AssemblyVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../../SolastaUnfinishedBusiness/Models/ModPayloadStore.cs" Link="ModPayloadStore.cs" />
+    <Compile Include="../../SolastaUnfinishedBusiness/Models/ModPayload/*.cs" LinkBase="ModPayload" />
+    <EmbeddedResource Include="../../SolastaUnfinishedBusiness/Resources/LegacyReleaseInventories.json"
+                      LogicalName="SolastaUnfinishedBusiness.LegacyReleaseInventories.json" />
+    <None Include="../../SolastaUnfinishedBusiness/Resources/LegacyReleaseInventories.json"
+          Link="LegacyReleaseInventories.json" CopyToOutputDirectory="PreserveNewest" />
     <Reference Include="Newtonsoft.Json">
       <HintPath>../../SolastaFiles/Solasta_Data/Managed/Newtonsoft.Json.dll</HintPath>
     </Reference>

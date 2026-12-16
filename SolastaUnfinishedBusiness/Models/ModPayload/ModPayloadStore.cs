@@ -1,0 +1,756 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+
+namespace SolastaUnfinishedBusiness.Models;
+
+// Side-by-side installation of mod builds, with a backup ("transaction") written for every change.
+//
+// Unity Mod Manager (UMM) reads the root Info.json before it loads any mod code and loads the DLL its AssemblyName
+// names, relative to the mod folder. Each build therefore gets a folder of its own under Versions/, and an update or a
+// rollback ends with one atomic rename of the root Info.json. Nothing the running game loaded is replaced, so a switch
+// takes effect at the next start of the game.
+//
+// Every update and rollback first writes a transaction under FinishingBusinessUpdates/Transactions/fb2/<id>/: the root
+// Info.json as it was, a verified copy of the outgoing build's files, before-images of the shared files at the mod
+// root it will replace (shipped presets, portraits and guides), and a state record. A rollback restores from that
+// copy only, so it works even when every inactive version folder has been removed; version folders are housekeeping.
+//
+// The files are split in two:
+// - build files (DLLs, symbols, Info.json, FbInventory.json, UnofficialTranslations, BlenderModels) live in the build's
+//   folder under Versions/ (or at the mod root for a build installed flat by a ZIP or by the former updater);
+// - shared files (Settings/, Portraits/, Documentation/) live at the mod root, beside the player's own presets and
+//   portraits, and the shipped ones are always overwritten by an update and by an intentional rollback.
+//
+// Every release ZIP carries FbInventory.json, made by the build workflow from the files it packs: their paths and
+// SHA-256. It is what tells this store which files at the mod root belong to a flat build. Releases made before it
+// existed are described by historical inventories made from their published ZIPs (see the legacy import).
+internal sealed partial class ModPayloadStore
+{
+    internal const string Id = "SolastaUnfinishedBusiness";
+    internal const string Dll = Id + ".dll";
+    internal const string InfoName = "Info.json";
+    internal const string InventoryName = "FbInventory.json";
+    private const string Receipt = ".fb-receipt.json";
+    private const string Owner = ".fb-owned";
+    private const string Invalid = "Message/&UpdateVerifyContents";
+    private const string HelperName = "FinishingBusinessInstaller.exe";
+
+    private static readonly StringComparison Paths = Path.DirectorySeparatorChar == '\\'
+        ? StringComparison.OrdinalIgnoreCase
+        : StringComparison.Ordinal;
+
+    private static readonly StringComparer PathComparer = Path.DirectorySeparatorChar == '\\'
+        ? StringComparer.OrdinalIgnoreCase
+        : StringComparer.Ordinal;
+
+    // release (x.y.z) or development build (x.y.z-dev.<8 hex>) versions, the only ones a version folder is named after
+    private static readonly Regex VersionPattern = new(@"^\d{1,5}\.\d{1,5}\.\d{1,5}(-dev\.[0-9a-f]{8})?$");
+
+    private readonly string root;
+    private readonly string running;
+    private readonly string loadedVersion;
+    private readonly string manifest;
+    private readonly string versions;
+    private readonly string updates;
+    private readonly string legacyTransactions;
+    private readonly string transactions;
+    // published releases' files and hashes, by version (see LegacyReleaseInventories)
+    private readonly IDictionary<string, IDictionary<string, string>> historical;
+
+    // folders this process created; pruning never removes them in the same session
+    private readonly HashSet<string> createdThisSession = new(PathComparer);
+
+    // held for the whole game session, so another game can see this one runs (see OtherGameRunning)
+    private FileStream lease;
+
+    // Test hooks. Fault is called at named points of every operation so a test can simulate a crash or an I/O error
+    // there; Replace is the atomic same-volume rename that publishes Info.json and other single files.
+    internal Action<string> Fault { get; set; } = _ => { };
+    internal Action<string, string> Replace { get; set; } = AtomicReplace;
+    internal Func<string, long> FreeSpace { get; set; } = DefaultFreeSpace;
+    internal int MaxPath { get; set; } = Path.DirectorySeparatorChar == '\\' ? 259 : int.MaxValue;
+    internal int RetryDelayMs { get; set; } = 300;
+
+    internal ModPayloadStore(string modRoot, string assemblyFolder, string runningVersion, string updatesFolder,
+        IDictionary<string, IDictionary<string, string>> historicalInventories = null)
+    {
+        root = Normalize(modRoot);
+        running = Normalize(assemblyFolder);
+        loadedVersion = runningVersion;
+        versions = Path.Combine(root, "Versions");
+        manifest = Path.Combine(root, InfoName);
+        updates = Normalize(updatesFolder);
+        legacyTransactions = Path.Combine(updates, "Transactions");
+        transactions = Path.Combine(legacyTransactions, "fb2");
+        historical = historicalInventories ?? new Dictionary<string, IDictionary<string, string>>();
+    }
+
+    internal string Root => root;
+    internal string RunningFolder => running;
+    private bool RunningFlat => running.Equals(root, Paths);
+
+    #region Paths and files
+
+    private static string Normalize(string path) =>
+        Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+
+    private static void Require(bool valid, string term = Invalid)
+    {
+        if (!valid)
+        {
+            throw new ModPayloadException(term);
+        }
+    }
+
+    private static bool IsLink(string path) =>
+        (Directory.Exists(path) || File.Exists(path)) &&
+        (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
+
+    // A path the store writes or deletes must lie below its trusted base with no symbolic link or junction on the
+    // way. The base's own ancestors may be redirected (a Steam library on another drive), the base itself may not:
+    // a linked mod folder gets its own message, since the player has to resolve it.
+    private static void CheckUnder(string path, string trusted, string linkedTerm)
+    {
+        Require(path.Equals(trusted, Paths) || path.StartsWith(trusted + Path.DirectorySeparatorChar, Paths));
+        for (var p = path; !string.IsNullOrEmpty(p); p = Path.GetDirectoryName(p))
+        {
+            if (p.Equals(trusted, Paths))
+            {
+                Require(!IsLink(p), linkedTerm);
+                return;
+            }
+
+            Require(!IsLink(p));
+        }
+
+        throw new ModPayloadException(Invalid);
+    }
+
+    private void CheckPath(string path) => CheckUnder(path, root, "Message/&UpdateLinkedRoot");
+    private void CheckTx(string path) => CheckUnder(path, legacyTransactions, "Message/&UpdateLinkedRoot");
+
+    // A relative package path: forward slashes, no empty, "." or ".." parts, no Windows drive or stream syntax.
+    private static bool ValidRelative(string relative) =>
+        !string.IsNullOrEmpty(relative) && relative.IndexOfAny(['\\', ':', '*', '?', '"', '<', '>', '|']) < 0 &&
+        relative.Split('/').All(p => p.Length > 0 && p != "." && p != ".." && p.TrimEnd(' ', '.') == p);
+
+    private static string Under(string folder, string relative)
+    {
+        Require(ValidRelative(relative));
+        var path = Path.GetFullPath(Path.Combine(folder, relative.Replace('/', Path.DirectorySeparatorChar)));
+        Require(path.StartsWith(folder + Path.DirectorySeparatorChar, Paths));
+        return path;
+    }
+
+    private string InRoot(string relative)
+    {
+        var path = Under(root, relative);
+        CheckPath(path);
+        return path;
+    }
+
+    private string InTx(string folder, string relative)
+    {
+        var path = Under(folder, relative);
+        CheckTx(path);
+        return path;
+    }
+
+    internal static string Hash(string path)
+    {
+        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        using var sha = SHA256.Create();
+        return BitConverter.ToString(sha.ComputeHash(file)).Replace("-", "");
+    }
+
+    private static string HashBytes(byte[] bytes)
+    {
+        using var sha = SHA256.Create();
+        return BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "");
+    }
+
+    private static string HashOrNull(string path) => File.Exists(path) ? Hash(path) : null;
+
+    private static void WriteNew(string path, byte[] bytes)
+    {
+        using var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        output.Write(bytes, 0, bytes.Length);
+        output.Flush(true);
+    }
+
+    private static void WriteNew(string path, string text) => WriteNew(path, Encoding.UTF8.GetBytes(text));
+
+    private static void CopyFlushed(string source, string destination)
+    {
+        using var input = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        using var output = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        input.CopyTo(output);
+        output.Flush(true);
+    }
+
+    // Copies a file into place by way of a temporary file in the destination's folder, checks the copy's hash and
+    // renames it over the destination, so the destination is always either the old or the new file, never a torn one.
+    private void CopyVerified(string source, string destination, string expected)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+        var temporary = Path.Combine(Path.GetDirectoryName(destination)!,
+            ".fb-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+        try
+        {
+            CopyFlushed(source, temporary);
+            Require(Hash(temporary) == expected);
+            if (File.Exists(destination))
+            {
+                Replace(temporary, destination);
+            }
+            else
+            {
+                File.Move(temporary, destination);
+            }
+        }
+        finally
+        {
+            TryDelete(temporary);
+        }
+    }
+
+    private static void TryDelete(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // a scanner or another game may still hold it; a later start retries
+        }
+    }
+
+    private static bool Transient(Exception e) => e is IOException and not ModPayloadException or
+        UnauthorizedAccessException;
+
+    // Sharing violations from antivirus scanners, indexers or a game that is just closing are retried a few times.
+    private void Retry(Action action)
+    {
+        for (var attempt = 1;; attempt++)
+        {
+            try
+            {
+                action();
+                return;
+            }
+            catch (Exception e) when (Transient(e) && attempt < 4)
+            {
+                Thread.Sleep(RetryDelayMs * attempt);
+            }
+        }
+    }
+
+    private IEnumerable<string> SafeFiles(string folder, Action<string> check)
+    {
+        check(folder);
+        foreach (var file in Directory.GetFiles(folder))
+        {
+            check(file);
+            yield return file;
+        }
+
+        foreach (var child in Directory.GetDirectories(folder))
+        {
+            foreach (var file in SafeFiles(child, check))
+            {
+                yield return file;
+            }
+        }
+    }
+
+    private static string RelativeOf(string folder, string path) =>
+        path.Substring(folder.Length + 1).Replace('\\', '/');
+
+    private static void DeleteEmptyDirectories(string directory, Action<string> check, bool includeSelf)
+    {
+        if (!Directory.Exists(directory))
+        {
+            return;
+        }
+
+        foreach (var child in Directory.GetDirectories(directory))
+        {
+            check(child);
+            DeleteEmptyDirectories(child, check, true);
+        }
+
+        if (includeSelf && !Directory.EnumerateFileSystemEntries(directory).Any())
+        {
+            Directory.Delete(directory);
+        }
+    }
+
+    private static long DefaultFreeSpace(string path)
+    {
+        try
+        {
+            return new DriveInfo(Path.GetPathRoot(path)!).AvailableFreeSpace;
+        }
+        catch (Exception)
+        {
+            // some platforms can't tell; the copies themselves still fail cleanly when the disk is full
+            return long.MaxValue;
+        }
+    }
+
+    #endregion
+
+    #region Atomic rename
+
+    // Replaces destination with source in one rename on the same volume: MoveFileEx with MOVEFILE_REPLACE_EXISTING and
+    // MOVEFILE_WRITE_THROUGH on Windows, rename(2) elsewhere. Either way the destination name always refers to a
+    // complete file. File.Replace isn't used: on Windows it is two renames with a moment between them in which the
+    // destination is missing, and UMM can't start the mod without its Info.json.
+    internal static void AtomicReplace(string source, string destination)
+    {
+        if (Path.DirectorySeparatorChar == '\\')
+        {
+            if (!MoveFileEx(source, destination, 0x1 | 0x8))
+            {
+                throw new IOException($"Couldn't replace {destination} (error {Marshal.GetLastWin32Error()})");
+            }
+
+            return;
+        }
+
+        int result;
+        try
+        {
+            result = rename(source, destination);
+        }
+        catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException)
+        {
+            // a runtime that can't reach libc: File.Replace without a backup is a rename on Unix runtimes
+            File.Replace(source, destination, null);
+            return;
+        }
+
+        if (result != 0)
+        {
+            throw new IOException($"Couldn't replace {destination} (errno {Marshal.GetLastWin32Error()})");
+        }
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern bool MoveFileEx(string existing, string replacement, int flags);
+
+    [DllImport("libc", SetLastError = true)]
+    private static extern int rename(string oldPath, string newPath);
+
+    #endregion
+
+    #region Locks and other games
+
+    // One cross-process lock covers installing, rolling back, startup reconciliation, relocation and pruning, so two
+    // games of the same installation can't change the files under each other. It fails at once when held; callers
+    // in the same process are serialized by UpdateContext's gate before they get here.
+    private FileStream Lock()
+    {
+        CheckPath(versions);
+        Directory.CreateDirectory(versions);
+        var path = Path.Combine(versions, ".fb-update.lock");
+        CheckPath(path);
+        try
+        {
+            return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        }
+        catch (IOException)
+        {
+            throw new ModPayloadException("Message/&UpdateBusy");
+        }
+    }
+
+    // Marks this game as running for the whole session: an open lease file that no one else can open. Another game
+    // finding a lease it can't open knows a game still uses some build, so it never prunes, moves or restores over
+    // build files then. A lease left by a game that ended opens fine and is deleted.
+    internal void AcquireLease()
+    {
+        if (lease != null)
+        {
+            return;
+        }
+
+        CheckPath(versions);
+        Directory.CreateDirectory(versions);
+        var path = Path.Combine(versions, ".fb-lease-" + Guid.NewGuid().ToString("N").Substring(0, 12));
+        CheckPath(path);
+        lease = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None,
+            1, FileOptions.DeleteOnClose);
+    }
+
+    internal void ReleaseLease()
+    {
+        lease?.Dispose();
+        lease = null;
+    }
+
+    private bool OtherGameRunning()
+    {
+        if (!Directory.Exists(versions))
+        {
+            return false;
+        }
+
+        var live = false;
+        foreach (var path in Directory.GetFiles(versions, ".fb-lease-*"))
+        {
+            if (lease != null && path.Equals(lease.Name, Paths))
+            {
+                continue;
+            }
+
+            try
+            {
+                using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                {
+                }
+
+                TryDelete(path);
+            }
+            catch (IOException)
+            {
+                live = true;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                live = true;
+            }
+        }
+
+        // the former helper's lock: an install by the old updater may still be running
+        var helperLock = Path.Combine(root, ".fb-installer.lock");
+        if (File.Exists(helperLock))
+        {
+            try
+            {
+                using (new FileStream(helperLock, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                {
+                }
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                live = true;
+            }
+        }
+
+        return live;
+    }
+
+    #endregion
+
+    #region Manifests, folders and identity
+
+    private static JObject Read(string path) => JObject.Parse(File.ReadAllText(path));
+
+    private static JObject Parse(byte[] bytes) => JObject.Parse(Encoding.UTF8.GetString(bytes));
+
+    private static bool ValidVersion(string version) => version != null && VersionPattern.IsMatch(version);
+
+    private static bool ValidFolderName(string name) =>
+        (name.StartsWith("fb-", StringComparison.Ordinal) && Guid.TryParseExact(name.Substring(3), "N", out _)) ||
+        ValidVersion(name) ||
+        (name.LastIndexOf('-') is var dash and > 0 && ValidVersion(name.Substring(0, dash)) &&
+         int.TryParse(name.Substring(dash + 1), out var n) && n is > 1 and < 1000 &&
+         name.Substring(dash + 1) == n.ToString());
+
+    private static void RequireMod(JObject info) =>
+        Require((string)info["Id"] == Id && (string)info["EntryMethod"] == Id + ".Main.Load" &&
+                !string.IsNullOrEmpty((string)info["Version"]));
+
+    // The folder a manifest's AssemblyName selects: the mod root (flat) or a direct child of Versions/ that this
+    // store created (its ownership marker names it). Anything else is refused.
+    private string Folder(JObject info)
+    {
+        RequireMod(info);
+        var assembly = (string)info["AssemblyName"];
+        if (assembly == Dll)
+        {
+            return root;
+        }
+
+        var parts = (assembly ?? "").Split('/');
+        Require(parts.Length == 3 && parts[0] == "Versions" && ValidFolderName(parts[1]) && parts[2] == Dll);
+        var path = Path.Combine(versions, parts[1]);
+        CheckPath(path);
+        var marker = Path.Combine(path, Owner);
+        Require(File.Exists(marker) && File.ReadAllText(marker) == parts[1]);
+        return path;
+    }
+
+    private string FolderKey(string folder) => folder.Equals(root, Paths) ? "" : Path.GetFileName(folder);
+
+    private string FolderOf(string key) => string.IsNullOrEmpty(key) ? root : Path.Combine(versions, key);
+
+    private static string AssemblyFor(string key) =>
+        string.IsNullOrEmpty(key) ? Dll : "Versions/" + key + "/" + Dll;
+
+    private void ValidateAssembly(string folder, string build)
+    {
+        var path = Path.Combine(folder, Dll);
+        CheckPath(path);
+        var name = AssemblyName.GetAssemblyName(path);
+        Require(name.Name == Id && name.Version.ToString(3) == build.Split('-')[0]);
+    }
+
+    // Identifies the running build without hashing its files: the root Info.json names the folder the running DLL
+    // was loaded from, says the version compiled into it, and that DLL has the expected assembly identity. A build
+    // with a damaged resource is still identified, so an update can replace it.
+    private JObject Identify(out byte[] bytes)
+    {
+        CheckPath(manifest);
+        Require(File.Exists(manifest), "Message/&UpdateNotIdentified");
+        bytes = File.ReadAllBytes(manifest);
+        var current = Parse(bytes);
+        Require(Folder(current).Equals(running, Paths) && (string)current["Version"] == loadedVersion &&
+                loadedVersion != null, "Message/&UpdateNotIdentified");
+        ValidateAssembly(running, loadedVersion);
+        return current;
+    }
+
+    // Picks an unused version folder name (the version, then the version with -2, -3 ...). A name is never reused,
+    // as UMM caches the loaded DLL beside it under a name that only depends on the DLL file's time.
+    private string AllocateFolder(string version)
+    {
+        Require(ValidVersion(version));
+        for (var n = 1; n < 1000; n++)
+        {
+            var name = n == 1 ? version : version + "-" + n;
+            var path = Path.Combine(versions, name);
+            if (!Directory.Exists(path) && !File.Exists(path))
+            {
+                return name;
+            }
+        }
+
+        throw new ModPayloadException(Invalid);
+    }
+
+    #endregion
+
+    #region Inventories
+
+    // The language folders of the running build first, then any the player added at the mod root: a folder of the
+    // same name at the root (an older copy a flat install left behind) never replaces the build's own.
+    internal static IEnumerable<DirectoryInfo> ResourceDirectories(string payload, string userRoot, string name)
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var folder in new[] { payload, userRoot }.Distinct(StringComparer.Ordinal))
+        {
+            var parent = new DirectoryInfo(Path.Combine(folder, name));
+            if (!parent.Exists)
+            {
+                continue;
+            }
+
+            foreach (var directory in parent.GetDirectories())
+            {
+                if (seen.Add(directory.Name))
+                {
+                    yield return directory;
+                }
+            }
+        }
+    }
+
+    internal static bool IsShared(string relative) =>
+        relative.StartsWith("Settings/", StringComparison.OrdinalIgnoreCase) ||
+        relative.StartsWith("Portraits/", StringComparison.OrdinalIgnoreCase) ||
+        relative.StartsWith("Documentation/", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsHelper(string relative) =>
+        relative.StartsWith(HelperName, StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsUmmCache(string name) =>
+        name.StartsWith(Dll + ".", StringComparison.OrdinalIgnoreCase) &&
+        (name.EndsWith(".cache", StringComparison.OrdinalIgnoreCase) ||
+         name.EndsWith(".cache.pdb", StringComparison.OrdinalIgnoreCase)) &&
+        name.Substring(Dll.Length + 1).Split('.')[0].All(char.IsDigit);
+
+    // FbInventory.json: { "version": ..., "files": { "<relative path>": "<SHA-256>" } }, every file the release ZIP
+    // has except the inventory itself.
+    private static Dictionary<string, string> ReadInventory(string path, string version)
+    {
+        var inventory = Read(path);
+        Require((string)inventory["version"] == version);
+        var files = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var file in ((JObject)inventory["files"])!.Properties())
+        {
+            Require(ValidRelative(file.Name) && file.Name != InventoryName);
+            files[file.Name] = ((string)file.Value)!.ToUpperInvariant();
+        }
+
+        Require(files.ContainsKey(Dll) && files.ContainsKey(InfoName));
+        return files;
+    }
+
+    // The build files of the running build with their expected hashes, or null when they can't be told: a versioned
+    // build lists them in its receipt, a flat build in the FbInventory.json the ZIP put at the mod root.
+    private Dictionary<string, string> RunningBuildFiles()
+    {
+        try
+        {
+            if (!RunningFlat)
+            {
+                return ReceiptFiles(running);
+            }
+
+            var inventory = Path.Combine(root, InventoryName);
+            if (!File.Exists(inventory))
+            {
+                return null;
+            }
+
+            var files = ReadInventory(inventory, loadedVersion).Where(x => !IsShared(x.Key))
+                .ToDictionary(x => x.Key, x => x.Value, StringComparer.Ordinal);
+            files[InventoryName] = Hash(inventory);
+            return files;
+        }
+        catch (Exception e) when (IsInvalid(e))
+        {
+            return null;
+        }
+    }
+
+    private static Dictionary<string, string> ReceiptFiles(string folder)
+    {
+        var receipt = Read(Path.Combine(folder, Receipt));
+        return ((JObject)receipt["files"])!.Properties()
+            .ToDictionary(x => x.Name, x => (string)x.Value, StringComparer.Ordinal);
+    }
+
+    private static bool IsInvalid(Exception e) =>
+        e is IOException or UnauthorizedAccessException or InvalidDataException or JsonException
+            or BadImageFormatException or FormatException or InvalidCastException or ArgumentException
+            or OverflowException or NullReferenceException or KeyNotFoundException;
+
+    #endregion
+
+    #region Package
+
+    // Bounds disk use by the release asset's published length, even if the server keeps sending data. The digest and
+    // the exact length are checked again at install.
+    internal static void CopyDownload(Stream input, Stream output, long size, Action<int> progress)
+    {
+        var buffer = new byte[81920];
+        long done = 0;
+        int read;
+        while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
+        {
+            if (read > size - done)
+            {
+                throw new ModPayloadException("Message/&UpdateVerifySize");
+            }
+
+            output.Write(buffer, 0, read);
+            done += read;
+            progress((int)(100.0 * done / size));
+        }
+    }
+
+    // Extracts the ZIP's SolastaUnfinishedBusiness/ folder into stage and returns each file's hash. Refuses paths
+    // outside it, duplicates, links' names of this store (.fb-*), executables, UMM caches and a Settings.xml, which
+    // would overwrite the player's settings.
+    private Dictionary<string, string> Extract(Stream archive, string stage)
+    {
+        using var zip = new ZipArchive(archive, ZipArchiveMode.Read, true);
+        var files = new Dictionary<string, string>(StringComparer.Ordinal);
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var entry in zip.Entries)
+        {
+            var name = entry.FullName;
+            Require(name.StartsWith(Id + "/", StringComparison.Ordinal));
+            var relative = name.Substring(Id.Length + 1);
+            if (relative.Length == 0)
+            {
+                continue;
+            }
+
+            var directory = relative.EndsWith("/", StringComparison.Ordinal);
+            var clean = directory ? relative.Substring(0, relative.Length - 1) : relative;
+            var path = Under(stage, clean);
+            CheckPath(path);
+            var fileName = Path.GetFileName(clean);
+            Require(!fileName.StartsWith(".fb-", StringComparison.OrdinalIgnoreCase) &&
+                    !clean.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) &&
+                    !IsUmmCache(fileName) && names.Add(clean));
+            if (directory)
+            {
+                continue;
+            }
+
+            if (fileName.Equals("Settings.xml", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new ModPayloadException("Message/&UpdateVerifySettings");
+            }
+
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            using (var input = entry.Open())
+            using (var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                input.CopyTo(output);
+                output.Flush(true);
+            }
+
+            files[clean] = Hash(path);
+        }
+
+        return files;
+    }
+
+    #endregion
+}
+
+// A failure the player is told about: Term is a translation term, Args its arguments.
+internal sealed class ModPayloadException(string term, params string[] args) : IOException(term)
+{
+    internal string Term { get; } = term;
+    internal string[] Args { get; } = args;
+}
+
+// The files of every published release made before FbInventory.json existed, from their release ZIPs (checked
+// against the SHA-256 digests GitHub lists for them), embedded as LegacyReleaseInventories.json:
+// { "files": [[path, sha256], ...], "releases": { "<version>": [index into files, ...] } }.
+internal static class LegacyReleaseInventories
+{
+    internal static IDictionary<string, IDictionary<string, string>> Parse(string json)
+    {
+        var data = JObject.Parse(json);
+        var files = ((JArray)data["files"])!.Select(x => ((string)x[0], (string)x[1])).ToArray();
+        return ((JObject)data["releases"])!.Properties().ToDictionary(r => r.Name,
+            r => (IDictionary<string, string>)((JArray)r.Value).Select(i => files[(int)i])
+                .ToDictionary(x => x.Item1, x => x.Item2, StringComparer.Ordinal));
+    }
+
+    internal static IDictionary<string, IDictionary<string, string>> Load()
+    {
+        using var stream = typeof(LegacyReleaseInventories).Assembly
+            .GetManifestResourceStream("SolastaUnfinishedBusiness.LegacyReleaseInventories.json");
+        if (stream == null)
+        {
+            return new Dictionary<string, IDictionary<string, string>>();
+        }
+
+        using var reader = new StreamReader(stream);
+        return Parse(reader.ReadToEnd());
+    }
+}

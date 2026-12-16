@@ -21,20 +21,17 @@ namespace SolastaUnfinishedBusiness.Models;
 
 // The in-game updater. Checking, downloading, verifying and switching builds run in the background, so launch and play
 // stay responsive, and an update found by the automatic check is only offered at the main menu. A download is verified
-// against the release's published size and SHA-256, then ModPayloadStore unpacks it into a new folder of its own beside
-// the running build and switches the root Info.json to it. The running DLL and its files are never touched, so the
-// switch takes effect at the next start of the game; no helper process runs and the game is never restarted by the
-// mod. Rollback switches Info.json back to the verified build the last switch replaced. After either switch the player
-// is asked at the main menu whether to close the game now (Close Game) or keep playing the running build (Later).
-// Results and backups of the former helper-based updater (FinishingBusinessUpdates) are only read: its last result is
-// reported once, and its transactions are logged so a migration can be diagnosed, but never applied.
+// against the release's published size and SHA-256, then ModPayloadStore writes a backup of the running build, unpacks
+// the update into a version folder of its own and switches the root Info.json to it. The running DLL and its files are
+// never touched, so the switch takes effect at the next start of the game. No helper process runs and the game is never
+// started by the mod: after a switch the player is asked at the main menu whether to close the game now (Close Game) or
+// keep playing (Later), and starts Solasta again themselves.
+// Rollback restores the build the latest update replaced, from that update's backup. When the latest update was made by
+// the former updater from a release without backups of this kind, the rollback takes two restarts (see
+// ModPayloadStore.OfferMode). The former updater's result file is still reported once.
 internal static class UpdateContext
 {
     private const string PackageName = "SolastaUnfinishedBusiness.zip";
-
-    // backups of in-game updates made before 1.9.1, which replaced files while the game ran (read for diagnostics only)
-    private const string ArchiveFolderName = "Archive";
-    private const string AddedFilesList = "added-files.txt";
 
     private static readonly ConcurrentQueue<Action> MainThread = new();
     private static readonly List<Action> PendingPrompts = [];
@@ -53,20 +50,20 @@ internal static class UpdateContext
     [CanBeNull] private static string _progressMessageText;
     private static bool _progressMessageHasBar;
 
-    private static string ArchiveFolder => Path.Combine(Main.UserFolder, ArchiveFolderName);
-
-    // beside the game's Mods folder: downloads in progress, and the former update helper's result and transactions
+    // beside the game's Mods folder: downloads in progress, the update backups, and the former helper's result
     private static string UpdatesFolder =>
         Path.GetFullPath(Path.Combine(Main.UserFolder, "..", "..", "FinishingBusinessUpdates"));
 
-    private static string TransactionsFolder => Path.Combine(UpdatesFolder, "Transactions");
     private static string ResultFile => Path.Combine(UpdatesFolder, "result.txt");
 
     private static InfoJson Info { get; set; }
     private static ModPayloadStore Payloads { get; set; }
     private static string InstalledVersion { get; set; }
     private static string LatestVersion { get; set; }
-    private static RollbackTarget Previous { get; set; }
+    [CanBeNull] private static ModPayloadStore.RollbackOffer Previous { get; set; }
+
+    // set once the main menu has been reached with the mod enabled and the running build was confirmed
+    private static bool _startConfirmed;
 
     internal static UpdateState State { get; private set; }
     private static string StateDetail { get; set; }
@@ -77,7 +74,8 @@ internal static class UpdateContext
     internal static bool CanCheck => !InProgress && !_switching && State != UpdateState.Installed;
 
     internal static bool CanRollback =>
-        Previous != null && Payloads != null && !InProgress && !_switching && State != UpdateState.Installed;
+        Previous is { Mode: not ModPayloadStore.OfferMode.None } && Payloads != null && !InProgress && !_switching &&
+        State != UpdateState.Installed;
 
     internal enum UpdateState
     {
@@ -137,7 +135,10 @@ internal static class UpdateContext
 
         try
         {
-            Payloads = new ModPayloadStore(Main.UserFolder, Main.ModFolder, LoadedBuildVersion);
+            Payloads = new ModPayloadStore(Main.UserFolder, Main.ModFolder, LoadedBuildVersion, UpdatesFolder,
+                LegacyReleaseInventories.Load());
+            // marks this game as running, so another game of the same installation never removes its files
+            Payloads.AcquireLease();
         }
         catch (Exception e)
         {
@@ -152,8 +153,7 @@ internal static class UpdateContext
 
         CheckLoadedVersion();
         ReportInstallResult();
-        LogLegacyBackups();
-        InspectPayloads();
+        PreparePayloads();
         CustomModels.AlertIfModelsNotFound();
 
         if (Main.Settings.DisplayModMessage == 0)
@@ -386,14 +386,14 @@ internal static class UpdateContext
             {
                 DownloadAndInstall(version);
 
-                MainThread.Enqueue(() => OnSwitched(version, false));
+                MainThread.Enqueue(() => OnSwitched(version, ModPayloadStore.OfferMode.None));
             }
             catch (Exception e)
             {
                 MainThread.Enqueue(() =>
                 {
                     _switching = false;
-                    Fail(version, e.Message);
+                    Fail(version, Describe(e));
                 });
             }
         });
@@ -427,22 +427,27 @@ internal static class UpdateContext
             digest.Substring("sha256:".Length));
     }
 
-    // Main thread, after Info.json names another verified build (an update or a rollback). Nothing that was loaded
-    // changes, so the session goes on with the running build; the player is asked at the main menu whether to close the
-    // game now. Previous is dropped: it was checked against the manifest this switch replaced.
-    private static void OnSwitched(string version, bool rolledBack)
+    // Main thread, after Info.json names another verified build: an update (mode None), a rollback, or a step of a
+    // two-step rollback. Nothing that was loaded changes, so the session goes on with the running build; the player is
+    // asked at the main menu whether to close the game now. Previous is dropped: it was checked against the manifest
+    // this switch replaced.
+    private static void OnSwitched(string version, ModPayloadStore.OfferMode mode)
     {
         _switching = false;
         State = UpdateState.Installed;
         StateDetail = version;
         Previous = null;
-        Main.Info(rolledBack
-            ? $"Rolled back to {version}; it is loaded at the next start of the game"
-            : $"Installed {version}; it is loaded at the next start of the game");
+        Main.Info(mode switch
+        {
+            ModPayloadStore.OfferMode.None => $"Installed {version}; it is loaded at the next start of the game",
+            ModPayloadStore.OfferMode.LegacyBridge =>
+                $"Rollback to {version}, step 1 of 2: this build moved to its own folder; restart to continue",
+            _ => $"Rolled back to {version}; it is loaded at the next start of the game"
+        });
 
         void Prompt()
         {
-            ShowClosePrompt(version, rolledBack);
+            ShowClosePrompt(version, mode);
         }
 
         // the progress message (or nothing) is showing at the main menu: the question replaces it at once
@@ -466,21 +471,28 @@ internal static class UpdateContext
 
     // Close Game quits only on this explicit choice and only at the main menu, so no game in progress is lost. The
     // game isn't started again: the player starts it, which loads the build Info.json now names. Later keeps playing.
-    private static void ShowClosePrompt(string version, bool rolledBack)
+    private static void ShowClosePrompt(string version, ModPayloadStore.OfferMode mode)
     {
-        ShowMessage(Gui.Format(rolledBack ? "Message/&UpdateRolledBackClose" : "Message/&UpdateInstalledClose", version),
-            "Message/&UpdateCloseGameTitle", () =>
+        var term = mode switch
+        {
+            ModPayloadStore.OfferMode.None => "Message/&UpdateInstalledClose",
+            ModPayloadStore.OfferMode.LegacyBridge => "Message/&UpdateBridgeClose",
+            ModPayloadStore.OfferMode.LegacyFinish => "Message/&UpdateLegacyRestoredClose",
+            _ => "Message/&UpdateRolledBackClose"
+        };
+
+        ShowMessage(Gui.Format(term, version), "Message/&UpdateCloseGameTitle", () =>
+        {
+            // checked again on the click: a game may have been loaded while the question was open
+            if (MainMenuVisible)
             {
-                if (AtMainMenu)
-                {
-                    Application.Quit();
+                Application.Quit();
 
-                    return;
-                }
+                return;
+            }
 
-                // a game was loaded while the question was open: ask again at the next main menu
-                PendingPrompts.Add(() => ShowClosePrompt(version, rolledBack));
-            }, "Message/&MessageLaterTitle");
+            PendingPrompts.Add(() => ShowClosePrompt(version, mode));
+        }, "Message/&MessageLaterTitle");
     }
 
     private static bool AtMainMenu =>
@@ -613,104 +625,9 @@ internal static class UpdateContext
             severity: succeeded ? MessageModal.Severity.Informative1 : MessageModal.Severity.Serious3));
     }
 
-    // Logs the newest backup the former updaters left (a helper transaction, or an archive of the in-game updater
-    // before 1.9.1), so a migration problem can be traced in the mod log. Those backups are never applied: they would
-    // replace files of the running build in place.
-    private static void LogLegacyBackups()
-    {
-        try
-        {
-            var backup = FindLegacyBackup();
-
-            if (backup != null)
-            {
-                Main.Info($"Backup of the former updater found (not used for rollback): version {backup.Version}" +
-                          $"{(backup.Unfinished ? ", unfinished install" : string.Empty)}, in {backup.Folder}");
-            }
-        }
-        catch (Exception e)
-        {
-            Main.Error($"Couldn't read the former updater's backups: {e.Message}");
-        }
-    }
-
-    // the newest helper transaction whose backup is complete, or else the newest archive of the old in-game updater
-    private static LegacyBackup FindLegacyBackup()
-    {
-        if (Directory.Exists(TransactionsFolder))
-        {
-            foreach (var folder in Directory.GetDirectories(TransactionsFolder)
-                         .OrderByDescending(Directory.GetCreationTimeUtc))
-            {
-                if (File.Exists(Path.Combine(folder, "recovered")))
-                {
-                    continue;
-                }
-
-                var backup = TransactionBackup(folder);
-
-                if (backup != null)
-                {
-                    return backup;
-                }
-            }
-        }
-
-        return ArchiveBackup();
-    }
-
-    // every file the journal says existed must still be in the backup, and the backup must say which version it is
-    private static LegacyBackup TransactionBackup(string folder)
-    {
-        try
-        {
-            var journal = XElement.Load(Path.Combine(folder, "journal.xml"));
-            var backup = Path.Combine(folder, "backup");
-
-            if (journal.Elements("file").Any(x =>
-                    (bool)x.Attribute("existed") && !File.Exists(Path.Combine(backup, (string)x.Attribute("path")))))
-            {
-                return null;
-            }
-
-            var version = ReadVersion(Path.Combine(backup, "Info.json"));
-
-            return string.IsNullOrEmpty(version)
-                ? null
-                : new LegacyBackup(version, folder, !File.Exists(Path.Combine(folder, "complete")));
-        }
-        catch
-        {
-            return null;
-        }
-    }
-
-    private static string ReadVersion(string infoJson)
-    {
-        return File.Exists(infoJson)
-            ? JsonConvert.DeserializeObject<JObject>(File.ReadAllText(infoJson))?["Version"]?.Value<string>()
-            : null;
-    }
-
-    private static LegacyBackup ArchiveBackup()
-    {
-        if (!Directory.Exists(ArchiveFolder))
-        {
-            return null;
-        }
-
-        var archive = Directory.GetDirectories(ArchiveFolder)
-            .Where(x => File.Exists(Path.Combine(x, AddedFilesList)) && File.Exists(Path.Combine(x, "Info.json")))
-            .OrderByDescending(x => Path.GetFileName(x), Comparer<string>.Create(CompareVersions))
-            .FirstOrDefault();
-
-        return archive == null ? null : new LegacyBackup(Path.GetFileName(archive), archive, false);
-    }
-
-    // Worker thread: ModPayloadStore.Inspect checks the running build against the root Info.json, prunes folders no
-    // build needs any more, and returns the build the last switch replaced when that build is still intact and
-    // payload-aware. Only that build is offered for rollback; older versions need a manual reinstall.
-    private static void InspectPayloads()
+    // Worker thread, at load: settles what an earlier session left unfinished (ModPayloadStore.Prepare). Nothing is
+    // deleted or moved here; that waits until the running build has reached the main menu (ConfirmPayloads).
+    private static void PreparePayloads()
     {
         if (Payloads == null)
         {
@@ -721,37 +638,118 @@ internal static class UpdateContext
         {
             try
             {
-                (string version, string folder) found;
+                ModPayloadStore.StartupReport report;
 
                 lock (StoreGate)
                 {
-                    found = Payloads.Inspect();
+                    report = Payloads.Prepare();
                 }
 
-                if (found.version != null)
+                MainThread.Enqueue(() => OnStartupReport(report));
+            }
+            catch (Exception e)
+            {
+                MainThread.Enqueue(() => Main.Error($"The installed builds couldn't be checked: {Describe(e)}"));
+            }
+        });
+    }
+
+    // The real main menu is showing with the mod enabled: the running build has started properly. Only now are the
+    // change that installed it confirmed, its predecessors' backups trimmed and unused files removed, once per session.
+    private static void ConfirmPayloads()
+    {
+        if (_startConfirmed || Payloads == null || !Main.Enabled || !MainMenuVisible)
+        {
+            return;
+        }
+
+        _startConfirmed = true;
+
+        ThreadPool.QueueUserWorkItem(_ =>
+        {
+            ModPayloadStore.StartupReport report = null;
+            ModPayloadStore.RollbackOffer offer = null;
+
+            try
+            {
+                lock (StoreGate)
                 {
-                    MainThread.Enqueue(() => OnInspected(found.version, found.folder));
+                    report = Payloads.ConfirmStarted();
+                    offer = Payloads.Offer();
                 }
             }
             catch (Exception e)
             {
                 MainThread.Enqueue(() =>
-                    Main.Error($"The installed builds couldn't be checked, so Rollback isn't offered: {e.Message}"));
+                    Main.Error($"The installed builds couldn't be confirmed, so Rollback isn't offered: {Describe(e)}"));
             }
+
+            MainThread.Enqueue(() =>
+            {
+                if (report != null)
+                {
+                    OnStartupReport(report);
+                }
+
+                // a switch made meanwhile replaced the manifest this offer was checked against
+                if (offer != null && State != UpdateState.Installed && !_switching)
+                {
+                    Previous = offer;
+                }
+            });
         });
     }
 
-    private static void OnInspected(string version, string folder)
+    private static bool MainMenuVisible
     {
-        // a switch made meanwhile replaced the manifest this target was checked against
-        if (State == UpdateState.Installed)
+        get
         {
-            return;
-        }
+            var mainMenu = Gui.GuiService?.GetScreen<MainMenuScreen>();
 
-        Previous = new RollbackTarget(version, folder);
+            return AtMainMenu && mainMenu && mainMenu.Visible;
+        }
     }
 
+    // what the player is told once about this start: the update or rollback it completes, the first step of a
+    // two-step rollback, or a change that couldn't be settled
+    private static void OnStartupReport(ModPayloadStore.StartupReport report)
+    {
+        switch (report.Event)
+        {
+            case "updated":
+                Main.Info($"Started the updated build {report.Version}");
+                PendingPrompts.Add(() => ShowMessage(Gui.Format("Message/&UpdateResultInstalled", report.Version),
+                    "Message/&MessageOkTitle", severity: MessageModal.Severity.Informative1));
+                break;
+            case "rolledback":
+                Main.Info($"Started the restored build {report.Version}");
+                PendingPrompts.Add(() => ShowMessage(Gui.Format("Message/&UpdateResultRolledBack", report.Version),
+                    "Message/&MessageOkTitle", severity: MessageModal.Severity.Informative1));
+                break;
+            case "bridged":
+                Main.Info($"First step of the rollback to {report.Version} done");
+                PendingPrompts.Add(() => ShowLegacyFinishPrompt(report.Version));
+                break;
+        }
+
+        if (report.RecoveryPending)
+        {
+            Main.Error($"An update or rollback couldn't be settled; its backup is in {report.RecoveryFolder}");
+            PendingPrompts.Add(() => ShowMessage(
+                Gui.Format("Message/&UpdateRecoveryNeeded", report.RecoveryFolder ?? string.Empty),
+                "Message/&MessageOkTitle", severity: MessageModal.Severity.Serious3));
+        }
+    }
+
+    // A store failure carries a term and its arguments; anything else is a system message.
+    private static string Describe(Exception e)
+    {
+        return e is ModPayloadException payload
+            ? Gui.Format(payload.Term, payload.Args)
+            : e.Message;
+    }
+
+    // The question depends on the kind of rollback: one restart, the first of two, or nothing possible in game.
     internal static void DisplayRollbackMessage()
     {
         if (!CanRollback)
@@ -759,15 +757,74 @@ internal static class UpdateContext
             return;
         }
 
-        var target = Previous;
+        var target = Previous!;
 
-        ShowMessage(Gui.Format("Message/&UpdateRollbackAsk", target.Version, target.Folder),
-            "Message/&MessageOkTitle", () => Rollback(target), "Message/&MessageCancelTitle");
+        switch (target.Mode)
+        {
+            case ModPayloadStore.OfferMode.Payload:
+                ShowMessage(Gui.Format("Message/&UpdateRollbackAsk", target.Version), "Message/&MessageOkTitle",
+                    () => Rollback(target), "Message/&MessageCancelTitle");
+                break;
+            case ModPayloadStore.OfferMode.LegacyBridge:
+                ShowMessage(Gui.Format("Message/&UpdateRollbackAskLegacy", target.Version), "Message/&MessageOkTitle",
+                    () => Rollback(target), "Message/&MessageCancelTitle");
+                break;
+            case ModPayloadStore.OfferMode.LegacyFinish:
+                // Cancel here ends the two-step rollback: this build stays, and the backup stays for later
+                ShowMessage(Gui.Format("Message/&UpdateRollbackAskLegacyFinish", target.Version),
+                    "Message/&UpdateRollbackFinishTitle", () => Rollback(target), "Message/&UpdateRollbackStopTitle",
+                    CancelLegacyRollback);
+                break;
+            case ModPayloadStore.OfferMode.Unavailable:
+                ShowMessage(Gui.Format("Message/&UpdateRollbackUnavailable", target.Version,
+                        Gui.Localize(target.Reason ?? "Message/&UpdateRollbackDamaged")),
+                    "Message/&MessageOkTitle", severity: MessageModal.Severity.Serious3);
+                break;
+        }
     }
 
-    // Switches Info.json back to the target build on a worker thread. A confirmation answered after another switch
-    // started or finished, or after the target changed, does nothing: the store would check it against a stale manifest.
-    private static void Rollback(RollbackTarget target)
+    // At the main menu after the first step of a two-step rollback: Finish restores the old release now, Later keeps
+    // this build for the session (the mod menu's Rollback button finishes it, or ends it, later).
+    private static void ShowLegacyFinishPrompt(string version)
+    {
+        ShowMessage(Gui.Format("Message/&UpdateRollbackBridged", version), "Message/&UpdateRollbackFinishTitle",
+            () =>
+            {
+                if (Previous is { Mode: ModPayloadStore.OfferMode.LegacyFinish } target)
+                {
+                    Rollback(target);
+                }
+            }, "Message/&MessageLaterTitle");
+    }
+
+    private static void CancelLegacyRollback()
+    {
+        if (Payloads == null || _switching)
+        {
+            return;
+        }
+
+        ThreadPool.QueueUserWorkItem(_ =>
+        {
+            try
+            {
+                lock (StoreGate)
+                {
+                    Payloads.CancelLegacyRollback();
+                }
+
+                MainThread.Enqueue(() => Main.Info("Two-step rollback cancelled; this build stays"));
+            }
+            catch (Exception e)
+            {
+                MainThread.Enqueue(() => Main.Error($"Couldn't cancel the rollback: {Describe(e)}"));
+            }
+        });
+    }
+
+    // Performs the rollback on a worker thread. A confirmation answered after another switch started or finished, or
+    // after the offer changed, does nothing: the store would check it against a stale manifest.
+    private static void Rollback(ModPayloadStore.RollbackOffer target)
     {
         if (!CanRollback || Previous != target)
         {
@@ -780,46 +837,30 @@ internal static class UpdateContext
         {
             try
             {
+                ModPayloadStore.OfferMode mode;
+
                 lock (StoreGate)
                 {
-                    Payloads.Rollback(target.Version);
+                    mode = Payloads.Rollback(target.Id);
                 }
 
-                MainThread.Enqueue(() => OnSwitched(target.Version, true));
+                MainThread.Enqueue(() => OnSwitched(target.Version, mode));
             }
             catch (Exception e)
             {
-                MainThread.Enqueue(() => OnRollbackFailed(target, e.Message));
+                MainThread.Enqueue(() => OnRollbackFailed(target, Describe(e)));
             }
         });
     }
 
-    // The store revalidates the target and tries to restore a displaced manifest or lost rollback backup.
-    private static void OnRollbackFailed(RollbackTarget target, string reason)
+    // The store puts back whatever the attempt had changed before it reports a failure.
+    private static void OnRollbackFailed(ModPayloadStore.RollbackOffer target, string reason)
     {
         _switching = false;
-
-        if (reason.StartsWith("Message/&"))
-        {
-            reason = Gui.Localize(reason);
-        }
 
         Main.Error($"Failed to roll back to {target.Version}: {reason}");
         ShowMessage(Gui.Format("Message/&UpdateRollbackFailed", target.Version, reason), "Message/&MessageOkTitle",
             severity: MessageModal.Severity.Serious3);
-    }
-
-    private sealed class RollbackTarget(string version, string folder)
-    {
-        internal string Version { get; } = version;
-        internal string Folder { get; } = folder;
-    }
-
-    private sealed class LegacyBackup(string version, string folder, bool unfinished)
-    {
-        internal string Version { get; } = version;
-        internal string Folder { get; } = folder;
-        internal bool Unfinished { get; } = unfinished;
     }
 
     #endregion
@@ -1080,12 +1121,11 @@ internal static class UpdateContext
         OpenUrl(Info.Changelog);
     }
 
+    // The shipped guides and the generated references are both kept in the mod root's Documentation folder, which
+    // every build shares; version folders hold no documentation.
     internal static void OpenDocumentation(string filename)
     {
-        // The project's Documentation CopyToOutputDirectory entries ship with the assembly. Generated references are writable
-        // output shared by all builds, outside the immutable payload inventory.
-        var root = filename is "DungeonMakerCommands.md" or "ChangelogHistory.md" ? Main.ModFolder : Main.UserFolder;
-        OpenUrl($"file://{root}/Documentation/{filename}");
+        OpenUrl($"file://{Main.UserFolder}/Documentation/{filename}");
     }
 
     private static WebClient NewWebClient()
@@ -1149,6 +1189,7 @@ internal static class UpdateContext
             }
 
             RefreshProgressMessage();
+            ConfirmPayloads();
             ShowPendingPrompt();
         }
     }
