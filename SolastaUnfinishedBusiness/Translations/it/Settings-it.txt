@@ -611,7 +611,7 @@ ModUi/&UpdateStatusCheckFailed=Impossibile cercare aggiornamenti: {0}
 ModUi/&UpdateStatusAvailable=La versione {0} è disponibile
 ModUi/&UpdateStatusDownloading=Download della versione {0}: {1}%
 ModUi/&UpdateStatusVerifying=Verifica del download della versione {0}…
-ModUi/&UpdateStatusInstalled=La versione {0} è installata; riavvia il gioco per usarla
+ModUi/&UpdateStatusInstalled=La versione {0} è installata; chiudi il gioco e riavvialo tu per usarla
 ModUi/&UpdateStatusFailed=L'aggiornamento non è riuscito: {0}
 ModUi/&UseAlternateSpellPointsSystem=Gli eroi usano di base le regole dei <color=#D89555>punti magia varianti</color> <i><color=#F0DAA0>[una riserva di punti magia che aumenta con il livello dell'incantatore, al posto degli slot incantesimo]</color></i>
 ModUi/&UseAlternateSpellPointsSystemDefaultHelp=<i><color=#F0DAA0>[Ogni eroe può passare dagli slot incantesimo ai punti magia nella schermata del riposo lungo. Questa opzione stabilisce il sistema con cui inizia un eroe; cambiarla non cambia mai un eroe che ha già scelto.]</color></i>

@@ -611,7 +611,7 @@ ModUi/&UpdateStatusCheckFailed=업데이트를 확인하지 못했습니다: {0}
 ModUi/&UpdateStatusAvailable=버전 {0}을(를) 사용할 수 있습니다
 ModUi/&UpdateStatusDownloading=버전 {0} 다운로드 중: {1}%
 ModUi/&UpdateStatusVerifying=버전 {0} 다운로드를 확인하는 중…
-ModUi/&UpdateStatusInstalled=버전 {0}이(가) 설치되었습니다; 사용하려면 게임을 다시 시작하세요
+ModUi/&UpdateStatusInstalled=버전 {0}이(가) 설치되었습니다; 사용하려면 게임을 종료하고 직접 다시 시작하세요
 ModUi/&UpdateStatusFailed=업데이트에 실패했습니다: {0}
 ModUi/&UseAlternateSpellPointsSystem=영웅은 기본적으로 <color=#D89555>변형 주문 포인트</color> 규칙을 사용합니다 <i><color=#F0DAA0>[주문 슬롯 대신 주문자 레벨에 따라 늘어나는 주문 포인트 풀]</color></i>
 ModUi/&UseAlternateSpellPointsSystemDefaultHelp=<i><color=#F0DAA0>[각 영웅은 긴 휴식 화면에서 주문 슬롯과 주문 포인트 사이를 전환할 수 있습니다. 이 설정은 영웅이 시작할 때 쓰는 방식을 정하며, 바꿔도 이미 선택한 영웅은 바뀌지 않습니다.]</color></i>
