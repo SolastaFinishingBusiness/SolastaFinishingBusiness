@@ -133,8 +133,10 @@ mod root.
 
 Rollback in Mod UI > Gameplay > General goes back one update at a time: it restores the version the
 latest update replaced, from that update's backup, even if its version folder was removed. The
-shipped presets, portraits and guides go back to that version's. Solasta doesn't restart
-automatically: close the game, then start it again yourself.
+shipped presets, portraits and guides go back to that version's. If you had changed one of those
+files since the update, your copy is saved first in `FinishingBusinessUpdates/Recovered`, next to the
+game's `Mods` folder, and the rollback message names the folder. Those copies are never removed by
+the updater. Solasta doesn't restart automatically: close the game, then start it again yourself.
 
 **Going back to 1.20.2 or earlier** takes two restarts, because those versions only load from the
 mod's root folder:
@@ -155,3 +157,24 @@ Solasta and reinstall the
 version you want with the game closed, using the manual upgrade steps above. If a message says an
 update or rollback couldn't be finished, do the same: the updater changes nothing until the mod has
 been reinstalled, and the message names the folder that holds the backup.
+
+If a message says some of the mod's files are missing or changed, the updater keeps every older
+version and backup until the next start that finds them complete. Use Rollback, or reinstall the
+release ZIP with the game closed.
+
+**Putting files back by hand.** Each backup in `FinishingBusinessUpdates/Transactions/fb2/<id>` holds
+what one update or rollback replaced, so you can recover a single file without the updater:
+
+- `before/selector.json` is the mod's root `Info.json` from before that change.
+- `build/` holds the files of the version that change replaced, in the same folders as in the release
+  ZIP (the DLLs at its top, `UnofficialTranslations`, `BlenderModels`).
+- `shared/` holds the presets, portraits and guides from the mod root as they were before that change,
+  under the same paths (`Settings/empty.xml`, for example).
+- `state.json` lists each file with its SHA-256 hash: under `buildFiles` for `build/`, and under
+  `shared` for `shared/`, where `"existed": false` means the change added that file, so it didn't exist
+  before.
+
+With Solasta closed, copy the file you need from there to the same path in the mod folder. To put a
+whole version back by hand, copy all of `build/` into the mod root and `before/selector.json` over the
+root `Info.json`; a version restored like this runs from the mod root, as after a manual install.
+Folders under `Recovered` hold your own edited copies, saved by a rollback, under the same paths.
