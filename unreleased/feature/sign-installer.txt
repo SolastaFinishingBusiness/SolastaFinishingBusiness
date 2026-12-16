@@ -1,0 +1,2 @@
+- The Windows updater helper (FinishingBusinessInstaller.exe) is now digitally signed.
+- The signed updater has not been tested in game.

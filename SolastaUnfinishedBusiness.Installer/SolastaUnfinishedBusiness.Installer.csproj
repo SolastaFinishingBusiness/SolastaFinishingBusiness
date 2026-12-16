@@ -7,6 +7,11 @@
     <TargetFramework>net481</TargetFramework>
     <LangVersion>13</LangVersion>
     <AssemblyName>FinishingBusinessInstaller</AssemblyName>
+    <!-- SignPath checks the release identity in the helper's Windows version resource. -->
+    <Product>Finishing Business</Product>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <InformationalVersion Condition="'$(FbInstallerVersion)' != ''">$(FbInstallerVersion)</InformationalVersion>
+    <FileVersion Condition="'$(FbInstallerVersion)' != ''">$(FbInstallerVersion).0</FileVersion>
     <RootNamespace>SolastaUnfinishedBusiness.Installer</RootNamespace>
     <Configurations>Debug Install;Release Install;Release Workflow</Configurations>
     <Platforms>AnyCPU</Platforms>

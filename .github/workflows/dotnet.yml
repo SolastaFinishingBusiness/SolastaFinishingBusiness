@@ -24,23 +24,24 @@ on:
 env:
   SolastaInstallDir: ../SolastaFiles
 permissions:
-  contents: write
-  # for the last step of a tag's run: relabelling the issues fixed in the release (.github/scripts/issue-status.js)
-  issues: write
-  pull-requests: read
+  contents: read
 jobs:
   build:
-
     runs-on: ubuntu-latest
+    outputs:
+      helper: ${{ steps.helper.outputs.artifact-id }}
+      package: ${{ steps.package.outputs.artifact-id }}
 
     # The actions are at majors built for Node.js 24 (checkout v7, setup-dotnet v6, upload-artifact v7, 2026-11-14):
     # GitHub has retired Node.js 20, and the v4 actions were forced onto Node.js 24 with a warning on every run.
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Check version
         if: github.ref_type == 'tag'
         run: |
           version=$(jq -r .Version SolastaUnfinishedBusiness/Info.json)
+          [[ "$GITHUB_REF_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] ||
+            { echo "::error::Expected a MAJOR.MINOR.PATCH tag"; exit 1; }
           if [ "$version" != "$GITHUB_REF_NAME" ]; then
             echo "::error::Tag $GITHUB_REF_NAME doesn't match Info.json Version $version"
             exit 1
@@ -57,7 +58,7 @@ jobs:
             exit 1
           fi
       - name: Setup .NET
-        uses: actions/setup-dotnet@v6
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
         with:
           dotnet-version: 9.0.x
       - name: Restore dependencies
@@ -70,6 +71,7 @@ jobs:
         run: >-
           dotnet build SolastaUnfinishedBusiness.sln --no-restore -c "Release Workflow"
           -p:FbDevelopmentBuild=${{ github.ref_type != 'tag' }}
+          -p:FbInstallerVersion=${{ github.ref_type == 'tag' && github.ref_name || '' }}
       - name: Check development-only tools
         # each development-only tool's entry point must be in a test build (so this check means something) and must not
         # be in a release build: the vote screen preview (MultiplayerVoteContext.StartPreview), the update progress
@@ -104,9 +106,14 @@ jobs:
             exit 1
           fi
       - name: Zip Files
+        # A release package remains incomplete until the verified signed helper is added by publish.
         run: |
           cd SolastaFiles/Mods
-          zip -r -q "$GITHUB_WORKSPACE/SolastaUnfinishedBusiness.zip" SolastaUnfinishedBusiness
+          exclude=()
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            exclude=(-x SolastaUnfinishedBusiness/FinishingBusinessInstaller.exe)
+          fi
+          zip -r -q "$GITHUB_WORKSPACE/SolastaUnfinishedBusiness.zip" SolastaUnfinishedBusiness "${exclude[@]}"
       - name: Check the build's version
         # a tag's build carries exactly the tag, and its DLL's product version no commit ("+<commit>"); any other build
         # the source version marked with "-dev." and the commit
@@ -151,7 +158,7 @@ jobs:
         run: echo "ARTIFACT=SolastaUnfinishedBusiness-$(jq -r .Version SolastaFiles/Mods/SolastaUnfinishedBusiness/Info.json)" >> "$GITHUB_ENV"
       - name: Keep the test build
         if: github.ref_type != 'tag'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ${{ env.ARTIFACT }}
           path: SolastaUnfinishedBusiness.zip
@@ -163,8 +170,9 @@ jobs:
         # neither "-dev" nor the commit (in Info.json or the DLL's product version), so the release side of the checks
         # above is proven on every run, not first at a release; nothing is published
         run: |
+          source=$(jq -r .Version SolastaUnfinishedBusiness/Info.json)
           dotnet build SolastaUnfinishedBusiness.sln --no-restore --no-incremental -c "Release Workflow" \
-            -p:FbDevelopmentBuild=false
+            -p:FbDevelopmentBuild=false -p:FbInstallerVersion="$source"
           dll=SolastaFiles/Mods/SolastaUnfinishedBusiness/SolastaUnfinishedBusiness.dll
           for entry in StartPreview StartProgressPreview SoloOnlineRoomContext; do
             if grep -q -a "$entry" "$dll"; then
@@ -191,6 +199,16 @@ jobs:
             exit 1
           fi
           echo "Release build version: $built"
+      - name: Check the helper's release metadata before signing
+        # Both the branch rehearsal and the tag build must carry the exact version, without a source revision.
+        run: |
+          version=$(jq -r .Version SolastaUnfinishedBusiness/Info.json)
+          resource=$(strings -el SolastaFiles/Mods/SolastaUnfinishedBusiness/FinishingBusinessInstaller.exe)
+          for pair in "ProductName:Finishing Business" "ProductVersion:$version"; do
+            value=$(awk -v key="${pair%%:*}" '$0 == key { getline; print }' <<< "$resource")
+            [[ "$value" == "${pair#*:}" ]] ||
+              { echo "::error::Unexpected installer ${pair%%:*}: $value"; exit 1; }
+          done
       - name: Release Notes
         if: github.ref_type == 'tag'
         run: |
@@ -199,24 +217,135 @@ jobs:
             echo "::error::No '### $GITHUB_REF_NAME' section in Documentation/ChangelogHistory.md"
             exit 1
           fi
-      - name: Publish Release
+      - name: Stage the release without the helper
         if: github.ref_type == 'tag'
+        id: package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: release-input-${{ github.run_attempt }}
+          path: |
+            SolastaUnfinishedBusiness.zip
+            release-notes.md
+          if-no-files-found: error
+          retention-days: 5
+          compression-level: 0
+      - name: Stage only the project-built Windows updater for signing
+        if: github.ref_type == 'tag'
+        id: helper
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: unsigned-helper-${{ github.run_attempt }}
+          path: SolastaFiles/Mods/SolastaUnfinishedBusiness/FinishingBusinessInstaller.exe
+          if-no-files-found: error
+          retention-days: 5
+
+  # Only protected release tags can request signing. No checkout or build scripts run with the submitter token.
+  sign:
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: windows-latest
+    environment: release
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      artifact: ${{ steps.verified.outputs.artifact-id }}
+      sha256: ${{ steps.verify.outputs.sha256 }}
+    steps:
+      - name: Request manual approval from SignPath
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          github-artifact-id: ${{ needs.build.outputs.helper }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 7200
+          output-artifact-directory: signed
+      - name: Verify Windows trust, publisher, timestamp and release metadata
+        id: verify
+        shell: pwsh
+        env:
+          CERT_SHA256: ${{ vars.SIGNPATH_CERT_SHA256 }}
+        run: |
+          $path = 'signed/FinishingBusinessInstaller.exe'
+          $signature = Get-AuthenticodeSignature -LiteralPath $path
+          if ($signature.Status -ne 'Valid' -or $signature.SignatureType -ne 'Authenticode' -or
+              !$signature.TimeStamperCertificate -or $env:CERT_SHA256 -notmatch '^[0-9a-fA-F]{64}$' -or
+              $signature.SignerCertificate.GetCertHashString('SHA256') -ne $env:CERT_SHA256) {
+              throw 'Untrusted, unexpected or untimestamped installer signature'
+          }
+          $version = (Get-Item -LiteralPath $path).VersionInfo
+          if ($version.ProductName -ne 'Finishing Business' -or $version.ProductVersion -ne $env:GITHUB_REF_NAME) {
+              throw 'Unexpected installer product or release version'
+          }
+          $hash = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
+          "sha256=$hash" >> $env:GITHUB_OUTPUT
+          "Verified installer SHA-256: $hash" >> $env:GITHUB_STEP_SUMMARY
+      - name: Pass only the verified executable to publication
+        id: verified
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: signed-helper-${{ github.run_attempt }}
+          path: signed/FinishingBusinessInstaller.exe
+          if-no-files-found: error
+          retention-days: 5
+
+  publish:
+    needs: [build, sign]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+      issues: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.package }}
+          path: staging
+          merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.sign.outputs.artifact }}
+          path: staging/SolastaUnfinishedBusiness
+          merge-multiple: true
+      - name: Assemble and verify the exact files to publish
+        working-directory: staging
+        env:
+          EXPECTED: ${{ needs.sign.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          archive=SolastaUnfinishedBusiness.zip
+          helper=SolastaUnfinishedBusiness/FinishingBusinessInstaller.exe
+          [[ "$EXPECTED" =~ ^[0-9a-f]{64}$ ]]
+          zip -q "$archive" "$helper"
+          [[ $(unzip -Z1 "$archive" | grep -Fxc "$helper") == 1 ]]
+          unzip -p "$archive" "$helper" | sha256sum | grep -Fx "$EXPECTED  -"
+          unzip -p "$archive" SolastaUnfinishedBusiness/Info.json > Info.json
+          test "$(jq -r .Version Info.json)" = "$GITHUB_REF_NAME"
+      - name: Publish Release
+        working-directory: staging
         env:
           GH_TOKEN: ${{ github.token }}
         # titled with the version and the Solasta version it was built for (Info.json GameVersion)
         run: |
-          game_version=$(jq -r .GameVersion SolastaUnfinishedBusiness/Info.json)
-          gh release create "$GITHUB_REF_NAME" --verify-tag --latest \
+          game_version=$(jq -r .GameVersion Info.json)
+          gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --verify-tag --latest \
             --title "$GITHUB_REF_NAME (Solasta $game_version)" \
             --notes-file release-notes.md \
-            SolastaUnfinishedBusiness.zip SolastaFiles/Mods/SolastaUnfinishedBusiness/Info.json
+            SolastaUnfinishedBusiness.zip Info.json
       - name: Mark the issues fixed in this release as released
-        if: github.ref_type == 'tag'
         # Here rather than in a workflow started by the release: a release created with the workflow's own token
         # starts no other workflow. The release is already published, so a failure here must not fail the run; the
         # run's summary lists the issues relabelled, which still need their release comments.
         continue-on-error: true
-        uses: actions/github-script@v9
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
         with:
           script: |
             const run = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/issue-status.js`);
@@ -228,11 +357,11 @@ jobs:
   # deployment rule admits tags matching the glob [0-9]*.[0-9]*.[0-9]*: branch runs never see it, but any tag of that
   # shape does, suffixes included (1.19.0-rc1), before next-version.sh checks the version; so whoever may push tags can
   # reach the token. A failure here leaves the release published: re-run only this job from the run's page (a full
-  # re-run stops at the "already released" check). If the run stopped after publishing but before the build job
+  # re-run stops at the "already released" check). If the run stopped after publishing but before the publish job
   # succeeded, this job can't run at all: run `next-version.sh <tag> <develop's current version>` and, only if it prints
   # a version, raise Info.json's Version and the project's AssemblyVersion to it by hand.
   bump-develop:
-    needs: build
+    needs: publish
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     environment: release
