@@ -49,6 +49,8 @@ void Package(string extra = null, bool includeDll = true, Action<JObject> change
     }
 
     archive.CreateEntry(id + "/BlenderModels/model.obj");
+    archive.CreateEntry(id + "/Settings/new.xml");
+    archive.CreateEntry(id + "/Portraits/new.png");
     if (extra != null)
     {
         archive.CreateEntry(extra);
@@ -61,16 +63,25 @@ void Install(ModPayloadStore store, string hash = null, int sizeDelta = 0)
     store.Install(package, release, bytes.Length + sizeDelta, hash ?? Convert.ToHexString(SHA256.HashData(bytes)));
 }
 
-void Reject(Action action, string reason)
+void Reject(Action action, string reason, string expected = "Message/&UpdateVerifyContents", bool promoted = false)
 {
     var before = File.ReadAllText(info);
+    var backup = info + ".previous";
+    var previous = File.Exists(backup) ? File.ReadAllText(backup) : null;
+    int CountPayloads() => Directory.Exists(versions) ? Directory.GetDirectories(versions, "fb-*").Length : 0;
+    var count = CountPayloads();
     try
     {
         action();
     }
     catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException)
     {
+        Check(expected == null
+            ? e.GetType() == typeof(IOException) || e is UnauthorizedAccessException
+            : e.Message == expected, $"Unexpected failure on {reason}: {e}");
         Check(File.ReadAllText(info) == before, "Active manifest changed on " + reason);
+        Check((File.Exists(backup) ? File.ReadAllText(backup) : null) == previous, "Lost backup on " + reason);
+        Check(CountPayloads() == count + (promoted ? 1 : 0), "Unexpected promotion on " + reason);
         return;
     }
     throw new InvalidOperationException("Accepted " + reason);
@@ -87,14 +98,28 @@ try
     var settings = Path.Combine(root, "Settings.xml");
     File.WriteAllText(settings, "player");
     var first = new ModPayloadStore(root, root, flat);
+    using (var input = new MemoryStream(new byte[81921]))
+    using (var output = new MemoryStream())
+    {
+        Reject(() => ModPayloadStore.CopyDownload(input, output, 81920, _ => { }),
+            "oversize stream", "Message/&UpdateVerifySize");
+        Check(output.Length == 81920, "wrote bytes beyond declared size");
+        input.Position = 0;
+        using var full = new FullDisk();
+        Reject(() => ModPayloadStore.CopyDownload(input, full, input.Length, _ => { }),
+            "full disk", "simulated disk full");
+    }
+
     Package();
-    Reject(() => Install(first, "bad"), "wrong digest");
-    Reject(() => Install(first, sizeDelta: 1), "wrong size");
+    Reject(() => Install(first, "bad"), "wrong digest", "Message/&UpdateVerifyHash");
+    Reject(() => Install(first, sizeDelta: 1), "wrong size", "Message/&UpdateVerifySize");
     foreach (var bad in new[] { "outside", id + "/../escape", id + "/a\\b", id + "/Settings.xml",
-                 id + "/nested/Settings.xml", id + "/a.exe", id + "/a.cache", id + "/.fb-owned" })
+                 id + "/nested/Settings.xml", id + "/a.exe", id + "/a.cache", id + "/.fb-owned",
+                 id + "/blEnderModels/Model.obj" })
     {
         Package(bad);
-        Reject(() => Install(first), bad);
+        Reject(() => Install(first), bad, bad.EndsWith("Settings.xml")
+            ? "Message/&UpdateVerifySettings" : "Message/&UpdateVerifyContents");
     }
 
     Package(includeDll: false);
@@ -120,7 +145,24 @@ try
 
     using (File.Open(Path.Combine(versions, ".fb-update.lock"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
     {
-        Reject(() => Install(first), "active updater");
+        Reject(() => Install(first), "active updater", null);
+    }
+
+    // Inject both Windows' partial replacement failure and a failure before any rename.
+    // The old build must be loadable before the next startup gets a chance to clean up.
+    foreach (var partial in new[] { false, true })
+    {
+        var interrupted = new ModPayloadStore(root, root, flat, (_, live, backup) =>
+        {
+            if (partial)
+            {
+                File.Move(live, backup);
+            }
+            throw new IOException("simulated switch failure");
+        });
+        Reject(() => Install(interrupted), "interrupted switch", "simulated switch failure", true);
+        first.Inspect();
+        Check(Directory.GetDirectories(versions).Length == 1, "interrupted switch left orphan");
     }
 
     // Windows denies replacing an open manifest without delete sharing. A failure here
@@ -129,7 +171,7 @@ try
     {
         using (File.Open(info, FileMode.Open, FileAccess.Read, FileShare.Read))
         {
-            Reject(() => Install(first), "locked root manifest");
+            Reject(() => Install(first), "locked root manifest", null, true);
         }
 
         first.Inspect();
@@ -150,7 +192,36 @@ try
     Reject(() => Install(competing), "stale concurrent update");
     Reject(() => first.Rollback(flat), "switch before restart");
     var second = new ModPayloadStore(root, one, release);
+    var abandoned = Path.Combine(versions, ".manifest-" + Guid.NewGuid().ToString("N"));
+    var unrelated = Path.Combine(versions, ".manifest-player");
+    File.WriteAllText(abandoned, "stale");
+    File.WriteAllText(abandoned + ".previous", "stale");
+    File.WriteAllText(unrelated, "keep");
+    second.Inspect();
+    Check(!File.Exists(abandoned) && !File.Exists(abandoned + ".previous") && File.Exists(unrelated),
+        "manifest cleanup removed unrelated data or retained temporary files");
+    var languages = Path.Combine(sandbox, "languages");
+    Directory.CreateDirectory(Path.Combine(languages, "user", "translations", "custom"));
+    Directory.CreateDirectory(Path.Combine(languages, "user", "translations", "es"));
+    var shipped = Directory.CreateDirectory(Path.Combine(languages, "build", "translations", "es"));
+    var folders = new System.Collections.Generic.List<DirectoryInfo>(ModPayloadStore.ResourceDirectories(
+        Path.Combine(languages, "build"), Path.Combine(languages, "user"), "translations"));
+    Check(folders.Count == 2 && folders[0].FullName == shipped.FullName && folders[1].Name == "custom",
+        "lost player language or loaded stale shipped language");
+    Directory.CreateDirectory(Path.Combine(root, "Settings"));
+    var preset = Path.Combine(root, "Settings", "new.xml");
+    File.WriteAllText(preset, "edited");
+    second.SeedDefaults();
+    Check(File.ReadAllText(preset) == "edited" && File.Exists(Path.Combine(root, "Portraits", "new.png")),
+        "missing new default or overwritten custom preset");
     Check(second.Inspect() == (flat, root), "missing flat rollback");
+    var failedRollback = new ModPayloadStore(root, one, release, (_, live, backup) =>
+    {
+        File.Move(live, backup, true);
+        throw new IOException("partial rollback");
+    });
+    Reject(() => failedRollback.Rollback(flat), "interrupted rollback", "partial rollback");
+    Check(second.Inspect() == (flat, root), "lost rollback after failed replacement");
     Reject(() => second.Rollback("1.20.2"), "unrelated rollback");
     second.Rollback(flat);
     Check(Active() == root, "flat rollback failed");
@@ -162,11 +233,16 @@ try
     Check(two != one && two != root, "payload reused");
     File.WriteAllText(Path.Combine(one, dll + ".123.cache"), "cache");
     var next = new ModPayloadStore(root, two, release);
+    var extra = Path.Combine(one, "player.txt");
+    File.WriteAllText(extra, "keep");
+    next.Inspect();
+    Check(File.Exists(extra), "pruned unrecognized player data");
+    File.Delete(extra);
     if (OperatingSystem.IsWindows())
     {
         using (File.Open(Path.Combine(one, dll + ".123.cache"), FileMode.Open, FileAccess.Read, FileShare.Read))
         {
-            Check(next.Inspect().version == flat && Directory.Exists(one), "locked obsolete cache");
+            Check(next.Inspect().version == flat && File.Exists(Path.Combine(one, dll)), "locked obsolete cache");
         }
     }
 
@@ -183,6 +259,12 @@ try
     current.Rollback(release);
     Check(Active() == two && File.ReadAllText(settings) == "player", "rollback damaged user data");
     Check(new ModPayloadStore(root, two, release).Inspect().version == null, "offered unrelated backup");
+    File.WriteAllText(info + ".previous", "{");
+    Check(new ModPayloadStore(root, two, release).Inspect().version == null, "invalid backup failed startup");
+    var missing = Manifest(release);
+    missing["AssemblyName"] = $"Versions/fb-{Guid.NewGuid():N}/{dll}";
+    File.WriteAllText(info + ".previous", missing.ToString());
+    Check(new ModPayloadStore(root, two, release).Inspect().version == null, "missing backup failed startup");
     File.WriteAllText(info, original);
     Check(new ModPayloadStore(root, root, flat).Inspect().version == null, "manual reinstall kept stale rollback");
     Console.WriteLine($"Passed {checks} payload checks.");
@@ -190,4 +272,9 @@ try
 finally
 {
     Directory.Delete(sandbox, true);
+}
+
+sealed class FullDisk : MemoryStream
+{
+    public override void Write(byte[] buffer, int offset, int count) => throw new IOException("simulated disk full");
 }

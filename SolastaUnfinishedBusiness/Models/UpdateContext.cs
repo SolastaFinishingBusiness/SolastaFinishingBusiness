@@ -336,16 +336,7 @@ internal static class UpdateContext
             using (var input = wc.OpenRead(url) ?? throw new IOException("no download stream"))
             using (var output = new FileStream(package, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
-                var buffer = new byte[81920];
-                long done = 0;
-                int read;
-
-                while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
-                {
-                    output.Write(buffer, 0, read);
-                    done += read;
-                    Progress = size > 0 ? (int)Math.Min(100, done * 100 / size) : 0;
-                }
+                ModPayloadStore.CopyDownload(input, output, size, percent => Progress = percent);
             }
 
             MainThread.Enqueue(() => State = UpdateState.Verifying);
@@ -803,9 +794,7 @@ internal static class UpdateContext
         });
     }
 
-    // The store checks everything before its one File.Replace of Info.json, so a failure leaves the running build's
-    // manifest in place and the target offered. A File.Replace that fails part-way (the OS can leave the original under
-    // its backup name) is not detected here.
+    // The store revalidates the target and tries to restore a displaced manifest or lost rollback backup.
     private static void OnRollbackFailed(RollbackTarget target, string reason)
     {
         _switching = false;
@@ -1093,7 +1082,10 @@ internal static class UpdateContext
 
     internal static void OpenDocumentation(string filename)
     {
-        OpenUrl($"file://{Main.ModFolder}/Documentation/{filename}");
+        // The project's Documentation CopyToOutputDirectory entries ship with the assembly. Generated references are writable
+        // output shared by all builds, outside the immutable payload inventory.
+        var root = filename is "DungeonMakerCommands.md" or "ChangelogHistory.md" ? Main.ModFolder : Main.UserFolder;
+        OpenUrl($"file://{root}/Documentation/{filename}");
     }
 
     private static WebClient NewWebClient()

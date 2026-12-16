@@ -167,6 +167,17 @@ internal static class Main
         PortraitsContext.EnsureFolderExists();
         SaveByLocationContext.EnsureFoldersExist();
 
+        // Populate writable defaults before enumerating presets. Missing optional assets
+        // or a read-only installation must not prevent the mod from starting.
+        try
+        {
+            new ModPayloadStore(UserFolder, ModFolder, ModVersion).SeedDefaults();
+        }
+        catch (Exception e)
+        {
+            modEntry.Logger.Error($"Could not add missing presets or portraits: {e.Message}");
+        }
+
         try
         {
             Mod = new ModManager<Core, Settings>();

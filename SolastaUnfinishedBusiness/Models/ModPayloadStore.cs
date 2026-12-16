@@ -6,6 +6,7 @@ using System.Linq;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
 namespace SolastaUnfinishedBusiness.Models;
@@ -27,11 +28,17 @@ internal sealed class ModPayloadStore
     private readonly string manifest;
     private readonly string versions;
     private readonly string initialHash;
+    private readonly Action<string, string, string> replace;
+    private static readonly StringComparison Paths = Path.DirectorySeparatorChar == '\\'
+        ? StringComparison.OrdinalIgnoreCase
+        : StringComparison.Ordinal;
 
-    internal ModPayloadStore(string modRoot, string assemblyFolder, string loadedVersion)
+    internal ModPayloadStore(string modRoot, string assemblyFolder, string loadedVersion,
+        Action<string, string, string> replaceManifest = null)
     {
         root = Normalize(modRoot);
         running = Normalize(assemblyFolder);
+        replace = replaceManifest ?? File.Replace;
         version = loadedVersion;
         versions = Path.Combine(root, "Versions");
         manifest = Path.Combine(root, Info);
@@ -49,15 +56,25 @@ internal sealed class ModPayloadStore
         }
     }
 
-    private static void CheckPath(string path)
+    private void CheckPath(string path)
     {
+        // A Steam library can itself be redirected. Only the mod directory and the
+        // components below it belong to the updater's trust boundary.
+        Require(path.Equals(root, Paths) || path.StartsWith(root + Path.DirectorySeparatorChar, Paths));
         for (var p = path; !string.IsNullOrEmpty(p); p = Path.GetDirectoryName(p))
         {
             if (Directory.Exists(p) || File.Exists(p))
             {
                 Require((File.GetAttributes(p) & FileAttributes.ReparsePoint) == 0);
             }
+
+            if (p.Equals(root, Paths))
+            {
+                return;
+            }
         }
+
+        throw new InvalidDataException(Invalid);
     }
 
     private static string Hash(string path)
@@ -88,6 +105,74 @@ internal sealed class ModPayloadStore
 
     private static JObject Read(string path) => JObject.Parse(File.ReadAllText(path));
 
+    // Prefer shipped resources when a flat installation left an older copy at the
+    // root. Also discover additional folders installed by the player.
+    internal static IEnumerable<DirectoryInfo> ResourceDirectories(string payload, string userRoot, string name)
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var folder in new[] { payload, userRoot }.Distinct(StringComparer.Ordinal))
+        {
+            var parent = new DirectoryInfo(Path.Combine(folder, name));
+            if (!parent.Exists)
+            {
+                continue;
+            }
+
+            foreach (var directory in parent.GetDirectories())
+            {
+                if (seen.Add(directory.Name))
+                {
+                    yield return directory;
+                }
+            }
+        }
+    }
+
+    // Presets and portraits share writable locations with player-created files. Seed
+    // missing defaults from the running build, never replace a player's existing copy.
+    internal void SeedDefaults()
+    {
+        if (running.Equals(root, Paths))
+        {
+            return;
+        }
+
+        CheckPath(running);
+        var files = (JObject)Read(Resolve(running, Receipt))["files"];
+        foreach (var file in files.Properties())
+        {
+            var name = file.Name;
+            if (!(name.StartsWith("Settings/", StringComparison.Ordinal) && name.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)) &&
+                !(name.StartsWith("Portraits/", StringComparison.Ordinal) && name.EndsWith(".png", StringComparison.OrdinalIgnoreCase)))
+            {
+                continue;
+            }
+
+            var destination = Resolve(root, name);
+            if (File.Exists(destination))
+            {
+                continue;
+            }
+
+            var source = Resolve(running, name);
+            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            var temporary = destination + ".fb-" + Guid.NewGuid().ToString("N");
+            try
+            {
+                File.Copy(source, temporary);
+                Require(Hash(temporary) == (string)file.Value);
+                File.Move(temporary, destination);
+            }
+            finally
+            {
+                if (File.Exists(temporary))
+                {
+                    File.Delete(temporary);
+                }
+            }
+        }
+    }
+
     private static bool OwnedName(string name) =>
         name.StartsWith("fb-", StringComparison.Ordinal) && Guid.TryParseExact(name.Substring(3), "N", out _);
 
@@ -110,7 +195,7 @@ internal sealed class ModPayloadStore
         return path;
     }
 
-    private static void ValidateAssembly(string folder, string build)
+    private void ValidateAssembly(string folder, string build)
     {
         var path = Path.Combine(folder, Dll);
         CheckPath(path);
@@ -118,7 +203,7 @@ internal sealed class ModPayloadStore
         Require(name.Name == Id && name.Version.ToString(3) == build.Split('-')[0]);
     }
 
-    private static string Resolve(string folder, string relative)
+    private string Resolve(string folder, string relative)
     {
         // Treat both separators as structural on all platforms. Disallow Windows aliases and
         // alternate streams even when an archive is being inspected on a Unix host.
@@ -130,7 +215,7 @@ internal sealed class ModPayloadStore
         return path;
     }
 
-    private static JObject Extract(Stream archive, string stage)
+    private JObject Extract(Stream archive, string stage)
     {
         using var zip = new ZipArchive(archive, ZipArchiveMode.Read, true);
         var files = new JObject();
@@ -176,7 +261,7 @@ internal sealed class ModPayloadStore
         return files;
     }
 
-    private static void VerifyFiles(string folder, JObject files)
+    private void VerifyFiles(string folder, JObject files)
     {
         Require(files != null && files[Dll] != null);
         foreach (var file in files!.Properties())
@@ -190,9 +275,9 @@ internal sealed class ModPayloadStore
         CheckPath(manifest);
         Require(initialHash == Hash(manifest));
         var current = Read(manifest);
-        Require(Folder(current) == running && (string)current["Version"] == version);
+        Require(Folder(current).Equals(running, Paths) && (string)current["Version"] == version);
         ValidateAssembly(running, version);
-        if (running != root)
+        if (!running.Equals(root, Paths))
         {
             VerifyFiles(running, (JObject)Read(Path.Combine(running, Receipt))["files"]);
         }
@@ -204,7 +289,7 @@ internal sealed class ModPayloadStore
     // bundled resource fingerprints separate from writable user content at the same root.
     private JObject Snapshot()
     {
-        if (running != root)
+        if (!running.Equals(root, Paths))
         {
             return (JObject)Read(Path.Combine(running, Receipt))["files"];
         }
@@ -227,7 +312,7 @@ internal sealed class ModPayloadStore
         return files;
     }
 
-    private static IEnumerable<string> SafeFiles(string folder)
+    private IEnumerable<string> SafeFiles(string folder)
     {
         CheckPath(folder);
         foreach (var file in Directory.GetFiles(folder))
@@ -242,6 +327,26 @@ internal sealed class ModPayloadStore
             {
                 yield return file;
             }
+        }
+    }
+
+    // Bound disk use by the release asset's published length, even if the server
+    // keeps sending data. The digest and exact length are checked again at install.
+    internal static void CopyDownload(Stream input, Stream output, long size, Action<int> progress)
+    {
+        var buffer = new byte[81920];
+        long done = 0;
+        int read;
+        while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
+        {
+            if (read > size - done)
+            {
+                throw new InvalidDataException("Message/&UpdateVerifySize");
+            }
+
+            output.Write(buffer, 0, read);
+            done += read;
+            progress((int)(100.0 * done / size));
         }
     }
 
@@ -293,23 +398,66 @@ internal sealed class ModPayloadStore
     {
         var temporary = Path.Combine(versions, ".manifest-" + Guid.NewGuid().ToString("N"));
         var backup = manifest + ".previous";
+        var saved = temporary + ".previous";
         CheckPath(backup);
-        WriteNew(temporary, next.ToString());
         try
         {
+            WriteNew(temporary, next.ToString());
             var folder = Folder(next);
             VerifyFiles(folder, files);
             ValidateAssembly(folder, (string)next["Version"]);
             Require(Hash(manifest) == initialHash);
-            // Never emulate this with delete + move. Unsupported or locked targets must fail closed.
-            File.Replace(temporary, manifest, backup);
+            if (File.Exists(backup))
+            {
+                // Save the previous rollback target before ReplaceFile can overwrite it.
+                File.Copy(backup, saved);
+            }
+
+            // ReplaceFile can report failure after it has already renamed the original
+            // file to the backup. UMM cannot start FB without a root manifest, so repair
+            // that specific intermediate state here, before releasing the update lease.
+            try
+            {
+                replace(temporary, manifest, backup);
+            }
+            catch
+            {
+                if (!File.Exists(manifest) && File.Exists(backup) && Hash(backup) == initialHash)
+                {
+                    File.Move(backup, manifest);
+                }
+
+                if (File.Exists(manifest) && !File.Exists(backup) && File.Exists(saved))
+                {
+                    File.Move(saved, backup);
+                }
+
+                throw;
+            }
         }
         finally
         {
-            if (File.Exists(temporary))
+            if (File.Exists(manifest))
             {
-                File.Delete(temporary);
+                // Cleanup cannot turn an already committed switch into a reported failure.
+                TryRemove(temporary);
+                if (File.Exists(backup))
+                {
+                    TryRemove(saved);
+                }
             }
+        }
+    }
+
+    private static void TryRemove(string temporary)
+    {
+        try
+        {
+            File.Delete(temporary);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // A scanner may still have the temporary file open.
         }
     }
 
@@ -317,7 +465,7 @@ internal sealed class ModPayloadStore
     {
         files = null;
         var backup = manifest + ".previous";
-        if (running == root || !File.Exists(backup))
+        if (running.Equals(root, Paths) || !File.Exists(backup))
         {
             return null;
         }
@@ -358,12 +506,44 @@ internal sealed class ModPayloadStore
 
         using var lease = Lock();
         Current();
-        var previous = Previous(out _);
+        JObject previous = null;
+        string keep = null;
         var backup = manifest + ".previous";
-        var keep = File.Exists(backup) ? Folder(Read(backup)) : null;
+        try
+        {
+            if (File.Exists(backup))
+            {
+                CheckPath(backup);
+                // Protect even a manual recovery target whose receipt doesn't match this build.
+                keep = Folder(Read(backup));
+                previous = Previous(out _);
+            }
+        }
+        catch (Exception e) when (IsInvalidBackup(e))
+        {
+            // A stale backup disables rollback only. Cleanup can still process orphaned
+            // installs without touching the running folder or a resolved backup folder.
+        }
+
+        // The current build was verified while holding the switch lock. Only discard
+        // saved rollback copies if the live backup names a readable installation folder.
+        foreach (var path in Directory.GetFiles(versions, ".manifest-*"))
+        {
+            var token = Path.GetFileName(path).Substring(".manifest-".Length);
+            if (keep != null && token.EndsWith(".previous", StringComparison.Ordinal))
+            {
+                token = token.Substring(0, token.Length - ".previous".Length);
+            }
+
+            if (Guid.TryParseExact(token, "N", out _))
+            {
+                TryRemove(path);
+            }
+        }
+
         foreach (var directory in Directory.GetDirectories(versions))
         {
-            if (directory == running || directory == keep)
+            if (directory.Equals(running, Paths) || directory.Equals(keep, Paths))
             {
                 continue;
             }
@@ -372,20 +552,20 @@ internal sealed class ModPayloadStore
             {
                 Prune(directory);
             }
-            catch (IOException)
+            catch (Exception e) when (IsInvalidBackup(e))
             {
-                // Another process may still hold the old assembly cache. Retry next launch.
-            }
-            catch (UnauthorizedAccessException)
-            {
-                // Read-only or locked payloads do not prevent an otherwise valid rollback.
+                // Leave locked or unrecognizable folders alone and retry on the next start.
             }
         }
 
         return previous == null ? default : ((string)previous["Version"], Folder(previous));
     }
 
-    private static void Prune(string directory)
+    private static bool IsInvalidBackup(Exception e) =>
+        e is IOException or UnauthorizedAccessException or InvalidDataException or JsonException
+            or BadImageFormatException or FormatException or InvalidCastException or ArgumentException or OverflowException;
+
+    private void Prune(string directory)
     {
         const string prefix = ".staging-";
         var name = Path.GetFileName(directory);
@@ -425,6 +605,12 @@ internal sealed class ModPayloadStore
             }
         }
 
+        // Check for a live cache before deleting any resources the other game may use.
+        foreach (var path in paths)
+        {
+            using var probe = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None);
+        }
+
         // Keep the ownership and receipt files until the data files are gone, so a
         // sharing violation partway through cleanup can be retried safely.
         foreach (var path in paths.Where(p => p != marker && Path.GetFileName(p) != Receipt))
@@ -437,7 +623,7 @@ internal sealed class ModPayloadStore
         DeleteEmptyDirectories(directory);
     }
 
-    private static void DeleteEmptyDirectories(string directory)
+    private void DeleteEmptyDirectories(string directory)
     {
         foreach (var child in Directory.GetDirectories(directory))
         {

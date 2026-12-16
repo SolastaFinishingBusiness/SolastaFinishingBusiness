@@ -118,8 +118,8 @@ internal static class TranslatorContext
     private static void LoadCustomLanguages()
     {
         var cultureInfos = CultureInfo.GetCultures(CultureTypes.AllCultures);
-        var directoryInfo = new DirectoryInfo($@"{Main.ModFolder}/{UnofficialLanguagesFolderPrefix}");
-        var directories = directoryInfo.GetDirectories();
+        var directories = ModPayloadStore.ResourceDirectories(Main.ModFolder, Main.UserFolder,
+            UnofficialLanguagesFolderPrefix);
 
         foreach (var directory in directories)
         {
