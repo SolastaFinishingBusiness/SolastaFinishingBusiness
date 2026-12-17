@@ -3,10 +3,11 @@
 Adapted from the original Unfinished Business [installation guide](https://github.com/EnderWiggin/SolastaUnfinishedBusiness/wiki/Install).
 
 > [!WARNING]
-> **Unity Mod Manager (UMM) 0.27.10 is the recommended version.** Finishing Business is tested in game with it.
-> Newer UMM versions work with this version of Finishing Business and later (saving and loading were tested with UMM
-> 0.34.2). Older Finishing Business versions and Unfinished Business don't load with them. Don't use a UMM older than
-> 0.24.0.
+> **Use or upgrade to the latest Finishing Business with the latest Unity Mod Manager (UMM).** This needs Finishing
+> Business 1.21.0 or later. When you update both, update Finishing Business first.
+> Finishing Business 1.20.2 and older, and Unfinished Business, don't load with UMM versions above 0.27.10. If you stay
+> on one of those, use UMM 0.27.10. Don't use a UMM older than 0.24.0.
+> Finishing Business is tested in game with UMM 0.27.10 and 0.34.2.
 
 Finishing Business replaces Unfinished Business: don't install both. Both use the same mod ID and the same
 `SolastaUnfinishedBusiness` folder, so Finishing Business upgrades an existing Unfinished Business install (see
@@ -21,9 +22,10 @@ If the mod is already installed and UMM works, skip to
 **Step 1: Install Unity Mod Manager (UMM)**
 
 * Have you read the warning above? Are you sure? Please go back and read it.
-* Download UMM 0.27.10 from [Unity Mod Manager on Nexus Mods](https://www.nexusmods.com/site/mods/21?tab=files). The
-  file is named `UnityModManager-21-0-27-10-….zip` and may be listed under older files. Extract it to a folder of your
-  choice (not the Solasta game folder).
+* Download the latest UMM from [Unity Mod Manager on Nexus Mods](https://www.nexusmods.com/site/mods/21?tab=files). For
+  Finishing Business 1.20.2 or older, download UMM 0.27.10 instead: the file is named
+  `UnityModManager-21-0-27-10-….zip` and may be listed under older files. Extract it to a folder of your choice (not
+  the Solasta game folder).
 * Start `UnityModManager.exe`.
 * Select *Solasta: Crown of the Magister* from the list of games.
 * If UMM doesn't find the game folder by itself, select it by hand.
