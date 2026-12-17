@@ -3,8 +3,10 @@
 Adapted from the original Unfinished Business [installation guide](https://github.com/EnderWiggin/SolastaUnfinishedBusiness/wiki/Install).
 
 > [!WARNING]
-> **Only use Unity Mod Manager (UMM) versions 0.24.0 to 0.27.10.** Any other version will break your heroes and saves.
-> Finishing Business is tested in game with UMM 0.27.10.
+> **Unity Mod Manager (UMM) 0.27.10 is the recommended version.** Finishing Business is tested in game with it.
+> Newer UMM versions work with this version of Finishing Business and later (saving and loading were tested with UMM
+> 0.34.2). Older Finishing Business versions and Unfinished Business don't load with them. Don't use a UMM older than
+> 0.24.0.
 
 Finishing Business replaces Unfinished Business: don't install both. Both use the same mod ID and the same
 `SolastaUnfinishedBusiness` folder, so Finishing Business upgrades an existing Unfinished Business install (see

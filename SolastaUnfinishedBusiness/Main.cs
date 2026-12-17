@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Diagnostics;
-using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -148,14 +147,13 @@ internal static class Main
             .Assembly
             .GetCustomAttribute<AssemblyFileVersionAttribute>();
 
-        var unityModManagerVersion = runtimeVersion.Version.Split('.');
-
-        if (unityModManagerVersion.Length > 2 &&
-            int.TryParse(unityModManagerVersion[1], NumberStyles.Integer, CultureInfo.CurrentCulture, out var minor) &&
-            int.TryParse(unityModManagerVersion[2], NumberStyles.Integer, CultureInfo.CurrentCulture, out var rev) &&
-            ((minor == 27 && rev > 10) || minor > 27))
+        // Checks what matters rather than the version: newer Unity Mod Manager versions come with a newer Harmony, and
+        // one that hides the class of a patched method breaks heroes and saves.
+        if (!PatchedCallerContext.FindsPatchedCallers())
         {
-            Info($"Unity mod manager version {runtimeVersion.Version} is not compatible with UB. aborting.");
+            Error($"Unity Mod Manager {runtimeVersion.Version} comes with Harmony " +
+                  $"{typeof(HarmonyLib.Harmony).Assembly.GetName().Version}, which would break heroes and saves. " +
+                  $"{ModName} was not loaded.");
 
             return false;
         }
