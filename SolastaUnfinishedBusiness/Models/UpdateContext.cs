@@ -84,6 +84,10 @@ internal static class UpdateContext
     // refuse the answer (CanRollback excludes InProgress), and any message they show would replace the open question.
     private static bool _actionPromptOpen;
 
+    // what the open store question needs done if it disappears without either of its handlers running (see
+    // ClearClosedActionPrompt), or null
+    [CanBeNull] private static Action _actionPromptDismissed;
+
     internal static UpdateState State { get; private set; }
     private static string StateDetail { get; set; }
     internal static int Progress { get; private set; }
@@ -456,7 +460,7 @@ internal static class UpdateContext
                     // install already spent the one that allowed it
                     ShowActionMessage(Gui.Format("Message/&UpdateRepairAsk", repair.From, repair.To),
                         "Message/&MessageUpdateTitle", () => UpdateMod(repair), "Message/&MessageCancelTitle",
-                        () => RefreshSnapshot(), MessageModal.Severity.Serious3);
+                        () => RefreshSnapshot(), MessageModal.Severity.Serious3, () => RefreshSnapshot());
                 });
             }
             catch (Exception e)
@@ -1564,16 +1568,20 @@ internal static class UpdateContext
         [CanBeNull] Action onValidated,
         string cancelCaption,
         [CanBeNull] Action onCancelled,
-        MessageModal.Severity severity)
+        MessageModal.Severity severity,
+        [CanBeNull] Action onDismissed = null)
     {
         _actionPromptOpen = true;
+        _actionPromptDismissed = onDismissed;
         ShowModal(content, validateCaption, () =>
             {
                 _actionPromptOpen = false;
+                _actionPromptDismissed = null;
                 onValidated?.Invoke();
             }, cancelCaption, () =>
             {
                 _actionPromptOpen = false;
+                _actionPromptDismissed = null;
                 onCancelled?.Invoke();
             }, severity: severity);
     }
@@ -1592,7 +1600,12 @@ internal static class UpdateContext
 
         if (!messageModal || !messageModal.Visible)
         {
+            // the question was replaced without an answer: it is treated as not answered, plus its own cleanup
+            var dismissed = _actionPromptDismissed;
+
             _actionPromptOpen = false;
+            _actionPromptDismissed = null;
+            dismissed?.Invoke();
         }
     }
 
