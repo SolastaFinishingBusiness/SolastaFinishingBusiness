@@ -73,26 +73,37 @@ internal static class DamageTooltipPatcher
                 return tooltip;
             }
 
-            var lines = record.Steps.Select(FormatStep).Where(x => x != null).ToList();
-
-            if (lines.Count == 0)
-            {
-                return tooltip;
-            }
-
             // The game shows the roll's dice plus modifier as the nominal damage. A cached roll, a doubled critical
-            // bonus or extra dice added after the roll make the recorded starting value differ; the steps are worked
-            // out from the recorded one, so the nominal line shows that value.
+            // bonus or extra dice added after the roll make the recorded starting value differ. The steps are worked
+            // out from the recorded value, so the nominal line is rebuilt with it and without the dice details, which
+            // would no longer add up to it. The damage type text is rebuilt as the game makes it, so only the part
+            // after it is replaced; if it doesn't match, the hover is left as the game made it.
             var shownNominal = rollInfo.Modifier + rollInfo.Values.Sum();
 
             if (shownNominal != record.Nominal)
             {
-                tooltip = tooltip.Replace(
-                    Gui.Format("Feedback/&DamageValueLine", shownNominal.ToString()),
-                    Gui.Format("Feedback/&DamageValueLine", record.Nominal.ToString()));
+                var damageDefinition = DatabaseRepository.GetDatabase<DamageDefinition>().GetElement(damageType, true);
+
+                if (damageDefinition == null)
+                {
+                    return tooltip;
+                }
+
+                var typeText = Gui.Format("{0}: {1}", damageDefinition.GuiPresentation.Title,
+                    damageDefinition.GuiPresentation.Description);
+
+                if (!tooltip.StartsWith(typeText))
+                {
+                    return tooltip;
+                }
+
+                tooltip = typeText + "\n\n" +
+                          Gui.Format("Feedback/&DamageValueLine", record.Nominal.ToString());
             }
 
-            return tooltip + "\n" + string.Join("\n", lines);
+            var lines = record.Steps.Select(FormatStep).Where(x => x != null).ToList();
+
+            return lines.Count == 0 ? tooltip : tooltip + "\n" + string.Join("\n", lines);
         }
 
         [CanBeNull]
@@ -179,7 +190,7 @@ internal static class DamageTooltipPatcher
             {
                 0.5f => "\u00bd",
                 0.25f => "\u00bc",
-                _ => factor.ToString("0.##", CultureInfo.InvariantCulture)
+                _ => factor.ToString("0.###", CultureInfo.CurrentCulture)
             };
         }
     }

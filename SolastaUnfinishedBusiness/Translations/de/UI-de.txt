@@ -151,4 +151,4 @@ Feedback/&DamageStepMultiplier=Multiplikator{0}: ×{1}
 Feedback/&DamageStepReduction=Schadensreduktion{0}: −{1}
 Feedback/&DamageStepResistance=Resistenz{0}: ×½
 Feedback/&DamageStepSources=({0})
-Feedback/&DamageStepVulnerability=Verwundbarkeit{0}: ×2
+Feedback/&DamageStepVulnerability=Anfälligkeit{0}: ×2
