@@ -146,7 +146,7 @@ internal static class DamageTooltipPatcher
                     return adjusted == 0
                         ? null
                         : Gui.Format("Feedback/&DamageStepAdjustment", sources,
-                            (adjusted > 0 ? "+" : "\u2212") + Amount(adjusted));
+                            (adjusted > 0 ? "+" : "-") + Amount(adjusted));
                 // the game's own "Difficulty multiplier" line follows the steps
                 case DamageStepKind.Difficulty:
                 default:
