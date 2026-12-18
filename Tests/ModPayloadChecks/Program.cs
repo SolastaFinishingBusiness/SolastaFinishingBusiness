@@ -412,6 +412,33 @@ static void RunChecks()
             }
         }
 
+        {
+            Bridge();
+            // Force a real preservation job and inject the token between its
+            // reservation and receipt, after the first marker check has passed.
+            File.WriteAllText(RootFile("Settings/empty.xml"), "edited B");
+            CutFinish("exit:FlatReady");
+            var store = Boot();
+            var marker = Path.Combine(legacyTx, "old", "recovered");
+            var selector = ShaFile(info);
+            var writes = 0;
+            store.Fault = point =>
+            {
+                if (point == "record:after" && ++writes == 1) { File.WriteAllText(marker, "foreign"); }
+            };
+            Expect<ModPayloadException>(() => store.Rollback(store.Offer().Id), "marker during preservation");
+            for (var pass = 0; pass < 2; pass++)
+            {
+                var report = Start();
+                var state = Boot().ReadInstallation();
+                Check(writes == 2 && report.Pending == ModPayloadStore.Phase.FlatReady && !report.CanUpdate &&
+                      state.Receipts.Any(r => r.Payload.Key == state.Pending.Finish.Key && r.Role == "before") &&
+                      File.ReadAllText(marker) == "foreign" && ShaFile(info) == selector &&
+                      ShaFile(RootFile(dll)) == Sha(binary) && Text("Settings/empty.xml") == "edited B",
+                    "foreign marker during preservation blocks all live copies");
+            }
+        }
+
         foreach (var change in new[] { "foreign", "removed", "replaced", "file", "absence" })
         {
             Bridge();
@@ -1293,9 +1320,15 @@ static void RunChecks()
             Expect<ModPayloadStore.SimulatedCrashException>(() => menu.ConfirmStarted(), "copied cut");
             FlatInstall(c);
             var current = Boot();
-            current.Detach(current.ReadInstallation().Generation);
-            Check(Start().Binding == ModPayloadStore.BindingState.Disconnected &&
-                  Text("Mono.Cecil.dll") == "cecil " + c, "new installation revokes old deletion authority");
+            var report = current.ConfirmStarted();
+            var before = current.ReadInstallation();
+            Check(report.Pending == null && !report.CanDetach && !report.CanUpdate && before.History.Count == 1,
+                "manual selection without conflict cannot offer detach");
+            Expect<ModPayloadException>(() => current.Detach(before.Generation), "manual detach without conflict");
+            var after = current.ReadInstallation();
+            Check(after.Generation == before.Generation && after.Epoch == before.Epoch && after.History.Count == 1 &&
+                  !Start().CanDetach && Text("Mono.Cecil.dll") == "cecil " + c,
+                "refused detach retains history and protects the manually installed files");
         }
         // Reverting B leaves its package eligible for retirement only after another update.
         // A companion and a loaded UMM cache keep their own lifetimes.

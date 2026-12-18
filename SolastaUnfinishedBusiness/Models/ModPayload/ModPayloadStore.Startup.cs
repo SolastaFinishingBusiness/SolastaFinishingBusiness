@@ -232,8 +232,6 @@ internal sealed partial class ModPayloadStore
             var active = ObserveBinding();
             report.CanUpdate = record.Pending == null && active.Selector == record.Active.Selector &&
                                active.Binary == record.Active.Binary && active.Version == record.Active.Version;
-            report.CanDetach = record.Pending == null && active.Selector != record.Active.Selector &&
-                               Detachable(record, active);
             report.Rollback = Offer(record);
             return Observe(record, report);
         }
@@ -319,9 +317,10 @@ internal sealed partial class ModPayloadStore
     }
 
     private bool Detachable(Installation record, Binding current) =>
-        record.Pending?.State is null or Phase.Conflict &&
-        (record.Pending?.State == Phase.Conflict || current.Selector != record.Active.Selector) &&
-        current.Selector != record.Pending?.Target?.Selector &&
+        // Only a frozen operation can be abandoned. A manual selection alone
+        // must leave the installation's rollback history and epoch intact.
+        record.Pending?.State == Phase.Conflict &&
+        current.Selector != record.Pending.Target?.Selector &&
         Resources(current, new StartupReport()) == Verdict.Passed && Certified(current, RunningBuildFiles());
 
     // Explicit detach never interprets a third selector as a successful switch. Keep all evidence

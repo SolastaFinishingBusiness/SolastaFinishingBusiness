@@ -341,6 +341,9 @@ internal sealed partial class ModPayloadStore
         if (!record.Receipts.Any(c => c.Payload.Key == op.Finish.Key))
         {
             Preserve(record, op.Finish, "before");
+            // Archiving edits and committing the receipt can take time. A foreign
+            // token acquired meanwhile must stop replay before it changes B.
+            CheckMarker(op, false);
         }
 
         try
