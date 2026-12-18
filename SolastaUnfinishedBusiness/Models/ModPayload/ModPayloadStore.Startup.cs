@@ -42,9 +42,10 @@ internal sealed partial class ModPayloadStore
         if (report.Rollback != null && report.Rollback.Mode is OfferMode.Payload or OfferMode.LegacyBridge
             or OfferMode.LegacyFinish)
         {
-            var source = OpenIndex(record.History[0].Payload);
-            report.AffectedShared = Role(source, "before").Select(f => f.Path)
-                .Concat(Role(source, "oldPortraits").Where(f => !File.Exists(InRoot(f.Path))).Select(f => f.Path))
+            var ready = record.Pending?.State == Phase.FlatReady;
+            var source = OpenIndex(ready ? record.Pending.Finish : record.History[0].Payload);
+            report.AffectedShared = Role(source, "before").Where(f => IsShared(f.Path)).Select(f => f.Path)
+                .Concat(Role(source, ready ? "portraits" : "oldPortraits").Where(f => !File.Exists(InRoot(f.Path))).Select(f => f.Path))
                 .OrderBy(path => path, StringComparer.Ordinal).ToArray();
         }
         report.OperationId = record.Pending?.Key;
@@ -260,7 +261,14 @@ internal sealed partial class ModPayloadStore
             {
                 // No rollback can cross a repair gap. Archive the whole disconnected
                 // chain atomically so later slot rotation cannot retire its evidence.
-                record.Cases.Add(new Case { Key = op.Key, Edges = record.History });
+                // Repair summaries have their own budget. Aging out a summary does
+                // not enqueue its payloads for deletion or remove independent job pins.
+                record.Repairs ??= new();
+                record.Repairs.Add(new Case { Key = op.Key, Edges = record.History });
+                while (!Fits(record.Repairs, 32, 128 * 1024))
+                {
+                    record.Repairs.RemoveAt(0);
+                }
                 record.History = new();
                 edge.Previous = null;
             }

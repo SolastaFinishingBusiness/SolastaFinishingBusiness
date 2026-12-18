@@ -104,6 +104,10 @@ internal sealed partial class ModPayloadStore
         public bool ImportClosed;
         public List<string> Fingerprints = new();
         public List<Case> Cases = new();
+        // Omit the extension on older records so their canonical bytes and checksum round-trip.
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public List<Case> Repairs;
+        [JsonIgnore] internal IEnumerable<Case> Archives => Cases.Concat(Repairs ?? Enumerable.Empty<Case>());
         public List<Preservation> Copies = new(), Receipts = new();
         public List<Job> Jobs = new();
         public Outcome Last;
@@ -254,7 +258,10 @@ internal sealed partial class ModPayloadStore
                 Fits(record.Jobs, 64, 256 * 1024) && record.Cases.All(c => IsId(c.Key)) &&
                 record.Cases.Select(c => c.Key).Distinct().Count() == record.Cases.Count &&
                 record.Fingerprints.All(Digest) && record.Fingerprints.Distinct().Count() == record.Fingerprints.Count);
-        foreach (var item in record.Cases)
+        Require(record.Repairs == null || Fits(record.Repairs, 32, 128 * 1024) &&
+                record.Repairs.All(c => IsId(c.Key) && c.Pending == null && c.Edges.Count > 0) &&
+                record.Repairs.Select(c => c.Key).Distinct().Count() == record.Repairs.Count);
+        foreach (var item in record.Archives)
         {
             ValidateChain(item.Edges, record.Next);
             ValidatePending(item.Pending, item.Edges);
@@ -269,10 +276,10 @@ internal sealed partial class ModPayloadStore
         // A completed receipt belongs to the player and has its own index outside fb2. Only
         // unfinished copies still depend on their source, as do all live and detached operations.
         var pinned = new HashSet<string>(record.History.Select(e => e.Payload.Key));
-        pinned.UnionWith(record.Cases.SelectMany(c => c.Edges).Select(e => e.Payload.Key));
+        pinned.UnionWith(record.Archives.SelectMany(c => c.Edges).Select(e => e.Payload.Key));
         pinned.UnionWith(record.Copies.Select(c => c.Payload.Key));
         pinned.UnionWith(record.Jobs.Where(j => j.Kind != "trim").Select(j => j.Payload.Key));
-        foreach (var op in record.Cases.Select(c => c.Pending).Concat(new[] { record.Pending }))
+        foreach (var op in record.Archives.Select(c => c.Pending).Concat(new[] { record.Pending }))
         {
             if (op != null)
             {

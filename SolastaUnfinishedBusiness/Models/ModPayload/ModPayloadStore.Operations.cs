@@ -327,12 +327,6 @@ internal sealed partial class ModPayloadStore
             else
             {
                 op.Failure = "Message/&UpdateRollbackDamaged";
-                // Reserve room for the disconnected chain before any live writes.
-                if (record.History.Count != 0)
-                {
-                    var archive = new Case { Key = op.Key, Edges = record.History };
-                    Require(Fits(record.Cases.Concat(new[] { archive }).ToList(), 32, 128 * 1024));
-                }
             }
 
             foreach (var file in sharedFiles)
@@ -411,11 +405,19 @@ internal sealed partial class ModPayloadStore
         var token = (record.Pending?.Key ?? edge.Payload.Key) + ":" + record.Generation;
         var mode = edge.Legacy == null ? OfferMode.Payload :
             RunningFlat ? OfferMode.LegacyBridge : OfferMode.LegacyFinish;
+        // Once sealed, Finish replays its own images, independently of the import.
+        var ready = record.Pending?.State == Phase.FlatReady;
+        var payload = ready ? record.Pending.Finish : edge.Payload;
         try
         {
             Require(edge.Unavailable == null);
-            var index = OpenIndex(edge.Payload);
-            Require(Role(index, "build").Any(f => f.Path == Dll && f.Hash == edge.From.Binary));
+            var index = OpenIndex(payload);
+            Require(Role(index, ready ? "after" : "build").Any(f => f.Path == Dll && f.Hash == edge.From.Binary));
+            if (ready)
+            {
+                Require(Role(index, "target").Single().Hash == edge.From.Selector);
+                CheckMarker(record.Pending, false);
+            }
             foreach (var image in index.Files)
             {
                 Verified(index, image);
@@ -428,7 +430,7 @@ internal sealed partial class ModPayloadStore
 
         return new RollbackOffer(token, edge.From.Version, mode, edge.Unavailable ?? "Message/&UpdateRollbackDamaged")
         {
-            Folder = InTx(transactions, edge.Payload.Key)
+            Folder = InTx(transactions, payload.Key)
         };
     }
 

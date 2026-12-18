@@ -336,6 +336,8 @@ internal sealed partial class ModPayloadStore
 
         Require(op.State == Phase.FlatReady);
         var sealedSet = OpenIndex(op.Finish);
+        // Foreign suppression belongs to another operation. Do not replay A over B.
+        CheckMarker(op, false);
         if (!record.Receipts.Any(c => c.Payload.Key == op.Finish.Key))
         {
             Preserve(record, op.Finish, "before");
@@ -362,7 +364,14 @@ internal sealed partial class ModPayloadStore
 
         try
         {
-            PublishSelector(sealedSet, op.Bridge, edge.From);
+            PublishSelector(sealedSet, op.Bridge, edge.From, () =>
+            {
+                // Staging the selector can take time. Check live bytes and journal
+                // authority again immediately before the final selector comparison.
+                Require(Role(sealedSet, "after").All(i => HashOrNull(InRoot(i.Path)) == i.Hash) &&
+                        Role(sealedSet, "portraits").All(i => File.Exists(InRoot(i.Path))));
+                CheckMarker(op, true);
+            });
         }
         catch (Exception e) when (e is not SimulatedCrashException && HashOrNull(manifest) == edge.From.Selector)
         {
@@ -371,6 +380,13 @@ internal sealed partial class ModPayloadStore
 
         Require(Hash(manifest) == edge.From.Selector);
         ChangePhase(record, Phase.LegacyPublished);
+    }
+
+    private void CheckMarker(Operation op, bool required)
+    {
+        var path = Marker(op, true);
+        Require(path == null || !required && !File.Exists(path) ||
+                File.Exists(path) && File.ReadAllText(path) == Token(op));
     }
 
     private void PublishMarker(Installation record)

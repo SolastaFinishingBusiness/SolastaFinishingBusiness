@@ -43,7 +43,7 @@ internal sealed partial class ModPayloadStore
 
     partial void Retire(Installation record, PayloadRef payload)
     {
-        if (record.Cases.Any(c => c.Edges.Any(e => e.Payload.Key == payload.Key)) ||
+        if (record.Archives.Any(c => c.Edges.Any(e => e.Payload.Key == payload.Key)) ||
             record.Jobs.Any(j => j.Payload.Key == payload.Key) ||
             record.Copies.Any(c => c.Payload.Key == payload.Key))
         {
@@ -73,7 +73,7 @@ internal sealed partial class ModPayloadStore
     {
         if (record.Updates < job.ProtectUntil || record.Active.Folder == job.Destination ||
             record.History.Any(e => e.From.Folder == job.Destination || e.To.Folder == job.Destination) ||
-            record.Cases.Any(c => c.Pending?.Original?.Folder == job.Destination ||
+            record.Archives.Any(c => c.Pending?.Original?.Folder == job.Destination ||
                 c.Pending?.Target?.Folder == job.Destination || c.Pending?.Bridge?.Folder == job.Destination ||
                 c.Edges.Any(e => e.From.Folder == job.Destination || e.To.Folder == job.Destination)))
         {
@@ -155,7 +155,7 @@ internal sealed partial class ModPayloadStore
                 {
                     Preserve(record, copy.Payload, copy.Role);
                     if (!record.History.Any(e => e.Payload.Key == copy.Payload.Key) &&
-                        !record.Cases.Any(c => c.Pending?.Key == copy.Payload.Key ||
+                        !record.Archives.Any(c => c.Pending?.Key == copy.Payload.Key ||
                             c.Pending?.Finish?.Key == copy.Payload.Key ||
                             c.Edges.Any(e => e.Payload.Key == copy.Payload.Key)))
                     {
@@ -204,7 +204,7 @@ internal sealed partial class ModPayloadStore
                 {
                     record.Jobs.Remove(job);
                     if (job.Kind != "trim" && !record.History.Any(e => e.Payload.Key == job.Payload.Key) &&
-                        !record.Cases.Any(c => c.Edges.Any(e => e.Payload.Key == job.Payload.Key)))
+                        !record.Archives.Any(c => c.Edges.Any(e => e.Payload.Key == job.Payload.Key)))
                     {
                         Retire(record, job.Payload);
                     }

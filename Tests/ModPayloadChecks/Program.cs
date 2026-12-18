@@ -311,7 +311,13 @@ static void RunChecks()
             Install(Boot(), b);
             Start();
             var store = Boot();
-            var good = store.ReadInstallation().History.Single().Payload;
+            var full = store.ReadInstallation();
+            var good = full.History.Single().Payload;
+            for (var i = 0; i < 32; i++)
+            {
+                full.Cases.Add(new ModPayloadStore.Case { Key = "v3-" + Guid.NewGuid().ToString("N") });
+            }
+            store.WriteInstallation(full);
             File.WriteAllText(Path.Combine(store.RunningFolder, "FbInventory.json"), "{");
             var package = Package(c);
             try
@@ -330,7 +336,8 @@ static void RunChecks()
             Start();
             var report = Start();
             var state = Boot().ReadInstallation();
-            Check(state.Cases.Single().Edges.Single().Payload.Key == good.Key &&
+            Check(state.Cases.Select(x => x.Key).SequenceEqual(full.Cases.Select(x => x.Key)) &&
+                  state.Repairs.Single().Edges.Single().Payload.Key == good.Key &&
                   !state.Jobs.Any(j => j.Payload.Key == good.Key && j.Kind == "trim") &&
                   ShaFile(Path.Combine(fb2, good.Key, "index.json")) == good.Index &&
                   report.Rollback.Version == c && state.History.Last().Unavailable != null, "repair archives prior history");
@@ -379,6 +386,60 @@ static void RunChecks()
                   report.Rollback.Mode == Mode.Unavailable && report.CanCancel, "Cancel independent of Finish");
             Boot().CancelLegacyRollback(report.OperationId, report.Generation);
             Check(Start().CanUpdate, "cancel without A");
+        }
+
+        // The sealed replay no longer depends on the imported payload. Damage
+        // to the after-image blocks Finish without disabling the independent undo.
+        foreach (var damageFinish in new[] { false, true })
+        {
+            Bridge();
+            CutFinish("exit:FlatReady");
+            var state = Boot().ReadInstallation();
+            var key = damageFinish ? state.Pending.Finish.Key : state.History.Single().Payload.Key;
+            File.Delete(Path.Combine(fb2, key, damageFinish ? "after" : "build", dll));
+            var report = Start();
+            Check(report.CanCancel && report.Rollback.Mode == (damageFinish ? Mode.Unavailable : Mode.LegacyFinish),
+                "phase-specific Finish evidence");
+            if (damageFinish)
+            {
+                Boot().CancelLegacyRollback(report.OperationId, report.Generation);
+                Check(Start().CanUpdate, "undo without Finish after-image");
+            }
+            else
+            {
+                Boot().Rollback(report.Rollback.Id);
+                Check(SelectedVersion() == legacyVersion, "sealed Finish without import");
+            }
+        }
+
+        foreach (var change in new[] { "foreign", "removed", "replaced", "file", "absence" })
+        {
+            Bridge();
+            CutFinish("exit:FlatReady");
+            var store = Boot();
+            var token = store.Offer().Id;
+            var marker = Path.Combine(legacyTx, "old", "recovered");
+            var selector = ShaFile(info);
+            if (change == "foreign") { File.WriteAllText(marker, "foreign"); }
+            store.Fault = point =>
+            {
+                if (point != "publish:before") { return; }
+                if (change == "removed") { File.Delete(marker); }
+                if (change == "replaced") { File.WriteAllText(marker, "foreign"); }
+                if (change == "file") { File.WriteAllText(RootFile(dll), "foreign"); }
+                if (change == "absence") { File.WriteAllText(RootFile("Documentation/Guide.md"), "foreign"); }
+            };
+            Expect<ModPayloadException>(() => store.Rollback(token), change);
+            for (var pass = 0; pass < 2; pass++)
+            {
+                var report = Start();
+                Check(report.Pending == ModPayloadStore.Phase.FlatReady && !report.CanUpdate &&
+                      ShaFile(info) == selector && (change != "foreign" ||
+                          ShaFile(RootFile(dll)) == Sha(binary) && Text("Settings/empty.xml") == "preset " + b) &&
+                      (change is not ("foreign" or "replaced") || File.ReadAllText(marker) == "foreign") &&
+                      (change != "removed" || !File.Exists(marker)) && (change != "file" || Text(dll) == "foreign") &&
+                      (change != "absence" || Text("Documentation/Guide.md") == "foreign"), "blocked " + change);
+            }
         }
 
         foreach (var cancel in new[] { false, true })
@@ -493,6 +554,88 @@ static void RunChecks()
             menu.Fault = _ => { };
             menu.Rollback(report.Rollback.Id);
             Check(Start().Event == "rolledback", "checkpoint failure does not stale rollback");
+        }
+
+        // Record the actual transition sequence, including repeated writes in
+        // preservation. Replay each ordinal from a fresh journal and process.
+        foreach (var step in new[] { "import", "isolate", "bridge boot", "finish" })
+        {
+            ModPayloadStore PrepareStep()
+            {
+                NewSandbox();
+                SetUpLegacy("player preset");
+                LegacyHelperInstall("old", b);
+                if (step == "import") { return Boot(); }
+                Start();
+                if (step == "isolate") { return Boot(); }
+                Boot().Rollback(Boot().Offer().Id);
+                if (step == "bridge boot") { return Boot(); }
+                Start();
+                return Boot();
+            }
+
+            void RunStep(ModPayloadStore store)
+            {
+                if (step is "import" or "bridge boot") { store.ConfirmStarted(); }
+                else { store.Rollback(store.Offer().Id); }
+            }
+
+            bool Transition(string p) => p.StartsWith("record:", StringComparison.Ordinal) ||
+                p.StartsWith("enter:", StringComparison.Ordinal) || p.StartsWith("exit:", StringComparison.Ordinal);
+
+            var trace = new List<string>();
+            var baseline = PrepareStep();
+            baseline.Fault = p => { if (Transition(p)) { trace.Add(p); } };
+            RunStep(baseline);
+            Check(trace.Contains("record:flushed") && trace.Any(p => p.StartsWith("enter:", StringComparison.Ordinal)),
+                "record and phase trace " + step);
+            for (var n = 0; n < trace.Count; n++)
+            {
+                var store = PrepareStep();
+                var seen = 0;
+                var label = step + " " + n + " " + trace[n];
+                store.Fault = p =>
+                {
+                    if (!Transition(p) || seen++ != n) { return; }
+                    Check(p == trace[n], "stable cut " + label);
+                    throw new ModPayloadStore.SimulatedCrashException();
+                };
+                Expect<ModPayloadStore.SimulatedCrashException>(() => RunStep(store), label);
+                var selector = ShaFile(info);
+                var published = SelectedVersion() == legacyVersion;
+                var isolated = Selected() != "";
+                var pinned = Boot().ReadInstallation().Pending?.Finish;
+                for (var pass = 0; pass < 2; pass++)
+                {
+                    var report = Start();
+                    var reopened = Boot();
+                    var state = reopened.ReadInstallation();
+                    var edge = state.History.Single();
+                    var source = reopened.OpenIndex(edge.Payload);
+                    var backup = source.Files.Single(f => f.Role == "build" && f.Path == dll);
+                    Check(!report.Busy && !report.InvalidRecord && ShaFile(info) == selector &&
+                          report.CanUpdate == (!isolated && !published) && report.CanCancel == isolated &&
+                          (published ? report.Pending == ModPayloadStore.Phase.LegacyPublished && report.Rollback == null :
+                              report.Rollback.Mode == (isolated ? Mode.LegacyFinish : Mode.LegacyBridge)) &&
+                          state.Pending?.Finish?.Key == pinned?.Key && edge.Legacy == "old" &&
+                          ShaFile(Path.Combine(fb2, source.Key, backup.Storage)) == Sha(LegacyFiles()[dll]) &&
+                          !state.Jobs.Any(j => j.Kind == "trim" && (j.Payload.Key == source.Key || j.Payload.Key == pinned?.Key)) &&
+                          ShaFile(RootFile(dll)) == (published ? Sha(LegacyFiles()[dll]) : Sha(binary)) &&
+                          Text("Settings/empty.xml") == (published ? "player preset" : "preset " + b) &&
+                          Text("Documentation/Guide.md") == (published ? null : "guide " + b) &&
+                          File.Exists(Path.Combine(legacyTx, "old", "recovered")) == published &&
+                          !File.Exists(RootFile("Settings/added.xml")), "reopen " + pass + " " + label);
+                    if (pinned != null)
+                    {
+                        var images = reopened.OpenIndex(pinned);
+                        Check(images.Files.Where(f => f.Storage != null).All(f =>
+                                  ShaFile(Path.Combine(fb2, pinned.Key, f.Storage)) == f.Hash) &&
+                              images.Files.Where(f => f.Role == (published ? "after" : "before")).All(f =>
+                                  f.Hash == (File.Exists(RootFile(f.Path)) ? ShaFile(RootFile(f.Path)) : null)),
+                            "sealed bytes and absences " + label);
+                    }
+                }
+            }
         }
 
         // Replay every atomic write, including the flushed but unpublished successor,
@@ -630,7 +773,12 @@ static void RunChecks()
             };
             var live = store.ReadInstallation();
             store.WriteInstallation(live);
-            Check(Boot().ReadInstallation().Generation == live.Generation, "rename succeeded before error");
+            for (var pass = 0; pass < 2; pass++)
+            {
+                var observed = Boot().ReadInstallation();
+                Check(observed.Generation == live.Generation && observed.Expected.SequenceEqual(live.Expected) &&
+                      observed.ImportClosed == live.ImportClosed, "exact successor after replacement error");
+            }
             Expect<ModPayloadException>(() => store.WriteInstallation(stale), "stale generation");
             store.Replace = (_, _) => throw new IOException();
             var prior = live.Generation;
@@ -1183,7 +1331,7 @@ static void RunChecks()
             var baseline = Boot();
             baseline.Fault = point => { if (point == "record:before") { writes++; } };
             Install(baseline, b);
-            foreach (var phase in new[] { "record:before", "record:after" })
+            foreach (var phase in new[] { "record:before", "record:flushed", "record:after" })
             {
                 for (var n = 1; n <= writes; n++)
                 {
@@ -1203,6 +1351,11 @@ static void RunChecks()
                     var state = Boot().ReadInstallation();
                     Check(!first.Busy && !second.Busy && state.Pending == null && state.Active.Version == selected &&
                           state.History.Count == (selected == b ? 1 : 0) && second.Event == null &&
+                          first.CanUpdate && second.CanUpdate && second.Rollback.Mode == (selected == b ? Mode.Payload : Mode.None) &&
+                          (selected != b || Boot().OpenIndex(state.History.Single().Payload).Files.Any(f =>
+                              f.Role == "build" && f.Path == dll && ShaFile(Path.Combine(fb2,
+                                  state.History.Single().Payload.Key, f.Storage)) == Sha(binary))) &&
+                          !File.Exists(RootFile("Settings/added.xml")) && ShaFile(info) == state.Active.Selector &&
                           Text("Settings/empty.xml") == "preset " + selected, "reopen after " + phase + n);
                 }
             }

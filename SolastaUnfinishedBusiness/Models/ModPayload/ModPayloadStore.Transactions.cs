@@ -112,7 +112,8 @@ internal sealed partial class ModPayloadStore
         }
     }
 
-    private void InstallImage(string source, string destination, string digest, string expected)
+    private void InstallImage(string source, string destination, string digest, string expected,
+        Action validate = null)
     {
         CheckSource(destination);
         Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
@@ -122,6 +123,8 @@ internal sealed partial class ModPayloadStore
         CopyFlushed(source, temp);
         CheckSource(temp);
         Require(Hash(temp) == digest);
+        CheckSource(destination);
+        validate?.Invoke();
         CheckSource(destination);
         Require(HashOrNull(destination) == expected);
         if (expected == null)
@@ -174,12 +177,12 @@ internal sealed partial class ModPayloadStore
         Require(to.All(i => HashOrNull(InRoot(i.Path)) == i.Hash));
     }
 
-    private void PublishSelector(FileIndex index, Binding before, Binding after)
+    private void PublishSelector(FileIndex index, Binding before, Binding after, Action validate = null)
     {
         var selector = Role(index, "target").Single();
         Require(selector.Hash == after.Selector && before.Selector != after.Selector);
         Fault("publish:before");
-        InstallImage(Verified(index, selector), manifest, after.Selector, before.Selector);
+        InstallImage(Verified(index, selector), manifest, after.Selector, before.Selector, validate);
         Fault("publish:after");
     }
 
