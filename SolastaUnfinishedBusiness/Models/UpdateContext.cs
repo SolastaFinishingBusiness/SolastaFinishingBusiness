@@ -79,6 +79,11 @@ internal static class UpdateContext
     // the automatic update offer arrived before the store authorized updates; it is queued once a snapshot allows it
     private static bool _updatePromptDeferred;
 
+    // True while a question whose buttons act on the store is open (Finish/Stop, conflict Undo/Keep, the repair
+    // warning, and their confirmations). Checks, Update and Rollback are refused meanwhile: a check would make Rollback
+    // refuse the answer (CanRollback excludes InProgress), and any message they show would replace the open question.
+    private static bool _actionPromptOpen;
+
     internal static UpdateState State { get; private set; }
     private static string StateDetail { get; set; }
     internal static int Progress { get; private set; }
@@ -87,12 +92,12 @@ internal static class UpdateContext
     // Update is offered only with a safe-menu snapshot whose CanUpdate allows it: none before the start is confirmed,
     // none while an operation is pending, and none while the running files differ from what the record names
     internal static bool IsUpdateAvailable =>
-        State == UpdateState.Available && !_switching && Snapshot is { CanUpdate: true };
-    internal static bool CanCheck => !InProgress && !_switching && State != UpdateState.Installed;
+        State == UpdateState.Available && !_switching && !_actionPromptOpen && Snapshot is { CanUpdate: true };
+    internal static bool CanCheck => !InProgress && !_switching && !_actionPromptOpen && State != UpdateState.Installed;
 
     internal static bool CanRollback =>
         Previous is { Mode: not ModPayloadStore.OfferMode.None } && Payloads != null && !InProgress && !_switching &&
-        State != UpdateState.Installed;
+        !_actionPromptOpen && State != UpdateState.Installed;
 
     internal enum UpdateState
     {
@@ -203,6 +208,12 @@ internal static class UpdateContext
     // the automatic check at launch offers an update at the main menu; a check asked for reports its result at once
     internal static void CheckForUpdates(bool manual)
     {
+        // nothing is shown over an open store question (see _actionPromptOpen)
+        if (_actionPromptOpen)
+        {
+            return;
+        }
+
         if (!CanCheck)
         {
             if (manual)
@@ -391,6 +402,11 @@ internal static class UpdateContext
     // consent is the store's warning that the running build can't be backed up, answered with Update
     private static void UpdateMod([CanBeNull] ModPayloadStore.RepairRequired consent)
     {
+        if (_actionPromptOpen)
+        {
+            return;
+        }
+
         if (State != UpdateState.Available || _switching)
         {
             ShowMessage(StatusText, "Message/&MessageOkTitle");
@@ -438,9 +454,9 @@ internal static class UpdateContext
                     Progress = 0;
                     // Update answers with the warning's own consent; Cancel (or Escape) takes a new snapshot, as the
                     // install already spent the one that allowed it
-                    ShowMessage(Gui.Format("Message/&UpdateRepairAsk", repair.From, repair.To),
+                    ShowActionMessage(Gui.Format("Message/&UpdateRepairAsk", repair.From, repair.To),
                         "Message/&MessageUpdateTitle", () => UpdateMod(repair), "Message/&MessageCancelTitle",
-                        () => RefreshSnapshot(), severity: MessageModal.Severity.Serious3);
+                        () => RefreshSnapshot(), MessageModal.Severity.Serious3);
                 });
             }
             catch (Exception e)
@@ -989,11 +1005,16 @@ internal static class UpdateContext
         // Keep can't be undone, so it always asks again. Back/Escape on a message runs its second button, and Keep is
         // the second button when Undo is offered; the confirmation keeps a stray Escape from dropping the history.
         // The confirmation opens on the next frame: the game is still closing this message when the handler runs.
-        void Keep() => MainThread.Enqueue(() => ShowMessage(Gui.Localize("Message/&UpdateConflictKeepAsk"),
-            "Message/&UpdateConflictKeepTitle",
-            () => RunRecovery(report, "Installed files kept; update history disconnected",
-                store => store.Detach(report.Generation)),
-            "Message/&MessageCancelTitle", severity: MessageModal.Severity.Serious3));
+        // the question stays counted as open until its confirmation is answered
+        void Keep()
+        {
+            _actionPromptOpen = true;
+            MainThread.Enqueue(() => ShowActionMessage(Gui.Localize("Message/&UpdateConflictKeepAsk"),
+                "Message/&UpdateConflictKeepTitle",
+                () => RunRecovery(report, "Installed files kept; update history disconnected",
+                    store => store.Detach(report.Generation)),
+                "Message/&MessageCancelTitle", null, MessageModal.Severity.Serious3));
+        }
 
         var text = Gui.Format("Message/&UpdateConflictAsk", folder);
 
@@ -1009,14 +1030,14 @@ internal static class UpdateContext
 
         if (report.CanCancelConflict)
         {
-            ShowMessage(text, "Message/&UpdateConflictUndoTitle", Undo,
+            ShowActionMessage(text, "Message/&UpdateConflictUndoTitle", Undo,
                 report.CanDetach ? "Message/&UpdateConflictKeepTitle" : "Message/&MessageLaterTitle",
-                report.CanDetach ? Keep : null, severity: MessageModal.Severity.Serious3);
+                report.CanDetach ? Keep : null, MessageModal.Severity.Serious3);
         }
         else
         {
-            ShowMessage(text, "Message/&UpdateConflictKeepTitle", Keep, "Message/&MessageLaterTitle",
-                severity: MessageModal.Severity.Serious3);
+            ShowActionMessage(text, "Message/&UpdateConflictKeepTitle", Keep, "Message/&MessageLaterTitle", null,
+                MessageModal.Severity.Serious3);
         }
     }
 
@@ -1168,15 +1189,21 @@ internal static class UpdateContext
 
         // Stop is the second button, which Back/Escape also runs, so it asks again before anything changes. The
         // confirmation opens on the next frame: the game is still closing this message when the handler runs.
-        void Stop() => MainThread.Enqueue(() => ShowMessage(
-            Gui.Format("Message/&UpdateRollbackStopAsk", report.TargetVersion, report.SourceVersion),
-            "Message/&UpdateRollbackStopTitle", () => CancelLegacyRollback(report), "Message/&MessageCancelTitle"));
+        // the question stays counted as open until its confirmation is answered
+        void Stop()
+        {
+            _actionPromptOpen = true;
+            MainThread.Enqueue(() => ShowActionMessage(
+                Gui.Format("Message/&UpdateRollbackStopAsk", report.TargetVersion, report.SourceVersion),
+                "Message/&UpdateRollbackStopTitle", () => CancelLegacyRollback(report), "Message/&MessageCancelTitle",
+                null, MessageModal.Severity.Attention2));
+        }
 
-        ShowMessage(text,
+        ShowActionMessage(text,
             finish != null ? "Message/&UpdateRollbackFinishTitle" : "Message/&MessageOkTitle",
             finish != null ? () => Rollback(finish) : null,
             report.CanCancel ? "Message/&UpdateRollbackStopTitle" : "",
-            report.CanCancel ? Stop : null);
+            report.CanCancel ? Stop : null, MessageModal.Severity.Attention2);
     }
 
     // Stop: ends the two-step rollback with this build kept, using the snapshot's operation and generation so the
@@ -1279,7 +1306,7 @@ internal static class UpdateContext
     private static void DisplayUpdateMessage(bool manual)
     {
         // a prompt queued at launch is stale once an update or rollback has started or finished
-        if (State != UpdateState.Available || _switching)
+        if (State != UpdateState.Available || _switching || _actionPromptOpen)
         {
             return;
         }
@@ -1521,6 +1548,29 @@ internal static class UpdateContext
 
         PendingPrompts.RemoveAt(0);
         prompt();
+    }
+
+    // A message for a store question: while it is open, _actionPromptOpen refuses checks, Update and Rollback. Every
+    // way of closing a message runs one of its two handlers (Escape runs the second), and both clear the flag before
+    // their own action runs, so the action itself (e.g. Rollback) isn't refused by it.
+    private static void ShowActionMessage(
+        string content,
+        string validateCaption,
+        [CanBeNull] Action onValidated,
+        string cancelCaption,
+        [CanBeNull] Action onCancelled,
+        MessageModal.Severity severity)
+    {
+        _actionPromptOpen = true;
+        ShowMessage(content, validateCaption, () =>
+            {
+                _actionPromptOpen = false;
+                onValidated?.Invoke();
+            }, cancelCaption, () =>
+            {
+                _actionPromptOpen = false;
+                onCancelled?.Invoke();
+            }, severity: severity);
     }
 
     private static void ShowMessage(
