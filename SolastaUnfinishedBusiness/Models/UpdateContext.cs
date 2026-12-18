@@ -62,6 +62,13 @@ internal static class UpdateContext
     private static string LatestVersion { get; set; }
     [CanBeNull] private static ModPayloadStore.RollbackOffer Previous { get; set; }
 
+    // The store's last safe-menu snapshot: its generation and operation tokens authorize the actions it offers. It is
+    // dropped whenever a switch starts or finishes, so a stale snapshot never reaches the store.
+    [CanBeNull] private static ModPayloadStore.StartupReport Snapshot { get; set; }
+
+    // while the store's gate is held elsewhere, the next confirmation attempt waits until this time (UTC)
+    private static DateTime _confirmNotBefore;
+
     // set once the main menu has been reached with the mod enabled and the running build was confirmed
     private static bool _startConfirmed;
 
@@ -325,7 +332,7 @@ internal static class UpdateContext
 
     // Called on the worker thread. Each download has a private name so another game
     // instance cannot truncate a package while it is being verified.
-    private static void DownloadAndInstall(string version)
+    private static void DownloadAndInstall(string version, [CanBeNull] ModPayloadStore.RepairRequired consent)
     {
         var (url, size, sha256) = FetchPackageInfo(version);
         Directory.CreateDirectory(UpdatesFolder);
@@ -346,7 +353,9 @@ internal static class UpdateContext
             {
                 // verifies the package again from one open handle, unpacks it beside the running build and replaces
                 // Info.json last; it throws, leaving Info.json as it was, on any failure before that
-                store.Install(package, version, size, sha256);
+                // the snapshot's generation binds the install to the state the player saw; a repair consent carries the
+                // generation and source of the warning it answers, so the store can refuse if either has changed
+                store.Install(package, version, size, sha256, consent?.Generation ?? Snapshot?.Generation, consent);
             }
         }
         finally
@@ -365,7 +374,10 @@ internal static class UpdateContext
 
     // Downloads the release, lets ModPayloadStore verify and unpack it beside the running build and switch Info.json to
     // it. The running files stay as they are, so the new build is only loaded at the next start of the game.
-    internal static void UpdateMod()
+    internal static void UpdateMod() => UpdateMod(null);
+
+    // consent is the store's warning that the running build can't be backed up, answered with Update
+    private static void UpdateMod([CanBeNull] ModPayloadStore.RepairRequired consent)
     {
         if (State != UpdateState.Available || _switching)
         {
@@ -384,9 +396,23 @@ internal static class UpdateContext
         {
             try
             {
-                DownloadAndInstall(version);
+                DownloadAndInstall(version, consent);
 
                 MainThread.Enqueue(() => OnSwitched(version, ModPayloadStore.OfferMode.None));
+            }
+            // the running build is damaged, so no backup of it can be made: nothing was changed, and the update
+            // goes ahead only if the player accepts losing rollback to it and to every earlier version
+            catch (ModPayloadStore.RepairRequired repair) when (consent == null)
+            {
+                MainThread.Enqueue(() =>
+                {
+                    _switching = false;
+                    State = UpdateState.Available;
+                    Progress = 0;
+                    ShowMessage(Gui.Format("Message/&UpdateRepairAsk", repair.From, repair.To),
+                        "Message/&MessageUpdateTitle", () => UpdateMod(repair), "Message/&MessageCancelTitle",
+                        severity: MessageModal.Severity.Serious3);
+                });
             }
             catch (Exception e)
             {
@@ -437,6 +463,7 @@ internal static class UpdateContext
         State = UpdateState.Installed;
         StateDetail = version;
         Previous = null;
+        Snapshot = null;
         Main.Info(mode switch
         {
             ModPayloadStore.OfferMode.None => $"Installed {version}; it is loaded at the next start of the game",
@@ -658,7 +685,8 @@ internal static class UpdateContext
                     report = Payloads.Prepare();
                 }
 
-                MainThread.Enqueue(() => OnStartupReport(report));
+                // at load the store only observes; the player is told at the main menu, from ConfirmStarted's report
+                MainThread.Enqueue(() => LogStartupReport(report));
             }
             catch (Exception e)
             {
@@ -671,7 +699,8 @@ internal static class UpdateContext
     // change that installed it confirmed, its predecessors' backups trimmed and unused files removed, once per session.
     private static void ConfirmPayloads()
     {
-        if (_startConfirmed || Payloads == null || !Main.Enabled || !MainMenuVisible)
+        if (_startConfirmed || Payloads == null || !Main.Enabled || !MainMenuVisible ||
+            DateTime.UtcNow < _confirmNotBefore)
         {
             return;
         }
@@ -681,14 +710,13 @@ internal static class UpdateContext
         ThreadPool.QueueUserWorkItem(_ =>
         {
             ModPayloadStore.StartupReport report = null;
-            ModPayloadStore.RollbackOffer offer = null;
 
             try
             {
                 lock (StoreGate)
                 {
+                    // one report carries the confirmation, the rollback offer and the tokens for every action
                     report = Payloads.ConfirmStarted();
-                    offer = Payloads.Offer();
                 }
             }
             catch (Exception e)
@@ -699,16 +727,31 @@ internal static class UpdateContext
 
             MainThread.Enqueue(() =>
             {
-                if (report != null)
+                if (report == null)
                 {
-                    OnStartupReport(report);
+                    return;
                 }
 
-                // a switch made meanwhile replaced the manifest this offer was checked against
-                if (offer != null && State != UpdateState.Installed && !_switching)
+                // a busy store settles nothing and authorizes nothing: confirmation is tried again a little later
+                if (report.Busy)
                 {
-                    Previous = offer;
+                    Main.Info("The update store is busy; the start is confirmed later");
+                    Previous = null;
+                    Snapshot = null;
+                    _startConfirmed = false;
+                    _confirmNotBefore = DateTime.UtcNow.AddSeconds(10);
+
+                    return;
                 }
+
+                // a switch made meanwhile replaced the record this snapshot was taken from
+                if (State != UpdateState.Installed && !_switching)
+                {
+                    Snapshot = report;
+                    Previous = report.Rollback;
+                }
+
+                OnStartupReport(report);
             });
         });
     }
@@ -723,8 +766,15 @@ internal static class UpdateContext
         }
     }
 
-    // what the player is told once about this start: the update or rollback it completes, the first step of a
-    // two-step rollback, or a change that couldn't be settled
+    // what the load-time observation found, for the mod log only
+    private static void LogStartupReport(ModPayloadStore.StartupReport report)
+    {
+        Main.Info($"Update store at load: pending {report.Pending?.ToString() ?? "none"}, " +
+                  $"resources {report.Resources}, invalid record {report.InvalidRecord}");
+    }
+
+    // what the player is told once about this start, at the main menu: the update or rollback it completes, a
+    // two-step rollback waiting for Finish or Stop, or a state only a manual reinstall or a later start can settle
     private static void OnStartupReport(ModPayloadStore.StartupReport report)
     {
         switch (report.Event)
@@ -740,12 +790,39 @@ internal static class UpdateContext
                     "Message/&MessageOkTitle", severity: MessageModal.Severity.Informative1));
                 break;
             case "bridged":
+                // the Finish or Stop question below follows, with the first step's result in front of it
                 Main.Info($"First step of the rollback to {report.Version} done");
-                PendingPrompts.Add(() => ShowLegacyFinishPrompt(report.Version));
                 break;
         }
 
-        if (report.ResourcesIncomplete)
+        // without a valid record the updater can't change anything or roll back: only a manual install helps
+        if (report.InvalidRecord)
+        {
+            Main.Error("The update record is missing or invalid; updates are off until the mod is installed manually");
+            PendingPrompts.Add(() => ShowMessage(Gui.Localize("Message/&UpdateRecordInvalid"),
+                "Message/&MessageOkTitle", severity: MessageModal.Severity.Serious3));
+
+            return;
+        }
+
+        if (report.LegacyDevelopmentData)
+        {
+            Main.Info("Update records written by development builds were found and ignored");
+            PendingPrompts.Add(() => ShowMessage(Gui.Localize("Message/&UpdateDevDataIgnored"),
+                "Message/&MessageOkTitle"));
+        }
+
+        if (report.RequiresManualRepair)
+        {
+            // the build just selected failed its file check: it stays selected and pinned, with no in-game way out
+            Main.Error($"The selected build {LoadedBuildVersion} failed its file check ({report.ProblemFile}); " +
+                       "it has to be reinstalled manually");
+            PendingPrompts.Add(() => ShowMessage(
+                Gui.Format("Message/&UpdateSelectedBuildDamaged", LoadedBuildVersion ?? InstalledVersion,
+                    report.ProblemFile ?? "?"),
+                "Message/&MessageOkTitle", severity: MessageModal.Severity.Serious3));
+        }
+        else if (report.ResourcesIncomplete)
         {
             Main.Error($"Files of the running build {LoadedBuildVersion} are missing, changed or loaded from elsewhere; " +
                        "nothing was cleaned up");
@@ -754,13 +831,112 @@ internal static class UpdateContext
                 "Message/&MessageOkTitle", severity: MessageModal.Severity.Serious3));
         }
 
-        if (report.RecoveryPending)
+        switch (report.Pending)
         {
-            Main.Error($"An update or rollback couldn't be settled; its backup is in {report.RecoveryFolder}");
-            PendingPrompts.Add(() => ShowMessage(
-                Gui.Format("Message/&UpdateRecoveryNeeded", report.RecoveryFolder ?? string.Empty),
-                "Message/&MessageOkTitle", severity: MessageModal.Severity.Serious3));
+            // undoing an interrupted change is retried at each main menu until locks or edits are resolved
+            case ModPayloadStore.Phase.Undoing:
+                Main.Error($"An interrupted update or rollback is still being undone; its backup is in " +
+                           $"{report.RecoveryFolder}");
+                PendingPrompts.Add(() => ShowMessage(
+                    Gui.Format("Message/&UpdateRecoveryRetry", report.RecoveryFolder ?? string.Empty),
+                    "Message/&MessageOkTitle", severity: MessageModal.Severity.Serious3));
+                break;
+            case ModPayloadStore.Phase.Conflict:
+                Main.Error($"An update or rollback is in conflict with the files on disk; its backup is in " +
+                           $"{report.RecoveryFolder}");
+                PendingPrompts.Add(() => ShowConflictPrompt(report));
+                break;
         }
+
+        // a two-step rollback waiting for its second step asks at every start until Finish or Stop is chosen
+        if (report.AwaitingChoice)
+        {
+            var firstStep = report.Event == "bridged";
+
+            PendingPrompts.Add(() => ShowLegacyFinishPrompt(report, firstStep));
+        }
+    }
+
+    // An interrupted change whose files match neither side. Undo puts back the files from before it, when the store
+    // has verified that it can; Keep these files accepts the mod as it is now (e.g. a manual install) and drops the
+    // update history. Later leaves it for a later start.
+    private static void ShowConflictPrompt(ModPayloadStore.StartupReport report)
+    {
+        if (Snapshot != report)
+        {
+            return;
+        }
+
+        var folder = report.RecoveryFolder ?? string.Empty;
+
+        if (!report.CanCancelConflict && !report.CanDetach)
+        {
+            ShowMessage(Gui.Format("Message/&UpdateRecoveryNeeded", folder), "Message/&MessageOkTitle",
+                severity: MessageModal.Severity.Serious3);
+
+            return;
+        }
+
+        void Undo() => RunRecovery(report, "Interrupted change undone",
+            store => store.CancelConflict(report.OperationId, report.Generation));
+
+        void Keep() => RunRecovery(report, "Installed files kept; update history disconnected",
+            store => store.Detach(report.Generation));
+
+        var text = Gui.Format("Message/&UpdateConflictAsk", folder);
+
+        if (report.CanCancelConflict)
+        {
+            ShowMessage(text, "Message/&UpdateConflictUndoTitle", Undo,
+                report.CanDetach ? "Message/&UpdateConflictKeepTitle" : "Message/&MessageLaterTitle",
+                report.CanDetach ? Keep : null, severity: MessageModal.Severity.Serious3);
+        }
+        else
+        {
+            ShowMessage(text, "Message/&UpdateConflictKeepTitle", Keep, "Message/&MessageLaterTitle",
+                severity: MessageModal.Severity.Serious3);
+        }
+    }
+
+    // Runs a recovery action on the worker with the snapshot's tokens; the store refuses it if the state changed.
+    private static void RunRecovery(ModPayloadStore.StartupReport report, string done, Action<ModPayloadStore> action)
+    {
+        if (Snapshot != report || Payloads == null || _switching)
+        {
+            return;
+        }
+
+        _switching = true;
+
+        ThreadPool.QueueUserWorkItem(_ =>
+        {
+            try
+            {
+                lock (StoreGate)
+                {
+                    action(Payloads);
+                }
+
+                MainThread.Enqueue(() =>
+                {
+                    _switching = false;
+                    Previous = null;
+                    Snapshot = null;
+                    Main.Info(done);
+                    ShowMessage(Gui.Localize("Message/&UpdateConflictDone"), "Message/&MessageOkTitle");
+                });
+            }
+            catch (Exception e)
+            {
+                MainThread.Enqueue(() =>
+                {
+                    _switching = false;
+                    Main.Error($"The recovery action failed: {Describe(e)}");
+                    ShowMessage(Gui.Format("Message/&UpdateRecoveryNeeded", report.RecoveryFolder ?? string.Empty),
+                        "Message/&MessageOkTitle", severity: MessageModal.Severity.Serious3);
+                });
+            }
+        });
     }
 
     // A store failure carries a term and its arguments; anything else is a system message.
@@ -786,18 +962,20 @@ internal static class UpdateContext
         switch (target.Mode)
         {
             case ModPayloadStore.OfferMode.Payload:
-                ShowMessage(Gui.Format("Message/&UpdateRollbackAsk", target.Version, current), "Message/&MessageOkTitle",
+                ShowMessage(Gui.Format("Message/&UpdateRollbackAsk", target.Version, current) + PortraitsNote,
+                    "Message/&MessageOkTitle",
                     () => Rollback(target), "Message/&MessageCancelTitle");
                 break;
             case ModPayloadStore.OfferMode.LegacyBridge:
-                ShowMessage(Gui.Format("Message/&UpdateRollbackAskLegacy", target.Version, current),
+                ShowMessage(Gui.Format("Message/&UpdateRollbackAskLegacy", target.Version, current) + PortraitsNote,
                     "Message/&MessageOkTitle", () => Rollback(target), "Message/&MessageCancelTitle");
                 break;
             case ModPayloadStore.OfferMode.LegacyFinish:
-                // Cancel here ends the two-step rollback: this build stays, and the backup stays for later
-                ShowMessage(Gui.Format("Message/&UpdateRollbackAskLegacyFinish", target.Version, current),
-                    "Message/&UpdateRollbackFinishTitle", () => Rollback(target), "Message/&UpdateRollbackStopTitle",
-                    CancelLegacyRollback);
+                if (Snapshot != null)
+                {
+                    ShowLegacyFinishPrompt(Snapshot, false);
+                }
+
                 break;
             case ModPayloadStore.OfferMode.Unavailable:
                 ShowMessage(Gui.Format("Message/&UpdateRollbackUnavailable", target.Version,
@@ -807,23 +985,41 @@ internal static class UpdateContext
         }
     }
 
-    // At the main menu after the first step of a two-step rollback: Finish restores the old release now, Later keeps
-    // this build for the session (the mod menu's Rollback button finishes it, or ends it, later).
-    private static void ShowLegacyFinishPrompt(string version)
+    // appended to every rollback question: shared portraits are only ever added, never replaced or removed
+    private static string PortraitsNote => "\n\n" + Gui.Localize("Message/&UpdateRollbackPortraitsNote");
+
+    // A two-step rollback waiting for its second step offers Finish and Stop only. Finish is offered only while the
+    // store's offer is the second step; Stop only while the store says the operation can still be cancelled. Closing
+    // the question by either other means keeps the operation pending, and it is asked again at the next start.
+    private static void ShowLegacyFinishPrompt(ModPayloadStore.StartupReport report, bool firstStep)
     {
-        ShowMessage(Gui.Format("Message/&UpdateRollbackBridged", version), "Message/&UpdateRollbackFinishTitle",
-            () =>
-            {
-                if (Previous is { Mode: ModPayloadStore.OfferMode.LegacyFinish } target)
-                {
-                    Rollback(target);
-                }
-            }, "Message/&MessageLaterTitle");
+        if (Snapshot != report)
+        {
+            return;
+        }
+
+        var text = Gui.Format("Message/&UpdateRollbackAskLegacyFinish", report.TargetVersion, report.SourceVersion) +
+                   PortraitsNote;
+
+        if (firstStep)
+        {
+            text = Gui.Localize("Message/&UpdateRollbackStep1Done") + "\n\n" + text;
+        }
+
+        var finish = report.Rollback is { Mode: ModPayloadStore.OfferMode.LegacyFinish } ? report.Rollback : null;
+
+        ShowMessage(text,
+            finish != null ? "Message/&UpdateRollbackFinishTitle" : "Message/&MessageOkTitle",
+            finish != null ? () => Rollback(finish) : null,
+            report.CanCancel ? "Message/&UpdateRollbackStopTitle" : "",
+            report.CanCancel ? () => CancelLegacyRollback(report) : null);
     }
 
-    private static void CancelLegacyRollback()
+    // Stop: ends the two-step rollback with this build kept, using the snapshot's operation and generation so the
+    // store refuses if the operation changed since the question was asked.
+    private static void CancelLegacyRollback(ModPayloadStore.StartupReport report)
     {
-        if (Payloads == null || _switching)
+        if (Payloads == null || _switching || Snapshot != report)
         {
             return;
         }
@@ -834,10 +1030,15 @@ internal static class UpdateContext
             {
                 lock (StoreGate)
                 {
-                    Payloads.CancelLegacyRollback();
+                    Payloads.CancelLegacyRollback(report.OperationId, report.Generation);
                 }
 
-                MainThread.Enqueue(() => Main.Info("Two-step rollback cancelled; this build stays"));
+                MainThread.Enqueue(() =>
+                {
+                    Previous = null;
+                    Snapshot = null;
+                    Main.Info("Two-step rollback cancelled; this build stays");
+                });
             }
             catch (Exception e)
             {

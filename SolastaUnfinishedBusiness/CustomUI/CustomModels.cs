@@ -446,15 +446,20 @@ public static class CustomModels
         }
     }
 
-    // The first 16 hex digits of the SHA-256 of the model's .obj file followed by its .mtl file (each absent one adds
-    // nothing), so a cache is used only for exactly the files it was made from.
+    // The first 16 hex digits of the SHA-256 of the model's .obj file and then its .mtl file, each preceded by its
+    // length as 8 bytes (-1 when the file is absent). The length prefix marks where one file ends, so moving bytes
+    // between the two files, or a missing file versus an empty one, gives a different key; a cache is used only for
+    // exactly the files it was made from.
     private static string ModelContentKey(string pathModel, string filename)
     {
         using var sha = System.Security.Cryptography.SHA256.Create();
         foreach (var extension in new[] { ".obj", ".mtl" })
         {
             var path = Path.Combine(pathModel, filename + extension);
-            var bytes = File.Exists(path) ? File.ReadAllBytes(path) : Array.Empty<byte>();
+            var exists = File.Exists(path);
+            var bytes = exists ? File.ReadAllBytes(path) : Array.Empty<byte>();
+            var length = BitConverter.GetBytes(exists ? (long)bytes.Length : -1L);
+            sha.TransformBlock(length, 0, length.Length, null, 0);
             sha.TransformBlock(bytes, 0, bytes.Length, null, 0);
         }
 
