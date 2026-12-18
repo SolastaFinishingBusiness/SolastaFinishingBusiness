@@ -436,9 +436,11 @@ internal static class UpdateContext
                     _switching = false;
                     State = UpdateState.Available;
                     Progress = 0;
+                    // Update answers with the warning's own consent; Cancel (or Escape) takes a new snapshot, as the
+                    // install already spent the one that allowed it
                     ShowMessage(Gui.Format("Message/&UpdateRepairAsk", repair.From, repair.To),
                         "Message/&MessageUpdateTitle", () => UpdateMod(repair), "Message/&MessageCancelTitle",
-                        severity: MessageModal.Severity.Serious3);
+                        () => RefreshSnapshot(), severity: MessageModal.Severity.Serious3);
                 });
             }
             catch (Exception e)
@@ -822,6 +824,40 @@ internal static class UpdateContext
         }
     }
 
+    // Queues a question whose buttons act on the store. Only an accepted snapshot queues it, and it counts as asked
+    // only once it is actually shown, so a report dropped for arriving away from the main menu doesn't stop the fresh
+    // report of the same operation and generation from asking. A question whose action needs CanRollback
+    // (needsRollback) waits while a version check or download runs, as Rollback refuses then.
+    private static void AddActionPrompt(string key, ModPayloadStore.StartupReport report, bool needsRollback,
+        Action prompt)
+    {
+        if (Snapshot != report || ShownNotices.Contains(key))
+        {
+            return;
+        }
+
+        PendingPrompts.Add(Show);
+
+        void Show()
+        {
+            if (Snapshot != report || ShownNotices.Contains(key))
+            {
+                return;
+            }
+
+            if (needsRollback && InProgress)
+            {
+                // asked again on a later frame, after any other waiting prompt
+                PendingPrompts.Add(Show);
+
+                return;
+            }
+
+            ShownNotices.Add(key);
+            prompt();
+        }
+    }
+
     private static bool MainMenuVisible
     {
         get
@@ -911,7 +947,8 @@ internal static class UpdateContext
                 Main.Error($"An update or rollback is in conflict with the files on disk; its backup is in " +
                            $"{report.RecoveryFolder}");
                 // asked again only when a refreshed snapshot shows a changed record (a new generation)
-                AddNotice($"conflict:{report.OperationId}:{report.Generation}", () => ShowConflictPrompt(report));
+                AddActionPrompt($"conflict:{report.OperationId}:{report.Generation}", report, false,
+                    () => ShowConflictPrompt(report));
                 break;
         }
 
@@ -920,12 +957,12 @@ internal static class UpdateContext
         {
             var firstStep = report.Event == "bridged";
 
-            AddNotice($"finish:{report.OperationId}:{report.Generation}",
+            AddActionPrompt($"finish:{report.OperationId}:{report.Generation}", report, true,
                 () => ShowLegacyFinishPrompt(report, firstStep));
         }
     }
 
-    // An interrupted change whose files match neither side. Undo is offered only when the store has verified that the
+    // An interrupted change that hasn't been settled. Undo is offered only when the store has verified that the
     // files from before the change are already back, and then only clears the operation; Keep these files accepts the
     // mod as it is now (e.g. a manual install) and drops the update history. Later leaves it for a later start. The
     // text describes only the buttons offered.
