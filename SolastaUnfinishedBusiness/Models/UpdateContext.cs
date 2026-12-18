@@ -88,6 +88,10 @@ internal static class UpdateContext
     // ClearClosedActionPrompt), or null
     [CanBeNull] private static Action _actionPromptDismissed;
 
+    // the ShownNotices key of the startup question (conflict, Finish/Stop) whose chain of messages is open, or null.
+    // If the chain disappears without an answer, the key is forgotten and a new snapshot asks it again.
+    [CanBeNull] private static string _actionRecoveryKey;
+
     internal static UpdateState State { get; private set; }
     private static string StateDetail { get; set; }
     internal static int Progress { get; private set; }
@@ -874,6 +878,7 @@ internal static class UpdateContext
             }
 
             ShownNotices.Add(key);
+            _actionRecoveryKey = key;
             prompt();
         }
     }
@@ -1591,22 +1596,39 @@ internal static class UpdateContext
     // drained before this runs, so the confirmation is already showing here.
     private static void ClearClosedActionPrompt()
     {
-        if (!_actionPromptOpen)
+        if (!_actionPromptOpen && _actionRecoveryKey == null)
         {
             return;
         }
 
         var messageModal = Gui.GuiService?.GetScreen<MessageModal>();
 
-        if (!messageModal || !messageModal.Visible)
+        if (messageModal && messageModal.Visible)
         {
-            // the question was replaced without an answer: it is treated as not answered, plus its own cleanup
+            return;
+        }
+
+        // Still set: the question was replaced without an answer. It is treated as not answered, plus its own
+        // cleanup; a startup question is forgotten as asked and asked again from a new snapshot, as its choices
+        // (conflict Undo/Keep, Stop when Finish is unavailable) can't be reached any other way. A question answered
+        // by a button or Escape has already cleared the flag, so only the key is dropped then.
+        if (_actionPromptOpen)
+        {
             var dismissed = _actionPromptDismissed;
+            var key = _actionRecoveryKey;
 
             _actionPromptOpen = false;
             _actionPromptDismissed = null;
             dismissed?.Invoke();
+
+            if (key != null)
+            {
+                ShownNotices.Remove(key);
+                RefreshSnapshot();
+            }
         }
+
+        _actionRecoveryKey = null;
     }
 
     // Every updater message except store questions: while a store question is open it waits for it to close.
