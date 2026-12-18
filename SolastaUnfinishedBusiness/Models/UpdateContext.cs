@@ -72,12 +72,22 @@ internal static class UpdateContext
     // set once the main menu has been reached with the mod enabled and the running build was confirmed
     private static bool _startConfirmed;
 
+    // keys of the one-time startup notices already queued this session, so that a refreshed snapshot (after an
+    // action's outcome, or while an interrupted change is retried) doesn't repeat them
+    private static readonly HashSet<string> ShownNotices = [];
+
+    // the automatic update offer arrived before the store authorized updates; it is queued once a snapshot allows it
+    private static bool _updatePromptDeferred;
+
     internal static UpdateState State { get; private set; }
     private static string StateDetail { get; set; }
     internal static int Progress { get; private set; }
 
     internal static bool InProgress => State is UpdateState.Checking or UpdateState.Downloading or UpdateState.Verifying;
-    internal static bool IsUpdateAvailable => State == UpdateState.Available && !_switching;
+    // Update is offered only with a safe-menu snapshot whose CanUpdate allows it: none before the start is confirmed,
+    // none while an operation is pending, and none while the running files differ from what the record names
+    internal static bool IsUpdateAvailable =>
+        State == UpdateState.Available && !_switching && Snapshot is { CanUpdate: true };
     internal static bool CanCheck => !InProgress && !_switching && State != UpdateState.Installed;
 
     internal static bool CanRollback =>
@@ -266,11 +276,11 @@ internal static class UpdateContext
 
             if (manual)
             {
-                DisplayUpdateMessage();
+                DisplayUpdateMessage(true);
             }
             else
             {
-                PendingPrompts.Add(DisplayUpdateMessage);
+                PendingPrompts.Add(() => DisplayUpdateMessage(false));
             }
 
             return;
@@ -332,7 +342,9 @@ internal static class UpdateContext
 
     // Called on the worker thread. Each download has a private name so another game
     // instance cannot truncate a package while it is being verified.
-    private static void DownloadAndInstall(string version, [CanBeNull] ModPayloadStore.RepairRequired consent)
+    // generation is the snapshot's (or the repair warning's), read on the main thread when the player chose Update
+    private static void DownloadAndInstall(string version, long? generation,
+        [CanBeNull] ModPayloadStore.RepairRequired consent)
     {
         var (url, size, sha256) = FetchPackageInfo(version);
         Directory.CreateDirectory(UpdatesFolder);
@@ -355,7 +367,7 @@ internal static class UpdateContext
                 // Info.json last; it throws, leaving Info.json as it was, on any failure before that
                 // the snapshot's generation binds the install to the state the player saw; a repair consent carries the
                 // generation and source of the warning it answers, so the store can refuse if either has changed
-                store.Install(package, version, size, sha256, consent?.Generation ?? Snapshot?.Generation, consent);
+                store.Install(package, version, size, sha256, generation, consent);
             }
         }
         finally
@@ -386,17 +398,32 @@ internal static class UpdateContext
             return;
         }
 
+        // Without a repair consent, the install is bound to the snapshot the player saw: it must allow updates. The
+        // generation is read here, on the main thread, so a snapshot replaced while the download runs can't change it.
+        var snapshot = Snapshot;
+
+        if (consent == null && snapshot is not { CanUpdate: true })
+        {
+            ShowMessage(Gui.Localize("Message/&UpdateNotReady"), "Message/&MessageOkTitle");
+
+            return;
+        }
+
         var version = LatestVersion;
+        var generation = consent?.Generation ?? snapshot!.Generation;
 
         State = UpdateState.Downloading;
         Progress = 0;
         _switching = true;
+        // the snapshot's permissions are spent: whatever the outcome, a new one is taken before the next action
+        Snapshot = null;
+        Previous = null;
 
         ThreadPool.QueueUserWorkItem(_ =>
         {
             try
             {
-                DownloadAndInstall(version, consent);
+                DownloadAndInstall(version, generation, consent);
 
                 MainThread.Enqueue(() => OnSwitched(version, ModPayloadStore.OfferMode.None));
             }
@@ -420,6 +447,7 @@ internal static class UpdateContext
                 {
                     _switching = false;
                     Fail(version, Describe(e));
+                    RefreshSnapshot();
                 });
             }
         });
@@ -744,16 +772,54 @@ internal static class UpdateContext
                     return;
                 }
 
-                // a switch made meanwhile replaced the record this snapshot was taken from
-                if (State != UpdateState.Installed && !_switching)
+                // A switch made meanwhile replaced the record this snapshot was taken from, and a snapshot that arrives
+                // after the player left the main menu (a game loading) authorizes nothing: a fresh one is taken at the
+                // next main menu. The notices are still queued; they only show at the main menu.
+                if (State != UpdateState.Installed && !_switching && MainMenuVisible)
                 {
                     Snapshot = report;
                     Previous = report.Rollback;
                 }
+                else if (State != UpdateState.Installed)
+                {
+                    RefreshSnapshot();
+                }
 
                 OnStartupReport(report);
+
+                // an interrupted change being undone is retried by the next confirmation, at a safe main menu
+                if (report.Pending == ModPayloadStore.Phase.Undoing && State != UpdateState.Installed)
+                {
+                    RefreshSnapshot(30);
+                }
+
+                if (_updatePromptDeferred && IsUpdateAvailable)
+                {
+                    _updatePromptDeferred = false;
+                    PendingPrompts.Add(() => DisplayUpdateMessage(false));
+                }
             });
         });
+    }
+
+    // Drops the current snapshot and asks the store for a new one at the next safe main menu, after the given delay.
+    // Used after an action's outcome (success or failure), so every later action is authorized by the state the
+    // store is in now, not by the one the player was first shown.
+    private static void RefreshSnapshot(int delaySeconds = 1)
+    {
+        Snapshot = null;
+        Previous = null;
+        _startConfirmed = false;
+        _confirmNotBefore = DateTime.UtcNow.AddSeconds(delaySeconds);
+    }
+
+    // queues a startup notice only the first time its key is seen this session
+    private static void AddNotice(string key, Action prompt)
+    {
+        if (ShownNotices.Add(key))
+        {
+            PendingPrompts.Add(prompt);
+        }
     }
 
     private static bool MainMenuVisible
@@ -781,12 +847,12 @@ internal static class UpdateContext
         {
             case "updated":
                 Main.Info($"Started the updated build {report.Version}");
-                PendingPrompts.Add(() => ShowMessage(Gui.Format("Message/&UpdateResultInstalled", report.Version),
+                AddNotice("updated:" + report.Version, () => ShowMessage(Gui.Format("Message/&UpdateResultInstalled", report.Version),
                     "Message/&MessageOkTitle", severity: MessageModal.Severity.Informative1));
                 break;
             case "rolledback":
                 Main.Info($"Started the restored build {report.Version}");
-                PendingPrompts.Add(() => ShowMessage(Gui.Format("Message/&UpdateResultRolledBack", report.Version),
+                AddNotice("rolledback:" + report.Version, () => ShowMessage(Gui.Format("Message/&UpdateResultRolledBack", report.Version),
                     "Message/&MessageOkTitle", severity: MessageModal.Severity.Informative1));
                 break;
             case "bridged":
@@ -799,7 +865,7 @@ internal static class UpdateContext
         if (report.InvalidRecord)
         {
             Main.Error("The update record is missing or invalid; updates are off until the mod is installed manually");
-            PendingPrompts.Add(() => ShowMessage(Gui.Localize("Message/&UpdateRecordInvalid"),
+            AddNotice("invalid", () => ShowMessage(Gui.Localize("Message/&UpdateRecordInvalid"),
                 "Message/&MessageOkTitle", severity: MessageModal.Severity.Serious3));
 
             return;
@@ -808,7 +874,7 @@ internal static class UpdateContext
         if (report.LegacyDevelopmentData)
         {
             Main.Info("Update records written by development builds were found and ignored");
-            PendingPrompts.Add(() => ShowMessage(Gui.Localize("Message/&UpdateDevDataIgnored"),
+            AddNotice("devdata", () => ShowMessage(Gui.Localize("Message/&UpdateDevDataIgnored"),
                 "Message/&MessageOkTitle"));
         }
 
@@ -817,7 +883,7 @@ internal static class UpdateContext
             // the build just selected failed its file check: it stays selected and pinned, with no in-game way out
             Main.Error($"The selected build {LoadedBuildVersion} failed its file check ({report.ProblemFile}); " +
                        "it has to be reinstalled manually");
-            PendingPrompts.Add(() => ShowMessage(
+            AddNotice("repair:" + report.ProblemFile, () => ShowMessage(
                 Gui.Format("Message/&UpdateSelectedBuildDamaged", LoadedBuildVersion ?? InstalledVersion,
                     report.ProblemFile ?? "?"),
                 "Message/&MessageOkTitle", severity: MessageModal.Severity.Serious3));
@@ -826,7 +892,7 @@ internal static class UpdateContext
         {
             Main.Error($"Files of the running build {LoadedBuildVersion} are missing, changed or loaded from elsewhere; " +
                        "nothing was cleaned up");
-            PendingPrompts.Add(() => ShowMessage(
+            AddNotice("resources", () => ShowMessage(
                 Gui.Format("Message/&UpdateResourcesIncomplete", LoadedBuildVersion ?? InstalledVersion),
                 "Message/&MessageOkTitle", severity: MessageModal.Severity.Serious3));
         }
@@ -837,14 +903,15 @@ internal static class UpdateContext
             case ModPayloadStore.Phase.Undoing:
                 Main.Error($"An interrupted update or rollback is still being undone; its backup is in " +
                            $"{report.RecoveryFolder}");
-                PendingPrompts.Add(() => ShowMessage(
+                AddNotice("undoing:" + report.OperationId, () => ShowMessage(
                     Gui.Format("Message/&UpdateRecoveryRetry", report.RecoveryFolder ?? string.Empty),
                     "Message/&MessageOkTitle", severity: MessageModal.Severity.Serious3));
                 break;
             case ModPayloadStore.Phase.Conflict:
                 Main.Error($"An update or rollback is in conflict with the files on disk; its backup is in " +
                            $"{report.RecoveryFolder}");
-                PendingPrompts.Add(() => ShowConflictPrompt(report));
+                // asked again only when a refreshed snapshot shows a changed record (a new generation)
+                AddNotice($"conflict:{report.OperationId}:{report.Generation}", () => ShowConflictPrompt(report));
                 break;
         }
 
@@ -853,13 +920,15 @@ internal static class UpdateContext
         {
             var firstStep = report.Event == "bridged";
 
-            PendingPrompts.Add(() => ShowLegacyFinishPrompt(report, firstStep));
+            AddNotice($"finish:{report.OperationId}:{report.Generation}",
+                () => ShowLegacyFinishPrompt(report, firstStep));
         }
     }
 
-    // An interrupted change whose files match neither side. Undo puts back the files from before it, when the store
-    // has verified that it can; Keep these files accepts the mod as it is now (e.g. a manual install) and drops the
-    // update history. Later leaves it for a later start.
+    // An interrupted change whose files match neither side. Undo is offered only when the store has verified that the
+    // files from before the change are already back, and then only clears the operation; Keep these files accepts the
+    // mod as it is now (e.g. a manual install) and drops the update history. Later leaves it for a later start. The
+    // text describes only the buttons offered.
     private static void ShowConflictPrompt(ModPayloadStore.StartupReport report)
     {
         if (Snapshot != report)
@@ -880,10 +949,26 @@ internal static class UpdateContext
         void Undo() => RunRecovery(report, "Interrupted change undone",
             store => store.CancelConflict(report.OperationId, report.Generation));
 
-        void Keep() => RunRecovery(report, "Installed files kept; update history disconnected",
-            store => store.Detach(report.Generation));
+        // Keep can't be undone, so it always asks again. Back/Escape on a message runs its second button, and Keep is
+        // the second button when Undo is offered; the confirmation keeps a stray Escape from dropping the history.
+        // The confirmation opens on the next frame: the game is still closing this message when the handler runs.
+        void Keep() => MainThread.Enqueue(() => ShowMessage(Gui.Localize("Message/&UpdateConflictKeepAsk"),
+            "Message/&UpdateConflictKeepTitle",
+            () => RunRecovery(report, "Installed files kept; update history disconnected",
+                store => store.Detach(report.Generation)),
+            "Message/&MessageCancelTitle", severity: MessageModal.Severity.Serious3));
 
         var text = Gui.Format("Message/&UpdateConflictAsk", folder);
+
+        if (report.CanCancelConflict)
+        {
+            text += "\n\n" + Gui.Localize("Message/&UpdateConflictUndoNote");
+        }
+
+        if (report.CanDetach)
+        {
+            text += "\n\n" + Gui.Localize("Message/&UpdateConflictKeepNote");
+        }
 
         if (report.CanCancelConflict)
         {
@@ -907,6 +992,9 @@ internal static class UpdateContext
         }
 
         _switching = true;
+        // the snapshot's tokens are spent on this action; a new snapshot is taken once it has an outcome
+        Snapshot = null;
+        Previous = null;
 
         ThreadPool.QueueUserWorkItem(_ =>
         {
@@ -920,8 +1008,7 @@ internal static class UpdateContext
                 MainThread.Enqueue(() =>
                 {
                     _switching = false;
-                    Previous = null;
-                    Snapshot = null;
+                    RefreshSnapshot();
                     Main.Info(done);
                     ShowMessage(Gui.Localize("Message/&UpdateConflictDone"), "Message/&MessageOkTitle");
                 });
@@ -931,6 +1018,7 @@ internal static class UpdateContext
                 MainThread.Enqueue(() =>
                 {
                     _switching = false;
+                    RefreshSnapshot();
                     Main.Error($"The recovery action failed: {Describe(e)}");
                     ShowMessage(Gui.Format("Message/&UpdateRecoveryNeeded", report.RecoveryFolder ?? string.Empty),
                         "Message/&MessageOkTitle", severity: MessageModal.Severity.Serious3);
@@ -962,12 +1050,14 @@ internal static class UpdateContext
         switch (target.Mode)
         {
             case ModPayloadStore.OfferMode.Payload:
-                ShowMessage(Gui.Format("Message/&UpdateRollbackAsk", target.Version, current) + PortraitsNote,
+                ShowMessage(Gui.Format("Message/&UpdateRollbackAsk", target.Version, current) +
+                            SharedFilesNote(Snapshot, target.Version) + PortraitsNote,
                     "Message/&MessageOkTitle",
                     () => Rollback(target), "Message/&MessageCancelTitle");
                 break;
             case ModPayloadStore.OfferMode.LegacyBridge:
-                ShowMessage(Gui.Format("Message/&UpdateRollbackAskLegacy", target.Version, current) + PortraitsNote,
+                ShowMessage(Gui.Format("Message/&UpdateRollbackAskLegacy", target.Version, current) +
+                            SharedFilesNote(Snapshot, target.Version) + PortraitsNote,
                     "Message/&MessageOkTitle", () => Rollback(target), "Message/&MessageCancelTitle");
                 break;
             case ModPayloadStore.OfferMode.LegacyFinish:
@@ -988,6 +1078,29 @@ internal static class UpdateContext
     // appended to every rollback question: shared portraits are only ever added, never replaced or removed
     private static string PortraitsNote => "\n\n" + Gui.Localize("Message/&UpdateRollbackPortraitsNote");
 
+    // The shared files (presets, guides, missing portraits) the rollback puts back as the restored version had them,
+    // from the snapshot's AffectedShared; empty when there are none. Long lists are cut to keep the message readable.
+    private static string SharedFilesNote([CanBeNull] ModPayloadStore.StartupReport report, string version)
+    {
+        const int Shown = 12;
+
+        var files = report?.AffectedShared;
+
+        if (files == null || files.Length == 0)
+        {
+            return string.Empty;
+        }
+
+        var list = string.Join("\n", files.Take(Shown).Select(f => "- " + f));
+
+        if (files.Length > Shown)
+        {
+            list += $"\n- … (+{files.Length - Shown})";
+        }
+
+        return "\n\n" + Gui.Format("Message/&UpdateRollbackSharedList", version, list);
+    }
+
     // A two-step rollback waiting for its second step offers Finish and Stop only. Finish is offered only while the
     // store's offer is the second step; Stop only while the store says the operation can still be cancelled. Closing
     // the question by either other means keeps the operation pending, and it is asked again at the next start.
@@ -998,21 +1111,35 @@ internal static class UpdateContext
             return;
         }
 
-        var text = Gui.Format("Message/&UpdateRollbackAskLegacyFinish", report.TargetVersion, report.SourceVersion) +
-                   PortraitsNote;
+        var finish = report.Rollback is { Mode: ModPayloadStore.OfferMode.LegacyFinish } ? report.Rollback : null;
+
+        // the text describes Finish only when it is offered, and Stop only when the store allows it
+        var text = finish != null
+            ? Gui.Format("Message/&UpdateRollbackAskLegacyFinish", report.TargetVersion, report.SourceVersion) +
+              SharedFilesNote(report, report.TargetVersion) + PortraitsNote
+            : Gui.Format("Message/&UpdateRollbackLegacyWaiting", report.TargetVersion, report.SourceVersion);
+
+        if (report.CanCancel)
+        {
+            text += "\n\n" + Gui.Localize("Message/&UpdateRollbackStopNote");
+        }
 
         if (firstStep)
         {
             text = Gui.Localize("Message/&UpdateRollbackStep1Done") + "\n\n" + text;
         }
 
-        var finish = report.Rollback is { Mode: ModPayloadStore.OfferMode.LegacyFinish } ? report.Rollback : null;
+        // Stop is the second button, which Back/Escape also runs, so it asks again before anything changes. The
+        // confirmation opens on the next frame: the game is still closing this message when the handler runs.
+        void Stop() => MainThread.Enqueue(() => ShowMessage(
+            Gui.Format("Message/&UpdateRollbackStopAsk", report.TargetVersion, report.SourceVersion),
+            "Message/&UpdateRollbackStopTitle", () => CancelLegacyRollback(report), "Message/&MessageCancelTitle"));
 
         ShowMessage(text,
             finish != null ? "Message/&UpdateRollbackFinishTitle" : "Message/&MessageOkTitle",
             finish != null ? () => Rollback(finish) : null,
             report.CanCancel ? "Message/&UpdateRollbackStopTitle" : "",
-            report.CanCancel ? () => CancelLegacyRollback(report) : null);
+            report.CanCancel ? Stop : null);
     }
 
     // Stop: ends the two-step rollback with this build kept, using the snapshot's operation and generation so the
@@ -1023,6 +1150,11 @@ internal static class UpdateContext
         {
             return;
         }
+
+        // like a switch, Stop holds the session's one action at a time, and spends the snapshot's tokens
+        _switching = true;
+        Snapshot = null;
+        Previous = null;
 
         ThreadPool.QueueUserWorkItem(_ =>
         {
@@ -1035,14 +1167,21 @@ internal static class UpdateContext
 
                 MainThread.Enqueue(() =>
                 {
-                    Previous = null;
-                    Snapshot = null;
+                    _switching = false;
+                    RefreshSnapshot();
                     Main.Info("Two-step rollback cancelled; this build stays");
                 });
             }
             catch (Exception e)
             {
-                MainThread.Enqueue(() => Main.Error($"Couldn't cancel the rollback: {Describe(e)}"));
+                MainThread.Enqueue(() =>
+                {
+                    _switching = false;
+                    RefreshSnapshot();
+                    Main.Error($"Couldn't cancel the rollback: {Describe(e)}");
+                    ShowMessage(Gui.Format("Message/&UpdateRollbackStopFailed", Describe(e)),
+                        "Message/&MessageOkTitle", severity: MessageModal.Severity.Serious3);
+                });
             }
         });
     }
@@ -1057,6 +1196,8 @@ internal static class UpdateContext
         }
 
         _switching = true;
+        Snapshot = null;
+        Previous = null;
 
         ThreadPool.QueueUserWorkItem(_ =>
         {
@@ -1084,6 +1225,8 @@ internal static class UpdateContext
     private static void OnRollbackFailed(ModPayloadStore.RollbackOffer target, string reason)
     {
         _switching = false;
+        // the store has put back what the attempt changed; the next action needs a snapshot of that state
+        RefreshSnapshot();
 
         Main.Error($"Failed to roll back to {target.Version}: {reason}");
         ShowMessage(Gui.Format("Message/&UpdateRollbackFailed", target.Version, reason), "Message/&MessageOkTitle",
@@ -1094,12 +1237,29 @@ internal static class UpdateContext
 
     #region Messages
 
-    // Update and Later; Later only closes it, and the changelog stays a button in the mod menu
-    private static void DisplayUpdateMessage()
+    // Update and Later; Later only closes it, and the changelog stays a button in the mod menu. manual is true when the
+    // player asked (Check for updates, the settings entry), false for the offer queued at launch.
+    private static void DisplayUpdateMessage(bool manual)
     {
         // a prompt queued at launch is stale once an update or rollback has started or finished
         if (State != UpdateState.Available || _switching)
         {
+            return;
+        }
+
+        // Update needs a snapshot that allows it. The launch offer waits for one (ConfirmPayloads queues it then); a
+        // request from the player is told why Update isn't possible yet.
+        if (!IsUpdateAvailable)
+        {
+            if (manual)
+            {
+                ShowMessage(Gui.Localize("Message/&UpdateNotReady"), "Message/&MessageOkTitle");
+            }
+            else
+            {
+                _updatePromptDeferred = true;
+            }
+
             return;
         }
 
@@ -1295,7 +1455,7 @@ internal static class UpdateContext
             return;
         }
 
-        DisplayUpdateMessage();
+        DisplayUpdateMessage(true);
     }
 
     private static void DisplayWelcomeMessage()
