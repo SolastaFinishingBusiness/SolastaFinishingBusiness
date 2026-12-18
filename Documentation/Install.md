@@ -87,12 +87,13 @@ holds saved presets. The release has no `Settings.xml`, so your current settings
 isn't replaced. It does ship three presets (`empty.xml`, `hiddenHax.xml` and `zappastuff.xml`) in `Settings`, which
 replace any preset of yours with the same file name.
 
-1. Back up `Settings.xml` and the `Settings` folder.
+1. Close Solasta and its installer. Back up `Settings.xml`, `Settings` and `Portraits`.
 2. Download `SolastaUnfinishedBusiness.zip` from the latest of the
    [releases](https://github.com/SolastaFinishingBusiness/SolastaFinishingBusiness/releases) and extract it to a
    temporary folder.
-3. Copy everything inside the extracted `SolastaUnfinishedBusiness` folder **into** your existing
-   `SolastaUnfinishedBusiness` folder, overwriting the files it has. Don't delete or replace the folder itself.
+3. Copy the files inside the extracted `SolastaUnfinishedBusiness` folder **into** your existing
+   `SolastaUnfinishedBusiness` folder. Keep existing portraits and copy only missing ones. Replace the other files,
+   copying the root manifest last. Don't delete or replace the folder itself.
    * On macOS, choose **Merge** if Finder offers it. If Finder offers only **Stop** and **Replace** for a folder (such
      as `Settings`), choose **Stop**, open the matching folders on both sides and copy the files in one by one.
 4. If your settings are gone afterwards, copy `Settings.xml` back from the backup. If a shipped preset overwrote one of
@@ -110,71 +111,79 @@ launcher. Choosing **Later** keeps your current session on the old version; the 
 the next time you start the game. In multiplayer, everyone should restart and check their versions
 before rejoining.
 
-An update replaces the mod's shipped presets (`empty.xml`, `hiddenHax.xml` and `zappastuff.xml`) and its
-portraits and guides at the mod root. Your `Settings.xml` and your own presets are never changed. Before
-anything changes, the update saves a backup of the version you were playing and of every file it
-replaces in `FinishingBusinessUpdates/Transactions/fb2`, next to the game's `Mods` folder. The two most
-recent updates are kept there; older backups and unused version folders are removed at a later start.
+An update replaces the three shipped presets (`empty.xml`, `hiddenHax.xml` and `zappastuff.xml`) and
+the shipped guides. Updates and rollbacks add missing portraits only. They never overwrite an existing
+portrait or remove a portrait added by a previous operation. Your `Settings.xml` and unrelated files stay
+in place. Presets and guides can change before the next restart.
 
-If some of the mod's files are in use (for example by antivirus software), the update tries again,
-then puts everything back and says so. Close any program that uses the mod's files and try again.
+Next to the game's `Mods` folder, `FinishingBusinessUpdates/Transactions/fb2` holds the installation
+record and private backups. Keep this folder with the installation. A successful start confirms each
+update. The two latest confirmed updates are available for rollback when their backups are intact.
+If the current build is damaged, a repair may be unable to back it up. Accepting that repair cuts off
+in-game rollback to that build and earlier builds. Cancel to leave the current installation in place.
 
 **Upgrading from 1.20.2 or earlier** uses the updater already on your computer. On Windows it may
 still run its installer and restart the game. To avoid running the old installer, or if antivirus
 software blocked it, close Solasta and follow [Upgrading an existing install](#upgrading-an-existing-install).
-You don't need to restore a quarantined file. The first start of the new version removes the old
-installer and moves the old version's backup into the new backup folder.
+You don't need to restore a quarantined file. The new updater imports a previous backup only when
+it can verify the old journal, the files it replaced and the installed release.
 
 ### Reverting an update
 
-In-game updates put each build in a separate folder under `Versions`, which the root `Info.json`
-selects. Keep this folder together with the root `Info.json`. Your settings and presets stay at the
-mod root.
+Rollback in Mod UI > Gameplay > General goes back one confirmed update at a time. It rebuilds the
+previous version from the saved transaction and restores the affected presets and guides, including
+removing files that were absent before the update. Edited files are preserved under
+`FinishingBusinessUpdates/Recovered/<id>/<role>` with their relative paths. These copies are yours
+to keep. Close Solasta and restart it manually after the switch.
 
-Rollback in Mod UI > Gameplay > General goes back one update at a time: it restores the version the
-latest update replaced, from that update's backup, even if its version folder was removed. The
-shipped presets, portraits and guides go back to that version's. If you had changed one of those
-files since the update, your copy is saved first in `FinishingBusinessUpdates/Recovered`, next to the
-game's `Mods` folder, and the rollback message names the folder. Those copies are never removed by
-the updater. Solasta doesn't restart automatically: close the game, then start it again yourself.
+Going back to 1.20.2 or earlier from a flat installation takes two manual restarts.
 
-**Going back to 1.20.2 or earlier** takes two restarts, because those versions only load from the
-mod's root folder:
+1. Rollback copies the current build into its own version folder. Close Solasta and start it again.
+2. At the main menu choose **Finish** to put the earlier build back at the mod root. The updater
+   verifies the files before changing the root `Info.json`. Close and restart Solasta once more.
+   **Cancel** restores the current files and keeps the isolated version and its backup. Dismissing
+   the prompt leaves the decision pending. If copying stops before publication, the same choices
+   are available on the next start. Resolve any file lock or unexpected edit before retrying.
 
-1. Rollback first moves the version you are playing into its own folder. Close the game and start
-   it again yourself.
-2. At the main menu you are asked to **Finish**. The old version's files are put back at the mod
-   root. Close the game and start it again yourself once more.
+The restored version uses its original updater. If the backup is missing, damaged or cannot be
+verified, use the matching official release ZIP instead.
 
-Choosing **Stop** at the second step keeps the version you are playing, and its backup stays for
-later. A version restored this way has the old updater again: if updating from it fails, install the
-new release by hand with [Upgrading an existing install](#upgrading-an-existing-install).
+### Offline recovery
 
-Rollback isn't offered, or says why it can't be done, when the backup is damaged, when the version
-was installed by hand, or when it is older than 1.10.0. In that case, or if FB no longer loads, close
-Solasta and reinstall the
-[release ZIP](https://github.com/SolastaFinishingBusiness/SolastaFinishingBusiness/releases) of the
-version you want with the game closed, using the manual upgrade steps above. If a message says an
-update or rollback couldn't be finished, do the same: the updater changes nothing until the mod has
-been reinstalled, and the message names the folder that holds the backup.
+If the selected build fails its file check, cannot start, or a file stays locked, close Solasta and
+any installer. Make a separate copy of the entire mod folder and `FinishingBusinessUpdates` first.
+Keep edited files, portraits and settings. Identify the operation, source and target versions in
+`Transactions/fb2/install.v3.json` under `Body.Pending`, and compare them with the root `Info.json`.
+Never edit or delete the record. If it is missing or invalid, use the official flat installation below.
+Replacing mod files does not reconstruct the installation record or restore rollback history.
 
-If a message says some of the mod's files are missing or changed, the updater keeps every older
-version and backup until the next start that finds them complete. Use Rollback, or reinstall the
-release ZIP with the game closed.
-
-**Putting files back by hand.** Each backup in `FinishingBusinessUpdates/Transactions/fb2/<id>` holds
-what one update or rollback replaced, so you can recover a single file without the updater:
-
-- `before/selector.json` is the mod's root `Info.json` from before that change.
-- `build/` holds the files of the version that change replaced, in the same folders as in the release
-  ZIP (the DLLs at its top, `UnofficialTranslations`, `BlenderModels`).
-- `shared/` holds the presets, portraits and guides from the mod root as they were before that change,
-  under the same paths (`Settings/empty.xml`, for example).
-- `state.json` lists each file with its SHA-256 hash: under `buildFiles` for `build/`, and under
-  `shared` for `shared/`, where `"existed": false` means the change added that file, so it didn't exist
-  before.
-
-With Solasta closed, copy the file you need from there to the same path in the mod folder. To put a
-whole version back by hand, copy all of `build/` into the mod root and `before/selector.json` over the
-root `Info.json`; a version restored like this runs from the mod root, as after a manual install.
-Folders under `Recovered` hold your own edited copies, saved by a rollback, under the same paths.
+- **Repair a selected version.** Use the matching
+  [official release ZIP](https://github.com/SolastaFinishingBusiness/SolastaFinishingBusiness/releases).
+  Check its SHA-256 against the release digest. For a versioned installation, the pending operation's
+  `Images.Key` names a folder under `fb2`. Check the SHA-256 of its `index.json` against `Images.Index`.
+  Check each file's length and SHA-256 against that index before using it. On Windows, use
+  `Get-FileHash -Algorithm SHA256`. If the evidence does not match, stop and use a complete official ZIP.
+- **Versioned target.** Verify the selected folder or reconstruct the reserved folder from the
+  transaction's `package/` files. Preserve the package's own flat `Info.json` inside it. The folder
+  must have its matching `.fb-owned` marker and `.fb-receipt.json`. Keep conflicting folders separately.
+  To reconstruct the metadata, save the exact reserved folder name as UTF-8 in `.fb-owned` without
+  a newline. The receipt is a JSON object with `format` set to 2, `version` set to the package version,
+  and two objects named `files` and `lengths`. For every `package` entry in the verified index, use its
+  `Path` as the key and its `Hash` and numeric `Length` respectively as the values. Include the package
+  manifest and inventory. Leave ownership metadata and caches out of those maps.
+  Restore the transaction's `after/` files at the mod root and honor entries with
+  null storage as absences, keeping separate copies of edits. Only add missing portraits from verified `portraits/` entries.
+  Verify that
+  `target/Info.json` names the exact relative DLL under `Versions` and that the DLL exists with the
+  expected hash. Publish that selector at the root **last**. Never reuse a selector pointing to an
+  absent folder. If the ownership metadata is unavailable, use the complete flat ZIP.
+- **Undo before publication.** Use the interrupted operation's `before/` images and absences to
+  restore the immediately preceding shared files. For a pending legacy Finish use the `Finish.Key`
+  index instead, including the root build and cache files in its before-set. Leave the working selector in place and retry in game. An intentional rollback
+  uses the previous confirmed update's backup. Never undo a failed rollback by replaying that older
+  backup, and never remove a recovery marker by hand.
+- **Flat installation.** With Solasta closed, use the entire verified official ZIP as in
+  [Upgrading an existing install](#upgrading-an-existing-install). Preserve existing portraits.
+  Verify the root DLL and dependencies before publishing the ZIP's flat `Info.json` last. Its
+  `AssemblyName` must name `SolastaUnfinishedBusiness.dll` at the root. Start Solasta manually and
+  check the version. A manual installation does not prove that a pending update succeeded.

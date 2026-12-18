@@ -156,11 +156,19 @@ jobs:
           prefix = "SolastaUnfinishedBusiness/"
           with zipfile.ZipFile(sys.argv[1]) as z:
               names = [n for n in z.namelist() if not n.endswith("/")]
+              # A case collision in the flat archive would collapse two inventory entries on Windows.
+              if len({n.casefold() for n in names}) != len(names) or any(not n.startswith(prefix) for n in names):
+                  sys.exit("::error::Duplicate package path or entry outside the flat mod folder")
               inventory = json.loads(z.read(prefix + "FbInventory.json").decode("utf-8-sig"))
               listed = inventory["files"]
               actual = {n[len(prefix):]: hashlib.sha256(z.read(n)).hexdigest().upper()
                         for n in names if n != prefix + "FbInventory.json"}
               sizes = {n[len(prefix):]: z.getinfo(n).file_size for n in names if n != prefix + "FbInventory.json"}
+          required = {"Info.json", "SolastaUnfinishedBusiness.dll", "Settings/empty.xml",
+                      "Settings/hiddenHax.xml", "Settings/zappastuff.xml",
+                      "Documentation/ChangelogHistory.md", "Documentation/DungeonMakerCommands.md"}
+          if not required.issubset(actual) or not any(n.startswith("Portraits/") for n in actual):
+              sys.exit(f"::error::Incomplete update package, missing {sorted(required - set(actual))} or portraits")
           if inventory.get("lengths") != sizes:
               print("::error::FbInventory.json's lengths don't match the zip")
               sys.exit(1)

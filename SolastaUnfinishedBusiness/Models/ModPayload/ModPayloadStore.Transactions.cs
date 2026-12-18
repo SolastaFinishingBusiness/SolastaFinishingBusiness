@@ -293,16 +293,22 @@ internal sealed partial class ModPayloadStore
         }
     }
 
+    private bool Cancellable(Installation record)
+    {
+        var op = record.Pending;
+        return op?.State == Phase.Conflict && op.Kind is TxKind.Update or TxKind.Rollback &&
+               ObserveBinding().Selector == op.Original.Selector && Certified(op.Original, RunningBuildFiles()) &&
+               op.Images != null && Role(OpenIndex(op.Images), "before")
+                   .All(i => HashOrNull(InRoot(i.Path)) == i.Hash);
+    }
+
     internal void CancelConflict(string key, long generation)
     {
         using var gate = Lock();
         using var guard = Guard();
         var record = ReadInstallation();
         var op = record.Pending;
-        Require(record.Generation == generation && op?.Key == key && op.State == Phase.Conflict &&
-                op.Kind is TxKind.Update or TxKind.Rollback && ObserveBinding().Selector == op.Original.Selector &&
-                Certified(op.Original, RunningBuildFiles()) && op.Images != null &&
-                Role(OpenIndex(op.Images), "before").All(i => HashOrNull(InRoot(i.Path)) == i.Hash));
+        Require(record.Generation == generation && op?.Key == key && Cancellable(record));
         CancelPrivate(record);
     }
 }

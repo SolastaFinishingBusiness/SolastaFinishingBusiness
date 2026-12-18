@@ -15,6 +15,12 @@ internal sealed partial class ModPayloadStore
         internal string Event, Version, RecoveryFolder, ProblemFile, OperationId;
         internal bool RecoveryPending, ResourcesIncomplete, InvalidRecord, LegacyDevelopmentData, Busy;
         internal long Generation;
+        internal string SourceVersion, TargetVersion;
+        internal string[] AffectedShared = Array.Empty<string>();
+        internal bool CanUpdate, CanDetach, CanCancelConflict;
+        internal bool RequiresManualRepair => InvalidRecord || ResourcesIncomplete &&
+            Pending is Phase.Selected or Phase.BridgeSelected;
+        internal bool AwaitingChoice => Pending is Phase.AwaitFinish or Phase.FlatReady;
         internal Phase? Pending;
         internal Verdict Resources;
         internal BindingState Binding;
@@ -26,6 +32,18 @@ internal sealed partial class ModPayloadStore
     {
         report.Generation = record.Generation;
         report.Pending = record.Pending?.State;
+        report.SourceVersion = record.Active.Version;
+        report.TargetVersion = report.Rollback?.Version ?? record.Pending?.Target?.Version;
+        // Only a safe-menu snapshot grants actions. Load can report a pending operation
+        // without obtaining consent or exposing an old offer while a guard is unavailable.
+        if (report.Rollback != null && report.Rollback.Mode is OfferMode.Payload or OfferMode.LegacyBridge
+            or OfferMode.LegacyFinish)
+        {
+            var source = OpenIndex(record.History[0].Payload);
+            report.AffectedShared = Role(source, "before").Select(f => f.Path)
+                .Concat(Role(source, "oldPortraits").Where(f => !File.Exists(InRoot(f.Path))).Select(f => f.Path))
+                .OrderBy(path => path, StringComparer.Ordinal).ToArray();
+        }
         report.OperationId = record.Pending?.Key;
         report.Binding = record.Status;
         report.LegacyDevelopmentData = record.LegacyDevelopmentData;
@@ -150,6 +168,11 @@ internal sealed partial class ModPayloadStore
                     report.Rollback = Offer(record);
                 }
 
+                if (op.State == Phase.Conflict)
+                {
+                    report.CanDetach = Detachable(record, ObserveBinding());
+                    report.CanCancelConflict = Cancellable(record);
+                }
                 return Observe(record, report);
             }
 
@@ -197,12 +220,19 @@ internal sealed partial class ModPayloadStore
                 Maintain(record);
             }
 
+            var active = ObserveBinding();
+            report.CanUpdate = record.Pending == null && active.Selector == record.Active.Selector &&
+                               active.Binary == record.Active.Binary && active.Version == record.Active.Version;
+            report.CanDetach = record.Pending == null && active.Selector != record.Active.Selector &&
+                               Detachable(record, active);
             report.Rollback = Offer(record);
             return Observe(record, report);
         }
         catch (Exception e) when (IsInvalid(e))
         {
             report.Busy = true;
+            report.Event = null;
+            report.CanUpdate = report.CanDetach = report.CanCancelConflict = false;
             report.Rollback = null;
             return report;
         }
@@ -263,6 +293,12 @@ internal sealed partial class ModPayloadStore
         WriteInstallation(record);
     }
 
+    private bool Detachable(Installation record, Binding current) =>
+        record.Pending?.State is null or Phase.Conflict &&
+        (record.Pending?.State == Phase.Conflict || current.Selector != record.Active.Selector) &&
+        current.Selector != record.Pending?.Target?.Selector &&
+        Resources(current, new StartupReport()) == Verdict.Passed && Certified(current, RunningBuildFiles());
+
     // Explicit detach never interprets a third selector as a successful switch. Keep all evidence
     // together, and invalidate every old permission to retire files from a reused flat root.
     internal void Detach(long generation)
@@ -271,10 +307,7 @@ internal sealed partial class ModPayloadStore
         using var guard = Guard();
         var record = ReadInstallation();
         var current = ObserveBinding();
-        Require(record.Generation == generation && record.Pending?.State is null or Phase.Conflict &&
-                (record.Pending?.State == Phase.Conflict || current.Selector != record.Active.Selector) &&
-                current.Selector != record.Pending?.Target?.Selector &&
-                Resources(current, new StartupReport()) == Verdict.Passed && Certified(current, RunningBuildFiles()));
+        Require(record.Generation == generation && Detachable(record, current));
         record.Cases.Add(new Case { Key = NewId(), Pending = record.Pending, Edges = record.History });
         record.History = new List<Edge>();
         record.Pending = null;

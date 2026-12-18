@@ -459,7 +459,7 @@ static void RunChecks()
             var bytes = File.ReadAllBytes(resource);
             File.Delete(resource);
             var failed = Start();
-            Check(failed.ResourcesIncomplete && failed.Event == null && failed.Pending == ModPayloadStore.Phase.Selected &&
+            Check(failed.RequiresManualRepair && !failed.CanUpdate && failed.ResourcesIncomplete && failed.Event == null && failed.Pending == ModPayloadStore.Phase.Selected &&
                   Boot().Offer().Mode == Mode.None, "failed target remains selected");
             File.WriteAllBytes(resource, bytes);
             Check(Start().Event == "updated", "later boot verifies restored resource");
@@ -549,7 +549,8 @@ static void RunChecks()
             Install(Boot(), b);
             File.WriteAllBytes(info, original);
             var conflict = Start();
-            Check(conflict.Pending == ModPayloadStore.Phase.Conflict, "external selector change");
+            Check(conflict.Pending == ModPayloadStore.Phase.Conflict && conflict.CanDetach &&
+                  !conflict.CanUpdate && !conflict.CanCancelConflict, "external selector change");
             var store = Boot();
             Expect<ModPayloadException>(() => store.CancelConflict(conflict.OperationId, conflict.Generation),
                 "cancel requires prior shared bytes");
@@ -609,7 +610,11 @@ static void RunChecks()
             Check(report.Rollback?.Mode == Mode.LegacyBridge, "import old Apply " + cut);
             var store = Boot();
             store.Rollback(store.Offer().Id);
-            Check(Start().Pending == ModPayloadStore.Phase.AwaitFinish, "bridge boot " + cut);
+            var choice = Start();
+            Check(choice.Pending == ModPayloadStore.Phase.AwaitFinish && choice.AwaitingChoice &&
+                  choice.SourceVersion == b && choice.TargetVersion == legacyVersion && !choice.CanUpdate &&
+                  choice.AffectedShared.Contains("Settings/empty.xml") &&
+                  !choice.AffectedShared.Contains("Portraits/p.png"), "bridge boot " + cut);
             File.WriteAllText(RootFile(dll + ".321.cache"), "previous");
             File.WriteAllText(RootFile("Portraits/p.png"), "player");
             store = Boot();
