@@ -1108,15 +1108,16 @@ internal static class UpdateContext
         switch (target.Mode)
         {
             case ModPayloadStore.OfferMode.Payload:
-                ShowMessage(Gui.Format("Message/&UpdateRollbackAsk", target.Version, current) +
-                            SharedFilesNote(Snapshot, target.Version) + PortraitsNote,
-                    "Message/&MessageOkTitle",
-                    () => Rollback(target), "Message/&MessageCancelTitle");
+                ShowActionMessage(Gui.Format("Message/&UpdateRollbackAsk", target.Version, current) +
+                                  SharedFilesNote(Snapshot, target.Version) + PortraitsNote,
+                    "Message/&MessageOkTitle", () => Rollback(target), "Message/&MessageCancelTitle", null,
+                    MessageModal.Severity.Attention2);
                 break;
             case ModPayloadStore.OfferMode.LegacyBridge:
-                ShowMessage(Gui.Format("Message/&UpdateRollbackAskLegacy", target.Version, current) +
-                            SharedFilesNote(Snapshot, target.Version) + PortraitsNote,
-                    "Message/&MessageOkTitle", () => Rollback(target), "Message/&MessageCancelTitle");
+                ShowActionMessage(Gui.Format("Message/&UpdateRollbackAskLegacy", target.Version, current) +
+                                  SharedFilesNote(Snapshot, target.Version) + PortraitsNote,
+                    "Message/&MessageOkTitle", () => Rollback(target), "Message/&MessageCancelTitle", null,
+                    MessageModal.Severity.Attention2);
                 break;
             case ModPayloadStore.OfferMode.LegacyFinish:
                 if (Snapshot != null)
@@ -1327,8 +1328,9 @@ internal static class UpdateContext
             return;
         }
 
-        ShowMessage(Gui.Format("Message/&UpdateAvailable", LatestVersion, InstalledVersion),
-            "Message/&MessageUpdateTitle", UpdateMod, "Message/&MessageLaterTitle");
+        ShowActionMessage(Gui.Format("Message/&UpdateAvailable", LatestVersion, InstalledVersion),
+            "Message/&MessageUpdateTitle", UpdateMod, "Message/&MessageLaterTitle", null,
+            MessageModal.Severity.Attention2);
     }
 
     // The download's progress, in a message of the game's own UI that stays open while the update downloads and is
@@ -1487,7 +1489,7 @@ internal static class UpdateContext
     private const float PreviewCheckSeconds = 3f;
     private static float _previewStart = -1f;
 
-    internal static bool CanPreviewProgress => !InProgress && _previewStart < 0f;
+    internal static bool CanPreviewProgress => !InProgress && !_actionPromptOpen && _previewStart < 0f;
 
     internal static void StartProgressPreview()
     {
@@ -1550,9 +1552,12 @@ internal static class UpdateContext
         prompt();
     }
 
-    // A message for a store question: while it is open, _actionPromptOpen refuses checks, Update and Rollback. Every
-    // way of closing a message runs one of its two handlers (Escape runs the second), and both clear the flag before
-    // their own action runs, so the action itself (e.g. Rollback) isn't refused by it.
+    // A message whose button starts a store operation (update, rollback, Finish/Stop, conflict Undo/Keep, the repair
+    // warning, and their confirmations). While it is open, _actionPromptOpen refuses checks, Update and Rollback, and
+    // every other message of the updater waits in PendingPrompts instead of replacing it. Closing it by a button or
+    // Escape (which runs the second handler) clears the flag before the button's own action runs, so the action isn't
+    // refused by it. MessageModal.Show replaces the handlers of an open message without calling them, so a question
+    // replaced by a message from outside the updater is caught by ClearClosedActionPrompt instead.
     private static void ShowActionMessage(
         string content,
         string validateCaption,
@@ -1562,7 +1567,7 @@ internal static class UpdateContext
         MessageModal.Severity severity)
     {
         _actionPromptOpen = true;
-        ShowMessage(content, validateCaption, () =>
+        ShowModal(content, validateCaption, () =>
             {
                 _actionPromptOpen = false;
                 onValidated?.Invoke();
@@ -1573,7 +1578,47 @@ internal static class UpdateContext
             }, severity: severity);
     }
 
+    // Called every frame after the main-thread queue: once no message is on screen, no store question is open, even if
+    // its handlers never ran. Stop and Keep set the flag again before queueing their confirmation, and that queue is
+    // drained before this runs, so the confirmation is already showing here.
+    private static void ClearClosedActionPrompt()
+    {
+        if (!_actionPromptOpen)
+        {
+            return;
+        }
+
+        var messageModal = Gui.GuiService?.GetScreen<MessageModal>();
+
+        if (!messageModal || !messageModal.Visible)
+        {
+            _actionPromptOpen = false;
+        }
+    }
+
+    // Every updater message except store questions: while a store question is open it waits for it to close.
     private static void ShowMessage(
+        string content,
+        string validateCaption,
+        [CanBeNull] MessageModal.MessageValidatedHandler onValidated = null,
+        string cancelCaption = "",
+        [CanBeNull] MessageModal.MessageCancelledHandler onCancelled = null,
+        string title = "Message/&MessageModWelcomeTitle",
+        MessageModal.Severity severity = MessageModal.Severity.Attention2
+    )
+    {
+        if (_actionPromptOpen)
+        {
+            PendingPrompts.Add(() =>
+                ShowMessage(content, validateCaption, onValidated, cancelCaption, onCancelled, title, severity));
+
+            return;
+        }
+
+        ShowModal(content, validateCaption, onValidated, cancelCaption, onCancelled, title, severity);
+    }
+
+    private static void ShowModal(
         string content,
         string validateCaption,
         [CanBeNull] MessageModal.MessageValidatedHandler onValidated = null,
@@ -1662,6 +1707,7 @@ internal static class UpdateContext
                 }
             }
 
+            ClearClosedActionPrompt();
             RefreshProgressMessage();
             ConfirmPayloads();
             ShowPendingPrompt();
