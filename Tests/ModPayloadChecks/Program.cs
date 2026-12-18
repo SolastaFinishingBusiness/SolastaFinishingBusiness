@@ -260,6 +260,108 @@ const string a = "2.0.0-dev.aaaaaaaa", b = "2.0.0-dev.bbbbbbbb", c = "2.0.0-dev.
 
 try
 {
+    // Crash cuts reopen twice. Orphaned sibling temps have no authority, even if fully flushed.
+    foreach (var cut in new[] { "record:before", "record:flushed", "record:after" })
+    {
+        NewSandbox();
+        FlatInstall(a);
+        var store = Boot();
+        var state = store.ReadInstallation();
+        store.WriteInstallation(state);
+        var stale = store.ReadInstallation();
+        store.Fault = point =>
+        {
+            if (point == cut)
+            {
+                throw new ModPayloadStore.SimulatedCrashException();
+            }
+        };
+        state.ImportClosed = true;
+        Expect<ModPayloadStore.SimulatedCrashException>(() => store.WriteInstallation(state), cut);
+        for (var pass = 0; pass < 2; pass++)
+        {
+            var observed = Boot().ReadInstallation();
+            Check(observed.Generation == (cut == "record:after" ? 2 : 1) &&
+                  observed.ImportClosed == (cut == "record:after") && observed.Uuid == stale.Uuid, cut);
+        }
+
+        store = Boot();
+        store.Replace = (source, target) =>
+        {
+            ModPayloadStore.AtomicReplace(source, target);
+            throw new IOException();
+        };
+        var live = store.ReadInstallation();
+        store.WriteInstallation(live);
+        Check(Boot().ReadInstallation().Generation == live.Generation, "rename succeeded before error");
+        Expect<ModPayloadException>(() => store.WriteInstallation(stale), "stale generation");
+        store.Replace = (_, _) => throw new IOException();
+        var prior = live.Generation;
+        Expect<IOException>(() => store.WriteInstallation(live), "disk full");
+        Check(Boot().ReadInstallation().Generation == prior, "old generation intact");
+    }
+
+    {
+        NewSandbox();
+        FlatInstall(a);
+        Directory.CreateDirectory(fb2);
+        var old = Path.Combine(fb2, "history.json");
+        File.WriteAllText(old, "untrusted development data");
+        var store = Boot();
+        var state = store.ReadInstallation();
+        Check(state.LegacyDevelopmentData && state.Status == ModPayloadStore.BindingState.Baseline,
+            "v2 data ignored");
+        store.WriteInstallation(state);
+        var record = Path.Combine(fb2, "install.v3.json");
+        foreach (var swap in new[] { updates, legacyTx, fb2, record })
+        {
+            store.InspectAttributes = path => path == swap ? FileAttributes.ReparsePoint : File.GetAttributes(path);
+            Expect<ModPayloadException>(() => store.ReadInstallation(), "link rejected " + swap);
+        }
+
+        store.InspectAttributes = File.GetAttributes;
+        var key = "v3-" + Guid.NewGuid().ToString("N");
+        var folder = Path.Combine(fb2, key);
+        Directory.CreateDirectory(folder);
+        var index = new ModPayloadStore.FileIndex { Key = key };
+        var image = new ModPayloadStore.Image { Role = "before", Path = "Settings/a.xml" };
+        index.Files.Add(image);
+        foreach (var alias in new[] { "../x", "x./file", "NUL.txt", "COM1", "SHORT~1/file", "a:b" })
+        {
+            image.Path = alias;
+            Expect<ModPayloadException>(() => store.Seal(index), "unsafe index " + alias);
+        }
+
+        image.Path = "Settings/a.xml";
+        index.Files.Add(new ModPayloadStore.Image { Role = "before", Path = "settings/A.xml" });
+        Expect<ModPayloadException>(() => store.Seal(index), "case collision");
+        index.Files.RemoveAt(1);
+        var reference = store.Seal(index);
+        Check(store.Seal(index).Index == reference.Index, "identical seal replay");
+        Check(store.OpenIndex(reference).Files.Single().Storage == null, "sealed absence");
+        File.AppendAllText(Path.Combine(folder, "index.json"), " ");
+        Expect<ModPayloadException>(() => store.OpenIndex(reference), "changed index");
+        var saved = File.ReadAllText(record);
+        File.WriteAllText(record, saved.Replace(a, b));
+        Expect<ModPayloadException>(() => store.ReadInstallation(), "record checksum");
+        File.WriteAllText(record, saved.Insert(1, "\"Checksum\":\"\","));
+        Expect<ModPayloadException>(() => store.ReadInstallation(), "duplicate field");
+        File.Delete(record);
+        Expect<ModPayloadException>(() => store.ReadInstallation(), "missing authority with evidence");
+        Check(File.ReadAllText(old) == "untrusted development data", "v2 data untouched");
+    }
+
+    foreach (var (count, bytes) in new[] { (128, 262144), (64, 262144), (32, 131072) })
+    {
+        var entries = Enumerable.Repeat("", count).ToList();
+        entries[0] = new string('x', bytes - 3 * count - 1);
+        Check(ModPayloadStore.Fits(entries, count, bytes), "inclusive count and byte limit");
+        entries[0] += "x";
+        Check(!ModPayloadStore.Fits(entries, count, bytes), "one byte over");
+        entries[0] = "";
+        entries.Add("");
+        Check(!ModPayloadStore.Fits(entries, count, bytes), "one item over");
+    }
     // ---------------------------------------------------------------------------------------------------------------
     // The historical inventories embedded in the mod parse, and 1.20.2's lists its 957 files and the helper.
     {

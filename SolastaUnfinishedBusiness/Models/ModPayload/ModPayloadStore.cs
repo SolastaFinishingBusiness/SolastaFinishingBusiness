@@ -124,38 +124,60 @@ internal sealed partial class ModPayloadStore
         }
     }
 
-    private static bool IsLink(string path) =>
-        (Directory.Exists(path) || File.Exists(path)) &&
-        (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
+    // Inspect parents before leaves. Exists() suppresses errors and follows dangling links, so only
+    // genuine missing-path errors allow the remaining suffix to be created.
+    internal Func<string, FileAttributes> InspectAttributes { get; set; } = File.GetAttributes;
 
-    // A path the store writes or deletes must lie below its trusted base with no symbolic link or junction on the
-    // way. The base's own ancestors may be redirected (a Steam library on another drive), the base itself may not:
-    // a linked mod folder gets its own message, since the player has to resolve it.
-    private static void CheckUnder(string path, string trusted, string linkedTerm)
+    private void CheckUnder(string path, string trusted, string linkedTerm)
     {
-        Require(path.Equals(trusted, Paths) || path.StartsWith(trusted + Path.DirectorySeparatorChar, Paths));
-        for (var p = path; !string.IsNullOrEmpty(p); p = Path.GetDirectoryName(p))
+        Require(path.Length <= MaxPath, "Message/&UpdatePathTooLong");
+        Require(path == Path.GetFullPath(path) && (path.Equals(trusted, Paths) ||
+            path.StartsWith(trusted + Path.DirectorySeparatorChar, Paths)));
+        // Steam may redirect the game directory itself. The first untrusted component beneath
+        // that anchor is the updates directory, including when walking a transaction or receipt.
+        var anchor = trusted;
+        var current = anchor;
+        var suffix = path.Substring(anchor.Length).TrimStart(Path.DirectorySeparatorChar);
+        if (suffix.Length > 0)
         {
-            if (p.Equals(trusted, Paths))
+            Require(ValidRelative(suffix.Replace(Path.DirectorySeparatorChar, '/')));
+        }
+
+        while (true)
+        {
+            try
             {
-                Require(!IsLink(p), linkedTerm);
+                var attributes = InspectAttributes(current);
+                Require((attributes & FileAttributes.ReparsePoint) == 0, linkedTerm);
+                if (current.Length == path.Length)
+                {
+                    return;
+                }
+
+                Require((attributes & FileAttributes.Directory) != 0);
+            }
+            catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
+            {
                 return;
             }
 
-            Require(!IsLink(p));
+            var end = path.IndexOf(Path.DirectorySeparatorChar, current.Length + 1);
+            current = end < 0 ? path : path.Substring(0, end);
         }
-
-        throw new ModPayloadException(Invalid);
     }
 
     private void CheckPath(string path) => CheckUnder(path, root, "Message/&UpdateLinkedRoot");
-    private void CheckTx(string path) => CheckUnder(path, legacyTransactions, "Message/&UpdateLinkedRoot");
+    private void CheckTx(string path) => CheckUnder(path, updates, "Message/&UpdateLinkedRoot");
 
-    // A relative package path: forward slashes, no empty, "." or ".." parts, no Windows drive or stream syntax.
+    // Reject aliases even on case-sensitive hosts. A package or backup can later be opened on Windows.
+    private static readonly Regex DeviceName = new(
+        @"\A(?:CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|(?:COM|LPT)[0-9¹²³]) *(?:\.|\z)",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
     private static bool ValidRelative(string relative) =>
         !string.IsNullOrEmpty(relative) && relative.IndexOfAny(['\\', ':', '*', '?', '"', '<', '>', '|']) < 0 &&
-        relative.Split('/').All(p => p.Length > 0 && p != "." && p != ".." && p.TrimEnd(' ', '.') == p);
-
+        !relative.Any(char.IsControl) && relative.Split('/').All(p => p.Length is > 0 and <= 255 &&
+            p.TrimEnd(' ', '.') == p && !DeviceName.IsMatch(p) && !Regex.IsMatch(p, @"~[0-9]+(?:\.|\z)"));
     private static string Under(string folder, string relative)
     {
         Require(ValidRelative(relative));
@@ -575,6 +597,7 @@ internal sealed partial class ModPayloadStore
         var path = Path.Combine(versions, parts[1]);
         CheckPath(path);
         var marker = Path.Combine(path, Owner);
+        CheckPath(marker);
         Require(File.Exists(marker) && File.ReadAllText(marker) == parts[1]);
         return path;
     }
@@ -618,6 +641,7 @@ internal sealed partial class ModPayloadStore
         {
             var name = n == 1 ? version : version + "-" + n;
             var path = Path.Combine(versions, name);
+            CheckPath(path);
             if (!Directory.Exists(path) && !File.Exists(path))
             {
                 return name;
@@ -697,6 +721,7 @@ internal sealed partial class ModPayloadStore
             }
 
             var inventory = Path.Combine(root, InventoryName);
+            CheckPath(inventory);
             if (!File.Exists(inventory))
             {
                 return null;
@@ -713,8 +738,9 @@ internal sealed partial class ModPayloadStore
         }
     }
 
-    private static Dictionary<string, string> ReceiptFiles(string folder)
+    private Dictionary<string, string> ReceiptFiles(string folder)
     {
+        CheckPath(Path.Combine(folder, Receipt));
         var receipt = Read(Path.Combine(folder, Receipt));
         return ((JObject)receipt["files"])!.Properties()
             .ToDictionary(x => x.Name, x => (string)x.Value, StringComparer.Ordinal);
