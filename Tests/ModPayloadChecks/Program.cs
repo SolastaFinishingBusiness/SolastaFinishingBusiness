@@ -46,6 +46,7 @@ static void RunChecks()
     var historical = new Dictionary<string, IDictionary<string, string>>();
     // another Solasta process (a game still loading, or an older build) as process enumeration would see it
     var otherProcess = false;
+    var simulateDeleteLock = false;
 
     void Check(bool ok, string message)
     {
@@ -169,6 +170,12 @@ static void RunChecks()
     ModPayloadStore Hooked(ModPayloadStore store)
     {
         store.Session = "v3-" + Guid.NewGuid().ToString("N");
+        // Unix permits unlinking an open file. Model the Windows sharing violation at the
+        // deletion boundary there, while Windows exercises its real sharing behavior.
+        store.Fault = point =>
+        {
+            if (simulateDeleteLock && point == "relocation:Mono.Cecil.dll") { throw new IOException(); }
+        };
         store.RetryDelayMs = 1;
         store.OtherProcessRunning = () => otherProcess;
         store.LoadedAssemblies = () => [(id, Path.Combine(store.RunningFolder, dll + ".1.cache"))];
@@ -711,6 +718,151 @@ static void RunChecks()
             LegacyHelperInstall("later", c);
             Check(Start().Rollback?.Mode == Mode.LegacyBridge && Start().Pending == null,
                 "new capable boot settles FlatReady directly");
+        }
+
+        // Relocation has its own lifetime. A root lock may outlive both history slots.
+        {
+            NewSandbox();
+            FlatInstall(a);
+            Install(Boot(), b);
+            var menu = Boot();
+            simulateDeleteLock = !OperatingSystem.IsWindows();
+            using (var locked = File.Open(RootFile("Mono.Cecil.dll"), FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                Check(menu.ConfirmStarted().Event == "updated", "lock does not veto confirmation");
+                var first = menu.ReadInstallation();
+                Check(first.Jobs.Any(j => j.Kind == "relocate" && j.Copied), "copy checkpoint before retirement");
+                menu.ConfirmStarted();
+                Check(menu.ReadInstallation().Generation == first.Generation, "no second menu attempt");
+                Install(Boot(), c);
+                Start();
+                Install(Boot(), d);
+                Start();
+                Check(Boot().ReadInstallation().Jobs.Any(j => j.Kind == "relocate"), "relocation pin beyond slots");
+            }
+
+            simulateDeleteLock = false;
+            Start();
+            Check(!File.Exists(RootFile("Mono.Cecil.dll")) && File.Exists(info) &&
+                  !Boot().ReadInstallation().Jobs.Any(j => j.Kind == "relocate"), "retirement resumes");
+        }
+
+        {
+            NewSandbox();
+            FlatInstall(a);
+            Install(Boot(), b);
+            var store = Boot();
+            store.LoadedAssemblies = () => [(id, Path.Combine(store.RunningFolder, dll + ".1.cache")),
+                ("Mono.Cecil", Path.Combine(sandbox, "external", "Mono.Cecil.dll"))];
+            Check(store.ConfirmStarted().Event == "updated", "external dependency ignored");
+            var one = store.ReadInstallation();
+            var first = one.History.Single().Payload;
+            var unknown = Path.Combine(fb2, first.Key, "companion.txt");
+            File.WriteAllText(unknown, "keep");
+            Install(Boot(), c);
+            Start();
+            Install(Boot(), d);
+            Start();
+            Check(File.ReadAllText(unknown) == "keep" && !File.Exists(Path.Combine(fb2, first.Key, "index.json")),
+                "trim leaves unknown bytes");
+        }
+
+        {
+            NewSandbox();
+            FlatInstall(a);
+            Start();
+            var store = Boot();
+            var record = store.ReadInstallation();
+            for (var i = 0; i < 64; i++)
+            {
+                record.Jobs.Add(new ModPayloadStore.Job
+                {
+                    Kind = "trim", Epoch = record.Epoch, Payload = new ModPayloadStore.PayloadRef
+                    {
+                        Key = "v3-" + Guid.NewGuid().ToString("N"), Index = new string('A', 64)
+                    }
+                });
+            }
+
+            store.WriteInstallation(record);
+            Install(store, b);
+            Check(Start().Event == "updated" && Boot().ReadInstallation().Jobs.Count == 64 &&
+                  File.Exists(RootFile(dll)), "full maintenance queue cannot prevent update or grant deletion");
+        }
+
+        {
+            NewSandbox();
+            FlatInstall(a);
+            Install(Boot(), b);
+            var menu = Boot();
+            menu.Fault = point =>
+            {
+                if (point == "relocation:copied") { throw new ModPayloadStore.SimulatedCrashException(); }
+            };
+            Expect<ModPayloadStore.SimulatedCrashException>(() => menu.ConfirmStarted(), "copied cut");
+            FlatInstall(c);
+            var current = Boot();
+            current.Detach(current.ReadInstallation().Generation);
+            Check(Start().Binding == ModPayloadStore.BindingState.Disconnected &&
+                  Text("Mono.Cecil.dll") == "cecil " + c, "new installation revokes old deletion authority");
+        }
+        // Reverting B leaves its package eligible for retirement only after another update.
+        // A companion and a loaded UMM cache keep their own lifetimes.
+        {
+            NewSandbox();
+            FlatInstall(a);
+            Install(Boot(), b);
+            Start();
+            var abandoned = Path.Combine(versions, Selected());
+            var companion = Path.Combine(abandoned, "private.note");
+            File.WriteAllText(companion, "mine");
+            Boot().Rollback(Boot().Offer().Id);
+            Start();
+            Check(File.Exists(Path.Combine(abandoned, dll)), "rollback folder protected until next update");
+            Install(Boot(), c);
+            var menu = Boot();
+            menu.LoadedAssemblies = () => [(id, Path.Combine(menu.RunningFolder, dll + ".1.cache")),
+                ("other", Path.Combine(abandoned, dll + ".2.cache"))];
+            menu.ConfirmStarted();
+            Check(File.Exists(Path.Combine(abandoned, dll)), "loaded cache protects retired DLL");
+            Start();
+            Check(!File.Exists(Path.Combine(abandoned, dll)) && File.ReadAllText(companion) == "mine",
+                "retire only certified bytes after unload");
+        }
+
+        // Count checkpoints in a real install and replay both sides of each replacement. File order
+        // does not determine success. A surviving selector plus a verified menu boot is the only proof.
+        {
+            NewSandbox();
+            FlatInstall(a);
+            Start();
+            var writes = 0;
+            var baseline = Boot();
+            baseline.Fault = point => { if (point == "record:before") { writes++; } };
+            Install(baseline, b);
+            foreach (var phase in new[] { "record:before", "record:after" })
+            {
+                for (var n = 1; n <= writes; n++)
+                {
+                    NewSandbox();
+                    FlatInstall(a);
+                    Start();
+                    var store = Boot();
+                    var seen = 0;
+                    store.Fault = point =>
+                    {
+                        if (point == phase && ++seen == n) { throw new ModPayloadStore.SimulatedCrashException(); }
+                    };
+                    Expect<ModPayloadStore.SimulatedCrashException>(() => Install(store, b), phase + n);
+                    var selected = SelectedVersion();
+                    var first = Start();
+                    var second = Start();
+                    var state = Boot().ReadInstallation();
+                    Check(!first.Busy && !second.Busy && state.Pending == null && state.Active.Version == selected &&
+                          state.History.Count == (selected == b ? 1 : 0) && second.Event == null &&
+                          Text("Settings/empty.xml") == "preset " + selected, "reopen after " + phase + n);
+                }
+            }
         }
 
         // Language folders: the build's own first, then the player's.

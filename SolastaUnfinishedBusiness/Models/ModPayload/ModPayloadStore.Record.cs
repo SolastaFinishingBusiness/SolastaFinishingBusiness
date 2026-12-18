@@ -285,7 +285,7 @@ internal sealed partial class ModPayloadStore
         {
             Require((job.Kind != "trim" || !pinned.Contains(job.Payload.Key)) &&
                     job.Payload.Valid() && job.Cursor >= 0 && job.ProtectUntil >= 0 && IsId(job.Epoch) &&
-                    job.Kind is "relocate" or "retire" or "trim" or "quarantine" &&
+                    job.Kind is "relocate" or "retire" or "retire-target" or "trim" or "quarantine" &&
                     (job.Destination == null || ValidFolderName(job.Destination)));
         }
 

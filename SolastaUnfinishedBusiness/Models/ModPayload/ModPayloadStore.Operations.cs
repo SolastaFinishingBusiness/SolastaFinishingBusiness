@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -234,7 +234,7 @@ internal sealed partial class ModPayloadStore
     // is insufficient if the outgoing files fail certification after the offer was displayed.
     internal sealed class RepairRequired(string from, string to, long generation, string source, string package) : IOException
     {
-        internal string Source { get; } = source;
+        internal string SourceSelector { get; } = source;
         internal string Package { get; } = package;
         internal string From { get; } = from;
         internal string To { get; } = to;
@@ -306,7 +306,7 @@ internal sealed partial class ModPayloadStore
                 }
             }
             if (!certified && (consent == null || consent.From != loadedVersion ||
-                consent.To != nextVersion || consent.Source != record.Active.Selector ||
+                consent.To != nextVersion || consent.SourceSelector != record.Active.Selector ||
                 consent.Package != sha256 || consent.Generation != record.Generation - 1))
             {
                 CancelPrivate(record);
@@ -478,9 +478,10 @@ internal sealed partial class ModPayloadStore
     {
         var txSample = Path.Combine(transactions, "v3-00000000000000000000000000000000");
         var longest = build.Select(x => Path.Combine(versions, name, x))
+            .Concat(build.Select(x => Path.Combine(txSample, "package", x)))
             .Concat((backup ?? []).Select(x => Path.Combine(txSample, "build", x)))
-            .Concat(shared.Select(x => Path.Combine(txSample, "shared", x)))
-            .Concat(shared.Select(x => Path.Combine(txSample, "incoming", x)))
+            .Concat(shared.Select(x => Path.Combine(txSample, "before", x)))
+            .Concat(shared.Select(x => Path.Combine(txSample, "portraits", x)))
             .OrderByDescending(x => x.Length).FirstOrDefault();
         if (longest != null && longest.Length > MaxPath)
         {
@@ -504,7 +505,7 @@ internal sealed partial class ModPayloadStore
         CheckPath(stage);
         Directory.CreateDirectory(stage);
         createdThisSession.Add(stage);
-        WriteNew(Path.Combine(stage, StageOwner), name);
+        WriteNew(StageFile(stage, StageOwner), name);
         return stage;
     }
 
@@ -516,11 +517,11 @@ internal sealed partial class ModPayloadStore
         var lengths = new JObject();
         foreach (var file in files)
         {
-            lengths[file.Key] = new FileInfo(Under(stage, file.Key)).Length;
+            lengths[file.Key] = new FileInfo(StageFile(stage, file.Key)).Length;
         }
 
-        WriteNew(Path.Combine(stage, Owner), name);
-        WriteNew(Path.Combine(stage, Receipt),
+        WriteNew(StageFile(stage, Owner), name);
+        WriteNew(StageFile(stage, Receipt),
             new JObject
             {
                 ["format"] = 2, ["version"] = version, ["files"] = JObject.FromObject(files), ["lengths"] = lengths

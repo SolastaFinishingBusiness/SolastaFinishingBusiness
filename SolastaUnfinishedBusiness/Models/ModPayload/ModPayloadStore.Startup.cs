@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -220,6 +220,7 @@ internal sealed partial class ModPayloadStore
             };
             record.History.Insert(0, edge);
             record.Updates++;
+            RetireVersion(record, op);
             if (record.History.Count > 2)
             {
                 var dropped = record.History[2];
@@ -236,7 +237,10 @@ internal sealed partial class ModPayloadStore
         else
         {
             Require(record.History[0].Payload.Key == op.Source);
+            var consumed = record.History[0].Payload;
             record.History.RemoveAt(0);
+            RetireVersion(record, op, consumed);
+            Retire(record, consumed);
             if (record.History.Count != 0)
             {
                 record.History[0].To = op.Target;
@@ -252,7 +256,9 @@ internal sealed partial class ModPayloadStore
         record.Last = new Outcome
         {
             Key = op.Key, Result = op.Kind == TxKind.Update ? "updated" : "rolledback",
-            From = op.Original.Version, To = op.Target.Version
+            From = op.Original.Version, To = op.Target.Version,
+            Recovery = record.Receipts.FirstOrDefault(c => c.Payload.Key == op.Key) is { } receipt
+                ? "Recovered/" + op.Key + "/" + receipt.Role : null
         };
         WriteInstallation(record);
     }

@@ -24,14 +24,14 @@ namespace SolastaUnfinishedBusiness.Models;
 //
 // Every update and rollback first writes a transaction under FinishingBusinessUpdates/Transactions/fb2/<id>/: the root
 // Info.json as it was, a verified copy of the outgoing build's files, before-images of the shared files at the mod
-// root it will replace (shipped presets, portraits and guides), and a state record. A rollback restores from that
+// root it will replace (shipped presets and guides), and an immutable index. A rollback restores from that
 // copy only, so it works even when every inactive version folder has been removed; version folders are housekeeping.
 //
 // The files are split in two:
 // - build files (DLLs, symbols, Info.json, FbInventory.json, UnofficialTranslations, BlenderModels) live in the build's
 //   folder under Versions/ (or at the mod root for a build installed flat by a ZIP or by the former updater);
 // - shared files (Settings/, Portraits/, Documentation/) live at the mod root, beside the player's own presets and
-//   portraits, and the shipped ones are always overwritten by an update and by an intentional rollback.
+//   portraits. Missing portraits may be added, but existing portraits are never changed or deleted.
 //
 // Every release ZIP carries FbInventory.json, made by the build workflow from the files it packs: their paths,
 // SHA-256 and lengths. It is what tells this store which files at the mod root belong to a flat build. Releases made before it
@@ -325,6 +325,7 @@ internal sealed partial class ModPayloadStore
             return;
         }
 
+        check(directory);
         foreach (var child in Directory.GetDirectories(directory))
         {
             check(child);
@@ -455,6 +456,7 @@ internal sealed partial class ModPayloadStore
         var leases = Directory.Exists(versions) ? Directory.GetFiles(versions, ".fb-lease-*") : Array.Empty<string>();
         foreach (var path in leases)
         {
+            CheckPath(path);
             if (lease != null && path.Equals(lease.Name, Paths))
             {
                 continue;
@@ -480,6 +482,7 @@ internal sealed partial class ModPayloadStore
 
         // the former helper's lock: an install by the old updater may still be running
         var helperLock = Path.Combine(root, InstallerLock);
+        CheckPath(helperLock);
         if (File.Exists(helperLock))
         {
             try
@@ -637,12 +640,13 @@ internal sealed partial class ModPayloadStore
     private string AllocateFolder(string version)
     {
         Require(ValidVersion(version));
+        var reserved = new HashSet<string>(ReadInstallation().Jobs.Select(j => j.Destination), PathComparer);
         for (var n = 1; n < 1000; n++)
         {
             var name = n == 1 ? version : version + "-" + n;
             var path = Path.Combine(versions, name);
             CheckPath(path);
-            if (!Directory.Exists(path) && !File.Exists(path))
+            if (!reserved.Contains(name) && !Directory.Exists(path) && !File.Exists(path))
             {
                 return name;
             }
