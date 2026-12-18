@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using HarmonyLib;
+using ProviderPatch = SolastaUnfinishedBusiness.Patches.VersionProviderPatcher.GetVersionNumber_Patch;
 
 namespace SolastaUnfinishedBusiness.Models;
 
@@ -33,18 +34,13 @@ internal static class PatchedCallerContext
         return GetOriginalMethod?.Invoke(frame) ?? frame.GetMethod();
     }
 
-    // Patches a method of this class and checks that its class is still found. False means that this Harmony version
-    // would break heroes and saves, so the mod must not load.
+    // Install the real save version patch and check that a patched serializer still gets its version.
+    // A failed check would break heroes and saves, so the mod must not load.
     internal static bool FindsPatchedCallers()
     {
-        var harmony = new Harmony(CheckId);
-        var method = AccessTools.Method(typeof(PatchedCallerContext), nameof(AskForCaller));
-
         try
         {
-            harmony.Patch(method, postfix: new HarmonyMethod(typeof(PatchedCallerContext), nameof(DoNothing)));
-
-            return AskForCaller() == typeof(PatchedCallerContext);
+            return CheckVersion();
         }
         catch (Exception ex)
         {
@@ -52,32 +48,92 @@ internal static class PatchedCallerContext
 
             return false;
         }
+    }
+
+    private static bool CheckVersion()
+    {
+        var harmony = new Harmony(CheckId);
+        var provider = AccessTools.Method(typeof(VersionProvider), nameof(VersionProvider.GetVersionNumber), []);
+        var method = AccessTools.Method(typeof(CallerReader), nameof(CallerReader.SerializeAttributes));
+        var versions = new VersionProvider();
+        AccessTools.Method(typeof(VersionProvider), "InitializeFromType", [typeof(Type)])
+            .Invoke(versions, [typeof(CallerReader)]);
+
+        // A repeated check must leave the existing provider patch in place.
+        var installed = Harmony.GetPatchInfo(provider)?.Owners.Contains(CheckId) == true;
+        var verified = false;
+
+        try
+        {
+            if (!installed)
+            {
+                harmony.Patch(provider, transpiler: new HarmonyMethod(typeof(ProviderPatch), nameof(ProviderPatch.Transpiler)));
+            }
+
+            if (Harmony.GetPatchInfo(provider)?.Owners.Contains(CheckId) != true || !AskForCaller(versions))
+            {
+                return false;
+            }
+
+            try
+            {
+                harmony.Patch(method, postfix: new HarmonyMethod(typeof(PatchedCallerContext), nameof(DoNothing)));
+
+                if (Harmony.GetPatchInfo(method)?.Owners.Contains(CheckId) != true || !AskForCaller(versions))
+                {
+                    return false;
+                }
+            }
+            finally
+            {
+                harmony.Unpatch(method, HarmonyPatchType.All, CheckId);
+            }
+
+            verified = Harmony.GetPatchInfo(method)?.Owners.Contains(CheckId) != true;
+
+            return verified;
+        }
         finally
         {
-            harmony.Unpatch(method, HarmonyPatchType.All, CheckId);
+            if (!installed && !verified)
+            {
+                harmony.Unpatch(provider, HarmonyPatchType.All, CheckId);
+            }
         }
     }
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static Type AskForCaller()
+    private static bool AskForCaller(VersionProvider versions)
     {
-        var type = CallerReader.GetCallerType();
+        var reader = new CallerReader();
+        ((ISerializable)reader).SerializeAttributes(null, versions);
 
-        return type;
+        // This provider registers only CallerReader, so getting 7 confirms the caller's type was resolved.
+        // If the frame resolves to DynamicMethodDefinition instead, the game's lookup returns 0.
+        return reader.Version == CallerReader.Expected;
     }
 
     private static void DoNothing()
     {
-        // only makes AskForCaller a patched method
+        // only makes SerializeAttributes a patched method
     }
 
-    private static class CallerReader
+    [SerializationVersion(CallerReader.Expected)]
+    private sealed class CallerReader : ISerializable
     {
-        // reads the caller the way VersionProvider.GetVersionNumber does
+        // This test serializer only verifies that the game can look up its version before and after Harmony patches it.
+        // The value 7 is arbitrary. Any nonzero version distinguishes success from a failed lookup, which returns 0.
+        internal const uint Expected = 7;
+        internal uint Version;
+
+        // The game reads the caller's declaring type from the preceding stack frame.
         [MethodImpl(MethodImplOptions.NoInlining)]
-        internal static Type GetCallerType()
+        public void SerializeAttributes(IAttributesSerializer serializer, IVersionProvider versionProvider)
         {
-            return GetMethod(new StackFrame(1))?.DeclaringType;
+            Version = versionProvider.GetVersionNumber();
+        }
+
+        public void SerializeElements(IElementsSerializer serializer, IVersionProvider versionProvider)
+        {
         }
     }
 }
