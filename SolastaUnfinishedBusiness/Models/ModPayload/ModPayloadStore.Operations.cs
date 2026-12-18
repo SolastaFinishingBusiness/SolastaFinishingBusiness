@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -45,9 +45,204 @@ internal sealed partial class ModPayloadStore
     // clean-up a normal failure gets, so the next start's reconciliation is what puts things right.
     internal sealed class SimulatedCrashException : Exception;
 
-    #region Update
+    private FileStream Guard()
+    {
+        Require(!OtherGameRunning(), "Message/&UpdateOtherGame");
+        return HoldInstallerLock() ?? throw new ModPayloadException("Message/&UpdateBusy");
+    }
 
-    internal void Install(string package, string nextVersion, long size, string sha256)
+    private Installation Idle()
+    {
+        var record = ReadInstallation();
+        Require(record.Pending == null, "Message/&UpdatePending");
+        var actual = ObserveBinding();
+        Require(record.Active.Selector == actual.Selector && record.Active.Binary == actual.Binary &&
+                record.Active.Version == actual.Version, "Message/&UpdateNotIdentified");
+        if (record.Generation == 0)
+        {
+            WriteInstallation(record);
+        }
+
+        return record;
+    }
+
+    private Operation Begin(Installation record, string kind, Binding target, string source = null)
+    {
+        Require(record.Pending == null);
+        var op = new Operation
+        {
+            Key = NewId(), Kind = kind, Session = Session, Original = record.Active, Target = target,
+            Head = record.History.FirstOrDefault()?.Payload.Key, Source = source
+        };
+        record.Pending = op;
+        ChangePhase(record, Phase.Preparing);
+        return op;
+    }
+
+    private string StageFile(string stage, string path)
+    {
+        var name = Under(stage, path);
+        CheckPath(name);
+        return name;
+    }
+
+    private static Binding TargetBinding(string version, string folder, byte[] selector,
+        IDictionary<string, string> files) => new()
+    {
+        Version = version, Folder = folder, Assembly = AssemblyFor(folder), Selector = HashBytes(selector),
+        Package = files[InfoName], Binary = files[Dll],
+        Inventory = files.TryGetValue(InventoryName, out var digest) ? digest : null
+    };
+
+    private bool MatchesStage(Operation op)
+    {
+        var folder = FolderOf(op.Target.Folder);
+        var files = Role(OpenIndex(op.Images), "package").ToList();
+        return files.Count > 0 && files.All(f => HashOrNull(StageFile(folder, f.Path)) == f.Hash) &&
+               File.ReadAllText(StageFile(folder, Owner)) == op.Target.Folder;
+    }
+
+    private void SnapshotDestination(FileIndex index, string relative, string incoming, string hash)
+    {
+        if (Portrait(relative))
+        {
+            if (incoming != null)
+            {
+                Capture(index, "portraits", relative, incoming, hash);
+            }
+            return;
+        }
+
+        var old = InRoot(relative);
+        var current = HashOrNull(old);
+        Capture(index, "before", relative, current == null ? null : old, current);
+        Capture(index, "after", relative, incoming, hash);
+    }
+
+    private void SaveSelector(FileIndex index, byte[] bytes)
+    {
+        var path = PrivatePath(index.Key, "target/" + InfoName);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        CheckTx(path);
+        WriteNew(path, bytes);
+        index.Files.Add(new Image
+        {
+            Role = "target", Path = InfoName, Storage = "target/" + InfoName,
+            Length = bytes.Length, Hash = HashBytes(bytes)
+        });
+    }
+
+    // Preserve all replaced shared bytes, even when classification against the old inventory is
+    // impossible. Once handed off, these files are independent of the two rollback slots.
+    private void Preserve(Installation record, PayloadRef payload, string role)
+    {
+        var index = OpenIndex(payload);
+        var images = Role(index, role).Where(i => i.Storage != null).ToList();
+        if (role == "before" && record.Active.Inventory != null)
+        {
+            var inventory = StageFile(running, InventoryName);
+            if (HashOrNull(inventory) == record.Active.Inventory)
+            {
+                var shipped = ReadInventory(inventory, loadedVersion);
+                images.RemoveAll(i => shipped.TryGetValue(i.Path, out var hash) && hash == i.Hash);
+            }
+        }
+        if (images.Count == 0)
+        {
+            return;
+        }
+
+        var job = record.Copies.FirstOrDefault(c => c.Payload.Key == payload.Key && c.Role == role);
+        if (job == null)
+        {
+            job = new Preservation { Payload = payload, Role = role, Reason = record.Pending?.Kind ?? "recovery" };
+            record.Copies.Add(job);
+            WriteInstallation(record);
+        }
+
+        var folder = InTx(updates, "Recovered/" + payload.Key + "/" + role);
+        foreach (var image in images)
+        {
+            var destination = InTx(folder, image.Path);
+            if (!File.Exists(destination))
+            {
+                InstallImage(Verified(index, image), destination, image.Hash, null);
+            }
+
+            Require(Hash(InTx(folder, image.Path)) == image.Hash);
+        }
+
+        var receipt = InTx(folder, "index.json");
+        if (!File.Exists(receipt))
+        {
+            InstallImage(PrivatePath(index.Key, "index.json"), receipt, payload.Index, null);
+        }
+
+        Require(Hash(receipt) == payload.Index);
+        record.Copies.Remove(job);
+        record.Receipts.Insert(0, job);
+        while (!Fits(record.Receipts, 128, 256 * 1024))
+        {
+            record.Receipts.RemoveAt(record.Receipts.Count - 1);
+        }
+
+        WriteInstallation(record);
+        LastRecoveredFolder = folder;
+    }
+
+    private void Switch(Installation record, FileIndex index, string stage, byte[] selector,
+        Dictionary<string, string> files)
+    {
+        var op = record.Pending;
+        Capture(index, "original", InfoName, manifest, op.Original.Selector);
+        SaveSelector(index, selector);
+        foreach (var file in files)
+        {
+            Capture(index, "package", file.Key, StageFile(stage, file.Key), file.Value);
+        }
+
+        op.Images = Seal(index);
+        ChangePhase(record, Phase.Ready);
+        Preserve(record, op.Images, "before");
+        Promote(stage, op.Target.Folder, op.Target.Version, files);
+        Require(MatchesStage(op));
+        op.Publisher = Session;
+        ChangePhase(record, Phase.Applying);
+        ApplyImages(index, false, false);
+        AddPortraits(index);
+        Require(MatchesStage(op));
+        PublishSelector(index, op.Original, op.Target);
+        Reconcile(record);
+        Require(op.State == Phase.Selected);
+    }
+
+    private bool RecoverFailure(string key)
+    {
+        var record = ReadInstallation();
+        if (record.Pending?.Key != key)
+        {
+            return false;
+        }
+
+        Reconcile(record);
+        return record.Pending?.State == Phase.Selected;
+    }
+
+    internal string LastRecoveredFolder { get; private set; }
+
+    // A repair warning must be accepted for this exact source and target. Ordinary consent
+    // is insufficient if the outgoing files fail certification after the offer was displayed.
+    internal sealed class RepairRequired(string from, string to, long generation, string source, string package) : IOException
+    {
+        internal string Source { get; } = source;
+        internal string Package { get; } = package;
+        internal string From { get; } = from;
+        internal string To { get; } = to;
+        internal long Generation { get; } = generation;
+    }
+
+    internal void Install(string package, string nextVersion, long size, string sha256,
+        long? generation = null, RepairRequired consent = null)
     {
         // The same read handle is used to check the digest and to extract, so the archive can't be swapped between.
         using var input = new FileStream(package, FileMode.Open, FileAccess.Read, FileShare.Read);
@@ -61,23 +256,23 @@ internal sealed partial class ModPayloadStore
         input.Position = 0;
         Require(ValidVersion(nextVersion));
         using var gate = Lock();
-        Identify(out var before);
-        var txs = LoadTxs();
-        Reconcile(txs);
-        RequireNoPending(txs);
-
+        using var guard = Guard();
+        var record = Idle();
+        Require(!generation.HasValue || generation == record.Generation);
+        LastRecoveredFolder = null;
         var stage = NewStage();
+        Operation op = null;
         try
         {
             var files = Extract(input, stage);
             Fault("install:extracted");
-            var inventoryPath = Path.Combine(stage, InventoryName);
+            var inventoryPath = StageFile(stage, InventoryName);
             Require(File.Exists(inventoryPath));
             var inventory = ReadInventory(inventoryPath, nextVersion);
             Require(files.Count == inventory.Count + 1 &&
                     inventory.All(f => files.TryGetValue(f.Key, out var h) && h == f.Value));
             // the lengths, when the inventory has them, are what the start of the build checks its files against
-            Require(Lengths(Read(inventoryPath)) is not { } lengths || lengths.All(l =>
+            Require(Lengths(Read(inventoryPath)) is { } lengths && lengths.Count == inventory.Count && lengths.All(l =>
                 inventory.ContainsKey(l.Key) && new FileInfo(Under(stage, l.Key)).Length == l.Value));
             var next = Read(Path.Combine(stage, InfoName));
             RequireMod(next);
@@ -88,53 +283,191 @@ internal sealed partial class ModPayloadStore
             var sharedFiles = files.Where(x => IsShared(x.Key)).ToDictionary(x => x.Key, x => x.Value);
             var runningFiles = RunningBuildFiles();
             var name = AllocateFolder(nextVersion);
-            var payload = Path.Combine(versions, name);
             Preflight(name, buildFiles.Keys, runningFiles?.Keys, sharedFiles.Keys,
                 files.Keys.Sum(x => new FileInfo(Under(stage, x)).Length) +
                 (runningFiles?.Keys.Sum(x => SizeOf(Under(running, x))) ?? 0) +
                 sharedFiles.Keys.Sum(x => SizeOf(Under(root, x))));
 
             next["AssemblyName"] = AssemblyFor(name);
-            var tx = NewTx(TxKind.Update, loadedVersion, FolderKey(running), RunningFlat ? "flat" : "versioned",
-                nextVersion, name, before, Encoding.UTF8.GetBytes(next.ToString()));
-            try
+            var selector = Encoding.UTF8.GetBytes(next.ToString());
+            op = Begin(record, TxKind.Update, TargetBinding(nextVersion, name, selector, buildFiles));
+            var index = new FileIndex { Key = op.Key };
+            var certified = Certified(record.Active, runningFiles);
+            if (certified)
             {
-                // the builds before and after, by content: the history links this change to the one that installed
-                // the running build only when that one's build is the running build (see Advance)
-                tx.State["fromBuild"] = runningFiles == null ? null : BuildIdentity(runningFiles);
-                tx.State["toBuild"] = BuildIdentity(buildFiles);
-                foreach (var file in sharedFiles.Keys)
+                foreach (var portrait in ReadInventory(StageFile(running, InventoryName), loadedVersion)
+                             .Where(f => Portrait(f.Key)))
                 {
-                    var incoming = InTx(tx.Folder, "incoming/" + file);
-                    Directory.CreateDirectory(Path.GetDirectoryName(incoming)!);
-                    File.Move(Under(stage, file), incoming);
+                    var current = InRoot(portrait.Key);
+                    if (HashOrNull(current) == portrait.Value)
+                    {
+                        Capture(index, "oldPortraits", portrait.Key, current, portrait.Value);
+                    }
                 }
-
-                DeleteEmptyDirectories(stage, CheckPath, false);
-                Fault("install:tx");
-                BackupBuild(tx, running, runningFiles, CheckPath);
-                Fault("install:backup");
-                BackupShared(tx, sharedFiles);
-                SetState(tx, TxState.Ready, "install:ready");
-
-                Promote(stage, name, nextVersion, buildFiles);
-                Fault("install:promoted");
-
-                Apply(tx, rel => InTx(tx.Folder, "incoming/" + rel), "install:shared");
-                Require(Hash(Path.Combine(payload, Dll)) == buildFiles[Dll]);
-                ValidateAssembly(payload, nextVersion);
-                Commit(tx);
             }
-            catch (Exception e) when (e is not SimulatedCrashException)
+            if (!certified && (consent == null || consent.From != loadedVersion ||
+                consent.To != nextVersion || consent.Source != record.Active.Selector ||
+                consent.Package != sha256 || consent.Generation != record.Generation - 1))
             {
-                Abandon(tx);
+                CancelPrivate(record);
+                throw new RepairRequired(loadedVersion, nextVersion, record.Generation, record.Active.Selector, sha256);
+            }
+
+            if (certified)
+            {
+                foreach (var file in runningFiles)
+                {
+                    Capture(index, "build", file.Key, StageFile(running, file.Key), file.Value);
+                }
+            }
+            else
+            {
+                op.Failure = "Message/&UpdateRollbackDamaged";
+            }
+
+            foreach (var file in sharedFiles)
+            {
+                var incoming = StageFile(stage, file.Key);
+                SnapshotDestination(index, file.Key, incoming, file.Value);
+                Require(Hash(StageFile(stage, file.Key)) == file.Value);
+                File.Delete(incoming);
+            }
+
+            DeleteEmptyDirectories(stage, CheckPath, false);
+            Switch(record, index, stage, selector, buildFiles);
+        }
+        catch (Exception e) when (op != null && e is not SimulatedCrashException and not RepairRequired)
+        {
+            if (!RecoverFailure(op.Key))
+            {
                 throw;
             }
         }
-        finally
+    }
+
+    private bool Certified(Binding binding, IDictionary<string, string> files)
+    {
+        if (files == null || binding.Inventory == null ||
+            !files.TryGetValue(InventoryName, out var digest) || digest != binding.Inventory ||
+            !files.TryGetValue(InfoName, out var package) || package != binding.Package ||
+            !files.TryGetValue(Dll, out var binary) || binary != binding.Binary)
         {
-            RemoveStage(stage);
+            return false;
         }
+
+        var inventory = ReadInventory(StageFile(running, InventoryName), binding.Version)
+            .Where(f => !IsShared(f.Key)).ToList();
+        return files.Count == inventory.Count + 1 && inventory.All(f =>
+            files.TryGetValue(f.Key, out var hash) && hash == f.Value) &&
+            files.All(f => HashOrNull(StageFile(running, f.Key)) == f.Value);
+    }
+
+    // An offer is bound to the entire generation, including pending changes. The display name
+    // and version are never used to recover an edge by scanning private folders.
+    internal RollbackOffer Offer()
+    {
+        using var gate = Lock();
+        using var guard = Guard();
+        return Offer(ReadInstallation());
+    }
+
+    private RollbackOffer Offer(Installation record)
+    {
+        var actual = ObserveBinding();
+        var edge = record.History.FirstOrDefault();
+        if (edge == null || record.Pending != null && record.Pending.State is not (Phase.AwaitFinish or Phase.FlatReady)
+            || record.Active.Selector != actual.Selector || record.Active.Binary != actual.Binary ||
+            record.Active.Version != actual.Version)
+        {
+            return new RollbackOffer(null, null, OfferMode.None);
+        }
+
+        var token = (record.Pending?.Key ?? edge.Payload.Key) + ":" + record.Generation;
+        var mode = edge.Legacy == null ? OfferMode.Payload :
+            RunningFlat ? OfferMode.LegacyBridge : OfferMode.LegacyFinish;
+        try
+        {
+            Require(edge.Unavailable == null);
+            var index = OpenIndex(edge.Payload);
+            Require(Role(index, "build").Any(f => f.Path == Dll && f.Hash == edge.From.Binary));
+            foreach (var image in index.Files)
+            {
+                Verified(index, image);
+            }
+        }
+        catch (Exception e) when (IsInvalid(e))
+        {
+            mode = OfferMode.Unavailable;
+        }
+
+        return new RollbackOffer(token, edge.From.Version, mode, edge.Unavailable ?? "Message/&UpdateRollbackDamaged")
+        {
+            Folder = InTx(transactions, edge.Payload.Key)
+        };
+    }
+
+    internal OfferMode Rollback(string id)
+    {
+        using var gate = Lock();
+        using var guard = Guard();
+        LastRecoveredFolder = null;
+        var record = ReadInstallation();
+        var offer = Offer(record);
+        Require(offer.Id == id && offer.Mode is OfferMode.Payload or OfferMode.LegacyBridge or OfferMode.LegacyFinish,
+            "Message/&UpdateRollbackChanged");
+        if (offer.Mode != OfferMode.Payload)
+        {
+            RestoreLegacy(record);
+            return offer.Mode;
+        }
+
+        var edge = record.History[0];
+        var source = OpenIndex(edge.Payload);
+        var stage = NewStage();
+        var name = AllocateFolder(edge.From.Version);
+        var files = Role(source, "build").ToDictionary(f => f.Path, f => f.Hash);
+        Preflight(name, files.Keys, null, Role(source, "before").Select(f => f.Path),
+            source.Files.Sum(i => i.Length) * 2);
+        foreach (var image in Role(source, "build"))
+        {
+            var target = StageFile(stage, image.Path);
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            CopyFlushed(Verified(source, image), StageFile(stage, image.Path));
+            Require(Hash(target) == image.Hash);
+        }
+
+        ValidateAssembly(stage, edge.From.Version);
+        var info = Read(StageFile(stage, InfoName));
+        RequireMod(info);
+        Require((string)info["Version"] == edge.From.Version);
+        info["AssemblyName"] = AssemblyFor(name);
+        var selector = Encoding.UTF8.GetBytes(info.ToString());
+        var op = Begin(record, TxKind.Rollback, TargetBinding(edge.From.Version, name, selector, files),
+            edge.Payload.Key);
+        try
+        {
+            var index = new FileIndex { Key = op.Key };
+            foreach (var image in Role(source, "before"))
+            {
+                SnapshotDestination(index, image.Path, Verified(source, image), image.Hash);
+            }
+
+            foreach (var image in Role(source, "oldPortraits"))
+            {
+                SnapshotDestination(index, image.Path, Verified(source, image), image.Hash);
+            }
+
+            Switch(record, index, stage, selector, files);
+        }
+        catch (Exception e) when (e is not SimulatedCrashException)
+        {
+            if (!RecoverFailure(op.Key))
+            {
+                throw;
+            }
+        }
+
+        return offer.Mode;
     }
 
     private static long SizeOf(string path) => File.Exists(path) ? new FileInfo(path).Length : 0;
@@ -143,7 +476,7 @@ internal sealed partial class ModPayloadStore
     private void Preflight(string name, IEnumerable<string> build, IEnumerable<string> backup,
         IEnumerable<string> shared, long bytes)
     {
-        var txSample = Path.Combine(transactions, "000000000000-0000");
+        var txSample = Path.Combine(transactions, "v3-00000000000000000000000000000000");
         var longest = build.Select(x => Path.Combine(versions, name, x))
             .Concat((backup ?? []).Select(x => Path.Combine(txSample, "build", x)))
             .Concat(shared.Select(x => Path.Combine(txSample, "shared", x)))
@@ -157,23 +490,6 @@ internal sealed partial class ModPayloadStore
         if (FreeSpace(root) < bytes + bytes / 10)
         {
             throw new ModPayloadException("Message/&UpdateNoSpace", (bytes / (1024 * 1024) + 1).ToString());
-        }
-    }
-
-    // An update waits for every earlier change to be settled. A two-step legacy rollback in progress (its bridge
-    // record not yet cancelled or finished) counts as one: an update now would build on the bridge's copy while the
-    // legacy backup stays pinned. A record still preparing or applying after reconciliation couldn't be settled (its
-    // revert was deferred while another game runs).
-    private void RequireNoPending(List<Tx> txs)
-    {
-        Require(!txs.Any(ActiveBridge), "Message/&UpdateBridgePending");
-        foreach (var tx in txs)
-        {
-            Require(tx.Status != TxState.Recovery, "Message/&UpdateRecoveryPending");
-            Require(tx.Status is not (TxState.Selected or TxState.Bridged) || tx.Kind == TxKind.LegacyRestore,
-                "Message/&UpdatePending");
-            Require(tx.Status is not (TxState.Preparing or TxState.Ready or TxState.Applying),
-                "Message/&UpdateOtherGame");
         }
     }
 
@@ -210,468 +526,12 @@ internal sealed partial class ModPayloadStore
                 ["format"] = 2, ["version"] = version, ["files"] = JObject.FromObject(files), ["lengths"] = lengths
             }.ToString());
         var payload = Path.Combine(versions, name);
+        CheckPath(stage);
+        CheckPath(payload);
         Directory.Move(stage, payload);
         createdThisSession.Add(payload);
         TryDelete(Path.Combine(payload, StageOwner), CheckPath);
     }
-
-    private void RemoveStage(string stage)
-    {
-        try
-        {
-            if (Directory.Exists(stage))
-            {
-                foreach (var file in SafeFiles(stage, CheckPath).ToList())
-                {
-                    File.Delete(file);
-                }
-
-                DeleteEmptyDirectories(stage, CheckPath, true);
-            }
-        }
-        catch (Exception e) when (IsInvalid(e))
-        {
-            // an abandoned staging folder is removed by a later start's pruning
-        }
-    }
-
-    // Writes the change's shared files, then marks it applying; on failure puts every one back from the transaction.
-    private void Apply(Tx tx, Func<string, string> sourceOf, string faultPrefix)
-    {
-        SetState(tx, TxState.Applying);
-        try
-        {
-            WriteShared(tx, sourceOf, faultPrefix);
-        }
-        catch (Exception e) when (e is not SimulatedCrashException && (Transient(e) || IsInvalid(e)))
-        {
-            if (!RevertShared(tx))
-            {
-                tx.State["message"] = "Message/&UpdateRecoveryLocked";
-                SetState(tx, TxState.Recovery);
-                throw new ModPayloadException("Message/&UpdateRecoveryLocked", tx.Folder);
-            }
-
-            SetState(tx, TxState.Reverted);
-            throw new ModPayloadException("Message/&UpdateFilesLocked", e.Message);
-        }
-    }
-
-    // Publishes Info.json and records the outcome by what is on disk afterwards.
-    private void Commit(Tx tx)
-    {
-        try
-        {
-            Publish(tx);
-        }
-        catch (Exception e) when (e is not SimulatedCrashException)
-        {
-            if (LiveSide(tx) != "after")
-            {
-                throw;
-            }
-        }
-
-        SetState(tx, TxState.Selected);
-    }
-
-    // After an in-process failure: a change whose Info.json never went live has its shared files put back; one
-    // whose Info.json is live stays selected; anything else is left for the next start's reconciliation.
-    private void Abandon(Tx tx)
-    {
-        try
-        {
-            switch (LiveSide(tx))
-            {
-                case "after":
-                    if (tx.Status is not TxState.Selected)
-                    {
-                        SetState(tx, TxState.Selected);
-                    }
-
-                    break;
-                case "before" when tx.Status is not (TxState.Reverted or TxState.Recovery):
-                    MarkLegacyRecovered(tx, null, false);
-                    if (RevertShared(tx))
-                    {
-                        SetState(tx, TxState.Reverted);
-                    }
-                    else
-                    {
-                        tx.State["message"] = "Message/&UpdateRecoveryLocked";
-                        SetState(tx, TxState.Recovery);
-                    }
-
-                    break;
-            }
-        }
-        catch (Exception e) when (IsInvalid(e))
-        {
-            // the record stays as it is; the next start reconciles it
-        }
-    }
-
-    #endregion
-
-    #region Rollback
-
-    // What a rollback can do now. Only the head of the history counts (see Advance): the change that installed the
-    // running build. Its record is found by its id, so a missing or damaged record makes the offer Unavailable instead
-    // of promoting an older one. The running build must be the one that change installed, by content (BuildIdentity),
-    // so a restore into a folder of another name still counts. The backup's files are hashed here.
-    internal RollbackOffer Offer()
-    {
-        var txs = LoadTxs();
-        if (txs.Any(x => x.Status == TxState.Recovery) ||
-            txs.Any(x => x.Status == TxState.Selected && x.Kind != TxKind.LegacyRestore))
-        {
-            return new RollbackOffer(null, null, OfferMode.None);
-        }
-
-        var history = LoadHistory(txs);
-        var headId = (string)history["head"];
-        if (headId == null || history["entries"]?[headId] is not JObject entry)
-        {
-            return new RollbackOffer(null, null, OfferMode.None);
-        }
-
-        var fromVersion = (string)entry["from"];
-        if ((string)entry["to"] != loadedVersion || fromVersion == loadedVersion ||
-            CompareVersions(fromVersion, loadedVersion) >= 0 || (string)entry["build"] != RunningIdentity())
-        {
-            return new RollbackOffer(null, null, OfferMode.None);
-        }
-
-        var latest = txs.FirstOrDefault(x => x.Id == headId);
-        if (latest == null || latest.Status != TxState.Healthy || !BuildIntact(latest))
-        {
-            return new RollbackOffer(headId, fromVersion, OfferMode.Unavailable,
-                (string)latest?.State["reason"] ?? "Message/&UpdateRollbackDamaged") { Folder = latest?.Folder };
-        }
-
-        var mode = latest.Kind != TxKind.Import ? OfferMode.Payload :
-            RunningFlat ? OfferMode.LegacyBridge : OfferMode.LegacyFinish;
-        return new RollbackOffer(latest.Id, latest.FromVersion, mode) { Folder = latest.Folder };
-    }
-
-    // Where the player's edited copies of shared files went in the last rollback this store performed, or null.
-    internal string LastRecoveredFolder { get; private set; }
-
-    // Performs the offer with this id, after checking it is still what Offer would return.
-    internal OfferMode Rollback(string id)
-    {
-        using var gate = Lock();
-        LastRecoveredFolder = null;
-        Identify(out var before);
-        var txs = LoadTxs();
-        Reconcile(txs);
-        var offer = Offer();
-        Require(offer.Id == id && offer.Mode is OfferMode.Payload or OfferMode.LegacyBridge or OfferMode.LegacyFinish,
-            "Message/&UpdateRollbackChanged");
-        var source = LoadTxs().First(x => x.Id == id);
-        switch (offer.Mode)
-        {
-            case OfferMode.Payload:
-                RestorePayload(source, before);
-                break;
-            case OfferMode.LegacyBridge:
-                Isolate(source, before);
-                break;
-            default:
-                RestoreLegacy(source, before);
-                break;
-        }
-
-        return offer.Mode;
-    }
-
-    // Before a rollback replaces or removes a shared file the player has changed (its content is neither what the
-    // rollback writes there nor a content the mod shipped there, which known tells), a copy goes to
-    // FinishingBusinessUpdates/Recovered/<id>/ under the same relative path. That folder is outside every record, so
-    // trimming the records never removes it. Each copy is checked against the file before anything changes, and a
-    // copy that can't be made stops the rollback. Returns the folder, or null when no file was edited.
-    private string PreserveEdited(IDictionary<string, string> targets, Func<string, string, bool> known)
-    {
-        void Check(string path) => CheckUnder(path, updates, "Message/&UpdateLinkedRoot");
-
-        string folder = null;
-        foreach (var target in targets.Where(x => !IsUmmCache(x.Key)))
-        {
-            var path = InRoot(target.Key);
-            var current = HashOrNull(path);
-            if (current == null || current == target.Value || known(target.Key, current))
-            {
-                continue;
-            }
-
-            try
-            {
-                if (folder == null)
-                {
-                    folder = Path.Combine(updates, "Recovered",
-                        DateTime.UtcNow.ToString("yyMMddHHmmss") + "-" + Guid.NewGuid().ToString("N").Substring(0, 4));
-                    Check(folder);
-                    Directory.CreateDirectory(folder);
-                }
-
-                var copy = Under(folder, target.Key);
-                Check(copy);
-                Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
-                Retry(() =>
-                {
-                    TryDelete(copy, Check);
-                    CopyFlushed(path, copy);
-                });
-                if (Hash(copy) != current)
-                {
-                    throw new ModPayloadException("Message/&UpdateFilesLocked", target.Key);
-                }
-            }
-            catch (Exception e) when (e is not ModPayloadException && Transient(e))
-            {
-                throw new ModPayloadException("Message/&UpdateFilesLocked", target.Key);
-            }
-        }
-
-        LastRecoveredFolder = folder;
-        return folder;
-    }
-
-    // Rebuilds the earlier build from the transaction into a new version folder and points Info.json at it; the
-    // shared files go back to how the update found them.
-    private void RestorePayload(Tx source, byte[] before)
-    {
-        var version = source.FromVersion;
-        var targets = SharedRestoreTargets(source);
-        var stage = NewStage();
-        try
-        {
-            var name = AllocateFolder(version);
-            var payload = Path.Combine(versions, name);
-            foreach (var file in source.BuildFiles.Properties())
-            {
-                var destination = Under(stage, file.Name);
-                CheckPath(destination);
-                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-                CopyFlushed(InTx(source.Folder, "build/" + file.Name), destination);
-                Require(Hash(destination) == (string)file.Value, "Message/&UpdateRollbackDamaged");
-            }
-
-            ValidateAssembly(stage, version);
-            var target = Parse(Selector(source, "before"));
-            RequireMod(target);
-            Require((string)target["Version"] == version);
-            target["AssemblyName"] = AssemblyFor(name);
-
-            // a preset the player changed after the update is neither the update's nor the old one: kept first
-            var recovered = PreserveEdited(targets,
-                (path, current) => current == (string)source.Shared[path]?["after"]);
-
-            var tx = NewTx(TxKind.Rollback, loadedVersion, FolderKey(running), RunningFlat ? "flat" : "versioned",
-                version, name, before, Encoding.UTF8.GetBytes(target.ToString()));
-            try
-            {
-                tx.State["source"] = source.Id;
-                tx.State["recovered"] = recovered;
-                tx.State["toBuild"] = BuildIdentity(source.BuildFiles.Properties()
-                    .ToDictionary(x => x.Name, x => (string)x.Value, StringComparer.Ordinal));
-                BackupShared(tx, targets);
-                SetState(tx, TxState.Ready, "rollback:ready");
-                Promote(stage, name, version,
-                    source.BuildFiles.Properties().ToDictionary(x => x.Name, x => (string)x.Value,
-                        StringComparer.Ordinal));
-                Apply(tx, rel => InTx(source.Folder, "shared/" + rel), "rollback:shared");
-                Commit(tx);
-            }
-            catch (Exception e) when (e is not SimulatedCrashException)
-            {
-                Abandon(tx);
-                throw;
-            }
-        }
-        finally
-        {
-            RemoveStage(stage);
-        }
-    }
-
-    // The shared paths a change wrote, each back to its state before the change: the saved copy (its hash), or
-    // removed (null) when the change added it.
-    private static Dictionary<string, string> SharedRestoreTargets(Tx source) =>
-        source.Shared.Properties().ToDictionary(x => x.Name,
-            x => (bool?)x.Value["existed"] == true ? (string)x.Value["before"] : null);
-
-    // First step of a rollback to a release older than transactions: the running build, installed flat at the mod
-    // root, is copied into a version folder of its own and Info.json is pointed at that copy. After a restart nothing
-    // at the root is loaded any more, so the old release's files can be put back there. The bridge record itself pins
-    // the legacy backup while it is active (see PinnedIds), so a bridge that never went live pins nothing.
-    private void Isolate(Tx source, byte[] before)
-    {
-        var files = RunningBuildFiles();
-        Require(files != null, "Message/&UpdateRollbackNoInventory");
-        Require(!OtherGameRunning(), "Message/&UpdateOtherGame");
-        var stage = NewStage();
-        try
-        {
-            var name = AllocateFolder(loadedVersion);
-            foreach (var file in files)
-            {
-                var destination = Under(stage, file.Key);
-                CheckPath(destination);
-                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-                CopyFlushed(InRoot(file.Key), destination);
-                Require(Hash(destination) == file.Value, "Message/&UpdateRollbackRunningDamaged");
-            }
-
-            ValidateAssembly(stage, loadedVersion);
-            var current = Parse(before);
-            current["AssemblyName"] = AssemblyFor(name);
-            var tx = NewTx(TxKind.Bridge, loadedVersion, "", "flat", loadedVersion, name, before,
-                Encoding.UTF8.GetBytes(current.ToString()));
-            try
-            {
-                tx.State["source"] = source.Id;
-                SetState(tx, TxState.Ready, "bridge:ready");
-                Promote(stage, name, loadedVersion, files);
-                SetState(tx, TxState.Applying);
-                Commit(tx);
-            }
-            catch (Exception e) when (e is not SimulatedCrashException)
-            {
-                Abandon(tx);
-                throw;
-            }
-        }
-        finally
-        {
-            RemoveStage(stage);
-        }
-    }
-
-    // Stops a two-step legacy rollback after its first step: the running build stays in its own folder and the
-    // backup stays available for a later rollback (cancelling the bridge record releases its pin).
-    internal void CancelLegacyRollback()
-    {
-        using var gate = Lock();
-        foreach (var tx in LoadTxs().Where(x => x.Kind == TxKind.Bridge && x.Status == TxState.Bridged))
-        {
-            SetState(tx, TxState.Cancelled);
-        }
-    }
-
-    // Second step: puts the old release's build files back at the mod root from the imported backup, the shared files
-    // back to how the former updater found them (its saved copies, and absent where it added them), removes the files
-    // the newer flat build added there (only those whose content is still that build's), and publishes the old
-    // Info.json. The old release can't confirm its own start, so this change stays "selected", with the legacy backup
-    // pinned, until a later build reconciles it (see Reconcile).
-    private void RestoreLegacy(Tx source, byte[] before)
-    {
-        Require(!RunningFlat, "Message/&UpdateRollbackChanged");
-        Require(!OtherGameRunning(), "Message/&UpdateOtherGame");
-        // Info.json itself is published last, by Commit, from the backup's selector
-        var targets = source.BuildFiles.Properties().Where(x => x.Name != InfoName)
-            .ToDictionary(x => x.Name, x => (string)x.Value);
-        var sharedTargets = SharedRestoreTargets(source);
-        foreach (var shared in sharedTargets)
-        {
-            targets[shared.Key] = shared.Value;
-        }
-
-        var newer = new Dictionary<string, string>(StringComparer.Ordinal);
-        var rootInventory = Path.Combine(root, InventoryName);
-        if (File.Exists(rootInventory))
-        {
-            try
-            {
-                foreach (var file in ReadInventory(rootInventory, loadedVersion))
-                {
-                    newer[file.Key] = file.Value;
-                    if (!targets.ContainsKey(file.Key) && HashOrNull(InRoot(file.Key)) == file.Value)
-                    {
-                        targets[file.Key] = null;
-                    }
-                }
-
-                targets[InventoryName] = null;
-            }
-            catch (Exception e) when (IsInvalid(e))
-            {
-                // without a readable inventory, the newer build's own files are left at the root
-            }
-        }
-
-        foreach (var cache in Directory.GetFiles(root).Select(Path.GetFileName).Where(IsUmmCache))
-        {
-            targets[cache] = null;
-        }
-
-        // a file the newer build or the former update shipped is the mod's own; anything else was the player's
-        var recovered = PreserveEdited(targets, (path, current) =>
-            newer.TryGetValue(path, out var shipped) && shipped == current ||
-            current == (string)source.Shared[path]?["after"] || path == InventoryName);
-
-        var tx = NewTx(TxKind.LegacyRestore, loadedVersion, FolderKey(running), "versioned", source.FromVersion, "",
-            before, Selector(source, "before"));
-        try
-        {
-            tx.State["source"] = source.Id;
-            tx.State["recovered"] = recovered;
-            BackupShared(tx, targets);
-            SetState(tx, TxState.Ready, "legacy:ready");
-            Apply(tx, rel => sharedTargets.ContainsKey(rel)
-                ? InTx(source.Folder, "shared/" + rel)
-                : InTx(source.Folder, "build/" + rel), "legacy:file");
-            // The former updater would offer its own backup to the old release once it runs: marked used now, before
-            // Info.json changes, and unmarked again by Abandon or Reconcile if Info.json never changes.
-            MarkLegacyRecovered(tx, (string)source.State["legacy"], true);
-            Fault("legacy:marked");
-            Commit(tx);
-        }
-        catch (Exception e) when (e is not SimulatedCrashException)
-        {
-            Abandon(tx);
-            if (e is ModPayloadException { Term: "Message/&UpdateFilesLocked" })
-            {
-                throw new ModPayloadException("Message/&UpdateRollbackLocked", source.Folder);
-            }
-
-            throw;
-        }
-
-        foreach (var bridge in LoadTxs().Where(x => x.Kind == TxKind.Bridge && x.Source == source.Id &&
-                                                    !x.Terminal && x.Status != TxState.Healthy))
-        {
-            SetState(bridge, TxState.Healthy);
-        }
-    }
-
-    // Writes the "recovered" marker into the former updater's folder of a legacy backup, recording the folder in the
-    // restoring record first; or removes a marker that record wrote (never one the former updater wrote itself).
-    private void MarkLegacyRecovered(Tx tx, string legacy, bool marked)
-    {
-        legacy = marked ? legacy : (string)tx.State["legacyMarker"];
-        if (string.IsNullOrEmpty(legacy))
-        {
-            return;
-        }
-
-        var marker = Path.Combine(legacyTransactions, legacy, "recovered");
-        CheckTx(marker);
-        if (!marked)
-        {
-            TryDelete(marker, CheckTx);
-            tx.State["legacyMarker"] = null;
-            Save(tx);
-        }
-        else if (Directory.Exists(Path.GetDirectoryName(marker)) && !File.Exists(marker))
-        {
-            tx.State["legacyMarker"] = legacy;
-            Save(tx);
-            WriteNew(marker, "");
-        }
-    }
-
-    #endregion
 
     // Version order: numbers first; a development build (x.y.z-dev.<commit>) is older than release x.y.z.
     internal static int CompareVersions(string left, string right)
