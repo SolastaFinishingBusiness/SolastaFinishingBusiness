@@ -17,7 +17,7 @@ internal sealed partial class ModPayloadStore
         internal long Generation;
         internal string SourceVersion, TargetVersion;
         internal string[] AffectedShared = Array.Empty<string>();
-        internal bool CanUpdate, CanDetach, CanCancelConflict;
+        internal bool CanUpdate, CanDetach, CanCancelConflict, CanCancel;
         internal bool RequiresManualRepair => InvalidRecord || ResourcesIncomplete &&
             Pending is Phase.Selected or Phase.BridgeSelected;
         internal bool AwaitingChoice => Pending is Phase.AwaitFinish or Phase.FlatReady;
@@ -33,7 +33,10 @@ internal sealed partial class ModPayloadStore
         report.Generation = record.Generation;
         report.Pending = record.Pending?.State;
         report.SourceVersion = record.Active.Version;
-        report.TargetVersion = report.Rollback?.Version ?? record.Pending?.Target?.Version;
+        // During isolation the physical selector still points at B. The pinned
+        // edge identifies A even if the source index is unavailable.
+        report.TargetVersion = report.AwaitingChoice ? record.History[0].From.Version :
+            report.Rollback?.Version ?? record.Pending?.Target?.Version;
         // Only a safe-menu snapshot grants actions. Load can report a pending operation
         // without obtaining consent or exposing an old offer while a guard is unavailable.
         if (report.Rollback != null && report.Rollback.Mode is OfferMode.Payload or OfferMode.LegacyBridge
@@ -166,6 +169,7 @@ internal sealed partial class ModPayloadStore
                 if (op.State is Phase.AwaitFinish or Phase.FlatReady)
                 {
                     report.Rollback = Offer(record);
+                    report.CanCancel = CanCancelLegacy(record);
                 }
 
                 if (op.State == Phase.Conflict)
@@ -192,6 +196,7 @@ internal sealed partial class ModPayloadStore
                 record.Active = op.Bridge;
                 record.History[0].To = record.Active;
                 ChangePhase(record, Phase.AwaitFinish);
+                report.CanCancel = CanCancelLegacy(record);
                 report.Event = "bridged";
                 report.Version = record.History[0].From.Version;
             }
@@ -218,6 +223,9 @@ internal sealed partial class ModPayloadStore
                 }
 
                 Maintain(record);
+                // A failed optional checkpoint can leave its in-memory generation
+                // ahead of disk. Issue every action from the observed successor.
+                record = ReadInstallation();
             }
 
             var active = ObserveBinding();
@@ -232,7 +240,7 @@ internal sealed partial class ModPayloadStore
         {
             report.Busy = true;
             report.Event = null;
-            report.CanUpdate = report.CanDetach = report.CanCancelConflict = false;
+            report.CanUpdate = report.CanDetach = report.CanCancelConflict = report.CanCancel = false;
             report.Rollback = null;
             return report;
         }
@@ -248,6 +256,15 @@ internal sealed partial class ModPayloadStore
                 Payload = op.Images, From = op.Original, To = op.Target, Previous = op.Head,
                 Unavailable = op.Failure, Order = record.Next++
             };
+            if (op.Failure != null && record.History.Count != 0)
+            {
+                // No rollback can cross a repair gap. Archive the whole disconnected
+                // chain atomically so later slot rotation cannot retire its evidence.
+                record.Cases.Add(new Case { Key = op.Key, Edges = record.History });
+                record.History = new();
+                edge.Previous = null;
+            }
+
             record.History.Insert(0, edge);
             record.Updates++;
             RetireVersion(record, op);

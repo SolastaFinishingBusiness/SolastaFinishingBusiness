@@ -140,6 +140,22 @@ internal sealed partial class ModPayloadStore
         or DirectoryNotFoundException or InvalidDataException or KeyNotFoundException or FormatException
         or Newtonsoft.Json.JsonException or InvalidCastException;
 
+    // A legacy journal may contain the only copy of an edited preset. Pin its
+    // before-images in the same generation that attaches the imported edge.
+    private void AttachLegacy(Installation record, Edge edge)
+    {
+        if (Role(OpenIndex(edge.Payload), "before").Any(i => i.Storage != null))
+        {
+            record.Copies.Add(new Preservation { Payload = edge.Payload, Role = "before", Reason = TxKind.Import });
+        }
+
+        // Keep the old chain intact until the new index has been opened and
+        // checked. A failed crossing still needs its original head for Conflict.
+        record.History.Clear();
+        record.History.Add(edge);
+        record.Next++;
+    }
+
     private void ImportLegacy(Installation record)
     {
         try
@@ -161,8 +177,7 @@ internal sealed partial class ModPayloadStore
             Require(record.Pending.Legacy == Path.GetFileName(folder) && record.Pending.Journal == digest &&
                     !record.Fingerprints.Contains(HashBytes(Encoding.UTF8.GetBytes(record.Pending.Legacy + "/" + digest))));
             var edge = Certify(record, folder, record.Active, digest);
-            record.History.Add(edge);
-            record.Next++;
+            AttachLegacy(record, edge);
             record.Status = BindingState.Confirmed;
             record.Fingerprints.Add(HashBytes(Encoding.UTF8.GetBytes(edge.Legacy + "/" + digest)));
         }
@@ -245,7 +260,7 @@ internal sealed partial class ModPayloadStore
         {
             Finish(record);
         }
-        catch (Exception e) when (Rejected(e) && record.Pending?.State is Phase.PreparingFinish or Phase.FlatReady)
+        catch (Exception e) when (Rejected(e) && record.Pending?.State == Phase.PreparingFinish)
         {
             Conflict(record);
             throw;
@@ -329,13 +344,51 @@ internal sealed partial class ModPayloadStore
         try
         {
             ApplyImages(sealedSet, false, true);
+            AddPortraits(sealedSet);
+            PublishMarker(record);
+            Require(Role(sealedSet, "after").All(i => HashOrNull(InRoot(i.Path)) == i.Hash));
         }
         catch (Exception e) when (IsInvalid(e))
         {
-            PreserveUnexpected(record, sealedSet);
+            // A third file value needs resolution, but does not revoke the sealed
+            // undo set. Leave both directions available while B still owns Info.
+            if (op.State == Phase.FlatReady)
+            {
+                PreserveUnexpected(record, sealedSet);
+            }
+
             throw;
         }
-        AddPortraits(sealedSet);
+
+        try
+        {
+            PublishSelector(sealedSet, op.Bridge, edge.From);
+        }
+        catch (Exception e) when (e is not SimulatedCrashException && HashOrNull(manifest) == edge.From.Selector)
+        {
+            // The exact flat selector was observed despite an exception from the rename.
+        }
+
+        Require(Hash(manifest) == edge.From.Selector);
+        ChangePhase(record, Phase.LegacyPublished);
+    }
+
+    private void PublishMarker(Installation record)
+    {
+        try
+        {
+            EnsureMarker(record.Pending);
+        }
+        catch (Exception e) when (Rejected(e))
+        {
+            // A different journal or token cannot be repaired by replaying file copies.
+            Conflict(record);
+            throw;
+        }
+    }
+
+    private void EnsureMarker(Operation op)
+    {
         var path = Marker(op, true);
         if (path != null)
         {
@@ -355,19 +408,38 @@ internal sealed partial class ModPayloadStore
 
             Require(File.ReadAllText(Marker(op, false)) == Token(op));
         }
+    }
 
-        Require(Role(sealedSet, "after").All(i => HashOrNull(InRoot(i.Path)) == i.Hash));
+    // Cancel needs B and its undo images, independently of the older build
+    // required by Finish. The worker repeats the checks under the installer lock.
+    private bool CanCancelLegacy(Installation record)
+    {
+        var op = record.Pending;
         try
         {
-            PublishSelector(sealedSet, op.Bridge, edge.From);
-        }
-        catch (Exception e) when (e is not SimulatedCrashException && HashOrNull(manifest) == edge.From.Selector)
-        {
-            // The exact flat selector was observed despite an exception from the rename.
-        }
+            if (ObserveBinding().Selector != op.Bridge.Selector || !Certified(op.Bridge, RunningBuildFiles()))
+            {
+                return false;
+            }
 
-        Require(Hash(manifest) == edge.From.Selector);
-        ChangePhase(record, Phase.LegacyPublished);
+            if (op.State == Phase.FlatReady)
+            {
+                var undo = OpenIndex(op.Finish);
+                foreach (var image in Role(undo, "before"))
+                {
+                    Verified(undo, image);
+                }
+
+                var path = Marker(op, true);
+                return path == null || !File.Exists(path) || File.ReadAllText(path) == Token(op);
+            }
+
+            return op.State == Phase.AwaitFinish;
+        }
+        catch (Exception e) when (IsInvalid(e))
+        {
+            return false;
+        }
     }
 
     internal void CancelLegacyRollback(string key = null, long? generation = null)
@@ -378,7 +450,7 @@ internal sealed partial class ModPayloadStore
         var op = record.Pending;
         Require(op?.State is Phase.AwaitFinish or Phase.FlatReady &&
                 (key == null || key == op.Key && generation == record.Generation) &&
-                ObserveBinding().Selector == op.Bridge.Selector && Certified(op.Bridge, RunningBuildFiles()));
+                CanCancelLegacy(record));
         if (op.State == Phase.FlatReady)
         {
             var undo = OpenIndex(op.Finish);
@@ -397,7 +469,10 @@ internal sealed partial class ModPayloadStore
             {
                 Require(File.ReadAllText(marker) == Token(op));
                 Fault("marker:remove");
-                File.Delete(Marker(op, false));
+                marker = Marker(op, false);
+                Require(File.ReadAllText(marker) == Token(op));
+                File.Delete(marker);
+                Fault("marker:removed");
                 Require(!File.Exists(marker));
             }
         }
@@ -494,9 +569,7 @@ internal sealed partial class ModPayloadStore
             var digest = Hash(InTx(candidates[0], "journal.xml"));
             var edge = Certify(record, candidates[0], current, digest, proof);
             Require(edge.From.Selector == op.Target.Selector);
-            record.History.Clear();
-            record.History.Add(edge);
-            record.Next++;
+            AttachLegacy(record, edge);
             record.Fingerprints.Add(HashBytes(Encoding.UTF8.GetBytes(edge.Legacy + "/" + digest)));
             record.Pending = null;
             record.Active = current;

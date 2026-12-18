@@ -265,6 +265,338 @@ static void RunChecks()
 
     try
     {
+        // The rename took effect even though the writer reported an ordinary error.
+        {
+            NewSandbox();
+            FlatInstall(a);
+            var store = Boot();
+            store.Fault = point => { if (point == "publish:after") { throw new IOException(); } };
+            Install(store, b);
+            var state = store.ReadInstallation();
+            Check(state.Pending.State == ModPayloadStore.Phase.Selected && state.Pending.Target.Selector == ShaFile(info) &&
+                  Start().Event == "updated" && Start().Rollback.Mode == Mode.Payload &&
+                  Text("Settings/empty.xml") == "preset " + b, "ordinary error after selector rename");
+        }
+
+        // A malformed inventory may already have been present at the first flat
+        // boot. Its recorded digest cannot certify shared bytes during repair.
+        {
+            NewSandbox();
+            FlatInstall(a);
+            File.WriteAllText(RootFile("FbInventory.json"), "{");
+            File.WriteAllText(RootFile("Settings/empty.xml"), "unclassified");
+            Start();
+            var store = Boot();
+            var package = Package(b);
+            try
+            {
+                store.Install(package.path, b, package.size, package.sha);
+                Check(false, "flat inventory requires consent");
+            }
+            catch (ModPayloadStore.RepairRequired warning)
+            {
+                store.Install(package.path, b, package.size, package.sha, warning.Generation, warning);
+            }
+
+            Check(Start().Rollback.Mode == Mode.Unavailable &&
+                  File.ReadAllText(Path.Combine(store.LastRecoveredFolder, "Settings", "empty.xml")) == "unclassified",
+                "flat repair preserves unclassified edits");
+        }
+
+        // An invalid live inventory must not be parsed using the receipt's digest.
+        // The last good backup survives both the gap and the next slot rotation.
+        {
+            NewSandbox();
+            FlatInstall(a);
+            Install(Boot(), b);
+            Start();
+            var store = Boot();
+            var good = store.ReadInstallation().History.Single().Payload;
+            File.WriteAllText(Path.Combine(store.RunningFolder, "FbInventory.json"), "{");
+            var package = Package(c);
+            try
+            {
+                store.Install(package.path, c, package.size, package.sha);
+                Check(false, "malformed inventory needs repair consent");
+            }
+            catch (ModPayloadStore.RepairRequired warning)
+            {
+                Check(warning.From == b && warning.To == c && SelectedVersion() == b, "repair before publication");
+                store.Install(package.path, c, package.size, package.sha, warning.Generation, warning);
+            }
+
+            Check(Start().Rollback.Mode == Mode.Unavailable, "repair cannot cross the gap");
+            Install(Boot(), d);
+            Start();
+            var report = Start();
+            var state = Boot().ReadInstallation();
+            Check(state.Cases.Single().Edges.Single().Payload.Key == good.Key &&
+                  !state.Jobs.Any(j => j.Payload.Key == good.Key && j.Kind == "trim") &&
+                  ShaFile(Path.Combine(fb2, good.Key, "index.json")) == good.Index &&
+                  report.Rollback.Version == c && state.History.Last().Unavailable != null, "repair archives prior history");
+        }
+
+        {
+            NewSandbox();
+            SetUpLegacy("player preset");
+            LegacyHelperInstall("old", b);
+            Start();
+            var key = Boot().ReadInstallation().History.Single().Payload.Key;
+            Install(Boot(), c);
+            Start();
+            Install(Boot(), d);
+            Start();
+            Start();
+            var recovered = Path.Combine(updates, "Recovered", key, "before");
+            Check(File.ReadAllText(Path.Combine(recovered, "Settings", "empty.xml")) == "player preset" &&
+                  File.Exists(Path.Combine(recovered, "index.json")) && !File.Exists(Path.Combine(fb2, key, "index.json")),
+                "imported edits survive trim");
+        }
+
+        void Bridge()
+        {
+            NewSandbox();
+            SetUpLegacy("player preset");
+            LegacyHelperInstall("old", b);
+            Start();
+            Boot().Rollback(Boot().Offer().Id);
+            Check(Start().CanCancel, "isolated B can cancel");
+        }
+
+        void CutFinish(string cut)
+        {
+            var store = Boot();
+            store.Fault = point => { if (point == cut) { throw new ModPayloadStore.SimulatedCrashException(); } };
+            Expect<ModPayloadStore.SimulatedCrashException>(() => store.Rollback(store.Offer().Id), cut);
+        }
+
+        {
+            Bridge();
+            var state = Boot().ReadInstallation();
+            File.Delete(Path.Combine(fb2, state.History.Single().Payload.Key, "index.json"));
+            var report = Start();
+            Check(Boot().Prepare().TargetVersion == legacyVersion && report.TargetVersion == legacyVersion &&
+                  report.Rollback.Mode == Mode.Unavailable && report.CanCancel, "Cancel independent of Finish");
+            Boot().CancelLegacyRollback(report.OperationId, report.Generation);
+            Check(Start().CanUpdate, "cancel without A");
+        }
+
+        foreach (var cancel in new[] { false, true })
+        {
+            Bridge();
+            CutFinish("marker:before");
+            var original = Boot().ReadInstallation().Pending;
+            File.WriteAllText(RootFile("Settings/empty.xml"), "third");
+            Expect<ModPayloadException>(() => Boot().Rollback(Boot().Offer().Id), "unexpected shared edit");
+            var first = Start();
+            var second = Start();
+            var state = Boot().ReadInstallation();
+            var saved = state.Receipts.Single(r => r.Role == "unexpected");
+            Check(first.CanCancel && second.CanCancel && second.Rollback.Mode == Mode.LegacyFinish &&
+                  state.Pending.Finish.Key == original.Finish.Key && state.Pending.State == ModPayloadStore.Phase.FlatReady &&
+                  ShaFile(info) == original.Bridge.Selector && Text("Settings/empty.xml") == "third" &&
+                  File.ReadAllText(Path.Combine(updates, "Recovered", saved.Payload.Key, "unexpected", "Settings",
+                      "empty.xml")) == "third", "preserve edit without losing either direction");
+            File.WriteAllText(RootFile("Settings/empty.xml"), "preset " + b);
+            if (cancel)
+            {
+                Boot().CancelLegacyRollback(second.OperationId, second.Generation);
+            }
+            else
+            {
+                Boot().Rollback(second.Rollback.Id);
+            }
+
+            Check(SelectedVersion() == (cancel ? b : legacyVersion) &&
+                  Text("Settings/empty.xml") == (cancel ? "preset " + b : "player preset") &&
+                  File.Exists(RootFile("Documentation/Guide.md")) == cancel, "resolve edit then retry " + cancel);
+        }
+
+        // Sample the actual sealed order, including the paths whose target is absence.
+        Bridge();
+        CutFinish("publish:before");
+        var probe = Boot();
+        var paths = probe.OpenIndex(probe.ReadInstallation().Pending.Finish).Files
+            .Where(i => i.Role == "before").Select(i => i.Path).ToArray();
+        foreach (var cut in new[] { paths.First(), paths[paths.Length / 2], paths.Last() }
+                     .SelectMany(path => new[] { "apply:" + path, "undo:" + path })
+                     .Concat(new[] { "marker:remove", "marker:removed", "cancel:before", "cancel:after" }))
+        {
+            Bridge();
+            var applying = cut.StartsWith("apply:", StringComparison.Ordinal);
+            CutFinish(applying ? cut : "publish:before");
+            var store = Boot();
+            var op = store.ReadInstallation().Pending;
+            if (!applying)
+            {
+                store.Fault = point => { if (point == cut) { throw new ModPayloadStore.SimulatedCrashException(); } };
+                Expect<ModPayloadStore.SimulatedCrashException>(() => store.CancelLegacyRollback(), cut);
+            }
+
+            var first = Start();
+            var second = Start();
+            var state = Boot().ReadInstallation();
+            var pending = cut != "cancel:after";
+            Check(first.CanCancel == pending && second.CanCancel == pending && second.CanUpdate != pending &&
+                  second.Rollback.Mode == Mode.LegacyFinish && state.Pending?.Finish.Key == (pending ? op.Finish.Key : null) &&
+                  state.History.Single().Payload.Key == op.Source && ShaFile(info) == op.Bridge.Selector,
+                "interrupted legacy choice " + cut);
+            if (pending)
+            {
+                Boot().CancelLegacyRollback(second.OperationId, second.Generation);
+            }
+
+            Check(Start().CanUpdate && Start().Pending == null && Text("Settings/empty.xml") == "preset " + b &&
+                  Text("Documentation/Guide.md") == "guide " + b && !File.Exists(Path.Combine(legacyTx, "old", "recovered")) &&
+                  ShaFile(info) == op.Bridge.Selector, "cancel completes once " + cut);
+        }
+
+
+        foreach (var cut in new[] { "relocation:staged", "relocation:marked", "relocation:reserved",
+                     "relocation:" + dll, "relocation:UnofficialTranslations/xx/a.txt", "relocation:FbInventory.json" })
+        {
+            NewSandbox();
+            FlatInstall(a);
+            Install(Boot(), b);
+            var menu = Boot();
+            menu.Fault = point => { if (point == cut) { throw new ModPayloadStore.SimulatedCrashException(); } };
+            Expect<ModPayloadStore.SimulatedCrashException>(() => menu.ConfirmStarted(), cut);
+            var state = menu.ReadInstallation();
+            var job = state.Jobs.Single(j => j.Kind == "relocate");
+            var folder = Path.Combine(versions, job.Destination);
+            Check(state.History.Single().Payload.Key == job.Payload.Key &&
+                  (cut is "relocation:staged" or "relocation:marked" ? !Directory.Exists(folder) :
+                      File.ReadAllText(Path.Combine(folder, ".fb-relocation")) == job.Payload.Key), "reservation " + cut);
+            var first = Start();
+            var second = Start();
+            Check(first.CanUpdate && second.Rollback.Version == a && second.Rollback.Mode == Mode.Payload &&
+                  ShaFile(info) == state.Active.Selector && !File.Exists(RootFile(dll)) &&
+                  File.ReadAllText(Path.Combine(folder, "Mono.Cecil.dll")) == "cecil " + a &&
+                  !Boot().ReadInstallation().Jobs.Any(j => j.Kind == "relocate"), "relocation restart " + cut);
+        }
+
+        {
+            NewSandbox();
+            FlatInstall(a);
+            Install(Boot(), b);
+            var menu = Boot();
+            var reserved = false;
+            menu.Fault = point =>
+            {
+                if (point == "relocation:reserved") { reserved = true; }
+                if (reserved && point == "record:before") { throw new IOException(); }
+            };
+            var report = menu.ConfirmStarted();
+            Check(reserved && report.CanUpdate && report.Generation == menu.ReadInstallation().Generation &&
+                  report.Rollback.Id == menu.Offer().Id, "checkpoint failure issues usable actions");
+            // Release the simulated disk failure before using the issued token.
+            menu.Fault = _ => { };
+            menu.Rollback(report.Rollback.Id);
+            Check(Start().Event == "rolledback", "checkpoint failure does not stale rollback");
+        }
+
+        // Replay every atomic write, including the flushed but unpublished successor,
+        // during a rollback boot and a later capable install across the flat legacy gap.
+        foreach (var crossing in new[] { false, true })
+        {
+            ModPayloadStore PrepareConfirmation()
+            {
+                if (crossing)
+                {
+                    Bridge();
+                    Boot().Rollback(Boot().Offer().Id);
+                    LegacyHelperInstall("new", c);
+                }
+                else
+                {
+                    NewSandbox();
+                    FlatInstall(a);
+                    var package = Package(b, listed: files => files["Settings/added.xml"] = [1]);
+                    Boot().Install(package.path, b, package.size, package.sha);
+                    Start();
+                    Boot().Rollback(Boot().Offer().Id);
+                }
+
+                return Boot();
+            }
+
+            var writes = 0;
+            var baseline = PrepareConfirmation();
+            baseline.Fault = point => { if (point == "record:before") { writes++; } };
+            baseline.ConfirmStarted();
+            Check(writes > 0, "confirmation includes a durable transition");
+            foreach (var phase in new[] { "record:before", "record:flushed", "record:after" })
+            {
+                for (var n = 1; n <= writes; n++)
+                {
+                    var store = PrepareConfirmation();
+                    var selector = ShaFile(info);
+                    var seen = 0;
+                    store.Fault = point =>
+                    {
+                        if (point == phase && ++seen == n) { throw new ModPayloadStore.SimulatedCrashException(); }
+                    };
+                    Expect<ModPayloadStore.SimulatedCrashException>(() => store.ConfirmStarted(), phase + n);
+                    var first = Start();
+                    var second = Start();
+                    var state = Boot().ReadInstallation();
+                    Check(first.CanUpdate && second.CanUpdate && second.Event == null && state.Pending == null &&
+                          ShaFile(info) == selector && state.Active.Selector == selector && !File.Exists(RootFile("Settings/added.xml")) &&
+                          Text("Settings/empty.xml") == "preset " + (crossing ? c : a) &&
+                          (crossing ? second.Rollback.Mode == Mode.LegacyBridge && second.Rollback.Version == legacyVersion &&
+                              state.History.Single().Legacy == "new" && state.Fingerprints.Count == 2 &&
+                              File.Exists(Path.Combine(legacyTx, "old", "recovered")) &&
+                              state.Receipts.Any(r => r.Payload.Key == state.History.Single().Payload.Key) :
+                              second.Rollback.Mode == Mode.None && state.History.Count == 0 && state.Last.Claimed),
+                        "confirmation reopens twice " + crossing + phase + n);
+                }
+            }
+        }
+
+
+        // Introduce a third value between the first comparison and the final delete.
+        {
+            Bridge();
+            CutFinish("publish:before");
+            var store = Boot();
+            var marker = Path.Combine(legacyTx, "old", "recovered");
+            store.Fault = point =>
+            {
+                if (point == "marker:remove") { File.WriteAllText(marker, "foreign"); }
+            };
+            Expect<ModPayloadException>(() => store.CancelLegacyRollback(), "marker substitution");
+            Check(File.ReadAllText(marker) == "foreign" && !Start().CanCancel, "foreign marker survives");
+        }
+
+        {
+            Bridge();
+            var store = Boot();
+            store.Fault = point =>
+            {
+                if (point == "delete:Documentation/Guide.md") { File.WriteAllText(RootFile("Documentation/Guide.md"), "mine"); }
+            };
+            Expect<ModPayloadException>(() => store.Rollback(store.Offer().Id), "guide substitution");
+            Check(Text("Documentation/Guide.md") == "mine" && Start().CanCancel, "changed guide survives");
+        }
+
+        {
+            NewSandbox();
+            FlatInstall(a);
+            var store = Boot();
+            string staged = null;
+            store.Fault = point =>
+            {
+                if (point == "stage:delete:Settings/empty.xml")
+                {
+                    staged = Directory.GetFiles(versions, "empty.xml", SearchOption.AllDirectories).Single();
+                    File.WriteAllText(staged, "foreign");
+                }
+            };
+            Expect<ModPayloadException>(() => Install(store, b), "staged file substitution");
+            Check(File.ReadAllText(staged!) == "foreign" && SelectedVersion() == a, "changed stage survives");
+        }
+
+
         // Crash cuts reopen twice. Orphaned sibling temps have no authority, even if fully flushed.
         foreach (var cut in new[] { "record:before", "record:flushed", "record:after" })
         {
@@ -424,6 +756,8 @@ static void RunChecks()
 
         foreach (var cut in new[] { "enter:Preparing", "exit:Preparing", "enter:Ready", "exit:Ready",
                      "enter:Applying", "exit:Applying", "apply:Settings/empty.xml", "apply:Documentation/Guide.md",
+                     "apply:Settings/added.xml", "stage:delete:Settings/empty.xml", "stage:delete:Documentation/Guide.md",
+                     "stage:delete:Settings/added.xml",
                      "publish:before", "publish:after", "enter:Selected", "exit:Selected" })
         {
             NewSandbox();
@@ -434,13 +768,17 @@ static void RunChecks()
             {
                 if (point == cut) { throw new ModPayloadStore.SimulatedCrashException(); }
             };
-            Expect<ModPayloadStore.SimulatedCrashException>(() => Install(store, b), cut);
+            var package = Package(b, listed: files => files["Settings/added.xml"] = [1]);
+            Expect<ModPayloadStore.SimulatedCrashException>(() =>
+                store.Install(package.path, b, package.size, package.sha), cut);
             var published = SelectedVersion() == b;
             var first = Start();
             var second = Start();
             Check(first.Event == (published ? "updated" : null) && second.Event == null &&
                   second.Pending == null && !second.Busy && Text("Settings/empty.xml") == "preset " +
                   (published ? b : a) && Text("Portraits/p.png") == "portrait " + a &&
+                  File.Exists(RootFile("Settings/added.xml")) == published && second.CanUpdate &&
+                  second.Rollback.Mode == (published ? Mode.Payload : Mode.None) &&
                   Boot().ReadInstallation().History.Count == (published ? 1 : 0), "reconcile twice " + cut);
         }
 

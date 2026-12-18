@@ -138,7 +138,12 @@ internal sealed partial class ModPayloadStore
     {
         var index = OpenIndex(payload);
         var images = Role(index, role).Where(i => i.Storage != null).ToList();
-        if (role == "before" && record.Active.Inventory != null)
+        var job = record.Copies.FirstOrDefault(c => c.Payload.Key == payload.Key && c.Role == role);
+        // Only the original snapshot can be classified against the running package.
+        // Imported images and resumed copies may belong to a different release.
+        // During repair even the baseline inventory can be malformed, so every
+        // outgoing shared file must be treated as potentially edited.
+        if (job == null && role == "before" && record.Pending?.Failure == null && record.Active.Inventory != null)
         {
             var inventory = StageFile(running, InventoryName);
             if (HashOrNull(inventory) == record.Active.Inventory)
@@ -152,7 +157,6 @@ internal sealed partial class ModPayloadStore
             return;
         }
 
-        var job = record.Copies.FirstOrDefault(c => c.Payload.Key == payload.Key && c.Role == role);
         if (job == null)
         {
             job = new Preservation { Payload = payload, Role = role, Reason = record.Pending?.Kind ?? "recovery" };
@@ -323,13 +327,21 @@ internal sealed partial class ModPayloadStore
             else
             {
                 op.Failure = "Message/&UpdateRollbackDamaged";
+                // Reserve room for the disconnected chain before any live writes.
+                if (record.History.Count != 0)
+                {
+                    var archive = new Case { Key = op.Key, Edges = record.History };
+                    Require(Fits(record.Cases.Concat(new[] { archive }).ToList(), 32, 128 * 1024));
+                }
             }
 
             foreach (var file in sharedFiles)
             {
                 var incoming = StageFile(stage, file.Key);
                 SnapshotDestination(index, file.Key, incoming, file.Value);
-                Require(Hash(StageFile(stage, file.Key)) == file.Value);
+                Fault("stage:delete:" + file.Key);
+                incoming = StageFile(stage, file.Key);
+                Require(Hash(incoming) == file.Value);
                 File.Delete(incoming);
             }
 
@@ -355,11 +367,25 @@ internal sealed partial class ModPayloadStore
             return false;
         }
 
-        var inventory = ReadInventory(StageFile(running, InventoryName), binding.Version)
-            .Where(f => !IsShared(f.Key)).ToList();
-        return files.Count == inventory.Count + 1 && inventory.All(f =>
-            files.TryGetValue(f.Key, out var hash) && hash == f.Value) &&
-            files.All(f => HashOrNull(StageFile(running, f.Key)) == f.Value);
+        // A receipt describes the original inventory. Check the live bytes before
+        // parsing them so damage enters the same consent path as a missing file.
+        try
+        {
+            var path = StageFile(running, InventoryName);
+            if (HashOrNull(path) != digest)
+            {
+                return false;
+            }
+
+            var inventory = ReadInventory(path, binding.Version).Where(f => !IsShared(f.Key)).ToList();
+            return files.Count == inventory.Count + 1 && inventory.All(f =>
+                       files.TryGetValue(f.Key, out var hash) && hash == f.Value) &&
+                   files.All(f => HashOrNull(StageFile(running, f.Key)) == f.Value);
+        }
+        catch (Exception e) when (IsInvalid(e))
+        {
+            return false;
+        }
     }
 
     // An offer is bound to the entire generation, including pending changes. The display name
@@ -531,7 +557,7 @@ internal sealed partial class ModPayloadStore
         CheckPath(payload);
         Directory.Move(stage, payload);
         createdThisSession.Add(payload);
-        TryDelete(Path.Combine(payload, StageOwner), CheckPath);
+        TryDelete(Path.Combine(payload, StageOwner), CheckPath, Path.GetFileName(stage));
     }
 
     // Version order: numbers first; a development build (x.y.z-dev.<commit>) is older than release x.y.z.

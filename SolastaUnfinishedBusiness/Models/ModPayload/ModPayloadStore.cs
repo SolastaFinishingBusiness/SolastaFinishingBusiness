@@ -261,12 +261,12 @@ internal sealed partial class ModPayloadStore
     // Deletes a file if it is there, after the caller's check that the path lies in the tree it may change (CheckPath,
     // CheckTx or the updates folder's): a path found by name or read from a record is never deleted unchecked. A file
     // another program still holds stays, for a later start.
-    private static void TryDelete(string path, Action<string> check)
+    private static void TryDelete(string path, Action<string> check, string expectedToken = null)
     {
         check(path);
         try
         {
-            if (File.Exists(path))
+            if (File.Exists(path) && (expectedToken == null || File.ReadAllText(path) == expectedToken))
             {
                 File.Delete(path);
             }

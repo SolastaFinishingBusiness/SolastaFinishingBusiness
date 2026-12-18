@@ -43,7 +43,8 @@ internal sealed partial class ModPayloadStore
 
     partial void Retire(Installation record, PayloadRef payload)
     {
-        if (record.Jobs.Any(j => j.Payload.Key == payload.Key) ||
+        if (record.Cases.Any(c => c.Edges.Any(e => e.Payload.Key == payload.Key)) ||
+            record.Jobs.Any(j => j.Payload.Key == payload.Key) ||
             record.Copies.Any(c => c.Payload.Key == payload.Key))
         {
             return;
@@ -113,6 +114,7 @@ internal sealed partial class ModPayloadStore
                 Require(!Loaded(path) && Hash(path) == image.Hash && Hash(InRoot(InfoName)) == record.Active.Selector);
                 Verified(index, image);
                 CheckPath(path);
+                Require(Hash(path) == image.Hash);
                 File.Delete(path);
             }
 
@@ -249,11 +251,19 @@ internal sealed partial class ModPayloadStore
                 return false;
             }
 
-            Directory.CreateDirectory(folder);
-            CheckPath(marker);
-            WriteNew(marker, index.Key);
+            // Publish ownership and the reservation together. A crash before
+            // the rename leaves only a private stage, never an ambiguous folder.
+            var stage = NewStage();
+            Fault("relocation:staged");
+            WriteNew(StageFile(stage, ".fb-relocation"), index.Key);
+            Fault("relocation:marked");
+            Require(File.ReadAllText(StageFile(stage, ".fb-relocation")) == index.Key);
+            CheckPath(folder);
+            Directory.Move(stage, folder);
+            Fault("relocation:reserved");
         }
 
+        CheckPath(marker);
         Require(File.ReadAllText(marker) == index.Key);
         foreach (var image in files)
         {

@@ -159,7 +159,9 @@ internal sealed partial class ModPayloadStore
                 Require(actual == from[image.Path].Hash, "Message/&UpdateRecoveryPending");
                 if (image.Storage == null)
                 {
-                    CheckPath(destination);
+                    Fault("delete:" + image.Path);
+                    destination = InRoot(image.Path);
+                    Require(Hash(destination) == from[image.Path].Hash, "Message/&UpdateRecoveryPending");
                     File.Delete(destination);
                 }
                 else
