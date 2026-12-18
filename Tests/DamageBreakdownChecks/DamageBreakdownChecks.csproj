@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net9.0</TargetFramework>
+    <LangVersion>13</LangVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../SolastaUnfinishedBusiness/Models/CorruptedHitContext.cs" Link="CorruptedHitContext.cs" />
+    <Compile Include="../../SolastaUnfinishedBusiness/Models/DamageBreakdown.cs" Link="DamageBreakdown.cs" />
+    <Compile Include="../../SolastaUnfinishedBusiness/Models/DamageBreakdownContext.cs" Link="DamageBreakdownContext.cs" />
+  </ItemGroup>
+</Project>

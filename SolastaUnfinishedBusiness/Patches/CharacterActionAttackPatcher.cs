@@ -636,14 +636,16 @@ public static class CharacterActionAttackPatcher
                     //handlers below (powers those handlers start are instances of their own)
                     var damageAbsorbedByTemporaryHitPoints = false;
 
-                    damageReceived = Models.ConcentrationDamageContext.Apply(() => implementationService.ApplyEffectForms(
-                        __instance.actualEffectForms,
-                        formParams,
-                        __instance.effectiveDamageTypes,
-                        effectApplication: attackMode.EffectDescription.EffectApplication,
-                        filters: attackMode.EffectDescription.EffectFormFilters,
-                        damageAbsorbedByTemporaryHitPoints: out damageAbsorbedByTemporaryHitPoints,
-                        terminateEffectOnTarget: out _));
+                    damageReceived = Models.ConcentrationDamageContext.Apply(() =>
+                        Models.CorruptedHitContext.Apply(formParams, !attackMode.AutomaticHit, () =>
+                            implementationService.ApplyEffectForms(
+                                __instance.actualEffectForms,
+                                formParams,
+                                __instance.effectiveDamageTypes,
+                                effectApplication: attackMode.EffectDescription.EffectApplication,
+                                filters: attackMode.EffectDescription.EffectFormFilters,
+                                damageAbsorbedByTemporaryHitPoints: out damageAbsorbedByTemporaryHitPoints,
+                                terminateEffectOnTarget: out _)));
 
                     actingCharacter.AttackImpactOn(
                         target, __instance.AttackRollOutcome, actionParams, attackMode, attackModifier);

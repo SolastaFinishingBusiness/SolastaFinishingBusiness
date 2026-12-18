@@ -324,6 +324,11 @@ public sealed class WizardAbjuration : AbstractSubclass
         character.UpdateUsageForPower(PowerArcaneWard, spent);
 
         damage -= prevented;
+        // BG3 mode spends one charge even when it prevents several points of damage.
+        var source = affected == null ? PowerArcaneWard :
+            Models.DamageOrigins.Resolve<FeatureDefinitionPower>($"Power{Name}ProjectedWard");
+        Models.DamageBreakdownContext.Change(damage + prevented, damage, Models.DamageStepKind.Reduction,
+            Models.DamageOrigins.Title(source));
     }
 
     private static ModifySustainedDamageHandler ProjectedWardModifyDamage()
