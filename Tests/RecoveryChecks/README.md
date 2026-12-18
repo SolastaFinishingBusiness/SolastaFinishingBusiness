@@ -3,7 +3,8 @@
 Run with .NET 9:
 
 ```powershell
-dotnet run --project Tests/RecoveryChecks -- <absolute-project-local-fixture-directory>
+$fixtures = New-Item -ItemType Directory -Force -Path Tests/RecoveryChecks/bin/fixtures
+dotnet run --project Tests/RecoveryChecks -- $fixtures.FullName
 ```
 
 The former Windows update helper (`FinishingBusinessInstaller.exe`) and its checks are gone: updates and rollbacks are done in the game by the side-by-side updater, checked by `dotnet run --project Tests/ModPayloadChecks` with .NET 9. That suite creates a temporary fixture in the test output directory and removes it on completion.

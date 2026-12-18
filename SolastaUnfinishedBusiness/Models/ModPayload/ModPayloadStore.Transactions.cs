@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -116,7 +116,7 @@ internal sealed partial class ModPayloadStore
     {
         CheckSource(destination);
         Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-        var temp = Path.Combine(Path.GetDirectoryName(destination)!, ".fb-" + Guid.NewGuid().ToString("N"));
+        var temp = Path.Combine(Path.GetDirectoryName(destination)!, ".fb-" + Guid.NewGuid().ToString("N").Substring(0, 12));
         CheckSource(temp);
         CheckSource(source);
         CopyFlushed(source, temp);

@@ -8,7 +8,9 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../CheckProcess.cs" Link="CheckProcess.cs" />
     <Compile Include="../../SolastaUnfinishedBusiness/Models/ModPayload/*.cs" LinkBase="ModPayload" />
+    <Compile Include="../../SolastaUnfinishedBusiness/Models/ModInstallTransaction.cs" Link="ModInstallTransaction.cs" />
     <EmbeddedResource Include="../../SolastaUnfinishedBusiness/Resources/LegacyReleaseInventories.json"
                       LogicalName="SolastaUnfinishedBusiness.LegacyReleaseInventories.json" />
     <None Include="../../SolastaUnfinishedBusiness/Resources/LegacyReleaseInventories.json"

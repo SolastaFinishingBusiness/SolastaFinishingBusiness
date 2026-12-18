@@ -283,10 +283,4 @@ internal sealed partial class ModPayloadStore
     partial void Maintain(Installation record);
     partial void Retire(Installation record, PayloadRef payload);
     partial void Relocate(Installation record, Operation op);
-
-    // A build without the legacy reader must never consume a legacy operation.
-    private void ImportLegacy(Installation record) { }
-    private void RestoreLegacy(Installation record) => throw new ModPayloadException(Invalid);
-    private void ReconcileLegacy(Installation record, string live) => throw new ModPayloadException(Invalid);
-    internal void CancelLegacyRollback() => throw new ModPayloadException(Invalid);
 }
