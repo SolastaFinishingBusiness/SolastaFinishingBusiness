@@ -952,13 +952,27 @@ internal static class UpdateContext
         }
 
         // A failure that isn't contention (e.g. the running build can't be identified from its files) authorizes
-        // nothing this start and isn't retried: the player is told once why updates and rollbacks are off. The
-        // store's own term says whether a reinstall is needed; other errors are shown by their message.
+        // nothing this start and isn't retried: the player is told once per session why updates and rollbacks are
+        // off. Only an accepted snapshot queues the notice, and it is claimed when shown, only if that snapshot is
+        // still current: a report dropped away from the main menu, or one a later healthy confirmation replaced,
+        // shows nothing.
         if (report.Unavailable)
         {
-            AddNotice("failure:" + (report.Failure is ModPayloadException p ? p.Term : report.Failure.GetType().Name),
-                () => ShowMessage(Gui.Format("Message/&UpdateUnavailableReason", Describe(report.Failure)),
-                    "Message/&MessageOkTitle", severity: MessageModal.Severity.Serious3));
+            const string Key = "unavailable";
+
+            if (Snapshot == report && !ShownNotices.Contains(Key))
+            {
+                PendingPrompts.Add(() =>
+                {
+                    if (Snapshot != report || !ShownNotices.Add(Key))
+                    {
+                        return;
+                    }
+
+                    ShowMessage(Gui.Format("Message/&UpdateUnavailableReason", DescribeStartupFailure(report.Failure)),
+                        "Message/&MessageOkTitle", severity: MessageModal.Severity.Serious3);
+                });
+            }
 
             return;
         }
@@ -1126,6 +1140,19 @@ internal static class UpdateContext
     }
 
     // A store failure carries a term and its arguments; anything else is a system message.
+    // A startup failure's reason for players: the store's own term where it describes a local state the player can
+    // act on; anything else (raw I/O or parser errors, and download-oriented terms such as a bad package) gets a
+    // short generic reason, as the full exception is already in the mod log.
+    private static string DescribeStartupFailure(Exception e)
+    {
+        return e is ModPayloadException
+        {
+            Term: "Message/&UpdateNotIdentified" or "Message/&UpdatePathTooLong" or "Message/&UpdateRecoveryPending"
+        }
+            ? Describe(e)
+            : Gui.Localize("Message/&UpdateUnavailableUnknown");
+    }
+
     private static string Describe(Exception e)
     {
         return e is ModPayloadException payload
