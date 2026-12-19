@@ -258,6 +258,7 @@ public static class RulesetImplementationManagerPatcher
             }
 
             int damage;
+            var doubleBonus = false;
 
             if (!criticalSuccess)
             {
@@ -283,6 +284,7 @@ public static class RulesetImplementationManagerPatcher
                     rollDamageOption = 2;
                 }
 
+                doubleBonus = rollDamageOption == 3;
                 damage = rollDamageOption switch
                 {
                     1 => RollDamageOption1(
@@ -300,9 +302,20 @@ public static class RulesetImplementationManagerPatcher
                 };
             }
 
+            // The custom critical modes include their extra dice in rolledValues. Only option
+            // three doubles the flat bonus as well. Snapshot before spending and Bombardment.
+            var dice = rolledValues?.Sum() ?? 0;
+            var baseDamage = doubleBonus
+                ? dice + 2 * damageForm.BonusDamage - damageRollReduction
+                : Math.Max(0, dice + damageForm.BonusDamage - damageRollReduction);
+            DamageBreakdownContext.Roll(baseDamage + additionalDamage, damage, damageMultiplier);
+
             //BUGFIX: don't allow damage roll reduction to spam across many damage forms
             if (formsParams.actionModifier != null && formsParams.actionModifier.DamageRollReduction != 0)
             {
+                var pool = formsParams.actionModifier.DamageRollReduction;
+                var before = damage;
+
                 if (damage >= formsParams.actionModifier.DamageRollReduction)
                 {
                     damage -= formsParams.actionModifier.DamageRollReduction;
@@ -313,6 +326,8 @@ public static class RulesetImplementationManagerPatcher
                     formsParams.actionModifier.DamageRollReduction -= damage;
                     damage = 0;
                 }
+
+                DamageBreakdownContext.Spend(formsParams.actionModifier, pool, before, damage);
             }
 
             //PATCH: supports Sorcerous Wild Magic spell bombardment
@@ -346,6 +361,10 @@ public static class RulesetImplementationManagerPatcher
                     HasSpecialHalfDamageOnSuccessfulSave).Method;
 
             return instructions
+                .ReplaceCalls(typeof(RuleDefinitions).GetMethod(nameof(RollStaticDamage)),
+                    "RulesetImplementationManager.RollStaticDamage",
+                    new CodeInstruction(OpCodes.Call, new Func<DamageForm, int, bool, int, int, float, bool,
+                        List<int>, int>(ObserveStaticRoll).Method))
                 .ReplaceCalls(rollDamageMethod,
                     "RulesetImplementationManager.RollDamage",
                     new CodeInstruction(OpCodes.Ldarg_2),
@@ -366,6 +385,25 @@ public static class RulesetImplementationManagerPatcher
                     "RulesetImplementationManager.ApplyDamageForm.HasSpecialHalfDamage",
                     new CodeInstruction(OpCodes.Ldarg_2),
                     new CodeInstruction(OpCodes.Call, myHasSpecialHalfDamageOnSuccessMethod));
+        }
+
+        // Static rolls scale only the clamped dice and bonus. The additional amount is
+        // outside the product (RollStaticDamage IL_0045-0049), unlike character rolls.
+        private static int ObserveStaticRoll(DamageForm form, int dice, bool critical, int additional,
+            int reduction, float multiplier, bool versatile, List<int> values)
+        {
+            var result = RollStaticDamage(form, dice, critical, additional, reduction, multiplier, versatile, values);
+            var basis = Math.Max(0, values.Sum() + form.BonusDamage - reduction);
+            if (multiplier == 1)
+            {
+                DamageBreakdownContext.Roll(basis + additional, result, multiplier);
+            }
+            else
+            {
+                DamageBreakdownContext.Roll(basis, result, multiplier, additional);
+            }
+
+            return result;
         }
 
         // Stack: the target and the save's ability, as for RulesetActor.HasSpecialHalfDamage(string), plus the

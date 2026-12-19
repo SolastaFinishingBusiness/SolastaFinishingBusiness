@@ -48,6 +48,9 @@ public static class ModifyDamageAffinityContext
     [CanBeNull]
     public static RulesetAttackMode AttackMode { get; internal set; }
 
+    internal static string DamageType { get; set; }
+    internal static List<string> SourceTags { get; set; }
+
     /// <summary>True while the damage comes from a spell.</summary>
     public static bool IsSpellDamage => ActiveEffect is RulesetEffectSpell;
 }

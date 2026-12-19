@@ -366,13 +366,9 @@ internal static partial class SpellBuilders
         return spell;
     }
 
-    private sealed class CustomBehaviorCorruptingBolt :
-        ITryAlterOutcomeAttack,
-        IPhysicalAttackFinishedOnMe,
-        IMagicEffectFinishedOnMe
+    private sealed class CustomBehaviorCorruptingBolt : IModifyOwnDamageAffinity
     {
         private const string Name = "CorruptingBolt";
-        private const string ConditionCorruptingBoltName = $"Condition{Name}";
 
         private static readonly FeatureDefinitionDamageAffinity[] VulnerabilityFeatures =
             DatabaseRepository.GetDatabase<DamageDefinition>()
@@ -385,91 +381,11 @@ internal static partial class SpellBuilders
                         .AddToDB()
                 ).ToArray();
 
-        public IEnumerator OnMagicEffectFinishedOnMe(
-            CharacterAction action,
-            GameLocationCharacter attacker,
-            GameLocationCharacter defender,
-            List<GameLocationCharacter> targets)
+        public void ModifyDamageAffinity(RulesetActor defender, RulesetActor attacker, List<FeatureDefinition> features)
         {
-            var rulesetEffect = action.ActionParams.RulesetEffect;
-            var rulesetAttacker = action.ActingCharacter.RulesetCharacter;
-            var rulesetDefender = defender.RulesetCharacter;
-
-            if (!rulesetEffect.EffectDescription.NeedsToRollDie() ||
-                !rulesetDefender.TryGetConditionOfCategoryAndType(
-                    AttributeDefinitions.TagEffect, ConditionCorruptingBoltName, out var activeCondition))
-            {
-                yield break;
-            }
-
-            if (action.AttackRollOutcome is RollOutcome.Success or RollOutcome.CriticalSuccess &&
-                !rulesetAttacker.SpellsCastByMe.Any(x => x.TrackedConditionGuids.Contains(activeCondition.Guid)))
-            {
-                rulesetDefender.RemoveAllConditionsOfCategoryAndType(
-                    AttributeDefinitions.TagEffect, ConditionCorruptingBoltName);
-            }
-            else
-            {
-                activeCondition.ConditionDefinition.features.Clear();
-            }
-        }
-
-        public IEnumerator OnPhysicalAttackFinishedOnMe(
-            GameLocationBattleManager battleManager,
-            CharacterAction action,
-            GameLocationCharacter attacker,
-            GameLocationCharacter defender,
-            RulesetAttackMode attackMode,
-            RollOutcome rollOutcome,
-            int damageAmount)
-        {
-            var rulesetDefender = defender.RulesetCharacter;
-
-            if (!rulesetDefender.TryGetConditionOfCategoryAndType(
-                    AttributeDefinitions.TagEffect, ConditionCorruptingBoltName, out var activeCondition))
-            {
-                yield break;
-            }
-
-            if (action.AttackRollOutcome is RollOutcome.Success or RollOutcome.CriticalSuccess)
-            {
-                rulesetDefender.RemoveAllConditionsOfCategoryAndType(
-                    AttributeDefinitions.TagEffect, ConditionCorruptingBoltName);
-            }
-            else
-            {
-                activeCondition.ConditionDefinition.features.Clear();
-            }
-        }
-
-        public int HandlerPriority => 10;
-
-        public IEnumerator OnTryAlterOutcomeAttack(
-            GameLocationBattleManager instance,
-            CharacterAction action,
-            GameLocationCharacter attacker,
-            GameLocationCharacter defender,
-            GameLocationCharacter helper,
-            ActionModifier actionModifier,
-            RulesetAttackMode attackMode,
-            RulesetEffect rulesetEffect)
-        {
-            var rulesetDefender = defender.RulesetCharacter;
-
-            if ((attackMode is null &&
-                 !rulesetEffect.EffectDescription.NeedsToRollDie()) ||
-                !rulesetDefender.TryGetConditionOfCategoryAndType(
-                    AttributeDefinitions.TagEffect, ConditionCorruptingBoltName, out var activeCondition))
-            {
-                yield break;
-            }
-
-            activeCondition.ConditionDefinition.Features.Clear();
-
-            foreach (var feature in VulnerabilityFeatures)
-            {
-                activeCondition.ConditionDefinition.Features.Add(feature);
-            }
+            CorruptedHitContext.AddVulnerability(defender, features,
+                VulnerabilityFeatures.FirstOrDefault(x => x.DamageType == ModifyDamageAffinityContext.DamageType),
+                ModifyDamageAffinityContext.SourceTags);
         }
     }
 

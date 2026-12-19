@@ -1780,6 +1780,7 @@ internal static class GambitsBuilders
                 var reduction = dieRoll + pb;
 
                 actionModifier.damageRollReduction += reduction;
+                Models.DamageBreakdownContext.Credit(actionModifier, reduction, Models.DamageOrigins.Title(feature));
 
                 rulesetHelper.ShowDieRoll(dieType, dieRoll,
                     title: feature.GuiPresentation.Title,

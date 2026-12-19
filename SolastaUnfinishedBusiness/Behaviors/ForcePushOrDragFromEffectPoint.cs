@@ -41,17 +41,21 @@ internal sealed class ForcePushOrDragFromEffectPoint
         // dart, a Radiant Motes mote and an Eldritch Blast beam are each their own entry)
         var absorbed = false;
         var terminate = false;
-        var damage = Models.ConcentrationDamageContext.Apply(() => service.ApplyEffectForms(
-            effectForms,
-            formsParams,
-            effectiveDamageTypes,
-            out absorbed,
-            out terminate,
-            retargeting,
-            proxyOnly,
-            forceSelfConditionOnly,
-            effectApplication,
-            filters));
+        var hit = formsParams.attackOutcome is
+                      RuleDefinitions.RollOutcome.Success or RuleDefinitions.RollOutcome.CriticalSuccess &&
+                  formsParams.activeEffect.EffectDescription.NeedsToRollDie();
+        var damage = Models.ConcentrationDamageContext.Apply(() =>
+            Models.CorruptedHitContext.Apply(formsParams, hit, () => service.ApplyEffectForms(
+                effectForms,
+                formsParams,
+                effectiveDamageTypes,
+                out absorbed,
+                out terminate,
+                retargeting,
+                proxyOnly,
+                forceSelfConditionOnly,
+                effectApplication,
+                filters)));
 
         damageAbsorbedByTemporaryHitPoints = absorbed;
         terminateEffectOnTarget = terminate;

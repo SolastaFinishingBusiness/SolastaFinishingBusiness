@@ -192,6 +192,7 @@ internal static class ArmorFeats
                 defender.SpendActionType(ActionType.Reaction);
 
                 actionModifier.DefenderDamageMultiplier *= 0.5f;
+                Models.DamageBreakdownContext.Ledger(actionModifier).Defense.Add(Models.DamageOrigins.Title(powerShieldTechniques));
                 rulesetDefender.DamageHalved(rulesetDefender, powerShieldTechniques);
 
                 var rulesetAttacker = attacker.RulesetCharacter;

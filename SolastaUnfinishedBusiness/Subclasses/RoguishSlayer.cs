@@ -295,6 +295,7 @@ public sealed class RoguishSlayer : AbstractSubclass
             }
 
             attackModifier.AttackerDamageMultiplier *= 2;
+            Models.DamageBreakdownContext.Ledger(attackModifier).Attack.Add((2, Models.DamageOrigins.Title(featureFatalStrike)));
         }
     }
 }

@@ -679,6 +679,8 @@ public static partial class Tabletop2024Context
                 EffectHelpers.StartVisualEffect(
                     defender, attacker, PowerMonkReturnMissile, EffectHelpers.EffectType.Caster);
                 actionModifier.DamageRollReduction += reductionAmount;
+                DamageBreakdownContext.Credit(actionModifier, reductionAmount, DamageOrigins.Title(
+                    Main.Settings.EnableMonkDeflectAttacks2024 ? FeatureSetMonkDeflectMissiles : WayOfBlade.PowerAgileParryAttack));
                 rulesetDefender.DamageReduced.Invoke(rulesetDefender, FeatureSetMonkDeflectMissiles, reductionAmount);
                 rulesetDefender.InflictCondition(
                     ConditionMonkReturnAttacks.Name,
