@@ -34,6 +34,11 @@ internal static partial class MultiplayerSessionContext
     private static readonly string[] UiStatePrefixes = ["Display", "Selected", "EnableDiagsDump"];
 
     private static Settings _localSettings;
+
+    // A copy of the settings this launch started with: this computer's own, or the host's on a launch that uses them.
+    // Settings marked "Requires Restart" act with these values until the game restarts, whatever is in use since, so
+    // the host's restart-only values are compared with these (issue #27).
+    private static Settings _launchSettings;
     private static string _appliedSettingsHash;
     private static HashSet<string> _restartOnlySettings;
     private static float _nextPingPublishTime;
@@ -892,7 +897,7 @@ internal static partial class MultiplayerSessionContext
         }
 
         var localSettings = _localSettings ?? Main.Settings;
-        var restartOnlyDifferences = GetRestartOnlyDifferences(localSettings, hostSettings);
+        var restartOnlyDifferences = GetRestartOnlyDifferences(_launchSettings ?? localSettings, hostSettings);
 
         SaveHostSettingsFile(hostSettings);
 
@@ -904,7 +909,9 @@ internal static partial class MultiplayerSessionContext
         MarkRoomSettingsApplied(hostSettings);
         Main.Info($"using the host's settings ({hash}) while in this room");
 
-        if (restartOnlyDifferences.Count == 0 || IsUsingHostSettingsForThisLaunch)
+        // also on a launch that already uses the host's settings: they are the ones the client was last given, and
+        // the host may have changed a restart-only setting since, or this may be another host
+        if (restartOnlyDifferences.Count == 0)
         {
             return;
         }
@@ -1155,6 +1162,21 @@ internal static partial class MultiplayerSessionContext
         catch (Exception ex)
         {
             Main.Error($"could not load the host's settings for this launch: {ex.Message}");
+        }
+    }
+
+    // Called once the settings for this launch are chosen (UseHostSettingsForThisLaunchIfRequested), before anything
+    // is built from them. A copy, so later changes in the mod menu or a loaded settings file don't change it.
+    internal static void RememberLaunchSettings()
+    {
+        try
+        {
+            _launchSettings = Deserialize(Serialize(Main.Settings));
+        }
+        catch (Exception ex)
+        {
+            // without the copy, the host's values are compared with the settings in use, as before
+            Main.Error($"could not keep a copy of this launch's settings: {ex.Message}");
         }
     }
 
