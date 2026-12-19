@@ -498,7 +498,9 @@ internal static partial class MultiplayerTurnSpeedContext
                 ? networking.tick.LocalTick.ToString()
                 : "-";
 
-            Main.Log(
+            // Main.Info, not Main.Log: Main.Log is [Conditional("DEBUG")] and is compiled out of CI and release
+            // builds, where this line is needed.
+            Main.Info(
                 $"[TurnSpeedUi] deferred: screen activeSelf={screen.gameObject.activeSelf} " +
                 $"activeInHierarchy={screen.gameObject.activeInHierarchy} " +
                 $"firstInactive={(inactive ? inactive.name : "-")} " +
@@ -991,7 +993,8 @@ internal static partial class MultiplayerTurnSpeedContext
 
         private static void Report(string name, bool pass)
         {
-            Main.Log($"[TurnSpeedCheck] {name} {(pass ? "pass" : "fail")}");
+            // Main.Info: Main.Log is compiled out of CI development builds, which run this check.
+            Main.Info($"[TurnSpeedCheck] {name} {(pass ? "pass" : "fail")}");
         }
 #endif
     }
