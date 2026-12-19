@@ -188,8 +188,8 @@ internal static class DamageTooltipPatcher
         {
             return factor switch
             {
-                0.5f => "\u00bd",
-                0.25f => "\u00bc",
+                0.5f => "1/2",
+                0.25f => "1/4",
                 _ => factor.ToString("0.###", CultureInfo.CurrentCulture)
             };
         }
