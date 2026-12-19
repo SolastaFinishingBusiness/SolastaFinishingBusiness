@@ -827,6 +827,7 @@ Message/&UpdateResultFailed=The update to version {0} couldn't be installed: {1}
 Message/&UpdateResultRolledBack=%ModName% was rolled back to version {0}.
 Message/&UpdateResultRollbackFailed=The rollback couldn't finish: {0}\n\nThe backup is in:\n{1}\nThe installer's log:\n{2}
 Message/&UpdateRollbackAsk=Switch back from version {1} to version {0}? Its files are restored from the backup made when you updated.\n\nSolasta will not restart automatically. Close the game, then start it again yourself from Steam or your usual launcher.
+Message/&UpdateRollbackWorking=Switching back to version {0}… This can take a minute. Hide only closes this message; you'll be told when it's done.
 Message/&UpdateRollbackFailed=The rollback to version {0} failed: {1}\nThe current version stays installed.
 Message/&UpdateLoadedVersionMismatch=%ModName% {0} is installed, but this game is still running version {1}. Solasta will not restart automatically. Close the game, then start it again yourself from Steam or your usual launcher. Do this before playing.
 Message/&UpdateLoadedVersionUnknown=This copy of %ModName% has no build version, so the game can't check that it is running the installed version {0}. If you just updated it with the in-game updater: Solasta will not restart automatically. Close the game, then start it again yourself from Steam or your usual launcher. If this message still appears after that, reinstall the mod from its release page.

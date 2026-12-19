@@ -413,6 +413,20 @@ static void RunChecks()
         }
 
         {
+            // The flat B install's own FbInventory.json is replaced by Finish but is the updater's file, not a player
+            // edit: a Finish with no edited files keeps nothing in Recovered.
+            Bridge();
+            var report = Start();
+            var store = Boot();
+            store.Rollback(report.Rollback.Id);
+            var recovered = Path.Combine(updates, "Recovered");
+            Check(SelectedVersion() == legacyVersion && store.LastRecoveredFolder == null &&
+                  (!Directory.Exists(recovered) ||
+                   !Directory.EnumerateFiles(recovered, "FbInventory.json", SearchOption.AllDirectories).Any()),
+                "clean Finish keeps no inventory as an edit");
+        }
+
+        {
             Bridge();
             // Force a real preservation job and inject the token between its
             // reservation and receipt, after the first marker check has passed.

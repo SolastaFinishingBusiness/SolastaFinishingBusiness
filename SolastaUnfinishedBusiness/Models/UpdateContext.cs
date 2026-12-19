@@ -50,6 +50,10 @@ internal static class UpdateContext
     [CanBeNull] private static string _progressMessageText;
     private static bool _progressMessageHasBar;
 
+    // the text of the message shown while a rollback or a step of one runs on the worker thread, or null when that
+    // message isn't open; the result replaces it like the download's progress message
+    [CanBeNull] private static string _rollbackWorkingText;
+
     // beside the game's Mods folder: downloads in progress, the update backups, and the former helper's result
     private static string UpdatesFolder =>
         Path.GetFullPath(Path.Combine(Main.UserFolder, "..", "..", "FinishingBusinessUpdates"));
@@ -540,6 +544,7 @@ internal static class UpdateContext
         if (MainMenuVisible && (!MessageShowing || ProgressMessageShowing))
         {
             _progressMessageText = null;
+            _rollbackWorkingText = null;
             Prompt();
 
             return;
@@ -551,8 +556,11 @@ internal static class UpdateContext
         if (ProgressMessageShowing)
         {
             _progressMessageText = null;
+            _rollbackWorkingText = null;
             ShowMessage(Gui.Format("Message/&UpdateSwitchedAskLater", version), "Message/&MessageOkTitle");
         }
+
+        _rollbackWorkingText = null;
     }
 
     // Close Game quits only on this explicit choice and only at the main menu, so no game in progress is lost. The
@@ -602,10 +610,12 @@ internal static class UpdateContext
         }
     }
 
-    // the message showing is still the download's progress message (see RefreshProgressMessage)
+    // the message showing is still the download's progress message (see RefreshProgressMessage) or the message shown
+    // while a rollback runs: either is replaced by the result
     private static bool ProgressMessageShowing =>
-        _progressMessageText != null && MessageShowing &&
-        Gui.GuiService.GetScreen<MessageModal>().contentLabel.Text == _progressMessageText;
+        MessageShowing && Gui.GuiService.GetScreen<MessageModal>().contentLabel.Text is { } text &&
+        ((_progressMessageText != null && text == _progressMessageText) ||
+         (_rollbackWorkingText != null && text == _rollbackWorkingText));
 
     // Unity Mod Manager reads Info.json, then loads the DLL through its own cached copy, named only by the DLL file's
     // time (SolastaUnfinishedBusiness.dll.<id>.cache, read from UMM 0.27.10). Whatever the cause, when the code
@@ -1263,14 +1273,20 @@ internal static class UpdateContext
 
         // Stop is the second button, which Back/Escape also runs, so it asks again before anything changes. The
         // confirmation opens on the next frame: the game is still closing this message when the handler runs.
-        // the question stays counted as open until its confirmation is answered
+        // the question stays counted as open until its confirmation is answered. Cancel on the confirmation (or
+        // Back/Escape there) brings this question back, so backing out of Stop doesn't also dismiss Finish.
         void Stop()
         {
             _actionPromptOpen = true;
             MainThread.Enqueue(() => ShowActionMessage(
                 Gui.Format("Message/&UpdateRollbackStopAsk", report.TargetVersion, report.SourceVersion),
                 "Message/&UpdateRollbackStopTitle", () => CancelLegacyRollback(report), "Message/&MessageCancelTitle",
-                null, MessageModal.Severity.Attention2));
+                () =>
+                {
+                    _actionPromptOpen = true;
+                    MainThread.Enqueue(() => ShowLegacyFinishPrompt(report, false));
+                },
+                MessageModal.Severity.Attention2));
         }
 
         ShowActionMessage(text,
@@ -1337,6 +1353,21 @@ internal static class UpdateContext
         Snapshot = null;
         Previous = null;
 
+        // Moving and checking the files can take tens of seconds, so a message says the rollback is running. It
+        // opens on the next frame (the question is still closing when this handler runs), which is queued before the
+        // worker's result, so the result always finds it and replaces it. Hide only closes it.
+        MainThread.Enqueue(() =>
+        {
+            if (!_switching)
+            {
+                return;
+            }
+
+            _rollbackWorkingText = Gui.Format("Message/&UpdateRollbackWorking", target.Version);
+            ShowMessage(_rollbackWorkingText, "Message/&UpdateHideTitle", () => _rollbackWorkingText = null,
+                onCancelled: () => _rollbackWorkingText = null);
+        });
+
         ThreadPool.QueueUserWorkItem(_ =>
         {
             try
@@ -1363,6 +1394,8 @@ internal static class UpdateContext
     private static void OnRollbackFailed(ModPayloadStore.RollbackOffer target, string reason)
     {
         _switching = false;
+        // the failure message replaces the running-rollback message if it is still open
+        _rollbackWorkingText = null;
         // the store has put back what the attempt changed; the next action needs a snapshot of that state
         RefreshSnapshot();
 

@@ -845,6 +845,7 @@ Message/&UpdateResultFailed=La mise à jour vers la version {0} n'a pas pu être
 Message/&UpdateResultRolledBack=%ModName% a été restauré à la version {0}.
 Message/&UpdateResultRollbackFailed=La restauration n'a pas pu se terminer : {0}\n\nLa sauvegarde est dans :\n{1}\nJournal de l'installateur :\n{2}
 Message/&UpdateRollbackAsk=Revenir de la version {1} à la version {0} ? Ses fichiers sont restaurés depuis la sauvegarde faite lors de la mise à jour.\n\nSolasta ne redémarrera pas automatiquement. Fermez le jeu, puis relancez-le vous-même depuis Steam ou votre lanceur habituel.
+Message/&UpdateRollbackWorking=Retour à la version {0}… Cela peut prendre une minute. Masquer ferme seulement ce message ; vous serez prévenu une fois terminé.
 Message/&UpdateRollbackFailed=La restauration de la version {0} a échoué : {1}\nLa version actuelle reste installée.
 Message/&UpdateLoadedVersionMismatch=%ModName% {0} est installé, mais ce jeu exécute encore la version {1}. Solasta ne redémarrera pas automatiquement. Fermez le jeu, puis relancez-le vous-même depuis Steam ou votre lanceur habituel. Faites-le avant de jouer.
 Message/&UpdateLoadedVersionUnknown=Cette copie de %ModName% n'a pas de version de build, le jeu ne peut donc pas vérifier qu'il exécute la version installée {0}. Si vous venez de la mettre à jour avec l'outil du jeu : Solasta ne redémarrera pas automatiquement. Fermez le jeu, puis relancez-le vous-même depuis Steam ou votre lanceur habituel. Si ce message apparaît encore ensuite, réinstallez le mod depuis sa page de versions.

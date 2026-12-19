@@ -138,6 +138,11 @@ internal sealed partial class ModPayloadStore
     {
         var index = OpenIndex(payload);
         var images = Role(index, role).Where(i => i.Storage != null).ToList();
+        // A destination whose "after" image has the same bytes isn't replaced at all (e.g. a file the former helper
+        // left at the root that a legacy Finish writes back unchanged), so its current copy can't hold an edit.
+        var unchanged = Role(index, "after").Where(i => i.Hash != null)
+            .ToDictionary(i => i.Path, i => i.Hash, StringComparer.OrdinalIgnoreCase);
+        images.RemoveAll(i => role == "before" && unchanged.TryGetValue(i.Path, out var after) && after == i.Hash);
         var job = record.Copies.FirstOrDefault(c => c.Payload.Key == payload.Key && c.Role == role);
         // Only the original snapshot can be classified against the running package.
         // Imported images and resumed copies may belong to a different release.
@@ -150,6 +155,10 @@ internal sealed partial class ModPayloadStore
             {
                 var shipped = ReadInventory(inventory, loadedVersion);
                 images.RemoveAll(i => shipped.TryGetValue(i.Path, out var hash) && hash == i.Hash);
+                // The inventory can't list its own hash, so an unchanged copy of the running build's inventory (left
+                // at the root by a flat install, and replaced by a legacy Finish) is matched against the record.
+                images.RemoveAll(i => i.Path.Equals(InventoryName, StringComparison.OrdinalIgnoreCase) &&
+                                      i.Hash == record.Active.Inventory);
             }
         }
         if (images.Count == 0)
