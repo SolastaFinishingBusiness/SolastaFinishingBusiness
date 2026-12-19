@@ -985,6 +985,63 @@ static void RunChecks()
                 "preserve edited addition, keep new portraits");
         }
 
+        // Keep the loaded version fixed while replacing only the selector. A fresh install
+        // identifies during record creation, an existing one during resource verification.
+        foreach (var recorded in new[] { false, true })
+        {
+            NewSandbox();
+            FlatInstall(a);
+            var store = Boot();
+            if (recorded)
+            {
+                Check(store.ConfirmStarted().CanUpdate, "establish installation record");
+            }
+
+            var manifest = JObject.Parse(File.ReadAllText(info));
+            manifest["Version"] = b;
+            File.WriteAllText(info, manifest.ToString());
+            void CheckUnidentified(ModPayloadStore.StartupReport report)
+            {
+                Check(report.Failure is ModPayloadException { Term: "Message/&UpdateNotIdentified" } &&
+                      !report.Busy && !report.InvalidRecord && report.Unavailable && !report.RequiresManualRepair &&
+                      !report.CanUpdate && report.Rollback == null, "selector mismatch blocks actions without retry");
+            }
+
+            if (!recorded)
+            {
+                CheckUnidentified(store.Prepare());
+            }
+            CheckUnidentified(store.ConfirmStarted());
+        }
+
+        {
+            NewSandbox();
+            FlatInstall(a);
+            Directory.CreateDirectory(versions);
+            using (File.Open(Path.Combine(versions, ".fb-update.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite,
+                       FileShare.None))
+            {
+                var report = Start();
+                Check(report.Busy && !report.RequiresManualRepair && !report.CanUpdate && report.Rollback == null &&
+                      report.Failure is ModPayloadException { Term: "Message/&UpdateBusy", InnerException: IOException },
+                    "held update lock defers confirmation with the OS error");
+            }
+            Check(Start().CanUpdate, "confirmation resumes after lock release");
+
+            // Model Windows denying access during deletion, then allowing the next open.
+            var store = Boot();
+            var attempts = 0;
+            store.InspectAttributes = path => path == RootFile(".fb-installer.lock") && attempts++ == 0
+                ? throw new UnauthorizedAccessException()
+                : File.GetAttributes(path);
+            Check(store.ConfirmStarted().CanUpdate && attempts >= 2, "delete-pending installer lock is retried");
+            store.InspectAttributes = path => path == RootFile(".fb-installer.lock")
+                ? throw new UnauthorizedAccessException()
+                : File.GetAttributes(path);
+            Check(store.ConfirmStarted() is { Unavailable: true, Failure: UnauthorizedAccessException },
+                "persistent lock access denial ends polling");
+        }
+
         {
             NewSandbox();
             FlatInstall(a);

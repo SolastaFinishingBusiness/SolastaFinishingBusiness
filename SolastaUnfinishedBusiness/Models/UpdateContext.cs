@@ -786,10 +786,11 @@ internal static class UpdateContext
                     return;
                 }
 
+                LogStartupFailure("ConfirmStarted", report);
+
                 // a busy store settles nothing and authorizes nothing: confirmation is tried again a little later
                 if (report.Busy)
                 {
-                    Main.Info("The update store is busy; the start is confirmed later");
                     Previous = null;
                     Snapshot = null;
                     _startConfirmed = false;
@@ -896,8 +897,26 @@ internal static class UpdateContext
     // what the load-time observation found, for the mod log only
     private static void LogStartupReport(ModPayloadStore.StartupReport report)
     {
+        LogStartupFailure("Prepare", report);
         Main.Info($"Update store at load: pending {report.Pending?.ToString() ?? "none"}, " +
                   $"resources {report.Resources}, invalid record {report.InvalidRecord}");
+    }
+
+    // Log on the main thread before the retry path returns. Keep the store term and the OS
+    // error behind a failed lock acquisition, independent of the localized notification.
+    private static void LogStartupFailure(string operation, ModPayloadStore.StartupReport report)
+    {
+        if ((report.Failure ?? report.ResourceFailure) is { } error)
+        {
+            if (report.Busy)
+            {
+                Main.Info($"Update store {operation} busy, retry pending: {error}");
+            }
+            else
+            {
+                Main.Error($"Update store {operation} failed: {error}");
+            }
+        }
     }
 
     // what the player is told once about this start, at the main menu: the update or rollback it completes, a

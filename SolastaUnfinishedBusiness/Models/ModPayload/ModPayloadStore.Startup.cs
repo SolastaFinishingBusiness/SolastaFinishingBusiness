@@ -14,10 +14,12 @@ internal sealed partial class ModPayloadStore
     {
         internal string Event, Version, RecoveryFolder, ProblemFile, OperationId;
         internal bool RecoveryPending, ResourcesIncomplete, InvalidRecord, LegacyDevelopmentData, Busy;
+        internal Exception Failure, ResourceFailure;
         internal long Generation;
         internal string SourceVersion, TargetVersion;
         internal string[] AffectedShared = Array.Empty<string>();
         internal bool CanUpdate, CanDetach, CanCancelConflict, CanCancel;
+        internal bool Unavailable => Failure != null && !Busy;
         internal bool RequiresManualRepair => InvalidRecord || ResourcesIncomplete &&
             Pending is Phase.Selected or Phase.BridgeSelected;
         internal bool AwaitingChoice => Pending is Phase.AwaitFinish or Phase.FlatReady;
@@ -57,6 +59,19 @@ internal sealed partial class ModPayloadStore
         return report;
     }
 
+    // Only actual contention can be resolved by polling. Discard the partially populated snapshot
+    // so no failed observation can publish an offer, a pending choice or a completion event.
+    private static StartupReport StartupFailure(Exception error, bool readingRecord)
+    {
+        return new StartupReport
+        {
+            Failure = error,
+            InvalidRecord = readingRecord && error is ModPayloadException { Term: Invalid },
+            Busy = error is ModPayloadException { Term: "Message/&UpdateBusy" or "Message/&UpdateOtherGame" }
+                   || SharingViolation(error)
+        };
+    }
+
     internal StartupReport Prepare()
     {
         try
@@ -65,8 +80,7 @@ internal sealed partial class ModPayloadStore
         }
         catch (Exception e) when (IsInvalid(e))
         {
-            return new StartupReport { InvalidRecord = e is ModPayloadException { Term: Invalid },
-                Busy = e is not ModPayloadException { Term: Invalid } };
+            return StartupFailure(e, true);
         }
     }
 
@@ -127,6 +141,7 @@ internal sealed partial class ModPayloadStore
         }
         catch (Exception e) when (IsInvalid(e) || e is NotSupportedException)
         {
+            report.ResourceFailure = e;
             report.ResourcesIncomplete = true;
             return Verdict.Failed;
         }
@@ -146,9 +161,7 @@ internal sealed partial class ModPayloadStore
             }
             catch (Exception e) when (IsInvalid(e))
             {
-                report.InvalidRecord = e is ModPayloadException { Term: Invalid };
-                report.Busy = !report.InvalidRecord;
-                return report;
+                return StartupFailure(e, true);
             }
 
             if (record.Generation == 0)
@@ -187,6 +200,14 @@ internal sealed partial class ModPayloadStore
             }
 
             report.Resources = Resources(op?.Target ?? record.Active, report);
+            // An unidentified running build cannot authorize a repair install. A locked file
+            // needs another observation before it can be declared damaged.
+            if (report.ResourceFailure is ModPayloadException { Term: "Message/&UpdateNotIdentified" } ||
+                SharingViolation(report.ResourceFailure))
+            {
+                return StartupFailure(report.ResourceFailure, false);
+            }
+
             if (op != null && report.Resources != Verdict.Passed)
             {
                 return Observe(record, report);
@@ -237,11 +258,7 @@ internal sealed partial class ModPayloadStore
         }
         catch (Exception e) when (IsInvalid(e))
         {
-            report.Busy = true;
-            report.Event = null;
-            report.CanUpdate = report.CanDetach = report.CanCancelConflict = report.CanCancel = false;
-            report.Rollback = null;
-            return report;
+            return StartupFailure(e, false);
         }
     }
 
