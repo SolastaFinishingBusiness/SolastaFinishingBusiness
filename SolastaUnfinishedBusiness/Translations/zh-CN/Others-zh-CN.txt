@@ -880,6 +880,7 @@ Message/&UpdateRollbackPortraitsNote=你已有的肖像会原样保留,只会添
 Message/&UpdateRollbackStep1Done=第 1 步(共 2 步)已完成:此版本现在从自己的文件夹运行。
 Message/&UpdateSelectedBuildDamaged=%ModName% 更新到版本 {0} 失败:它的部分文件缺失或已被更改(第一个:{1})。\n\n这无法在游戏内修复。请关闭 Solasta,从发布页面手动安装版本 {0}(参见安装指南),然后自行重新启动游戏。
 Message/&UpdateRecordInvalid=%ModName% 更新失败:其更新记录缺失或已损坏,因此更新程序无法更改模组文件,也无法回滚。\n\n请关闭 Solasta,从发布页面手动安装模组(参见安装指南),然后自行重新启动游戏。
+Message/&UpdateUnavailableReason=本次启动已关闭%ModName%的更新和回滚：{0}
 Message/&UpdateDevDataIgnored=发现并忽略了 %ModName% 测试版本留下的更新记录;它们保留在 FinishingBusinessUpdates 文件夹中。如果其中某个测试版本留下了未完成的更新,请从发布页面手动安装模组。
 Message/&UpdateRepairAsk=版本 {0} 的已安装文件已损坏,因此无法为其创建备份。\n\n仍要更新到版本 {1} 吗?更新后,你将无法在游戏内回滚到版本 {0} 或任何更早的版本。
 Message/&UpdateRecoveryRetry=%ModName% 中断的更新或回滚尚未能撤销,因为部分文件正在使用或已被更改。每次游戏进入主菜单时都会重试,在此之前更新程序不会更改其他任何内容。\n\n如果一直这样,请关闭 Solasta,从发布页面手动安装模组。备份位于:\n{0}

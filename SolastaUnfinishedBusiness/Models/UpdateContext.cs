@@ -951,6 +951,18 @@ internal static class UpdateContext
             return;
         }
 
+        // A failure that isn't contention (e.g. the running build can't be identified from its files) authorizes
+        // nothing this start and isn't retried: the player is told once why updates and rollbacks are off. The
+        // store's own term says whether a reinstall is needed; other errors are shown by their message.
+        if (report.Unavailable)
+        {
+            AddNotice("failure:" + (report.Failure is ModPayloadException p ? p.Term : report.Failure.GetType().Name),
+                () => ShowMessage(Gui.Format("Message/&UpdateUnavailableReason", Describe(report.Failure)),
+                    "Message/&MessageOkTitle", severity: MessageModal.Severity.Serious3));
+
+            return;
+        }
+
         if (report.LegacyDevelopmentData)
         {
             Main.Info("Update records written by development builds were found and ignored");
