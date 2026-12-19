@@ -143,7 +143,19 @@ internal static class DamageTooltipPatcher
             string tooltip, RulesetActor character, int damage, string damageType, RollInfo rollInfo,
             out int shownNominal)
         {
-            var rollTotal = rollInfo == null ? 0 : rollInfo.Modifier + rollInfo.Values.Sum();
+            // added up like the game does (modifier first, then each die, unchecked), so an overflow wraps instead of
+            // throwing where the game wouldn't
+            var rollTotal = 0;
+
+            if (rollInfo != null)
+            {
+                rollTotal = rollInfo.Modifier;
+
+                foreach (var value in rollInfo.Values)
+                {
+                    rollTotal = unchecked(rollTotal + value);
+                }
+            }
 
             shownNominal = DamageHoverFinal.ShownNominal(rollInfo != null, rollTotal, damage, false, 0);
 
