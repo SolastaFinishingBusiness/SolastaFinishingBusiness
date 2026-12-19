@@ -8,5 +8,6 @@
     <Compile Include="../../SolastaUnfinishedBusiness/Models/CorruptedHitContext.cs" Link="CorruptedHitContext.cs" />
     <Compile Include="../../SolastaUnfinishedBusiness/Models/DamageBreakdown.cs" Link="DamageBreakdown.cs" />
     <Compile Include="../../SolastaUnfinishedBusiness/Models/DamageBreakdownContext.cs" Link="DamageBreakdownContext.cs" />
+    <Compile Include="../../SolastaUnfinishedBusiness/Models/DamageHoverFinal.cs" Link="DamageHoverFinal.cs" />
   </ItemGroup>
 </Project>

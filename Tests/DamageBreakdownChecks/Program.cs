@@ -175,4 +175,19 @@ Check(!missing.Reconciled && !missing.HasRollInfo && missing.Steps.Count == 0, "
 var broken = Resolve(7, () => Roll(4, 7, 2), null, 7, 7);
 Check(!broken.Reconciled && broken.Steps.Count == 0, "inconsistent roll");
 Check(!TryTake(target, "Fire", out _), "closed scopes");
+// Final damage line: compares the logged damage with the nominal value the hover shows
+int Shown(bool roll, int total, int damage, bool rebuilt, int recorded)
+{
+    return DamageHoverFinal.ShownNominal(roll, total, damage, rebuilt, recorded);
+}
+
+Check(DamageHoverFinal.ShowFinal(Shown(true, 12, 6, false, 12), 6), "suppressed steps, unequal totals");
+Check(!DamageHoverFinal.ShowFinal(Shown(true, 8, 10, true, 10), 10), "rebuilt nominal equal to final");
+Check(DamageHoverFinal.ShowFinal(Shown(true, 8, 8, true, 10), 8), "rebuilt, difficulty only, final equal to roll");
+Check(Shown(true, 8, 5, false, 10) == 8, "failed rebuild keeps the game's nominal");
+Check(!DamageHoverFinal.ShowFinal(Shown(false, 0, 9, false, 0), 9), "no roll info");
+Check(!DamageHoverFinal.ShowFinal(Shown(true, 10, 10, false, 10), 10), "cancelling modifiers");
+Check(DamageHoverFinal.ShowFinal(Shown(true, 7, 0, false, 7), 0), "zero final damage");
+Check(DamageHoverFinal.ShowFinal(Shown(true, 10, 20, false, 10), 20) &&
+      !DamageHoverFinal.ShowFinal(Shown(true, 6, 6, false, 6), 6), "consecutive unrelated hits");
 Console.WriteLine($"{count} checks passed.");

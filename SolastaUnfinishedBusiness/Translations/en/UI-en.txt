@@ -136,6 +136,7 @@ Message/&FbContentNotMovedTitle=Not moved
 Message/&FbContentNotMovedDescription=Your changes are saved, but the file couldn't be moved to {0} ({1}), so it is still at {2}. Save again to try the move again.
 Message/&FbCampaignNotProtectedDescription=Your changes are saved, but the campaign couldn't be moved to {0} ({1}), so it is still at {2}, where Solasta without %ModName% can read and change it. Save again to try the move again.
 Message/&FbContentSeparatedPreviewsDescription=These preview images ended up in the other folder; move them next to the campaign's file by hand: {0}
+Feedback/&DamageFinalLine=Final damage output: {0}
 Feedback/&DamageReasonFailedSaveSpecialHalf=failed saving throw
 Feedback/&DamageReasonForcedHalf=forced half damage
 Feedback/&DamageReasonMissedAttack=missed attack
