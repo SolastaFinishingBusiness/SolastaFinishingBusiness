@@ -333,12 +333,24 @@ public static class CustomModels
     }
     // ReSharper enable file InconsistentNaming
 
+    private static string ModelsCacheFolder()
+    {
+        var build = Models.UpdateContext.LoadedBuildVersion ?? Main.ModVersion ?? "unknown";
+        var name = new string(build.Select(c => char.IsLetterOrDigit(c) || c is '.' or '-' ? c : '_').ToArray());
+
+        return Path.Combine(Path.GetDirectoryName(Main.UserFolder) ?? Main.UserFolder, "ModelsCache", name);
+    }
+
     private static bool TryReadObjectAndCorrespondingMaterialFiles(
         string pathModel, string filename, out ObjectFile objFile)
     {
         objFile = new ObjectFile();
 
-        var pathCache = Path.Combine(pathModel, "../../../ModelsCache");
+        // The parsed-model cache is kept per build, beside the mod's folder, and each cache file is named after the
+        // content of the .obj and .mtl files it was parsed from: builds installed side by side read models from their
+        // own Versions/ folder, and a file restored or copied keeps an older write time, so a check by time alone could
+        // hand one build another build's model.
+        var pathCache = ModelsCacheFolder();
 
         if (!Directory.Exists(pathCache))
         {
@@ -346,11 +358,10 @@ public static class CustomModels
         }
 
         var pathObjFile = Path.Combine(pathModel, $"{filename}.obj");
-        var pathCacheFile = Path.Combine(pathCache, $"{filename}.cache");
+        var pathCacheFile = Path.Combine(pathCache, $"{filename}.{ModelContentKey(pathModel, filename)}.cache");
 
         if (File.Exists(pathObjFile) &&
             File.Exists(pathCacheFile) &&
-            File.GetLastWriteTime(pathCacheFile) >= File.GetLastWriteTime(pathObjFile) &&
             Deserialize(pathCacheFile, ref objFile))
         {
             Main.Info($"Read {filename} from cache.");
@@ -433,6 +444,28 @@ public static class CustomModels
 
             return false;
         }
+    }
+
+    // The first 16 hex digits of the SHA-256 of the model's .obj file and then its .mtl file, each preceded by its
+    // length as 8 bytes (-1 when the file is absent). The length prefix marks where one file ends, so moving bytes
+    // between the two files, or a missing file versus an empty one, gives a different key; a cache is used only for
+    // exactly the files it was made from.
+    private static string ModelContentKey(string pathModel, string filename)
+    {
+        using var sha = System.Security.Cryptography.SHA256.Create();
+        foreach (var extension in new[] { ".obj", ".mtl" })
+        {
+            var path = Path.Combine(pathModel, filename + extension);
+            var exists = File.Exists(path);
+            var bytes = exists ? File.ReadAllBytes(path) : Array.Empty<byte>();
+            var length = BitConverter.GetBytes(exists ? (long)bytes.Length : -1L);
+            sha.TransformBlock(length, 0, length.Length, null, 0);
+            sha.TransformBlock(bytes, 0, bytes.Length, null, 0);
+        }
+
+        sha.TransformFinalBlock([], 0, 0);
+
+        return string.Concat(sha.Hash.Take(8).Select(b => b.ToString("x2")));
     }
 
     private static bool TryReadMaterialFile(string modelPath, string filename, List<NewMtl> materials)

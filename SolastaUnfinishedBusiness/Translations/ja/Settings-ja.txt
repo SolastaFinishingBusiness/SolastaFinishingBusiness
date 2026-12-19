@@ -608,8 +608,7 @@ ModUi/&UpdateStatusCheckFailed=更新を確認できませんでした：{0}
 ModUi/&UpdateStatusAvailable=バージョン {0} が利用可能です
 ModUi/&UpdateStatusDownloading=バージョン {0} をダウンロード中：{1}%
 ModUi/&UpdateStatusVerifying=バージョン {0} のダウンロードを検証しています…
-ModUi/&UpdateStatusQueued=バージョン {0} はダウンロードと検証が済みました。ゲーム終了時にインストールされます
-ModUi/&UpdateStatusInstalled=バージョン {0} をインストールしました。使うにはゲームを再起動してください
+ModUi/&UpdateStatusInstalled=バージョン {0} をインストールしました。使うにはゲームを終了し、ご自身で再度起動してください
 ModUi/&UpdateStatusFailed=更新に失敗しました：{0}
 ModUi/&UseAlternateSpellPointsSystem=英雄は既定で<color=#D89555>バリアント スペル ポイント</color>ルールを使う <i><color=#F0DAA0>[呪文スロットの代わりに、術者レベルに応じて増えるスペル ポイントのプール]</color></i>
 ModUi/&UseAlternateSpellPointsSystemDefaultHelp=<i><color=#F0DAA0>[各英雄は大休憩の画面で呪文スロットとスペル ポイントを切り替えられます。この設定は英雄が最初に使う方式を決めます。変更しても、すでに選んだ英雄は切り替わりません。]</color></i>

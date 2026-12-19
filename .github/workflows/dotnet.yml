@@ -62,6 +62,8 @@ jobs:
           dotnet-version: 9.0.x
       - name: Restore dependencies
         run: dotnet restore SolastaUnfinishedBusiness.sln
+      - name: Check update activation and recovery
+        run: dotnet run --project Tests/ModPayloadChecks --configuration Release
       - name: Clean
         run: dotnet clean SolastaUnfinishedBusiness.sln
       - name: Build
@@ -103,10 +105,80 @@ jobs:
             echo "::error::The test build's translations are missing the development-only terms"
             exit 1
           fi
+      - name: Write the package inventory
+        # FbInventory.json lists every file of the package with its SHA-256 (upper-case hex, '/' separators) and its
+        # length in bytes, all but itself. The in-game updater installs a download only when its files match this list
+        # exactly, later rolls back, relocates or prunes a build only by the files it lists, and checks the lengths at
+        # each start before it cleans anything up.
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os
+          root = "SolastaFiles/Mods/SolastaUnfinishedBusiness"
+          with open(os.path.join(root, "Info.json"), encoding="utf-8-sig") as f:
+              version = json.load(f)["Version"]
+          files = {}
+          lengths = {}
+          for folder, _, names in os.walk(root):
+              for name in names:
+                  path = os.path.join(folder, name)
+                  rel = os.path.relpath(path, root).replace(os.sep, "/")
+                  if rel == "FbInventory.json":
+                      continue
+                  with open(path, "rb") as f:
+                      data = f.read()
+                  files[rel] = hashlib.sha256(data).hexdigest().upper()
+                  lengths[rel] = len(data)
+          with open(os.path.join(root, "FbInventory.json"), "w", encoding="utf-8", newline="\n") as f:
+              json.dump({"version": version, "files": dict(sorted(files.items())),
+                         "lengths": dict(sorted(lengths.items()))}, f, indent=1)
+          print(f"{len(files)} files listed for {version}")
+          PY
       - name: Zip Files
         run: |
           cd SolastaFiles/Mods
           zip -r -q "$GITHUB_WORKSPACE/SolastaUnfinishedBusiness.zip" SolastaUnfinishedBusiness
+      - name: Verify the flat update package
+        run: |
+          # Existing installations check for the DLL at the root before accepting a ZIP.
+          archive=SolastaUnfinishedBusiness.zip
+          root=SolastaUnfinishedBusiness
+          entries=$(unzip -Z1 "$archive")
+          test "$(grep -Fxc "$root/$root.dll" <<< "$entries")" = 1
+          test "$(grep -Fxc "$root/Info.json" <<< "$entries")" = 1
+          unzip -p "$archive" "$root/Info.json" | jq -e '.AssemblyName == "SolastaUnfinishedBusiness.dll" and .FbPayloadFormat == 1'
+          if grep -Ei '\.exe$' <<< "$entries"; then
+            echo "::error::The update archive contains an executable"
+            exit 1
+          fi
+          # the zip's files are exactly the inventory's, with the same hashes and lengths
+          python3 - "$archive" <<'PY'
+          import hashlib, json, sys, zipfile
+          prefix = "SolastaUnfinishedBusiness/"
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              names = [n for n in z.namelist() if not n.endswith("/")]
+              # A case collision in the flat archive would collapse two inventory entries on Windows.
+              if len({n.casefold() for n in names}) != len(names) or any(not n.startswith(prefix) for n in names):
+                  sys.exit("::error::Duplicate package path or entry outside the flat mod folder")
+              inventory = json.loads(z.read(prefix + "FbInventory.json").decode("utf-8-sig"))
+              listed = inventory["files"]
+              actual = {n[len(prefix):]: hashlib.sha256(z.read(n)).hexdigest().upper()
+                        for n in names if n != prefix + "FbInventory.json"}
+              sizes = {n[len(prefix):]: z.getinfo(n).file_size for n in names if n != prefix + "FbInventory.json"}
+          required = {"Info.json", "SolastaUnfinishedBusiness.dll", "Settings/empty.xml",
+                      "Settings/hiddenHax.xml", "Settings/zappastuff.xml",
+                      "Documentation/ChangelogHistory.md", "Documentation/DungeonMakerCommands.md"}
+          if not required.issubset(actual) or not any(n.startswith("Portraits/") for n in actual):
+              sys.exit(f"::error::Incomplete update package, missing {sorted(required - set(actual))} or portraits")
+          if inventory.get("lengths") != sizes:
+              print("::error::FbInventory.json's lengths don't match the zip")
+              sys.exit(1)
+          if actual != listed:
+              missing = sorted(set(listed) - set(actual)); extra = sorted(set(actual) - set(listed))
+              changed = sorted(k for k in set(listed) & set(actual) if listed[k] != actual[k])
+              print(f"::error::FbInventory.json doesn't match the zip: missing {missing[:5]}, extra {extra[:5]}, changed {changed[:5]}")
+              sys.exit(1)
+          print(f"inventory matches {len(actual)} files")
+          PY
       - name: Check the build's version
         # a tag's build carries exactly the tag, and its DLL's product version no commit ("+<commit>"); any other build
         # the source version marked with "-dev." and the commit

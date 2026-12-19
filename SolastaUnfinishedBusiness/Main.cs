@@ -16,7 +16,12 @@ namespace SolastaUnfinishedBusiness;
 
 internal static class Main
 {
+    // The folder of the loaded DLL: the build's own files (translations, models). With the side-by-side updater it is
+    // a folder under Versions/; with a flat install it is the mod root.
     internal static readonly string ModFolder = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
+    // The mod folder UMM lists (its Info.json chooses the build): settings, presets, portraits, documentation and
+    // other files every build shares.
+    internal static string UserFolder { get; private set; }
     private static ModManager<Core, Settings> Mod { get; set; }
     private static UnityModManager.ModEntry ModEntry { get; set; }
 
@@ -24,7 +29,7 @@ internal static class Main
 
     internal static Action Enable { get; private set; }
 
-    internal static string SettingsFolder => Path.Combine(ModFolder, "Settings");
+    internal static string SettingsFolder => Path.Combine(UserFolder, "Settings");
     internal static string[] SettingsFiles { get; private set; }
     internal static string SettingsFilename { get; private set; } = string.Empty;
     internal static Settings Settings => Mod.Settings;
@@ -135,6 +140,7 @@ internal static class Main
     internal static bool Load([NotNull] UnityModManager.ModEntry modEntry)
     {
         ModEntry = modEntry;
+        UserFolder = Path.GetFullPath(modEntry.Path);
 
         // before the game boots, so character pool load failures are captured
         ErrorDiagnosticsContext.StartListening();

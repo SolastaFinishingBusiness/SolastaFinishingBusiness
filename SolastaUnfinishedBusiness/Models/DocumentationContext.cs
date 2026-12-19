@@ -16,8 +16,8 @@ internal static class DocumentationContext
 {
     private static void EnsureFolderExists()
     {
-        Main.EnsureFolderExists($"{Main.ModFolder}/Documentation");
-        Main.EnsureFolderExists($"{Main.ModFolder}/Documentation/Monsters");
+        Main.EnsureFolderExists($"{Main.UserFolder}/Documentation");
+        Main.EnsureFolderExists($"{Main.UserFolder}/Documentation/Monsters");
     }
 
     internal static void DumpDocumentation()
@@ -145,7 +145,7 @@ internal static class DocumentationContext
             outString.AppendLine();
         }
 
-        using var sw = new StreamWriter($"{Main.ModFolder}/Documentation/{groupName}Classes.md");
+        using var sw = new StreamWriter($"{Main.UserFolder}/Documentation/{groupName}Classes.md");
         sw.WriteLine(outString.ToString());
     }
 
@@ -234,7 +234,7 @@ internal static class DocumentationContext
             outString.AppendLine();
         }
 
-        using var sw = new StreamWriter($"{Main.ModFolder}/Documentation/{groupName}Subclasses.md");
+        using var sw = new StreamWriter($"{Main.UserFolder}/Documentation/{groupName}Subclasses.md");
         sw.WriteLine(outString.ToString());
     }
 
@@ -265,7 +265,7 @@ internal static class DocumentationContext
             outString.AppendLine();
         }
 
-        using var sw = new StreamWriter($"{Main.ModFolder}/Documentation/{groupName}.md");
+        using var sw = new StreamWriter($"{Main.UserFolder}/Documentation/{groupName}.md");
         sw.WriteLine(outString.ToString());
     }
 
@@ -393,7 +393,7 @@ internal static class DocumentationContext
             outString.AppendLine();
         }
 
-        using var sw = new StreamWriter($"{Main.ModFolder}/Documentation/{groupName}.md");
+        using var sw = new StreamWriter($"{Main.UserFolder}/Documentation/{groupName}.md");
         sw.WriteLine(outString.ToString());
     }
 
@@ -409,7 +409,7 @@ internal static class DocumentationContext
             outString.Append(GetMonsterBlock(monsterDefinition, ref counter));
         }
 
-        using var sw = new StreamWriter($"{Main.ModFolder}/Documentation/Monsters/{groupName}.md");
+        using var sw = new StreamWriter($"{Main.UserFolder}/Documentation/Monsters/{groupName}.md");
         sw.WriteLine(outString.ToString());
     }
 
@@ -653,7 +653,7 @@ internal static class DocumentationContext
             outString.AppendLine();
         }
 
-        using var sw = new StreamWriter($"{Main.ModFolder}/Documentation/spells.txt");
+        using var sw = new StreamWriter($"{Main.UserFolder}/Documentation/spells.txt");
         sw.WriteLine(outString.ToString());
     }
 
@@ -743,7 +743,7 @@ internal static class DocumentationContext
             outString.AppendLine();
         }
 
-        using var sw = new StreamWriter($"{Main.ModFolder}/Documentation/powers.txt");
+        using var sw = new StreamWriter($"{Main.UserFolder}/Documentation/powers.txt");
         sw.WriteLine(outString.ToString());
     }
 #endif
