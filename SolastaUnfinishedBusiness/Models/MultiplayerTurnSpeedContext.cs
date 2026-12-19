@@ -431,23 +431,19 @@ internal static partial class MultiplayerTurnSpeedContext
 
             var result = _controls.TryBuild(screen.transform, screen.transform.Find(SourceButtonName));
 
-            switch (result)
+            if (ShouldLogDeferral(result, _controls))
             {
-                case BuildResult.Deferred:
-                    if (_controls.TakeDeferralLog())
-                    {
-                        LogDeferral(screen, status);
-                    }
+                LogDeferral(screen, status);
+            }
 
-                    return false;
-                case BuildResult.Failed:
-                    Main.Error($"[TurnSpeedUi] building the enemy-turn speed controls failed: {_controls.LastError}");
+            if (result == BuildResult.Failed)
+            {
+                Main.Error($"[TurnSpeedUi] building the enemy-turn speed controls failed: {_controls.LastError}");
+            }
 
-                    return false;
-                case BuildResult.Built:
-                    break;
-                default:
-                    return false;
+            if (result != BuildResult.Built)
+            {
+                return false;
             }
 
             // the controls of an earlier screen belong to it and go with it
@@ -461,27 +457,30 @@ internal static partial class MultiplayerTurnSpeedContext
                 Destroy(_indicator.gameObject);
             }
 
+            // everything below was set up inside the builder's guarded build; this only takes the references over
             _screen = screen;
             _button = _controls.Button;
+            _buttonComponent = _controls.ButtonComponent;
+            _buttonLabel = _controls.ButtonLabel;
+            _buttonText = _controls.ButtonText;
+            _buttonMinWidth = _controls.ButtonMinWidth;
             _indicator = _controls.Indicator;
-            _controls.Release();
-            _buttonComponent = _button.GetComponent<Button>();
-            _buttonLabel = _button.GetComponentInChildren<GuiLabel>(true);
-            _buttonText = _button.GetComponentInChildren<TextMeshProUGUI>(true);
-            _buttonMinWidth = ((RectTransform)_button.transform).sizeDelta.x;
             _buttonTerm = null;
             _indicatorModifier = -1f;
-
-            if (_buttonText)
-            {
-                _buttonText.enableWordWrapping = false;
-            }
+            _controls.Release();
 
             return true;
         }
 
+        // the deferral line is spent only on an inactive screen, once per battle; a missing source button doesn't use
+        // it, so it can't hide a later inactive-screen observation in the same battle
+        private static bool ShouldLogDeferral(BuildResult result, ControlsBuilder builder)
+        {
+            return result == BuildResult.Deferred && builder.TakeDeferralLog();
+        }
+
         // one line per battle when building waits for the screen: which object in its chain is inactive, the location
-        // and the battle state at that moment
+        // and its state machine's current state, and the battle and its state at that moment
         private static void LogDeferral(GameLocationScreenBattle screen, string status)
         {
             var inactive = screen.transform;
@@ -492,7 +491,9 @@ internal static partial class MultiplayerTurnSpeedContext
             }
 
             var battleService = ServiceRepository.GetService<IGameLocationBattleService>();
-            var location = ServiceRepository.GetService<IGameLocationService>()?.GameLocation?.LocationDefinition?.Name;
+            var gameLocation = ServiceRepository.GetService<IGameLocationService>()?.GameLocation;
+            var locationState = gameLocation?.FiniteStateMachine?.CurrentState?.GetType().Name;
+            var battleState = battleService?.Battle?.FiniteStateMachine?.CurrentState?.GetType().Name;
             var tick = ServiceRepository.GetService<INetworkingService>() is NetworkingManager networking
                 ? networking.tick.LocalTick.ToString()
                 : "-";
@@ -500,8 +501,10 @@ internal static partial class MultiplayerTurnSpeedContext
             Main.Log(
                 $"[TurnSpeedUi] deferred: screen activeSelf={screen.gameObject.activeSelf} " +
                 $"activeInHierarchy={screen.gameObject.activeInHierarchy} " +
-                $"firstInactive={(inactive ? inactive.name : "-")} location={location ?? "-"} " +
+                $"firstInactive={(inactive ? inactive.name : "-")} " +
+                $"location={gameLocation?.LocationDefinition?.Name ?? "-"} locationState={locationState ?? "-"} " +
                 $"battle={battleService?.IsBattleInProgress == true} started={battleService?.HasBattleStarted == true} " +
+                $"battleState={battleState ?? "-"} " +
                 $"initiativeShown={screen.initiativeTable && screen.initiativeTable.Shown} tick={tick} " +
                 $"barrier={status != null}");
         }
@@ -509,23 +512,34 @@ internal static partial class MultiplayerTurnSpeedContext
         private enum BuildResult
         {
             Built,
+            // the parent isn't active in the hierarchy: waits, and may log one deferral line per battle
             Deferred,
+            // the screen has no source button to copy: waits without logging
+            NoSource,
             Latched,
             Failed
         }
 
-        // Builds one button and indicator pair under a parent, as a whole or not at all, and holds the failure latch.
-        // The live controls use one builder; the development self-check uses fresh ones, so it never touches them.
+        // Builds one button and indicator pair under a parent, set up completely or not at all, and holds the failure
+        // latch. The live controls use one builder; the development self-check uses fresh ones, so it never touches
+        // them.
         private sealed class ControlsBuilder
         {
             private object _battle;
             private bool _deferralLogged;
 
             internal GameObject Button { get; private set; }
+            internal Button ButtonComponent { get; private set; }
+            internal GuiLabel ButtonLabel { get; private set; }
+            internal TextMeshProUGUI ButtonText { get; private set; }
+            internal float ButtonMinWidth { get; private set; }
             internal TextMeshProUGUI Indicator { get; private set; }
             internal bool Latched { get; private set; }
-            internal int Attempts { get; private set; }
             internal string LastError { get; private set; }
+#if FB_DEVELOPMENT
+            internal int Attempts { get; private set; }
+            internal System.Exception LastException { get; private set; }
+#endif
 
             // Called every frame with the game's current battle (null outside combat). A battle other than the last one
             // seen, including one replacing another between two frames or after a reload, lifts the latch and allows
@@ -564,8 +578,8 @@ internal static partial class MultiplayerTurnSpeedContext
             }
 
             // An inactive parent or a missing source button waits without setting the latch. Anything thrown while
-            // building removes what was made, sets the latch and is reported once as Failed; while latched nothing is
-            // built.
+            // building or setting up removes what was made, sets the latch and is reported once as Failed; while
+            // latched nothing is built.
             internal BuildResult TryBuild(Transform parent, Transform source)
             {
                 if (Latched)
@@ -573,20 +587,41 @@ internal static partial class MultiplayerTurnSpeedContext
                     return BuildResult.Latched;
                 }
 
-                if (!parent || !parent.gameObject.activeInHierarchy || !source)
+                if (!parent || !parent.gameObject.activeInHierarchy)
                 {
                     return BuildResult.Deferred;
                 }
 
+                if (!source)
+                {
+                    return BuildResult.NoSource;
+                }
+
+#if FB_DEVELOPMENT
                 Attempts++;
+#endif
 
                 GameObject button = null;
+                TextMeshProUGUI indicator = null;
 
                 try
                 {
                     button = CopyButton(source.gameObject, parent);
-                    Indicator = CreateIndicator(parent, Top + ((RectTransform)button.transform).sizeDelta.y + LabelGap);
+                    indicator = CreateIndicator(parent, Top + ((RectTransform)button.transform).sizeDelta.y + LabelGap);
+
+                    var buttonText = button.GetComponentInChildren<TextMeshProUGUI>(true);
+
+                    if (buttonText)
+                    {
+                        buttonText.enableWordWrapping = false;
+                    }
+
+                    ButtonComponent = button.GetComponent<Button>();
+                    ButtonLabel = button.GetComponentInChildren<GuiLabel>(true);
+                    ButtonText = buttonText;
+                    ButtonMinWidth = ((RectTransform)button.transform).sizeDelta.x;
                     Button = button;
+                    Indicator = indicator;
 
                     return BuildResult.Built;
                 }
@@ -597,10 +632,17 @@ internal static partial class MultiplayerTurnSpeedContext
                         Object.Destroy(button);
                     }
 
-                    Button = null;
-                    Indicator = null;
+                    if (indicator)
+                    {
+                        Object.Destroy(indicator.gameObject);
+                    }
+
+                    Release();
                     Latched = true;
                     LastError = ex.ToString();
+#if FB_DEVELOPMENT
+                    LastException = ex;
+#endif
 
                     return BuildResult.Failed;
                 }
@@ -610,6 +652,9 @@ internal static partial class MultiplayerTurnSpeedContext
             internal void Release()
             {
                 Button = null;
+                ButtonComponent = null;
+                ButtonLabel = null;
+                ButtonText = null;
                 Indicator = null;
             }
 
@@ -751,15 +796,21 @@ internal static partial class MultiplayerTurnSpeedContext
 #if FB_DEVELOPMENT
 
         // Development builds only: a self-check of the build's lifecycle, run once per launch in single player when
-        // the battle screen and its source button are ready. Every case uses a fresh builder under a scratch parent
-        // below the battle screen, so the live controls and their latch are never touched. Injected exceptions are
-        // caught by the builder and only recorded here, never passed to Main.Error. Results are logged as
-        // "[TurnSpeedCheck] <case> pass|fail".
+        // the battle screen and its source button are ready. Every case uses a fresh builder under a scratch target
+        // that stays active itself below a scratch root, so only inherited inactivity is toggled (the gate must read
+        // activeInHierarchy, not activeSelf), and the live controls and their latch are never touched. Injected
+        // exceptions are caught by the builder and only checked here, never passed to Main.Error. Results are logged
+        // as "[TurnSpeedCheck] <case> pass|fail".
         private enum FaultPoint
         {
             None,
             ButtonOutOfHolder,
             IndicatorCreated
+        }
+
+        private sealed class InjectedFaultException(FaultPoint point) : System.Exception($"injected fault at {point}")
+        {
+            internal FaultPoint Point { get; } = point;
         }
 
         private static FaultPoint _fault;
@@ -768,7 +819,7 @@ internal static partial class MultiplayerTurnSpeedContext
         {
             if (_fault == point)
             {
-                throw new System.InvalidOperationException($"injected fault at {point}");
+                throw new InjectedFaultException(point);
             }
         }
 
@@ -791,51 +842,63 @@ internal static partial class MultiplayerTurnSpeedContext
             StartCoroutine(SelfCheck(screen.transform));
         }
 
+        // the builder failed exactly once, at the injected point, and not for some other reason
+        private static bool FailedAt(ControlsBuilder builder, FaultPoint point)
+        {
+            return builder.Attempts == 1 && builder.LastException is InjectedFaultException fault &&
+                   fault.Point == point;
+        }
+
         private static System.Collections.IEnumerator SelfCheck(Transform screen)
         {
             var source = screen.Find(SourceButtonName);
+            var root = new GameObject("FbTurnSpeedCheckRoot", typeof(RectTransform));
             var scratch = new GameObject("FbTurnSpeedCheck", typeof(RectTransform));
+            var target = scratch.transform;
             var battleA = new object();
             var battleB = new object();
 
-            scratch.transform.SetParent(screen, false);
-            scratch.SetActive(false);
+            root.transform.SetParent(screen, false);
+            target.SetParent(root.transform, false);
+            root.SetActive(false);
 
             try
             {
-                // inactive parent: deferred, nothing made; then the parent alone is activated: exactly one pair
+                // the target is active itself but inherits inactivity: deferred, nothing made; activating only the
+                // root then builds exactly one pair
                 var builder = new ControlsBuilder();
 
                 builder.ObserveBattle(battleA);
-                Report("deferred while inactive",
-                    builder.TryBuild(scratch.transform, source) == BuildResult.Deferred && Children(scratch) == 0);
-                scratch.SetActive(true);
-                Report("built once active",
-                    builder.TryBuild(scratch.transform, source) == BuildResult.Built && Children(scratch) == 2 &&
-                    builder.Button.transform.parent == scratch.transform &&
-                    builder.Indicator.transform.parent == scratch.transform);
+                Report("deferred while an ancestor is inactive",
+                    scratch.activeSelf && builder.TryBuild(target, source) == BuildResult.Deferred &&
+                    Children(scratch) == 0);
+                root.SetActive(true);
+                Report("built once the ancestor is active",
+                    builder.TryBuild(target, source) == BuildResult.Built && Children(scratch) == 2 &&
+                    builder.Button.transform.parent == target && builder.Indicator.transform.parent == target &&
+                    builder.ButtonComponent && builder.ButtonLabel);
                 builder.DestroyBuilt();
 
                 yield return null;
 
                 Report("built pair destroyed", Children(scratch) == 0 && Holders() == 0);
 
-                // a fault at each point: one failure, nothing left, latched, then a new battle builds
+                // a fault at each point: one failure for that reason, nothing left, latched, then a new battle builds
                 foreach (var point in new[] { FaultPoint.ButtonOutOfHolder, FaultPoint.IndicatorCreated })
                 {
                     builder = new ControlsBuilder();
                     builder.ObserveBattle(battleA);
                     _fault = point;
 
-                    var first = builder.TryBuild(scratch.transform, source);
-                    var second = builder.TryBuild(scratch.transform, source);
+                    var first = builder.TryBuild(target, source);
+                    var second = builder.TryBuild(target, source);
 
                     _fault = FaultPoint.None;
 
                     yield return null;
 
-                    Report($"{point}: one failure",
-                        first == BuildResult.Failed && second == BuildResult.Latched && builder.Attempts == 1);
+                    Report($"{point}: one failure at that point",
+                        first == BuildResult.Failed && second == BuildResult.Latched && FailedAt(builder, point));
                     Report($"{point}: nothing left", Children(scratch) == 0 && Holders() == 0);
 
                     // a lingering barrier outside combat reaches the builder for several frames: still latched
@@ -844,7 +907,7 @@ internal static partial class MultiplayerTurnSpeedContext
                     for (var i = 0; i < 3; i++)
                     {
                         builder.ObserveBattle(null);
-                        latched &= builder.TryBuild(scratch.transform, source) == BuildResult.Latched;
+                        latched &= builder.TryBuild(target, source) == BuildResult.Latched;
 
                         yield return null;
                     }
@@ -852,7 +915,7 @@ internal static partial class MultiplayerTurnSpeedContext
                     Report($"{point}: no retry outside combat", latched && builder.Attempts == 1);
                     builder.ObserveBattle(battleB);
                     Report($"{point}: new battle builds",
-                        builder.TryBuild(scratch.transform, source) == BuildResult.Built && builder.Attempts == 2);
+                        builder.TryBuild(target, source) == BuildResult.Built && builder.Attempts == 2);
                     builder.DestroyBuilt();
 
                     yield return null;
@@ -863,39 +926,42 @@ internal static partial class MultiplayerTurnSpeedContext
                 builder.ObserveBattle(battleA);
                 _fault = FaultPoint.IndicatorCreated;
 
-                var failed = builder.TryBuild(scratch.transform, source) == BuildResult.Failed;
+                var failed = builder.TryBuild(target, source) == BuildResult.Failed &&
+                             FailedAt(builder, FaultPoint.IndicatorCreated);
 
                 _fault = FaultPoint.None;
                 builder.ObserveBattle(battleB);
-                Report("battle replaced directly",
-                    failed && builder.TryBuild(scratch.transform, source) == BuildResult.Built);
+                Report("battle replaced directly", failed && builder.TryBuild(target, source) == BuildResult.Built);
                 builder.DestroyBuilt();
 
-                // one deferral line per battle, none added outside combat
+                // the deferral line through the same decision EnsureControls uses: a missing source button doesn't
+                // spend it, an inactive ancestor spends it once per battle, frames outside combat add none
                 builder = new ControlsBuilder();
-                scratch.SetActive(false);
                 builder.ObserveBattle(battleA);
+
+                var noSource = builder.TryBuild(target, null);
+                var noSourceLogged = ShouldLogDeferral(noSource, builder);
+
+                root.SetActive(false);
 
                 var lines = 0;
 
                 for (var i = 0; i < 3; i++)
                 {
-                    builder.TryBuild(scratch.transform, source);
-                    lines += builder.TakeDeferralLog() ? 1 : 0;
+                    lines += ShouldLogDeferral(builder.TryBuild(target, source), builder) ? 1 : 0;
                 }
 
                 for (var i = 0; i < 3; i++)
                 {
                     builder.ObserveBattle(null);
-                    builder.TryBuild(scratch.transform, source);
-                    lines += builder.TakeDeferralLog() ? 1 : 0;
+                    lines += ShouldLogDeferral(builder.TryBuild(target, source), builder) ? 1 : 0;
                 }
 
                 var linesBefore = lines;
 
                 builder.ObserveBattle(battleB);
-                builder.TryBuild(scratch.transform, source);
-                lines += builder.TakeDeferralLog() ? 1 : 0;
+                lines += ShouldLogDeferral(builder.TryBuild(target, source), builder) ? 1 : 0;
+                Report("missing source spends no deferral line", noSource == BuildResult.NoSource && !noSourceLogged);
                 Report("one deferral line per battle", linesBefore == 1 && lines == 2);
 
                 yield return null;
@@ -905,7 +971,7 @@ internal static partial class MultiplayerTurnSpeedContext
             finally
             {
                 _fault = FaultPoint.None;
-                Destroy(scratch);
+                Destroy(root);
             }
         }
 
