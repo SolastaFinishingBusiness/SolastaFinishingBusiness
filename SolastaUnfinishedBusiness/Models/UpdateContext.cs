@@ -1204,11 +1204,13 @@ internal static class UpdateContext
     // appended to every rollback question: shared portraits are only ever added, never replaced or removed
     private static string PortraitsNote => "\n\n" + Gui.Localize("Message/&UpdateRollbackPortraitsNote");
 
-    // The shared files (presets, guides, missing portraits) the rollback puts back as the restored version had them,
-    // from the snapshot's AffectedShared; empty when there are none. Long lists are cut to keep the message readable.
+    // The shared files (presets, guides, missing portraits) the rollback puts back to their pre-update state, from the
+    // snapshot's AffectedShared; empty when there are none. The text above the list tells the player that files not
+    // listed aren't changed, so every non-portrait file is always listed. Only portraits are cut when the list is
+    // long: a rollback only ever adds missing portraits, so an unlisted one can't lose anything.
     private static string SharedFilesNote([CanBeNull] ModPayloadStore.StartupReport report, string version)
     {
-        const int Shown = 12;
+        const int ShownPortraits = 12;
 
         var files = report?.AffectedShared;
 
@@ -1217,14 +1219,18 @@ internal static class UpdateContext
             return string.Empty;
         }
 
-        var list = string.Join("\n", files.Take(Shown).Select(f => "- " + f));
+        static bool IsPortrait(string path) => path.StartsWith("Portraits/", StringComparison.OrdinalIgnoreCase);
 
-        if (files.Length > Shown)
+        var others = files.Where(f => !IsPortrait(f)).ToArray();
+        var portraits = files.Where(IsPortrait).ToArray();
+        var lines = others.Concat(portraits.Take(ShownPortraits)).Select(f => "- " + f).ToList();
+
+        if (portraits.Length > ShownPortraits)
         {
-            list += $"\n- … (+{files.Length - Shown})";
+            lines.Add($"- … (+{portraits.Length - ShownPortraits})");
         }
 
-        return "\n\n" + Gui.Format("Message/&UpdateRollbackSharedList", version, list);
+        return "\n\n" + Gui.Format("Message/&UpdateRollbackSharedList", version, string.Join("\n", lines));
     }
 
     // A two-step rollback waiting for its second step offers Finish and Stop only. Finish is offered only while the
