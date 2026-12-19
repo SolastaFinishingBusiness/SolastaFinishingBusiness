@@ -365,7 +365,9 @@ internal sealed partial class ModPayloadStore
         {
             if (!MoveFileEx(source, destination, 0x1 | 0x8))
             {
-                throw new IOException($"Couldn't replace {destination} (error {Marshal.GetLastWin32Error()})");
+                // Preserve sharing violations for the startup retry decision after a failed publication.
+                var error = Marshal.GetLastWin32Error();
+                throw new IOException($"Couldn't replace {destination} (error {error})", unchecked((int)0x80070000) | error);
             }
 
             return;
@@ -399,6 +401,12 @@ internal sealed partial class ModPayloadStore
 
     #region Locks and other games
 
+    // Windows sharing and byte-range locks, or EAGAIN from a nonblocking Unix file lock.
+    // A validation exception also derives from IOException but never represents OS contention.
+    private static bool SharingViolation(Exception e) =>
+        e is IOException and not ModPayloadException &&
+        ((e.HResult & 0xffff) is 32 or 33 || Path.DirectorySeparatorChar == '/' && e.HResult == 11);
+
     // One cross-process lock covers installing, rolling back, startup reconciliation, relocation and pruning, so two
     // games of the same installation can't change the files under each other. It fails at once when held; callers
     // in the same process are serialized by UpdateContext's gate before they get here.
@@ -406,15 +414,29 @@ internal sealed partial class ModPayloadStore
     {
         CheckPath(versions);
         Directory.CreateDirectory(versions);
-        var path = Path.Combine(versions, ".fb-update.lock");
-        CheckPath(path);
-        try
+        return OpenLock(Path.Combine(versions, ".fb-update.lock"), FileMode.OpenOrCreate);
+    }
+
+    // Windows can deny both attribute reads and opens while the last handle to a
+    // delete-on-close lock is closing. Retry briefly, then surface persistent permission
+    // failures. Recheck the path on each attempt because the file may have been recreated.
+    private FileStream OpenLock(string path, FileMode mode, FileOptions options = FileOptions.None)
+    {
+        for (var attempt = 1;; attempt++)
         {
-            return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-        }
-        catch (IOException)
-        {
-            throw new ModPayloadException("Message/&UpdateBusy");
+            try
+            {
+                CheckPath(path);
+                return new FileStream(path, mode, FileAccess.ReadWrite, FileShare.None, 1, options);
+            }
+            catch (UnauthorizedAccessException) when (attempt < 4)
+            {
+                Thread.Sleep(RetryDelayMs * attempt);
+            }
+            catch (IOException e) when (SharingViolation(e))
+            {
+                throw new ModPayloadException("Message/&UpdateBusy", e);
+            }
         }
     }
 
@@ -442,8 +464,8 @@ internal sealed partial class ModPayloadStore
         lease = null;
     }
 
-    // Another game may use this installation's files: one holding a lease, the former updater's helper holding its
-    // lock, or any other Solasta process (a game still loading takes its lease only once the mod loads, and a build
+    // Another game may use this installation's files: one holding a lease or any other
+    // Solasta process (a game still loading takes its lease only once the mod loads, and a build
     // older than leases never takes one).
     private bool OtherGameRunning()
     {
@@ -456,7 +478,6 @@ internal sealed partial class ModPayloadStore
         var leases = Directory.Exists(versions) ? Directory.GetFiles(versions, ".fb-lease-*") : Array.Empty<string>();
         foreach (var path in leases)
         {
-            CheckPath(path);
             if (lease != null && path.Equals(lease.Name, Paths))
             {
                 continue;
@@ -464,39 +485,24 @@ internal sealed partial class ModPayloadStore
 
             try
             {
-                using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                using (OpenLock(path, FileMode.Open))
                 {
                 }
 
                 TryDelete(path, CheckPath);
             }
-            catch (IOException)
+            catch (ModPayloadException e) when (e.Term == "Message/&UpdateBusy")
             {
                 live = true;
             }
-            catch (UnauthorizedAccessException)
+            catch (FileNotFoundException)
             {
-                live = true;
+                // The other process released its lease after enumeration.
             }
         }
 
-        // the former helper's lock: an install by the old updater may still be running
-        var helperLock = Path.Combine(root, InstallerLock);
-        CheckPath(helperLock);
-        if (File.Exists(helperLock))
-        {
-            try
-            {
-                using (new FileStream(helperLock, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
-                {
-                }
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-            {
-                live = true;
-            }
-        }
-
+        // Guard acquires the former helper's lock directly, avoiding a separate probe that
+        // could mistake an access failure for another running game.
         return live;
     }
 
@@ -526,20 +532,10 @@ internal sealed partial class ModPayloadStore
 
     // Takes the former updater's lock for the clean-up done at the main menu: its helper opens the same file without
     // sharing before it changes anything, so one started meanwhile by an older game fails before it starts. The file
-    // is removed when released. Null when another process holds it.
+    // is removed when released. Preserve the underlying error for startup diagnostics.
     private FileStream HoldInstallerLock()
     {
-        var path = Path.Combine(root, InstallerLock);
-        CheckPath(path);
-        try
-        {
-            return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1,
-                FileOptions.DeleteOnClose);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            return null;
-        }
+        return OpenLock(Path.Combine(root, InstallerLock), FileMode.OpenOrCreate, FileOptions.DeleteOnClose);
     }
 
     private static IEnumerable<(string Name, string Location)> DefaultLoadedAssemblies()
@@ -860,10 +856,22 @@ internal sealed partial class ModPayloadStore
 }
 
 // A failure the player is told about: Term is a translation term, Args its arguments.
-internal sealed class ModPayloadException(string term, params string[] args) : IOException(term)
+internal sealed class ModPayloadException : IOException
 {
-    internal string Term { get; } = term;
-    internal string[] Args { get; } = args;
+    internal ModPayloadException(string term, params string[] args) : base(term)
+    {
+        Term = term;
+        Args = args;
+    }
+
+    internal ModPayloadException(string term, Exception cause) : base(term, cause)
+    {
+        Term = term;
+        Args = Array.Empty<string>();
+    }
+
+    internal string Term { get; }
+    internal string[] Args { get; }
 }
 
 // The files of every published release made before FbInventory.json existed, from their release ZIPs (checked

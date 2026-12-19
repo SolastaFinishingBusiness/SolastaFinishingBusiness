@@ -48,7 +48,7 @@ internal sealed partial class ModPayloadStore
     private FileStream Guard()
     {
         Require(!OtherGameRunning(), "Message/&UpdateOtherGame");
-        return HoldInstallerLock() ?? throw new ModPayloadException("Message/&UpdateBusy");
+        return HoldInstallerLock();
     }
 
     private Installation Idle()

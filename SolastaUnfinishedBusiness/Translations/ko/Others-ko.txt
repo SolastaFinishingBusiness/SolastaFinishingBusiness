@@ -881,6 +881,7 @@ Message/&UpdateRollbackPortraitsNote=이미 있는 초상화는 그대로 유지
 Message/&UpdateRollbackStep1Done=2단계 중 1단계가 완료되었습니다. 이 버전은 이제 자체 폴더에서 실행됩니다.
 Message/&UpdateSelectedBuildDamaged=%ModName%을(를) 버전 {0}(으)로 업데이트하지 못했습니다. 일부 파일이 없거나 변경되었습니다(첫 번째: {1}).\n\n이 문제는 게임 안에서 고칠 수 없습니다. Solasta를 닫고 릴리스 페이지에서 버전 {0}을(를) 직접 설치한 뒤(설치 안내서 참고) 게임을 직접 다시 시작하세요.
 Message/&UpdateRecordInvalid=%ModName% 업데이트에 실패했습니다. 업데이트 기록이 없거나 손상되어 업데이터가 모드 파일을 변경하거나 롤백할 수 없습니다.\n\nSolasta를 닫고 릴리스 페이지에서 모드를 직접 설치한 뒤(설치 안내서 참고) 게임을 직접 다시 시작하세요.
+Message/&UpdateUnavailableReason=이번 실행에서는 %ModName%의 업데이트와 롤백이 꺼져 있습니다: {0}
 Message/&UpdateDevDataIgnored=%ModName% 테스트 빌드가 남긴 업데이트 기록을 발견하여 무시했습니다. 이 기록은 FinishingBusinessUpdates 폴더에 보관됩니다. 이 테스트 빌드 중 하나가 업데이트를 끝내지 못했다면 릴리스 페이지에서 모드를 직접 설치하세요.
 Message/&UpdateRepairAsk=버전 {0}의 설치된 파일이 손상되어 백업을 만들 수 없습니다.\n\n그래도 버전 {1}(으)로 업데이트하시겠습니까? 업데이트 후에는 게임 안에서 버전 {0}이나 그 이전 버전으로 되돌릴 수 없습니다.
 Message/&UpdateRecoveryRetry=중단된 %ModName% 업데이트 또는 롤백을 아직 되돌리지 못했습니다. 일부 파일이 사용 중이었거나 변경되었기 때문입니다. 게임이 메인 메뉴에 도달할 때마다 다시 시도하며, 그때까지 업데이터는 다른 것을 변경하지 않습니다.\n\n이 문제가 계속되면 Solasta를 닫고 릴리스 페이지에서 모드를 직접 설치하세요. 백업 위치:\n{0}

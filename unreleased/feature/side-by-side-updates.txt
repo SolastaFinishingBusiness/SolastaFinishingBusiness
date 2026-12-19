@@ -9,4 +9,5 @@
 - If the version you are playing is damaged, Update warns that no backup of it can be made and asks before going ahead; afterwards you can't roll back past it.
 - If a file is in use, the update or rollback retries, then puts everything back and says what to do. Updating from 1.20.2 or older removes the old update helper and its leftover files at the first start of the new version.
 - The bundled 3D models' cache is now kept per version and per model file content, so versions installed side by side don't read each other's models.
+- If the updater can't recognise the installed files (for example after a manual edit), it says once that updates and rollbacks are off for that start, instead of retrying silently.
 - Not tested in game yet: updating, rolling back (including the two-step rollback to 1.20.2), the Close Game and Later choices, the new failure, conflict and repair messages, the Stop and Keep confirmations, locked files, macOS, multiplayer, and updating from 1.20.2 or older.
