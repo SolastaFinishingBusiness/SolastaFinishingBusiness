@@ -890,7 +890,9 @@ internal static class UpdateContext
                 return;
             }
 
-            if (needsRollback && InProgress)
+            // a prompt whose answer starts a rollback waits while an update runs or a development preview shows, as
+            // CanRollback refuses then and the answer would do nothing
+            if (needsRollback && (InProgress || PreviewRunning))
             {
                 // asked again on a later frame, after any other waiting prompt
                 PendingPrompts.Add(Show);
