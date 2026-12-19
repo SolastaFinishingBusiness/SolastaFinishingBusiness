@@ -831,6 +831,7 @@ Message/&UpdateCloseGameTitle=게임 종료
 Message/&UpdateInstalledClose=버전 {0}이(가) 설치되었습니다. Solasta는 자동으로 다시 시작되지 않습니다. 게임을 종료한 뒤 Steam 또는 평소 사용하는 런처에서 직접 다시 시작하세요.\n\n게임 종료는 지금 Solasta를 종료합니다. 나중에는 다시 시작할 때까지 현재 버전으로 계속 플레이합니다.
 Message/&UpdateRolledBackClose=버전 {0}이(가) 복원되었습니다. Solasta는 자동으로 다시 시작되지 않습니다. 게임을 종료한 뒤 Steam 또는 평소 사용하는 런처에서 직접 다시 시작하세요.\n\n게임 종료는 지금 Solasta를 종료합니다. 나중에는 다시 시작할 때까지 현재 버전으로 계속 플레이합니다.
 Message/&UpdateSwitchedAskLater=버전 {0}은(는) Solasta를 다음에 시작할 때 적용됩니다. Solasta는 자동으로 다시 시작되지 않습니다: 메인 메뉴로 돌아가면 게임을 종료할지 묻습니다; 그 뒤 Steam 또는 평소 사용하는 런처에서 직접 다시 시작하세요.
+Message/&UpdateBridgeAskLater=버전 {0}(으)로 되돌리는 2단계 중 1단계가 끝났습니다. Solasta는 자동으로 다시 시작되지 않습니다: 메인 메뉴로 돌아가면 게임을 종료할지 묻습니다. 그런 다음 Steam 또는 평소 사용하는 런처에서 직접 다시 시작하면 마무리하라는 안내가 나옵니다.
 Message/&UpdateProgressDownloading=버전 {0} 다운로드 중…
 Message/&UpdateFailed=버전 {0}(으)로의 업데이트에 실패했습니다: {1}
 Message/&UpdateVerifySize=다운로드 크기가 릴리스와 일치하지 않습니다

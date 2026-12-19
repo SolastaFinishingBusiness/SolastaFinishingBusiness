@@ -830,6 +830,7 @@ Message/&UpdateCloseGameTitle=关闭游戏
 Message/&UpdateInstalledClose=版本 {0} 已安装。Solasta 不会自动重启。请关闭游戏，然后自行通过 Steam 或你常用的启动器重新启动。\n\n“关闭游戏”会立即关闭 Solasta。“稍后”会在重启前继续使用当前版本。
 Message/&UpdateRolledBackClose=版本 {0} 已恢复。Solasta 不会自动重启。请关闭游戏，然后自行通过 Steam 或你常用的启动器重新启动。\n\n“关闭游戏”会立即关闭 Solasta。“稍后”会在重启前继续使用当前版本。
 Message/&UpdateSwitchedAskLater=版本 {0} 将在下次启动 Solasta 时生效。Solasta 不会自动重启：回到主菜单时会询问你是否关闭游戏；之后请自行通过 Steam 或你常用的启动器重新启动。
+Message/&UpdateBridgeAskLater=切换回版本 {0} 的第 1 步(共 2 步)已完成。Solasta 不会自动重启:回到主菜单时会询问你是否关闭游戏。然后请自行通过 Steam 或你常用的启动器重新启动,届时会要求你完成切换。
 Message/&UpdateProgressDownloading=正在下载版本 {0}…
 Message/&UpdateFailed=更新到版本 {0} 失败：{1}
 Message/&UpdateVerifySize=下载的大小与发布版本不符

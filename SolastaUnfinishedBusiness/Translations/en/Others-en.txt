@@ -813,6 +813,7 @@ Message/&UpdateCloseGameTitle=Close Game
 Message/&UpdateInstalledClose=Version {0} is installed. Solasta will not restart automatically. Close the game, then start it again yourself from Steam or your usual launcher.\n\nClose Game closes Solasta now. Later keeps playing the current version until you restart.
 Message/&UpdateRolledBackClose=Version {0} is restored. Solasta will not restart automatically. Close the game, then start it again yourself from Steam or your usual launcher.\n\nClose Game closes Solasta now. Later keeps playing the current version until you restart.
 Message/&UpdateSwitchedAskLater=Version {0} takes effect the next time Solasta starts. Solasta will not restart automatically: you'll be asked whether to close the game when you return to the main menu, then start it again yourself from Steam or your usual launcher.
+Message/&UpdateBridgeAskLater=Step 1 of 2 of switching back to version {0} is done. Solasta will not restart automatically: you'll be asked whether to close the game when you return to the main menu. Then start it again yourself from Steam or your usual launcher, and you'll be asked to finish.
 Message/&UpdateProgressDownloading=Downloading version {0}…
 Message/&UpdateFailed=The update to version {0} failed: {1}
 Message/&UpdateVerifySize=the download's size doesn't match the release

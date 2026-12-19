@@ -109,7 +109,14 @@ internal static class UpdateContext
 
     internal static bool CanRollback =>
         Previous is { Mode: not ModPayloadStore.OfferMode.None } && Payloads != null && !InProgress && !_switching &&
-        !_actionPromptOpen && State != UpdateState.Installed;
+        !_actionPromptOpen && State != UpdateState.Installed && !PreviewRunning;
+
+#if FB_DEVELOPMENT
+    // a development progress preview shows a fake progress and result message, which must not overlap a real rollback
+    private static bool PreviewRunning => _previewStart >= 0f;
+#else
+    private static bool PreviewRunning => false;
+#endif
 
     internal enum UpdateState
     {
@@ -557,7 +564,10 @@ internal static class UpdateContext
         {
             _progressMessageText = null;
             _rollbackWorkingText = null;
-            ShowMessage(Gui.Format("Message/&UpdateSwitchedAskLater", version), "Message/&MessageOkTitle");
+            // step 1 of a two-step rollback doesn't load the target version at the next start: it asks to finish
+            ShowMessage(Gui.Format(mode == ModPayloadStore.OfferMode.LegacyBridge
+                    ? "Message/&UpdateBridgeAskLater"
+                    : "Message/&UpdateSwitchedAskLater", version), "Message/&MessageOkTitle");
         }
 
         _rollbackWorkingText = null;
@@ -1274,19 +1284,15 @@ internal static class UpdateContext
         // Stop is the second button, which Back/Escape also runs, so it asks again before anything changes. The
         // confirmation opens on the next frame: the game is still closing this message when the handler runs.
         // the question stays counted as open until its confirmation is answered. Cancel on the confirmation (or
-        // Back/Escape there) brings this question back, so backing out of Stop doesn't also dismiss Finish.
+        // Back/Escape there) closes both and leaves the rollback pending: it is asked again at the next start, and
+        // Rollback in the mod menu reopens it, so the player always has a way out without choosing.
         void Stop()
         {
             _actionPromptOpen = true;
             MainThread.Enqueue(() => ShowActionMessage(
                 Gui.Format("Message/&UpdateRollbackStopAsk", report.TargetVersion, report.SourceVersion),
                 "Message/&UpdateRollbackStopTitle", () => CancelLegacyRollback(report), "Message/&MessageCancelTitle",
-                () =>
-                {
-                    _actionPromptOpen = true;
-                    MainThread.Enqueue(() => ShowLegacyFinishPrompt(report, false));
-                },
-                MessageModal.Severity.Attention2));
+                null, MessageModal.Severity.Attention2));
         }
 
         ShowActionMessage(text,
@@ -1595,7 +1601,7 @@ internal static class UpdateContext
     private const float PreviewCheckSeconds = 3f;
     private static float _previewStart = -1f;
 
-    internal static bool CanPreviewProgress => !InProgress && !_actionPromptOpen && _previewStart < 0f;
+    internal static bool CanPreviewProgress => !InProgress && !_switching && !_actionPromptOpen && _previewStart < 0f;
 
     internal static void StartProgressPreview()
     {

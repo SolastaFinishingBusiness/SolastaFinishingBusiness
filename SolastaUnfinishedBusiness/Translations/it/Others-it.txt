@@ -831,6 +831,7 @@ Message/&UpdateCloseGameTitle=Chiudi gioco
 Message/&UpdateInstalledClose=La versione {0} è installata. Solasta non si riavvierà automaticamente. Chiudi il gioco, poi riavvialo tu da Steam o dal tuo launcher abituale.\n\nChiudi gioco chiude Solasta ora. Più tardi continua con la versione attuale fino al riavvio.
 Message/&UpdateRolledBackClose=La versione {0} è ripristinata. Solasta non si riavvierà automaticamente. Chiudi il gioco, poi riavvialo tu da Steam o dal tuo launcher abituale.\n\nChiudi gioco chiude Solasta ora. Più tardi continua con la versione attuale fino al riavvio.
 Message/&UpdateSwitchedAskLater=La versione {0} ha effetto al prossimo avvio di Solasta. Solasta non si riavvierà automaticamente: tornando al menu principale ti verrà chiesto se chiudere il gioco; poi riavvialo tu da Steam o dal tuo launcher abituale.
+Message/&UpdateBridgeAskLater=Il passaggio 1 di 2 per tornare alla versione {0} è completato. Solasta non si riavvierà automaticamente: quando tornerai al menu principale ti verrà chiesto se chiudere il gioco. Poi riavvialo tu da Steam o dal tuo launcher abituale e ti verrà chiesto di completare.
 Message/&UpdateProgressDownloading=Download della versione {0}…
 Message/&UpdateFailed=L'aggiornamento alla versione {0} non è riuscito: {1}
 Message/&UpdateVerifySize=la dimensione del download non corrisponde alla release

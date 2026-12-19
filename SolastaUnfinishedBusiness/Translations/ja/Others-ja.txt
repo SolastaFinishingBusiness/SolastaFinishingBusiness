@@ -831,6 +831,7 @@ Message/&UpdateCloseGameTitle=ゲームを終了
 Message/&UpdateInstalledClose=バージョン {0} をインストールしました。Solasta は自動では再起動しません。ゲームを終了してから、Steam または普段のランチャーからご自身で再度起動してください。\n\n「ゲームを終了」で今すぐ Solasta を終了します。「後で」を選ぶと、再起動するまで現在のバージョンでプレイを続けます。
 Message/&UpdateRolledBackClose=バージョン {0} を復元しました。Solasta は自動では再起動しません。ゲームを終了してから、Steam または普段のランチャーからご自身で再度起動してください。\n\n「ゲームを終了」で今すぐ Solasta を終了します。「後で」を選ぶと、再起動するまで現在のバージョンでプレイを続けます。
 Message/&UpdateSwitchedAskLater=バージョン {0} は Solasta の次回起動時に反映されます。Solasta は自動では再起動しません。メインメニューに戻るとゲームを終了するか確認されます。その後、Steam または普段のランチャーからご自身で再度起動してください。
+Message/&UpdateBridgeAskLater=バージョン {0} に戻す手順 2 のうち 1 が完了しました。Solasta は自動では再起動しません。メインメニューに戻ったときにゲームを終了するか確認されます。その後、Steam または普段のランチャーからご自身で再度起動すると、完了するよう求められます。
 Message/&UpdateProgressDownloading=バージョン {0} をダウンロード中…
 Message/&UpdateFailed=バージョン {0} への更新に失敗しました：{1}
 Message/&UpdateVerifySize=ダウンロードのサイズがリリースと一致しません

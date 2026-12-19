@@ -831,6 +831,7 @@ Message/&UpdateCloseGameTitle=Spiel beenden
 Message/&UpdateInstalledClose=Version {0} ist installiert. Solasta startet nicht automatisch neu. Beende das Spiel und starte es dann selbst über Steam oder deinen üblichen Launcher.\n\nSpiel beenden schließt Solasta jetzt. Später spielt mit der aktuellen Version weiter, bis du neu startest.
 Message/&UpdateRolledBackClose=Version {0} ist wiederhergestellt. Solasta startet nicht automatisch neu. Beende das Spiel und starte es dann selbst über Steam oder deinen üblichen Launcher.\n\nSpiel beenden schließt Solasta jetzt. Später spielt mit der aktuellen Version weiter, bis du neu startest.
 Message/&UpdateSwitchedAskLater=Version {0} wirkt beim nächsten Start von Solasta. Solasta startet nicht automatisch neu: Wenn du zum Hauptmenü zurückkehrst, wirst du gefragt, ob du das Spiel beenden willst; starte es danach selbst über Steam oder deinen üblichen Launcher.
+Message/&UpdateBridgeAskLater=Schritt 1 von 2 des Zurückwechselns zu Version {0} ist erledigt. Solasta startet nicht automatisch neu: Wenn du zum Hauptmenü zurückkehrst, wirst du gefragt, ob du das Spiel beenden möchtest. Starte es dann selbst über Steam oder deinen üblichen Launcher, und du wirst gebeten, den Vorgang abzuschließen.
 Message/&UpdateProgressDownloading=Version {0} wird heruntergeladen…
 Message/&UpdateFailed=Das Update auf Version {0} ist fehlgeschlagen: {1}
 Message/&UpdateVerifySize=die Größe des Downloads passt nicht zum Release

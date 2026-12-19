@@ -831,6 +831,7 @@ Message/&UpdateCloseGameTitle=Fermer le jeu
 Message/&UpdateInstalledClose=La version {0} est installée. Solasta ne redémarrera pas automatiquement. Fermez le jeu, puis relancez-le vous-même depuis Steam ou votre lanceur habituel.\n\nFermer le jeu ferme Solasta maintenant. Plus tard continue avec la version actuelle jusqu'au redémarrage.
 Message/&UpdateRolledBackClose=La version {0} est restaurée. Solasta ne redémarrera pas automatiquement. Fermez le jeu, puis relancez-le vous-même depuis Steam ou votre lanceur habituel.\n\nFermer le jeu ferme Solasta maintenant. Plus tard continue avec la version actuelle jusqu'au redémarrage.
 Message/&UpdateSwitchedAskLater=La version {0} s'applique au prochain lancement de Solasta. Solasta ne redémarrera pas automatiquement : au retour au menu principal, on vous demandera si vous voulez fermer le jeu ; relancez-le ensuite vous-même depuis Steam ou votre lanceur habituel.
+Message/&UpdateBridgeAskLater=L'étape 1 sur 2 du retour à la version {0} est terminée. Solasta ne redémarrera pas automatiquement : à votre retour au menu principal, il vous sera demandé si vous voulez fermer le jeu. Relancez-le ensuite vous-même depuis Steam ou votre lanceur habituel, et il vous sera demandé de terminer.
 Message/&UpdateProgressDownloading=Téléchargement de la version {0}…
 Message/&UpdateFailed=La mise à jour vers la version {0} a échoué : {1}
 Message/&UpdateVerifySize=la taille du téléchargement ne correspond pas à la version publiée

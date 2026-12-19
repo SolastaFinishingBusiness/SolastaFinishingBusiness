@@ -163,6 +163,14 @@ internal sealed partial class ModPayloadStore
         }
         if (images.Count == 0)
         {
+            // a resumed job whose every image is now left out has nothing to copy: drop its pin so it isn't resumed
+            // again
+            if (job != null)
+            {
+                record.Copies.Remove(job);
+                WriteInstallation(record);
+            }
+
             return;
         }
 
