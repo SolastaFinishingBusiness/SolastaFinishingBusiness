@@ -38,11 +38,12 @@ internal static partial class MultiplayerTurnSpeedContext
     private static GameObject _input;
 
     // raised by GameLocationBattle.StartLegendaryTurn, read by the controls' outcome diagnostics (see
-    // TurnSpeedOutcomeTracker): how many legendary actions have started, and the battle and creature of the last one
-    // until the next frame's diagnostics have taken them
+    // TurnSpeedOutcomeTracker): how many legendary actions have started, and the battle, creature and round of the
+    // last one until the next frame's diagnostics have taken them
     private static int _legendaryConfirmations;
     private static object _confirmedBattle;
     private static object _confirmedContender;
+    private static int _confirmedRound;
 
     // the barrier line of the frame being refreshed, for the context written with a diagnostic line
     private static bool _frameBarrier;
@@ -142,6 +143,7 @@ internal static partial class MultiplayerTurnSpeedContext
     {
         _confirmedBattle = battle;
         _confirmedContender = battle.ActiveContender;
+        _confirmedRound = battle.CurrentRound;
         _legendaryConfirmations++;
     }
 
@@ -461,7 +463,8 @@ internal static partial class MultiplayerTurnSpeedContext
                 SettingOn = enabled,
                 Confirmations = _legendaryConfirmations,
                 ConfirmedBattle = _confirmedBattle,
-                ConfirmedContender = _confirmedContender
+                ConfirmedContender = _confirmedContender,
+                ConfirmedRound = _confirmedRound
             };
 
             if (battle == null)

@@ -72,6 +72,7 @@ internal sealed class TurnSpeedOutcomeTracker(Action<string> write, Func<TurnSpe
         internal int Confirmations;
         internal object ConfirmedBattle;
         internal object ConfirmedContender;
+        internal int ConfirmedRound;
     }
 
     // where and when an observation's reason was last seen, kept as values and formatted only when a line is written
@@ -156,7 +157,9 @@ internal sealed class TurnSpeedOutcomeTracker(Action<string> write, Func<TurnSpe
             _seenConfirmations = frame.Confirmations;
             _heldBattle = frame.ConfirmedBattle;
             _heldContender = frame.ConfirmedContender;
-            _heldRound = frame.Round;
+            // the round the action was taken in, not this frame's: the round may have moved, or the battle ended,
+            // before this frame
+            _heldRound = frame.ConfirmedRound;
         }
 
         Step(frame);

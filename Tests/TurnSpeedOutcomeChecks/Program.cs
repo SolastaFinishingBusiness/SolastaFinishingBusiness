@@ -44,6 +44,7 @@ namespace TurnSpeedOutcomeChecks
             internal int Confirmations;
             internal object ConfirmedBattle;
             internal object ConfirmedContender;
+            internal int ConfirmedRound;
 
             internal Run()
             {
@@ -61,6 +62,7 @@ namespace TurnSpeedOutcomeChecks
                 Confirmations++;
                 ConfirmedBattle = Battle;
                 ConfirmedContender = Legendary;
+                ConfirmedRound = Round;
             }
 
             internal void Frame(Result result, Bar bar = Bar.Shown)
@@ -77,7 +79,8 @@ namespace TurnSpeedOutcomeChecks
                     LegendaryKind = LegendaryKind,
                     Confirmations = Confirmations,
                     ConfirmedBattle = ConfirmedBattle,
-                    ConfirmedContender = ConfirmedContender
+                    ConfirmedContender = ConfirmedContender,
+                    ConfirmedRound = ConfirmedRound
                 });
 
                 // as MultiplayerTurnSpeedContext does: the references are let go once the tracker has seen them
@@ -106,10 +109,11 @@ namespace TurnSpeedOutcomeChecks
                 ContenderKind = Kind.Party;
             }
 
-            // the battle ends: one frame with no battle
+            // the battle ends: one frame with no battle, which has no round
             internal void End()
             {
                 Battle = null;
+                Round = 0;
                 Contender = null;
                 Legendary = null;
                 Frame(Result.None);
@@ -628,6 +632,29 @@ namespace TurnSpeedOutcomeChecks
             run.Frame(Result.None);
             run.End();
             Check(run.Lines.Count == 0, "held confirmation: dropped at the next round");
+
+            // the round moves on before the frame that first sees the confirmation: the action's own round counts
+            run = new Run();
+            run.Party(p);
+            run.Legendary = l;
+            run.Frame(Result.NoScreen);
+            run.Confirm();
+            run.Round = 2;
+            run.Legendary = null;
+            run.Frame(Result.None);
+            run.End();
+            Check(run.Count("legendary action without controls") == 1,
+                "round moved before the confirmation was seen: still confirms its action");
+
+            // the battle is torn down before the frame that first sees the confirmation
+            run = new Run();
+            run.Party(p);
+            run.Legendary = l;
+            run.Frame(Result.NoScreen);
+            run.Confirm();
+            run.End();
+            Check(run.Count("legendary action interrupted without controls") == 1,
+                "battle ended before the confirmation was seen: still confirms, then interrupted");
 
             // a held confirmation whose opportunity ends unused is dropped
             run = new Run();
