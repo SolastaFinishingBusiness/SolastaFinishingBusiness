@@ -156,8 +156,11 @@ internal sealed partial class ModPayloadStore
         record.Next++;
     }
 
-    private void ImportLegacy(Installation record)
+    // A manual reinstall can match an old journal. Return the certified folder only after
+    // committing the import. Recovery callers deliberately discard this one-time signal.
+    private string ImportLegacy(Installation record)
     {
+        string imported = null;
         try
         {
             var candidates = Candidates().ToArray();
@@ -180,6 +183,7 @@ internal sealed partial class ModPayloadStore
             AttachLegacy(record, edge);
             record.Status = BindingState.Confirmed;
             record.Fingerprints.Add(HashBytes(Encoding.UTF8.GetBytes(edge.Legacy + "/" + digest)));
+            imported = folder;
         }
         catch (Exception e) when (Rejected(e))
         {
@@ -191,6 +195,7 @@ internal sealed partial class ModPayloadStore
         record.Pending = null;
         record.ImportClosed = true;
         WriteInstallation(record);
+        return imported;
     }
 
     private void RestoreLegacy(Installation record)

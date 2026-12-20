@@ -100,6 +100,11 @@ internal static class UpdateContext
     private static string StateDetail { get; set; }
     internal static int Progress { get; private set; }
 
+    // Detach the entire operation on exit. Even a late publication to a previous
+    // mailbox cannot overwrite the next operation's progress.
+    private static volatile ModPayloadStore.InstallProgress _installProgress;
+    internal static ModPayloadStore.InstallProgress.Snapshot InstallSnapshot => _installProgress?.Latest;
+
     internal static bool InProgress => State is UpdateState.Checking or UpdateState.Downloading or UpdateState.Verifying;
     // Update is offered only with a safe-menu snapshot whose CanUpdate allows it: none before the start is confirmed,
     // none while an operation is pending, and none while the running files differ from what the record names
@@ -397,7 +402,16 @@ internal static class UpdateContext
                 // Info.json last; it throws, leaving Info.json as it was, on any failure before that
                 // the snapshot's generation binds the install to the state the player saw; a repair consent carries the
                 // generation and source of the warning it answers, so the store can refuse if either has changed
-                store.Install(package, version, size, sha256, generation, consent);
+                var progress = new ModPayloadStore.InstallProgress();
+                _installProgress = progress;
+                try
+                {
+                    store.Install(package, version, size, sha256, generation, consent, progress.Publish);
+                }
+                finally
+                {
+                    _installProgress = null;
+                }
             }
         }
         finally
@@ -712,6 +726,13 @@ internal static class UpdateContext
         var version = Value("version");
         var status = Value("status");
         var confirmed = LoadedBuildVersion != null && version == LoadedBuildVersion && version == InstalledVersion;
+        // Only this launch's successful installer result can corroborate an imported journal.
+        // The path is compared with a known transaction, never opened or used to select files.
+        if (confirmed && status == "installed" && Value("mode") == "install" && Payloads != null)
+        {
+            Payloads.InstalledTransaction = Value("transaction");
+        }
+
         // what runs, for the mismatch message: the loaded version, with Info.json's when they differ
         var running = LoadedBuildVersion == null
             ? InstalledVersion + MultiplayerSessionContext.UnverifiedSuffix

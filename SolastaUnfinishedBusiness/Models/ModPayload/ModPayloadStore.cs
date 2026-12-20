@@ -805,11 +805,13 @@ internal sealed partial class ModPayloadStore
     // Extracts the ZIP's SolastaUnfinishedBusiness/ folder into stage and returns each file's hash. Refuses paths
     // outside it, duplicates, links' names of this store (.fb-*), executables, UMM caches and a Settings.xml, which
     // would overwrite the player's settings.
-    private Dictionary<string, string> Extract(Stream archive, string stage)
+    private Dictionary<string, string> Extract(Stream archive, string stage, Action<InstallPhase, int, int> progress)
     {
         using var zip = new ZipArchive(archive, ZipArchiveMode.Read, true);
         var files = new Dictionary<string, string>(StringComparer.Ordinal);
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var total = zip.Entries.Count(e => !e.FullName.EndsWith("/", StringComparison.Ordinal));
+        progress?.Invoke(InstallPhase.Extracting, 0, total);
         foreach (var entry in zip.Entries)
         {
             var name = entry.FullName;
@@ -847,6 +849,7 @@ internal sealed partial class ModPayloadStore
             }
 
             files[clean] = Hash(path);
+            progress?.Invoke(InstallPhase.Extracting, files.Count, total);
         }
 
         return files;

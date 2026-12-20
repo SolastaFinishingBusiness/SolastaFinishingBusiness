@@ -2,8 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.ExceptionServices;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
 
 namespace SolastaUnfinishedBusiness.Models;
@@ -211,19 +213,103 @@ internal sealed partial class ModPayloadStore
         LastRecoveredFolder = folder;
     }
 
+    internal enum InstallPhase
+    {
+        VerifyingDownload, Extracting, CheckingFiles, BackingUp, PreparingFiles, Sealing, Installing, FinalChecks
+    }
+
+    // The fixture can replay the same cuts in a deterministic order. Both modes use
+    // the same per-file validation, durable writes and final transaction checks.
+    internal bool ParallelCopies { get; set; } = true;
+
+    // One mailbox per install. Workers only replace an immutable snapshot. Polling
+    // it never runs display code on a copy worker or queues thousands of callbacks.
+    internal sealed class InstallProgress
+    {
+        internal sealed class Snapshot(Guid operation, InstallPhase phase, int completed, int total)
+        {
+            internal Guid Operation { get; } = operation;
+            internal InstallPhase Phase { get; } = phase;
+            internal int Completed { get; } = completed;
+            internal int Total { get; } = total;
+        }
+
+        private readonly Guid operation = Guid.NewGuid();
+        private volatile Snapshot latest;
+        internal Snapshot Latest => latest;
+
+        internal void Publish(InstallPhase phase, int completed, int total) =>
+            latest = new Snapshot(operation, phase, completed, total);
+    }
+
+    // Only independent, private backup images may overlap. Each worker owns its
+    // index until both have stopped. Never recover or publish a partial batch.
+    private void CaptureFiles(FileIndex index, string role, string source, Dictionary<string, string> files,
+        InstallPhase phase, Action<InstallPhase, int, int> progress)
+    {
+        var entries = files.ToArray();
+        var completed = 0;
+        progress?.Invoke(phase, 0, entries.Length);
+        var images = new Image[entries.Length];
+        void Copy(int i)
+        {
+            var entry = entries[i];
+            var batch = new FileIndex { Key = index.Key };
+            images[i] = Capture(batch, role, entry.Key, StageFile(source, entry.Key), entry.Value);
+            lock (images)
+            {
+                progress?.Invoke(phase, ++completed, entries.Length);
+            }
+        }
+
+        if (ParallelCopies && entries.Length > 1)
+        {
+            try
+            {
+                Parallel.For(0, entries.Length, new ParallelOptions { MaxDegreeOfParallelism = 2 }, Copy);
+            }
+            catch (AggregateException e)
+            {
+                // Parallel.For joins the workers before returning. Preserve the exception
+                // type expected by the retry, recovery and crash-injection paths.
+                var errors = e.Flatten().InnerExceptions;
+                ExceptionDispatchInfo.Capture(errors.FirstOrDefault(x => x is SimulatedCrashException) ?? errors[0]).Throw();
+                throw;
+            }
+        }
+        else
+        {
+            for (var i = 0; i < entries.Length; i++)
+            {
+                Copy(i);
+            }
+        }
+
+        index.Files.AddRange(images);
+    }
+
     private void Switch(Installation record, FileIndex index, string stage, byte[] selector,
-        Dictionary<string, string> files)
+        Dictionary<string, string> files, Action<InstallPhase, int, int> progress = null)
     {
         var op = record.Pending;
         Capture(index, "original", InfoName, manifest, op.Original.Selector);
         SaveSelector(index, selector);
-        foreach (var file in files)
+        if (op.Kind == TxKind.Update)
         {
-            Capture(index, "package", file.Key, StageFile(stage, file.Key), file.Value);
+            CaptureFiles(index, "package", stage, files, InstallPhase.PreparingFiles, progress);
+        }
+        else
+        {
+            foreach (var file in files)
+            {
+                Capture(index, "package", file.Key, StageFile(stage, file.Key), file.Value);
+            }
         }
 
+        progress?.Invoke(InstallPhase.Sealing, 0, 0);
         op.Images = Seal(index);
         ChangePhase(record, Phase.Ready);
+        progress?.Invoke(InstallPhase.Installing, 0, 0);
         Preserve(record, op.Images, "before");
         Promote(stage, op.Target.Folder, op.Target.Version, files);
         Require(MatchesStage(op));
@@ -231,6 +317,7 @@ internal sealed partial class ModPayloadStore
         ChangePhase(record, Phase.Applying);
         ApplyImages(index, false, false);
         AddPortraits(index);
+        progress?.Invoke(InstallPhase.FinalChecks, 0, 0);
         Require(MatchesStage(op));
         PublishSelector(index, op.Original, op.Target);
         Reconcile(record);
@@ -263,8 +350,27 @@ internal sealed partial class ModPayloadStore
     }
 
     internal void Install(string package, string nextVersion, long size, string sha256,
-        long? generation = null, RepairRequired consent = null)
+        long? generation = null, RepairRequired consent = null, Action<InstallPhase, int, int> progress = null)
     {
+        // Progress is advisory. A failed observer must never change the outcome of
+        // extraction, a durable write or the selector switch.
+        if (progress != null)
+        {
+            var observer = progress;
+            progress = (phase, completed, total) =>
+            {
+                try
+                {
+                    observer(phase, completed, total);
+                }
+                catch (Exception e) when (e is not SimulatedCrashException)
+                {
+                    // Keep the last successful snapshot until the next publication.
+                }
+            };
+        }
+
+        progress?.Invoke(InstallPhase.VerifyingDownload, 0, 0);
         // The same read handle is used to check the digest and to extract, so the archive can't be swapped between.
         using var input = new FileStream(package, FileMode.Open, FileAccess.Read, FileShare.Read);
         Require(input.Length == size, "Message/&UpdateVerifySize");
@@ -285,7 +391,8 @@ internal sealed partial class ModPayloadStore
         Operation op = null;
         try
         {
-            var files = Extract(input, stage);
+            var files = Extract(input, stage, progress);
+            progress?.Invoke(InstallPhase.CheckingFiles, 0, 0);
             Fault("install:extracted");
             var inventoryPath = StageFile(stage, InventoryName);
             Require(File.Exists(inventoryPath));
@@ -313,19 +420,8 @@ internal sealed partial class ModPayloadStore
             var selector = Encoding.UTF8.GetBytes(next.ToString());
             op = Begin(record, TxKind.Update, TargetBinding(nextVersion, name, selector, buildFiles));
             var index = new FileIndex { Key = op.Key };
+            progress?.Invoke(InstallPhase.BackingUp, 0, 0);
             var certified = Certified(record.Active, runningFiles);
-            if (certified)
-            {
-                foreach (var portrait in ReadInventory(StageFile(running, InventoryName), loadedVersion)
-                             .Where(f => Portrait(f.Key)))
-                {
-                    var current = InRoot(portrait.Key);
-                    if (HashOrNull(current) == portrait.Value)
-                    {
-                        Capture(index, "oldPortraits", portrait.Key, current, portrait.Value);
-                    }
-                }
-            }
             if (!certified && (consent == null || consent.From != loadedVersion ||
                 consent.To != nextVersion || consent.SourceSelector != record.Active.Selector ||
                 consent.Package != sha256 || consent.Generation != record.Generation - 1))
@@ -334,18 +430,27 @@ internal sealed partial class ModPayloadStore
                 throw new RepairRequired(loadedVersion, nextVersion, record.Generation, record.Active.Selector, sha256);
             }
 
+            // One monotonically increasing count across all three backup groups.
+            var saved = 0;
+            var total = sharedFiles.Count;
             if (certified)
             {
-                foreach (var file in runningFiles)
-                {
-                    Capture(index, "build", file.Key, StageFile(running, file.Key), file.Value);
-                }
+                var portraits = ReadInventory(StageFile(running, InventoryName), loadedVersion)
+                    .Where(f => Portrait(f.Key) && HashOrNull(InRoot(f.Key)) == f.Value)
+                    .ToDictionary(f => f.Key, f => f.Value);
+                total += portraits.Count + runningFiles.Count;
+                void Report(InstallPhase phase, int count, int _) => progress?.Invoke(phase, saved + count, total);
+                CaptureFiles(index, "oldPortraits", root, portraits, InstallPhase.BackingUp, Report);
+                saved += portraits.Count;
+                CaptureFiles(index, "build", running, runningFiles, InstallPhase.BackingUp, Report);
+                saved += runningFiles.Count;
             }
             else
             {
                 op.Failure = "Message/&UpdateRollbackDamaged";
             }
 
+            progress?.Invoke(InstallPhase.BackingUp, saved, total);
             foreach (var file in sharedFiles)
             {
                 var incoming = StageFile(stage, file.Key);
@@ -354,10 +459,11 @@ internal sealed partial class ModPayloadStore
                 incoming = StageFile(stage, file.Key);
                 Require(Hash(incoming) == file.Value);
                 File.Delete(incoming);
+                progress?.Invoke(InstallPhase.BackingUp, ++saved, total);
             }
 
             DeleteEmptyDirectories(stage, CheckPath, false);
-            Switch(record, index, stage, selector, buildFiles);
+            Switch(record, index, stage, selector, buildFiles, progress);
         }
         catch (Exception e) when (op != null && e is not SimulatedCrashException and not RepairRequired)
         {
