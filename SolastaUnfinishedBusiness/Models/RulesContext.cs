@@ -125,7 +125,7 @@ internal static class RulesContext
     internal static void LateLoad()
     {
         LoadAdditionalNames();
-        LoadEpicArray();
+        SwitchEpicArray();
         LoadSenseNormalVisionRangeMultiplier();
         LoadVisuals();
         LoadSorcererQuickened();
@@ -305,11 +305,29 @@ internal static class RulesContext
         }
     }
 
-    private static void LoadEpicArray()
+    internal static void SwitchEpicArray()
     {
         AttributeDefinitions.PredeterminedRollScores = Main.Settings.EnableEpicPointsAndArray
             ? [17, 15, 13, 12, 10, 8]
             : [15, 14, 13, 12, 10, 8];
+    }
+
+    // The point buy total and the highest score the ability scores panel allows. Its patches call these each time
+    // instead of using fixed numbers, so "Enable epic points and array" applies without a restart (issue #27); with
+    // the setting off they are the game's own numbers.
+    internal static int BuyPoints()
+    {
+        return Main.Settings.EnableEpicPointsAndArray ? ModBuyPoints : GameBuyPoints;
+    }
+
+    internal static float BuyPointsAsFloat()
+    {
+        return BuyPoints();
+    }
+
+    internal static int MaxAttribute()
+    {
+        return Main.Settings.EnableEpicPointsAndArray ? ModMaxAttribute : GameMaxAttribute;
     }
 
 

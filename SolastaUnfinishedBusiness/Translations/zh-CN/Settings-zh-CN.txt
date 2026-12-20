@@ -184,8 +184,8 @@ ModUi/&DisableClassPrerequisitesOnModFeats=禁用<color=#D89555>功绩</color>�
 ModUi/&CastingPanelSlotsRowAtBottom=在施法面板底部显示共享法术位和法术点数行<i><color=#F0DAA0>[关闭：在顶部]</color></i>
 ModUi/&DisableMultilineSpellOffering=禁用动作栏上的多行法术提供<i><color=#F0DAA0>[主要针对使用非兼职施法者英雄的手柄用户]</color></i>
 ModUi/&DisableRacePrerequisitesOnModFeats=禁用<color=#D89555>专长</color>的种族先决条件
-ModUi/&DisableSenseDarkVisionFromAllRaces=禁用所有可玩种族的<color=#D89555>黑暗视觉</color><b><i><color=#C04040E0>[需要重启]</color></i></b>
-ModUi/&DisableSenseSuperiorDarkVisionFromAllRaces=禁用所有可玩种族的<color=#D89555>进阶黑暗视觉</color><b><i><color=#C04040E0>[需要重启]</color></i></b>
+ModUi/&DisableSenseDarkVisionFromAllRaces=禁用所有可玩种族的<color=#D89555>黑暗视觉</color>
+ModUi/&DisableSenseSuperiorDarkVisionFromAllRaces=禁用所有可玩种族的<color=#D89555>进阶黑暗视觉</color>
 ModUi/&DisableUnofficialTranslations=禁用非官方翻译支持以加快 mod <i><color=#F0DAA0>[除非使用中文、意大利语、日语、韩语或西班牙语(关闭后无法使用非官方中文翻译)]</color></i>
 ModUi/&DisplayAllKnownSpellsDuringLevelUp=<i>+ 升级时显示其他职业的所有已知法术</i>
 ModUi/&DisplayPactSlotsOnSpellSelectionPanel=<i>+ 在法术选择上显示<color=#D89555>邪术士</color>契约法术位，而不是在角色面板上显示</i>
@@ -256,7 +256,7 @@ ModUi/&EnableDruidWildResurgence2024=在第 5 级启用<color=#D89555>荒野复�
 ModUi/&EnableDruidWildshape2024=启用 5e 2024 版本<color=#D89555>荒野形态</color><i><color=#F0DAA0>[附赠动作、效果改变与临时生命值]</color></i>
 ModUi/&EnableDungeonMakerModdedContent=启用 地城编辑器 Pro\n<i><color=#F0DAA0>[包括平面房间、150x150 和 200x200 地牢大小，以及来自所有环境的简洁混合资产]</color></i>
 ModUi/&EnableElevationCameraToStayAtPosition=<i>+ 战斗中启用仰角相机，禁用后可保持在原位，且范围增加三倍</i>
-ModUi/&EnableEpicPointsAndArray=启用史诗 35 点购点与属性序列 <i><color=#F0DAA0>[17,15,13,12,10,8]</color></i> <b><i><color=#C04040E0>[需要重启]</color></i></b>
+ModUi/&EnableEpicPointsAndArray=启用史诗 35 点购点与属性序列 <i><color=#F0DAA0>[17,15,13,12,10,8]</color></i>
 ModUi/&EnableExtendedProficienciesPanelDisplay=启用扩展熟练面板显示<i><color=#F0DAA0>[{0}]</color></i>\n<b><i><color=#C04040E0>[角色检查时性能受到影响。使用风险自负]</color></i></b>
 ModUi/&EnableFeatsAtEvenLevels=在 2、10 和 18 级启用<color=#D89555>专长</color>选择
 ModUi/&EnableFeatsAtEvenLevelsMiddle=在 6 级和 14 级时启用<color=#D89555>专长</color>选择
@@ -311,7 +311,7 @@ ModUi/&EnableOneDndPowerWordStunSpell=启用 5e 2024 版本<color=#D89555>律令
 ModUi/&EnableOneDndSpareTheDyingSpell=启用 5e 2024 版本<color=#D89555>维生术</color>法术<i><color=#F0DAA0>[范围在 5、11 和 17 级加倍]</color></i>
 ModUi/&EnableOneDndSpiderClimbSpell=启用 5e 2024 版本<color=#D89555>蛛行术</color>法术<i><color=#F0DAA0>[升环施法 +1 目标]</color></i>
 ModUi/&EnableOneDndStoneSkinSpell=启用 5e 2024 版本<color=#D89555>石肤术</color> 5e 2024 法术版本<i><color=#F0DAA0>[同时提供对魔法钝击、穿刺、挥砍的抗性]</color></i>
-ModUi/&EnableOneDndTrueStrikeCantrip=启用 5e 2024 版本<color=#D89555>克敌先击</color>法术<b><i><color=#C04040E0>[需要重启]</color></i></b><i><color=#F0DAA0>[攻击时使用你的施法属性调整值进行攻击掷骰和伤害加值，并从 5 级开始造成额外的光耀伤害]</color></i>
+ModUi/&EnableOneDndTrueStrikeCantrip=启用 5e 2024 版本<color=#D89555>克敌先击</color>法术<i><color=#F0DAA0>[攻击时使用你的施法属性调整值进行攻击掷骰和伤害加值，并从 5 级开始造成额外的光耀伤害]</color></i>
 ModUi/&EnableOneDndWitchBoltSpell=启用<color=#D89555>女巫箭</color> 5e 2024法术版本<i><color=#F0DAA0>[重新施加伤害的奖励动作]</color></i>
 ModUi/&EnableOutOfCombatTargetingSightLines=在非战斗状态下瞄准可见敌人时启用视线
 ModUi/&EnablePaladinAbjureFoes2024=在第 9 级时启用<color=#D89555>弃绝众敌</color>

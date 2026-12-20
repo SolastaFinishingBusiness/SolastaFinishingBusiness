@@ -184,8 +184,8 @@ ModUi/&DisableClassPrerequisitesOnModFeats=Deaktivieren Sie Levelvoraussetzungen
 ModUi/&CastingPanelSlotsRowAtBottom=Die Zeile mit geteilten Zauberplätzen und Zauberpunkten unten im Zauberwirkungsfenster anzeigen <i><color=#F0DAA0>[aus: oben]</color></i>
 ModUi/&DisableMultilineSpellOffering=Deaktivieren Sie das Anbieten von mehrzeiligen Zaubersprüchen in der Aktionsleiste <i><color=#F0DAA0>[hauptsächlich für Controller-Benutzer, die Helden ohne Multicaster verwenden]</color></i>
 ModUi/&DisableRacePrerequisitesOnModFeats=Deaktivieren Sie Rassenvoraussetzungen für <color=#D89555>Talente</color>
-ModUi/&DisableSenseDarkVisionFromAllRaces=Deaktivieren Sie <color=#D89555>Dunkelsicht spüren</color> bei allen spielbaren Rassen <b><i><color=#C04040E0>[Neustart erforderlich]</color></i></b>
-ModUi/&DisableSenseSuperiorDarkVisionFromAllRaces=Deaktivieren Sie <color=#D89555>Überlegener Sinn für Dunkelsicht</color> bei allen spielbaren Rassen <b><i><color=#C04040E0>[Neustart erforderlich]</color></i></b>
+ModUi/&DisableSenseDarkVisionFromAllRaces=Deaktivieren Sie <color=#D89555>Dunkelsicht spüren</color> bei allen spielbaren Rassen
+ModUi/&DisableSenseSuperiorDarkVisionFromAllRaces=Deaktivieren Sie <color=#D89555>Überlegener Sinn für Dunkelsicht</color> bei allen spielbaren Rassen
 ModUi/&DisableUnofficialTranslations=Deaktivieren Sie die Unterstützung für inoffizielle Übersetzungen, um den Mod zu beschleunigen <i><color=#F0DAA0>[es sei denn, ich spreche Chinesisch, Italienisch, Japanisch, Koreanisch oder Spanisch]</color></i>
 ModUi/&DisplayAllKnownSpellsDuringLevelUp=<i>+ Alle bekannten Zaubersprüche anderer Klassen beim Levelaufstieg anzeigen</i>
 ModUi/&DisplayPactSlotsOnSpellSelectionPanel=<i>+ <color=#D89555>Warlock</color>-Paktplätze in der Zauberauswahl statt im Charakterfenster anzeigen</i>
@@ -256,7 +256,7 @@ ModUi/&EnableDruidWildResurgence2024=Aktiviere <color=#D89555>Wild Resurgence</c
 ModUi/&EnableDruidWildshape2024=Tauschen Sie <color=#D89555>Wild Shape</color> gegen die Version 2024 aus <i><color=#F0DAA0>[Bonusaktion, verschiedene Verwendungen und temporäre Trefferpunkte]</color></i>
 ModUi/&EnableDungeonMakerModdedContent=Aktivieren Sie Dungeon Maker Pro\n<i><color=#F0DAA0>[einschließlich flacher Räume, Dungeon-Größen von 150 x 150 und 200 x 200 und ohne Schnickschnack, indem Sie Assets aus allen Umgebungen mischen]</color></i>
 ModUi/&EnableElevationCameraToStayAtPosition=<i>+ Aktivieren Sie die Höhenkamera während des Gefechts, damit sie nach der Deaktivierung an ihrer Position bleibt und ihre Reichweite verdreifacht</i>
-ModUi/&EnableEpicPointsAndArray=Aktiviere ein episches 35-Punkte-Kaufsystem und -Array <i><color=#F0DAA0>[17,15,13,12,10,8]</color></i> <b><i><color=#C04040E0>[Neustart erforderlich]</color></i></b>
+ModUi/&EnableEpicPointsAndArray=Aktiviere ein episches 35-Punkte-Kaufsystem und -Array <i><color=#F0DAA0>[17,15,13,12,10,8]</color></i>
 ModUi/&EnableExtendedProficienciesPanelDisplay=Anzeige des erweiterten Kompetenzfelds aktivieren <i><color=#F0DAA0>[{0}]</color></i>\n<b><i><color=#C04040E0>[Leistungseinbußen bei der Charakterüberprüfung. Verwendung auf eigene Gefahr]</color></i></b>
 ModUi/&EnableFeatsAtEvenLevels=Aktiviere die Auswahl von <color=#D89555>Fähigkeiten</color> auf den Stufen 2, 10 und 18
 ModUi/&EnableFeatsAtEvenLevelsMiddle=Aktiviere die Auswahl von <color=#D89555>Fähigkeiten</color> auf den Stufen 6 und 14.
@@ -311,7 +311,7 @@ ModUi/&EnableOneDndPowerWordStunSpell=Aktiviere <color=#D89555>Machtwort Betäub
 ModUi/&EnableOneDndSpareTheDyingSpell=Aktiviere die Zauberversion <color=#D89555>Spare the Dying</color> 5e 2024 <i><color=#F0DAA0>[Reichweite verdoppelt sich auf den Stufen 5, 11 und 17]</color></i>
 ModUi/&EnableOneDndSpiderClimbSpell=Aktiviere <color=#D89555>Spider Climb</color> 5e 2024 Zauberversion <i><color=#F0DAA0>[+1 Ziel pro Upcast]</color></i>
 ModUi/&EnableOneDndStoneSkinSpell=Aktiviere <color=#D89555>Steinhaut</color> 5e 2024 Zauberversion <i><color=#F0DAA0>[bietet auch Widerstand gegen magisches B/P/S]</color></i>
-ModUi/&EnableOneDndTrueStrikeCantrip=Aktiviere <color=#D89555>True Strike</color> 5e 2024 Cantrip-Version <b><i><color=#C04040E0>[Neustart erforderlich]</color></i></b>\n<i><color=#F0DAA0>[Angriff nutzt deine Zauberfähigkeit für den Angriffswurf und Schadensbonus sowie zusätzlichen Strahlungsschaden ab Level 5]</color></i>
+ModUi/&EnableOneDndTrueStrikeCantrip=Aktiviere <color=#D89555>True Strike</color> 5e 2024 Cantrip-Version\n<i><color=#F0DAA0>[Angriff nutzt deine Zauberfähigkeit für den Angriffswurf und Schadensbonus sowie zusätzlichen Strahlungsschaden ab Level 5]</color></i>
 ModUi/&EnableOneDndWitchBoltSpell=Aktiviere <color=#D89555>Hexenblitz</color> 5e 2024 Zauberversion <i><color=#F0DAA0>[Bonusaktion zum erneuten Anwenden von Schaden]</color></i>
 ModUi/&EnableOutOfCombatTargetingSightLines=Aktivieren Sie Sichtlinien zu sichtbaren Feinden, wenn Sie außerhalb des Kampfes zielen
 ModUi/&EnablePaladinAbjureFoes2024=Aktiviere <color=#D89555>Feinde abschwören</color> auf Level 9.

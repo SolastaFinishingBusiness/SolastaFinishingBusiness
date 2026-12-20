@@ -184,8 +184,8 @@ ModUi/&DisableClassPrerequisitesOnModFeats=Отключить требовани
 ModUi/&CastingPanelSlotsRowAtBottom=Показывать строку общих ячеек заклинаний и очков заклинаний внизу панели сотворения заклинаний <i><color=#F0DAA0>[выкл.: вверху]</color></i>
 ModUi/&DisableMultilineSpellOffering=Отключить многострочное отображение заклинаний на панели действий <i><color=#F0DAA0>[в первую очередь для пользователей контроллеров, играющих за персонажей, не являющихся мультикастерами]</color></i>
 ModUi/&DisableRacePrerequisitesOnModFeats=Отключить требования по расе для <color=#D89555>черт</color>
-ModUi/&DisableSenseDarkVisionFromAllRaces=Отключить <color=#D89555>Тёмное зрение</color> для всех игровых рас <b><i><color=#C04040E0>[Необходим перезапуск]</color></i></b>
-ModUi/&DisableSenseSuperiorDarkVisionFromAllRaces=Отключить <color=#D89555>Улучшенное тёмное зрение</color> для всех игровых рас <b><i><color=#C04040E0>[Необходим перезапуск]</color></i></b>
+ModUi/&DisableSenseDarkVisionFromAllRaces=Отключить <color=#D89555>Тёмное зрение</color> для всех игровых рас
+ModUi/&DisableSenseSuperiorDarkVisionFromAllRaces=Отключить <color=#D89555>Улучшенное тёмное зрение</color> для всех игровых рас
 ModUi/&DisableUnofficialTranslations=Отключить поддержку неофициальных переводов для ускорения загрузки мода <i><color=#F0DAA0>[если вы не знаете китайского, итальянского, японского, корейского или испанского языков]</color></i>
 ModUi/&DisplayAllKnownSpellsDuringLevelUp=<i>+ Отображать все известные заклинания от других классов во время повышения уровня</i>
 ModUi/&DisplayPactSlotsOnSpellSelectionPanel=<i>+ Отображать ячейки заклинаний <color=#D89555>Колдуна</color> на панели выбора заклинаний вместо панели персонажа</i>
@@ -256,7 +256,7 @@ ModUi/&EnableDruidWildResurgence2024=Включить <color=#D89555>Дикое 
 ModUi/&EnableDruidWildshape2024=Заменить <color=#D89555>Дикий облик</color> на версию из 5e 2024 <i><color=#F0DAA0>[бонусное действие, различные способы использования и временные хиты]</color></i>
 ModUi/&EnableDungeonMakerModdedContent=Включить Создатель Подземелий ПРО\n<i><color=#F0DAA0>[включает простые комнаты, размеры подземелий 150x150 и 200x200, а также смешивание ассетов из разных наборов окружений без танцев с бубном]</color></i>
 ModUi/&EnableElevationCameraToStayAtPosition=<i>+ Включить сохранение позиции уровня камеры во время боя после отключения, и утроить её масштаб</i>
-ModUi/&EnableEpicPointsAndArray=Включить эпические варианты поинт-бай системы (35 очков) и массива характеристик <i><color=#F0DAA0>[17,15,13,12,10,8]</color></i> <b><i><color=#C04040E0>[Необходим перезапуск]</color></i></b>
+ModUi/&EnableEpicPointsAndArray=Включить эпические варианты поинт-бай системы (35 очков) и массива характеристик <i><color=#F0DAA0>[17,15,13,12,10,8]</color></i>
 ModUi/&EnableExtendedProficienciesPanelDisplay=Включить отображение панели расширенных владений <i><color=#F0DAA0>[{0}]</color></i>\n<b><i><color=#C04040E0>[снижает производительность при просмотре персонажа, используйте на свой страх и риск]</color></i></b>
 ModUi/&EnableFeatsAtEvenLevels=Включить возможность выбора <color=#D89555>черты</color> на уровнях 2, 10 и 18
 ModUi/&EnableFeatsAtEvenLevelsMiddle=Включить возможность выбора <color=#D89555>черты</color> на уровнях 6 и 14
@@ -311,7 +311,7 @@ ModUi/&EnableOneDndPowerWordStunSpell=Включить версию заклин
 ModUi/&EnableOneDndSpareTheDyingSpell=Включить версию заклинания <color=#D89555>Уход за умирающим</color> из 5e 2024 <i><color=#F0DAA0>[диапазон удваивается на уровнях 5, 11 и 17]</color></i>
 ModUi/&EnableOneDndSpiderClimbSpell=Включить версию заклинания <color=#D89555>Паук</color> из 5e 2024 <i><color=#F0DAA0>[+1 цель за каждый дополнительный уровень ячейки заклинания]</color></i>
 ModUi/&EnableOneDndStoneSkinSpell=Включить версию заклинания <color=#D89555>Каменная кожа</color> из 5e 2024 <i><color=#F0DAA0>[также даёт сопротивление магическому дробящему, рубящему и колющему урону]</color></i>
-ModUi/&EnableOneDndTrueStrikeCantrip=Включить версию заговора <color=#D89555>Меткий удар</color> из 5e 2024 <b><i><color=#C04040E0>[Необходим перезапуск]</color></i></b>\n<i><color=#F0DAA0>[для бросков атаки и урона используется ваша заклинательная характеристика, а также дополнительный урон излучением с 5-го уровня]</color></i>
+ModUi/&EnableOneDndTrueStrikeCantrip=Включить версию заговора <color=#D89555>Меткий удар</color> из 5e 2024\n<i><color=#F0DAA0>[для бросков атаки и урона используется ваша заклинательная характеристика, а также дополнительный урон излучением с 5-го уровня]</color></i>
 ModUi/&EnableOneDndWitchBoltSpell=Включить <color=#D89555>Witch Bolt</color> версию заклинания 5e 2024 <i><color=#F0DAA0>[Бонусное действие для повторного нанесения урона]</color></i>
 ModUi/&EnableOutOfCombatTargetingSightLines=Включить линии обзора в сторону видимых врагов при прицеливании вне боя.
 ModUi/&EnablePaladinAbjureFoes2024=Включить <color=#D89555>Отречение врагов</color> на уровне 9

@@ -1326,6 +1326,7 @@ internal static class ToolsDisplay
         if (UI.Toggle(Gui.Localize("ModUi/&EnableOneDndTrueStrikeCantrip"), ref toggle, UI.AutoWidth()))
         {
             Main.Settings.EnableOneDndTrueStrikeCantrip = toggle;
+            Tabletop2024Context.SwitchOneDndSpellTrueStrike();
         }
 
         UI.Label();

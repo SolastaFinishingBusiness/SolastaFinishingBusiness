@@ -184,8 +184,8 @@ ModUi/&DisableClassPrerequisitesOnModFeats=Disattiva i prerequisiti di livello p
 ModUi/&CastingPanelSlotsRowAtBottom=Mostra la riga degli slot incantesimo condivisi e dei punti incantesimo in fondo al pannello di lancio degli incantesimi <i><color=#F0DAA0>[disattivato: in alto]</color></i>
 ModUi/&DisableMultilineSpellOffering=Disabilita l'offerta di incantesimi multi-linea sulla barra delle azioni <i><color=#F0DAA0>[principalmente per gli utenti controller che usano eroi non multicaster]</color></i>
 ModUi/&DisableRacePrerequisitesOnModFeats=Disattiva i prerequisiti di razza per le <color=#D89555>imprese</color>
-ModUi/&DisableSenseDarkVisionFromAllRaces=Disattiva <color=#D89555>Visione oscura</color> da tutte le razze giocabili <b><i><color=#C04040E0>[Richiede riavvio]</color></i></b>
-ModUi/&DisableSenseSuperiorDarkVisionFromAllRaces=Disattiva <color=#D89555>Visione oscura superiore</color> da tutte le razze giocabili <b><i><color=#C04040E0>[Richiede riavvio]</color></i></b>
+ModUi/&DisableSenseDarkVisionFromAllRaces=Disattiva <color=#D89555>Visione oscura</color> da tutte le razze giocabili
+ModUi/&DisableSenseSuperiorDarkVisionFromAllRaces=Disattiva <color=#D89555>Visione oscura superiore</color> da tutte le razze giocabili
 ModUi/&DisableUnofficialTranslations=Disabilita il supporto alle traduzioni non ufficiali per velocizzare la mod <i><color=#F0DAA0>[a meno che non parli cinese, italiano, giapponese, coreano o spagnolo]</color></i>
 ModUi/&DisplayAllKnownSpellsDuringLevelUp=<i>+ Mostra tutti gli incantesimi conosciuti delle altre classi durante l'aumento di livello</i>
 ModUi/&DisplayPactSlotsOnSpellSelectionPanel=<i>+ Visualizza gli slot del patto <color=#D89555>Warlock</color> nella selezione degli incantesimi invece che nel pannello del personaggio</i>
@@ -256,7 +256,7 @@ ModUi/&EnableDruidWildResurgence2024=Abilita <color=#D89555>Rinascita selvaggia<
 ModUi/&EnableDruidWildshape2024=Sostituisci <color=#D89555>Forma selvaggia</color> con la versione del 2024 <i><color=#F0DAA0>[azione bonus, usi diversi e punti ferita temporanei]</color></i>
 ModUi/&EnableDungeonMakerModdedContent=Abilita Dungeon Maker Pro\n{101}{101}<i><color=#F0DAA0>[includi stanze piatte, dimensioni dungeon 150x150 e 200x200 e mix di risorse senza fronzoli da tutti gli ambienti]</color></i>
 ModUi/&EnableElevationCameraToStayAtPosition=<i>+ Abilita la telecamera di elevazione durante la battaglia per mantenerla in posizione dopo la disattivazione e triplicarne la portata</i>
-ModUi/&EnableEpicPointsAndArray=Abilita un sistema di acquisto epico da 35 punti e schiera <i><color=#F0DAA0>[17,15,13,12,10,8]</color></i> <b><i><color=#C04040E0>[Richiede riavvio]</color></i></b>
+ModUi/&EnableEpicPointsAndArray=Abilita un sistema di acquisto epico da 35 punti e schiera <i><color=#F0DAA0>[17,15,13,12,10,8]</color></i>
 ModUi/&EnableExtendedProficienciesPanelDisplay=Abilita la visualizzazione del pannello delle competenze estese <i><color=#F0DAA0>[{0}]</color></i>\n<b><i><color=#C04040E0>[prestazioni ridotte durante l'ispezione del personaggio. Usa a tuo rischio e pericolo]</color></i></b>
 ModUi/&EnableFeatsAtEvenLevels=Abilita la selezione di <color=#D89555>talenti</color> ai livelli 2, 10 e 18
 ModUi/&EnableFeatsAtEvenLevelsMiddle=Abilita la selezione di <color=#D89555>talenti</color> ai livelli 6 e 14
@@ -311,7 +311,7 @@ ModUi/&EnableOneDndPowerWordStunSpell=Abilita <color=#D89555>Stordimento parola 
 ModUi/&EnableOneDndSpareTheDyingSpell=Abilita <color=#D89555>Risparmia i morenti</color> versione incantesimo 5e 2024 <i><color=#F0DAA0>[il raggio raddoppia ai livelli 5, 11 e 17]</color></i>
 ModUi/&EnableOneDndSpiderClimbSpell=Abilita <color=#D89555>Spider Climb</color> versione incantesimo 5e 2024 <i><color=#F0DAA0>[+1 bersaglio per upcast]</color></i>
 ModUi/&EnableOneDndStoneSkinSpell=Abilita <color=#D89555>Pelle di pietra</color> versione incantesimo 5e 2024 <i><color=#F0DAA0>[fornisce anche resistenza a B/P/S magici]</color></i>
-ModUi/&EnableOneDndTrueStrikeCantrip=Abilita <color=#D89555>True Strike</color> versione trucchetto 5e 2024 <b><i><color=#C04040E0>[Richiede riavvio]</color></i></b>\n<i><color=#F0DAA0>[l'attacco usa la tua capacità di lanciare incantesimi per il tiro di attacco e il bonus al danno, e danni radianti aggiuntivi dal livello 5]</color></i>
+ModUi/&EnableOneDndTrueStrikeCantrip=Abilita <color=#D89555>True Strike</color> versione trucchetto 5e 2024\n<i><color=#F0DAA0>[l'attacco usa la tua capacità di lanciare incantesimi per il tiro di attacco e il bonus al danno, e danni radianti aggiuntivi dal livello 5]</color></i>
 ModUi/&EnableOneDndWitchBoltSpell=Abilita <color=#D89555>Dardo della Strega</color> versione incantesimo 5e 2024 <i><color=#F0DAA0>[Azione bonus per riapplicare il danno]</color></i>
 ModUi/&EnableOutOfCombatTargetingSightLines=Abilita le linee di vista verso i nemici visibili quando si prende di mira fuori dal combattimento
 ModUi/&EnablePaladinAbjureFoes2024=Abilita <color=#D89555>Abjura i nemici</color> al livello 9

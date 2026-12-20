@@ -184,8 +184,8 @@ ModUi/&DisableClassPrerequisitesOnModFeats=Désactiver les prérequis de niveau 
 ModUi/&CastingPanelSlotsRowAtBottom=Afficher la ligne des emplacements de sorts partagés et des points de sort en bas du panneau de lancement de sorts <i><color=#F0DAA0>[désactivé : en haut]</color></i>
 ModUi/&DisableMultilineSpellOffering=Désactiver l'offre de sorts multilignes sur la barre d'action <i><color=#F0DAA0>[principalement pour les utilisateurs de contrôleur utilisant des héros non multicasters]</color></i>
 ModUi/&DisableRacePrerequisitesOnModFeats=Désactiver les prérequis de course sur les <color=#D89555>exploits</color>
-ModUi/&DisableSenseDarkVisionFromAllRaces=Désactiver <color=#D89555>Sens de la vision dans le noir</color> de toutes les races jouables <b><i><color=#C04040E0>[Nécessite un redémarrage]</color></i></b>
-ModUi/&DisableSenseSuperiorDarkVisionFromAllRaces=Désactiver <color=#D89555>Sens supérieur de la vision sombre</color> de toutes les races jouables <b><i><color=#C04040E0>[Nécessite un redémarrage]</color></i></b>
+ModUi/&DisableSenseDarkVisionFromAllRaces=Désactiver <color=#D89555>Sens de la vision dans le noir</color> de toutes les races jouables
+ModUi/&DisableSenseSuperiorDarkVisionFromAllRaces=Désactiver <color=#D89555>Sens supérieur de la vision sombre</color> de toutes les races jouables
 ModUi/&DisableUnofficialTranslations=Désactiver la prise en charge des traductions non officielles pour accélérer le mod <i><color=#F0DAA0>[sauf si je parle chinois, italien, japonais, coréen ou espagnol]</color></i>
 ModUi/&DisplayAllKnownSpellsDuringLevelUp=<i>+ Afficher tous les sorts connus des autres classes pendant la montée de niveau</i>
 ModUi/&DisplayPactSlotsOnSpellSelectionPanel=<i>+ Afficher les emplacements de pacte du <color=#D89555>Démoniste</color> lors de la sélection des sorts au lieu du panneau de personnage</i>
@@ -256,7 +256,7 @@ ModUi/&EnableDruidWildResurgence2024=Activer <color=#D89555>Wild Resurgence</col
 ModUi/&EnableDruidWildshape2024=Échangez <color=#D89555>Wild Shape</color> avec la version 2024 <i><color=#F0DAA0>[action bonus, utilisations différentes et points de vie temporaires]</color></i>
 ModUi/&EnableDungeonMakerModdedContent=Activer Dungeon Maker Pro\n<i><color=#F0DAA0>[inclure des salles plates, des tailles de donjon 150x150 et 200x200 et aucun fioriture mélangeant des ressources de tous les environnements]</color></i>
 ModUi/&EnableElevationCameraToStayAtPosition=<i>+ Activez la caméra d'élévation pendant la bataille pour rester en position après avoir été désactivée et tripler sa portée</i>
-ModUi/&EnableEpicPointsAndArray=Activer un système d'achat épique de 35 points et un tableau <i><color=#F0DAA0>[17,15,13,12,10,8]</color></i> <b><i><color=#C04040E0>[Nécessite un redémarrage]</color></i></b>
+ModUi/&EnableEpicPointsAndArray=Activer un système d'achat épique de 35 points et un tableau <i><color=#F0DAA0>[17,15,13,12,10,8]</color></i>
 ModUi/&EnableExtendedProficienciesPanelDisplay=Activer l'affichage du panneau des compétences étendues <i><color=#F0DAA0>[{0}]</color></i>\n<b><i><color=#C04040E0>[baisse des performances lors de l'inspection des personnages. À utiliser à vos risques et périls]</color></i></b>
 ModUi/&EnableFeatsAtEvenLevels=Activer la sélection des <color=#D89555>exploits</color> aux niveaux 2, 10 et 18
 ModUi/&EnableFeatsAtEvenLevelsMiddle=Activer la sélection des <color=#D89555>exploits</color> aux niveaux 6 et 14
@@ -311,7 +311,7 @@ ModUi/&EnableOneDndPowerWordStunSpell=Activer <color=#D89555>Mot de pouvoir éto
 ModUi/&EnableOneDndSpareTheDyingSpell=Activer <color=#D89555>Épargner les mourants</color> 5e version du sort 2024 <i><color=#F0DAA0>[la portée double aux niveaux 5, 11 et 17]</color></i>
 ModUi/&EnableOneDndSpiderClimbSpell=Activer <color=#D89555>Spider Climb</color> 5e 2024 version du sort <i><color=#F0DAA0>[+1 cible par upcast]</color></i>
 ModUi/&EnableOneDndStoneSkinSpell=Activer la version du sort <color=#D89555>Stone Skin</color> 5e 2024 <i><color=#F0DAA0>[offre également une résistance aux B/P/S magiques]</color></i>
-ModUi/&EnableOneDndTrueStrikeCantrip=Activer <color=#D89555>True Strike</color> 5e 2024 version du tour de passe-passe <b><i><color=#C04040E0>[Nécessite un redémarrage]</color></i></b>\n<i><color=#F0DAA0>[L'attaque utilise votre capacité de lancement de sorts pour le jet d'attaque et le bonus de dégâts, ainsi que des dégâts radiants supplémentaires à partir du niveau 5]</color></i>
+ModUi/&EnableOneDndTrueStrikeCantrip=Activer <color=#D89555>True Strike</color> 5e 2024 version du tour de passe-passe\n<i><color=#F0DAA0>[L'attaque utilise votre capacité de lancement de sorts pour le jet d'attaque et le bonus de dégâts, ainsi que des dégâts radiants supplémentaires à partir du niveau 5]</color></i>
 ModUi/&EnableOneDndWitchBoltSpell=Activer <color=#D89555>Witch Bolt</color> version 5e 2024 du sort <i><color=#F0DAA0>[Action bonus pour réappliquer les dégâts]</color></i>
 ModUi/&EnableOutOfCombatTargetingSightLines=Activer les lignes de vue vers les ennemis visibles lorsque vous ciblez hors combat
 ModUi/&EnablePaladinAbjureFoes2024=Activez <color=#D89555>Abjurer les ennemis</color> au niveau 9

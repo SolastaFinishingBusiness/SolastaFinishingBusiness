@@ -87,7 +87,7 @@ internal static class RacesContext
             .Do(x => x.FeatureUnlocks.Sort(Sorting.CompareFeatureUnlock));
 
         // final bootstrap
-        LoadVision();
+        SwitchVision();
         SwitchDarknessPerceptive();
         SwitchDragonbornElementalBreathUsages();
         FlexibleBackgroundsContext.Load();
@@ -167,28 +167,54 @@ internal static class RacesContext
         UpdateSubraceVisibility(characterRaceDefinition);
     }
 
-    private static void LoadVision()
+    // The darkvision unlocks the two "Disable ... darkvision from all races" settings took out, with their race, so
+    // turning a setting off puts them back without a restart (issue #27). Heroes already made keep the senses they have.
+    private static readonly List<(CharacterRaceDefinition Race, FeatureUnlockByLevel Unlock)> RemovedDarkvision = [];
+    private static readonly List<(CharacterRaceDefinition Race, FeatureUnlockByLevel Unlock)> RemovedSuperiorDarkvision =
+        [];
+
+    internal static void SwitchVision()
     {
-        if (Main.Settings.DisableSenseDarkVisionFromAllRaces)
+        // Half-orcs have a different darkvision.
+        SwitchVisionUnlocks(RemovedDarkvision, Main.Settings.DisableSenseDarkVisionFromAllRaces,
+            SenseDarkvision, SenseDarkvision12);
+        SwitchVisionUnlocks(RemovedSuperiorDarkvision, Main.Settings.DisableSenseSuperiorDarkVisionFromAllRaces,
+            SenseSuperiorDarkvision);
+    }
+
+    private static void SwitchVisionUnlocks(
+        List<(CharacterRaceDefinition Race, FeatureUnlockByLevel Unlock)> removed,
+        bool disable,
+        params FeatureDefinition[] senses)
+    {
+        if (disable)
         {
-            foreach (var featureUnlocks in DatabaseRepository.GetDatabase<CharacterRaceDefinition>()
-                         .Select(crd => crd.FeatureUnlocks))
+            foreach (var race in DatabaseRepository.GetDatabase<CharacterRaceDefinition>())
             {
-                featureUnlocks.RemoveAll(x => x.FeatureDefinition == SenseDarkvision);
-                // Half-orcs have a different darkvision.
-                featureUnlocks.RemoveAll(x => x.FeatureDefinition == SenseDarkvision12);
+                foreach (var unlock in race.FeatureUnlocks
+                             .Where(x => senses.Contains(x.FeatureDefinition))
+                             .ToList())
+                {
+                    race.FeatureUnlocks.Remove(unlock);
+                    removed.Add((race, unlock));
+                }
             }
+
+            return;
         }
 
-        // ReSharper disable once InvertIf
-        if (Main.Settings.DisableSenseSuperiorDarkVisionFromAllRaces)
+        foreach (var (race, unlock) in removed)
         {
-            foreach (var featureUnlocks in DatabaseRepository.GetDatabase<CharacterRaceDefinition>()
-                         .Select(crd => crd.FeatureUnlocks))
-            {
-                featureUnlocks.RemoveAll(x => x.FeatureDefinition == SenseSuperiorDarkvision);
-            }
+            race.FeatureUnlocks.Add(unlock);
         }
+
+        // in the order they had at startup
+        foreach (var race in removed.Select(x => x.Race).Distinct())
+        {
+            race.FeatureUnlocks.Sort(Sorting.CompareFeatureUnlock);
+        }
+
+        removed.Clear();
     }
 
     internal static void SwitchDarknessPerceptive()

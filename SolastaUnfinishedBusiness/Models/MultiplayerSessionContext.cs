@@ -1039,6 +1039,11 @@ internal static partial class MultiplayerSessionContext
         Tabletop2024Context.SwitchShineCantripDC();
         Tabletop2014Context.SwitchColdResistanceAndImmunityAlsoGrantsWeatherImmunity();
         SpellsContext.SwitchEnableUpcastConjureElementalAndFey();
+        // settings no longer marked "Requires Restart" whose switch changes definitions (issue #27): darkvision from
+        // races, the epic point buy array, and the 2024 True Strike
+        RacesContext.SwitchVision();
+        RulesContext.SwitchEpicArray();
+        Tabletop2024Context.SwitchOneDndSpellTrueStrike();
         Tabletop2024Context.SwitchPaladinRechargeLv20Power();
         Tabletop2024Context.SwitchBarbarianPrimalKnowledge();
         Tabletop2024Context.SwitchRangerSpellCastingAtOne();

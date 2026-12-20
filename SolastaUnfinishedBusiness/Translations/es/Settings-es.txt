@@ -184,8 +184,8 @@ ModUi/&DisableClassPrerequisitesOnModFeats=Deshabilitar los requisitos previos d
 ModUi/&CastingPanelSlotsRowAtBottom=Mostrar la fila de espacios de conjuro compartidos y puntos de conjuro en la parte inferior del panel de lanzamiento de conjuros <i><color=#F0DAA0>[desactivado: en la parte superior]</color></i>
 ModUi/&DisableMultilineSpellOffering=Desactivar la oferta de hechizos multilínea en la barra de acción <i><color=#F0DAA0>[principalmente para usuarios de controlador que usan héroes que no son multicaster]</color></i>
 ModUi/&DisableRacePrerequisitesOnModFeats=Deshabilitar los requisitos previos de raza en <color=#D89555>dotes</color>
-ModUi/&DisableSenseDarkVisionFromAllRaces=Desactivar <color=#D89555>Sentir visión en la oscuridad</color> en todas las razas jugables <b><i><color=#C04040E0>[Requiere reinicio]</color></i></b>
-ModUi/&DisableSenseSuperiorDarkVisionFromAllRaces=Desactivar <color=#D89555>Sentido superior Visión en la oscuridad</color> en todas las razas jugables <b><i><color=#C04040E0>[Requiere reinicio]</color></i></b>
+ModUi/&DisableSenseDarkVisionFromAllRaces=Desactivar <color=#D89555>Sentir visión en la oscuridad</color> en todas las razas jugables
+ModUi/&DisableSenseSuperiorDarkVisionFromAllRaces=Desactivar <color=#D89555>Sentido superior Visión en la oscuridad</color> en todas las razas jugables
 ModUi/&DisableUnofficialTranslations=Desactivar el soporte de traducciones no oficiales para acelerar el mod <i><color=#F0DAA0>[a menos que hable chino, italiano, japonés, coreano o español]</color></i>
 ModUi/&DisplayAllKnownSpellsDuringLevelUp=<i>+ Mostrar todos los hechizos conocidos de otras clases al subir de nivel</i>
 ModUi/&DisplayPactSlotsOnSpellSelectionPanel=<i>+ Mostrar las ranuras del pacto del <color=#D89555>Brujo</color> en la selección de hechizos en lugar del panel de personajes</i>
@@ -256,7 +256,7 @@ ModUi/&EnableDruidWildResurgence2024=Habilita <color=#D89555>Resurgimiento salva
 ModUi/&EnableDruidWildshape2024=Intercambia <color=#D89555>Forma salvaje</color> con la versión 2024 <i><color=#F0DAA0>[acción adicional, usos diferentes y puntos de vida temporales]</color></i>
 ModUi/&EnableDungeonMakerModdedContent=Habilitar Dungeon Maker Pro\n<i><color=#F0DAA0>[incluye habitaciones planas, tamaños de mazmorras de 150x150 y 200x200 y sin lujos que combinen recursos de todos los entornos]</color></i>
 ModUi/&EnableElevationCameraToStayAtPosition=<i>+ Habilita la cámara de elevación durante la batalla para que permanezca en la posición después de deshabilitarla y triplicar su alcance</i>
-ModUi/&EnableEpicPointsAndArray=Habilitar un sistema de compra épico de 35 puntos y una matriz <i><color=#F0DAA0>[17,15,13,12,10,8]</color></i> <b><i><color=#C04040E0>[Requiere reinicio]</color></i></b>
+ModUi/&EnableEpicPointsAndArray=Habilitar un sistema de compra épico de 35 puntos y una matriz <i><color=#F0DAA0>[17,15,13,12,10,8]</color></i>
 ModUi/&EnableExtendedProficienciesPanelDisplay=Habilitar la visualización del panel de competencias extendidas <i><color=#F0DAA0>[{0}]</color></i>\n<b><i><color=#C04040E0>[reducción del rendimiento en la inspección del personaje. úsalo bajo tu propio riesgo]</color></i></b>
 ModUi/&EnableFeatsAtEvenLevels=Habilitar la selección de <color=#D89555>dotes</color> en los niveles 2, 10 y 18
 ModUi/&EnableFeatsAtEvenLevelsMiddle=Habilitar la selección de <color=#D89555>dotes</color> en los niveles 6 y 14
@@ -311,7 +311,7 @@ ModUi/&EnableOneDndPowerWordStunSpell=Habilitar <color=#D89555>Palabra de poder 
 ModUi/&EnableOneDndSpareTheDyingSpell=Habilitar la versión del hechizo <color=#D89555>Perdonar a los moribundos</color> 5e 2024 <i><color=#F0DAA0>[el alcance se duplica en los niveles 5, 11 y 17]</color></i>
 ModUi/&EnableOneDndSpiderClimbSpell=Habilitar la versión del hechizo <color=#D89555>Spider Climb</color> 5e 2024 <i><color=#F0DAA0>[+1 objetivo por mejora]</color></i>
 ModUi/&EnableOneDndStoneSkinSpell=Habilitar <color=#D89555>Piel de piedra</color> versión del hechizo 5e 2024 <i><color=#F0DAA0>[también proporciona resistencia a B/P/S mágicos]</color></i>
-ModUi/&EnableOneDndTrueStrikeCantrip=Habilitar <color=#D89555>Golpe verdadero</color> versión 5e 2024 del truco <b><i><color=#C04040E0>[Requiere reinicio]</color></i></b>\n<i><color=#F0DAA0>[el ataque usa tu capacidad de lanzamiento de conjuros para la tirada de ataque y la bonificación de daño, y daño radiante adicional a partir del nivel 5]</color></i>
+ModUi/&EnableOneDndTrueStrikeCantrip=Habilitar <color=#D89555>Golpe verdadero</color> versión 5e 2024 del truco\n<i><color=#F0DAA0>[el ataque usa tu capacidad de lanzamiento de conjuros para la tirada de ataque y la bonificación de daño, y daño radiante adicional a partir del nivel 5]</color></i>
 ModUi/&EnableOneDndWitchBoltSpell=Habilitar <color=#D89555>Witch Bolt</color> 5e 2024 versión del hechizo <i><color=#F0DAA0>[Acción adicional para volver a aplicar daño]</color></i>
 ModUi/&EnableOutOfCombatTargetingSightLines=Habilite líneas de visión hacia enemigos visibles cuando apunte fuera de combate.
 ModUi/&EnablePaladinAbjureFoes2024=Habilita <color=#D89555>Abjurar enemigos</color> en el nivel 9

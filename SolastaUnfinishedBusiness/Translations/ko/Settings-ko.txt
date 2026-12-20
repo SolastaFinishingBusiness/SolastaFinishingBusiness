@@ -184,8 +184,8 @@ ModUi/&DisableClassPrerequisitesOnModFeats=<color=#D89555>특기</color>에 레�
 ModUi/&CastingPanelSlotsRowAtBottom=공유 주문 슬롯과 주문 포인트 줄을 주문 시전 패널 아래쪽에 표시 <i><color=#F0DAA0>[끄면: 위쪽]</color></i>
 ModUi/&DisableMultilineSpellOffering=액션 바에서 다중 줄 주문 제공 비활성화 <i><color=#F0DAA0>[주로 멀티캐스터 영웅을 사용하지 않는 컨트롤러 사용자를 위해]</color></i>
 ModUi/&DisableRacePrerequisitesOnModFeats=<color=#D89555>특기</color>에 대한 종족 전제 조건 비활성화
-ModUi/&DisableSenseDarkVisionFromAllRaces=모든 플레이 가능 종족의 <color=#D89555>어둠의 시야 감지</color>를 비활성화합니다. <b><i><color=#C04040E0>[재시작 필요]</color></i></b>
-ModUi/&DisableSenseSuperiorDarkVisionFromAllRaces=모든 플레이 가능 종족의 <color=#D89555>Superior Sense Dark Vision</color> 비활성화 <b><i><color=#C04040E0>[재시작 필요]</color></i></b>
+ModUi/&DisableSenseDarkVisionFromAllRaces=모든 플레이 가능 종족의 <color=#D89555>어둠의 시야 감지</color>를 비활성화합니다.
+ModUi/&DisableSenseSuperiorDarkVisionFromAllRaces=모든 플레이 가능 종족의 <color=#D89555>Superior Sense Dark Vision</color> 비활성화
 ModUi/&DisableUnofficialTranslations=비공식 번역 지원을 비활성화하여 모드 속도를 높이세요 <i><color=#F0DAA0>[중국어, 이탈리아어, 일본어, 한국어 또는 스페인어를 하지 않는 한]</color></i>
 ModUi/&DisplayAllKnownSpellsDuringLevelUp=<i>+ 레벨업 중 다른 클래스의 알려진 모든 주문을 표시합니다.</i>
 ModUi/&DisplayPactSlotsOnSpellSelectionPanel=<i>+ 캐릭터 패널 대신 주문 선택에 <color=#D89555>워록</color> 계약 슬롯을 표시합니다.</i>
@@ -256,7 +256,7 @@ ModUi/&EnableDruidWildResurgence2024=레벨 5에서 ​​<color=#D89555>야생�
 ModUi/&EnableDruidWildshape2024=<color=#D89555>와일드 셰이프</color>를 2024년 버전 <i><color=#F0DAA0>[보너스 액션, 다양한 용도, 임시 생명력]</color></i>과 교환하세요
 ModUi/&EnableDungeonMakerModdedContent=Dungeon Maker Pro 활성화\n<i><color=#F0DAA0>[평평한 방, 150x150 및 200x200 던전 크기, 모든 환경의 자산을 혼합한 단순함 포함]</color></i>
 ModUi/&EnableElevationCameraToStayAtPosition=<i>+ 전투 중 고도 카메라를 활성화하여 비활성화 후에도 위치를 유지하고 범위를 3배로 늘립니다.</i>
-ModUi/&EnableEpicPointsAndArray=35포인트의 장대한 구매 시스템과 배열을 활성화하세요 <i><color=#F0DAA0>[17,15,13,12,10,8]</color></i> <b><i><color=#C04040E0>[재시작 필요]</color></i></b>
+ModUi/&EnableEpicPointsAndArray=35포인트의 장대한 구매 시스템과 배열을 활성화하세요 <i><color=#F0DAA0>[17,15,13,12,10,8]</color></i>
 ModUi/&EnableExtendedProficienciesPanelDisplay=확장된 숙련도 패널 표시 활성화 <i><color=#F0DAA0>[{0}]</color></i>\n<b><i><color=#C04040E0>[캐릭터 검사 시 성능 저하. 사용 시 모든 위험을 감수해야 함]</color></i></b>
 ModUi/&EnableFeatsAtEvenLevels=레벨 2, 10, 18에서 <color=#D89555>특기</color> 선택 활성화
 ModUi/&EnableFeatsAtEvenLevelsMiddle=레벨 6과 14에서 <color=#D89555>특기</color> 선택 활성화
@@ -311,7 +311,7 @@ ModUi/&EnableOneDndPowerWordStunSpell=<color=#D89555>파워워드 스턴</color>
 ModUi/&EnableOneDndSpareTheDyingSpell=<color=#D89555>죽음을 막아라</color> 5e 2024 주문 버전 활성화 <i><color=#F0DAA0>[5, 11, 17레벨에서 범위가 두 배가 됨]</color></i>
 ModUi/&EnableOneDndSpiderClimbSpell=<color=#D89555>거미 등반</color> 5e 2024 주문 버전 활성화 <i><color=#F0DAA0>[업캐스트당 대상 +1개]</color></i>
 ModUi/&EnableOneDndStoneSkinSpell=<color=#D89555>스톤 스킨</color> 5e 2024 주문 버전을 활성화합니다. <i><color=#F0DAA0>[마법 B/P/S에 대한 저항력도 제공]</color></i>
-ModUi/&EnableOneDndTrueStrikeCantrip=<color=#D89555>True Strike</color> 5e 2024 캔트립 버전 사용 <b><i><color=#C04040E0>[재시작 필요]</color></i></b>\n<i><color=#F0DAA0>[공격 시 공격 굴림과 피해 보너스에 주문 시전 능력을 사용하고, 레벨 5부터 추가 방사형 피해]</color></i>
+ModUi/&EnableOneDndTrueStrikeCantrip=<color=#D89555>True Strike</color> 5e 2024 캔트립 버전 사용\n<i><color=#F0DAA0>[공격 시 공격 굴림과 피해 보너스에 주문 시전 능력을 사용하고, 레벨 5부터 추가 방사형 피해]</color></i>
 ModUi/&EnableOneDndWitchBoltSpell=<color=#D89555>Witch Bolt</color> 5e 2024 주문 버전 활성화 <i><color=#F0DAA0>[피해를 다시 적용하는 보너스 액션]</color></i>
 ModUi/&EnableOutOfCombatTargetingSightLines=비전투 대상을 지정할 때 눈에 보이는 적에 대한 시선 활성화
 ModUi/&EnablePaladinAbjureFoes2024=레벨 9에서 <color=#D89555>적을 배척</color>할 수 있습니다.
