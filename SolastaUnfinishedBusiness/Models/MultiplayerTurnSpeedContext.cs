@@ -37,6 +37,15 @@ internal static partial class MultiplayerTurnSpeedContext
     private static string _pendingNickname;
     private static GameObject _input;
 
+    // raised by GameLocationBattle.StartLegendaryTurn, read by the controls' outcome diagnostics (see
+    // TurnSpeedOutcomeTracker): how many legendary actions have started, and the battle and creature of the last one
+    private static int _legendaryConfirmations;
+    private static object _confirmedBattle;
+    private static object _confirmedContender;
+
+    // the barrier line of the frame being refreshed, for the context written with a diagnostic line
+    private static bool _frameBarrier;
+
     // the host's game time modifier while sped up, so every computer plays at the same speed
     internal static float Modifier { get; private set; } = 1f;
 
@@ -123,6 +132,29 @@ internal static partial class MultiplayerTurnSpeedContext
         var characterService = ServiceRepository.GetService<IGameLocationCharacterService>();
 
         return characterService != null && !characterService.PartyHasCharacter(contender, true, true);
+    }
+
+    // GameLocationBattle.StartLegendaryTurn: the AI took a legendary action. The game sets the legendary contender
+    // before deciding, so this is what tells a taken action from a declined opportunity. ActiveContender returns the
+    // legendary contender while one is set.
+    internal static void OnLegendaryTurnStarted(GameLocationBattle battle)
+    {
+        _confirmedBattle = battle;
+        _confirmedContender = battle.ActiveContender;
+        _legendaryConfirmations++;
+    }
+
+    // the computer's role, written with the controls' diagnostic lines
+    private static string ModeName()
+    {
+        return !Global.IsMultiplayer ? "single player" : PhotonNetwork.IsMasterClient ? "host" : "client";
+    }
+
+    private static string TickText()
+    {
+        return ServiceRepository.GetService<INetworkingService>() is NetworkingManager networking
+            ? networking.tick.LocalTick.ToString()
+            : "-";
     }
 
     // called on every network tick (NetworkingManager.FixedUpdate)
@@ -274,6 +306,11 @@ internal static partial class MultiplayerTurnSpeedContext
         private const float TextMargin = 16f;
 
         private readonly ControlsBuilder _controls = new();
+
+        // Main.Info, not Main.Log: Main.Log is [Conditional("DEBUG")] and is compiled out of CI and release builds,
+        // where these lines are needed
+        private readonly TurnSpeedOutcomeTracker _tracker =
+            new(line => Main.Info($"[TurnSpeedUi] {line}"), CaptureContext);
         private bool _wasActive;
         private GameLocationScreenBattle _screen;
         private GameObject _button;
@@ -327,19 +364,49 @@ internal static partial class MultiplayerTurnSpeedContext
 
         private void RefreshControls()
         {
+            var battleService = ServiceRepository.GetService<IGameLocationBattleService>();
+            var battle = battleService?.Battle;
+            var enabled = IsOnlineRoom ? Main.Settings.MultiplayerEnemyTurnSpeedUp : IsSinglePlayerButton;
+
+            // first, with this frame's battle state, so the turn that just ended is judged before ObserveBattle
+            // resets the builder's per-battle log allowances
+            _tracker.BeginFrame(ReadFrame(battleService, battle, enabled));
+
             // every frame, before the checks below can skip building: a new battle lifts a failed build's latch and
-            // allows one more deferral line (see ControlsBuilder.ObserveBattle)
-            _controls.ObserveBattle(ServiceRepository.GetService<IGameLocationBattleService>()?.Battle);
+            // allows each reason's line once more (see ControlsBuilder.ObserveBattle)
+            _controls.ObserveBattle(battle);
+
+            if (battle == null)
+            {
+                // nothing is left to confirm; the counter keeps its value, so an old confirmation can't be reused
+                _confirmedBattle = null;
+                _confirmedContender = null;
+            }
 #if FB_DEVELOPMENT
             StartSelfCheckOnce();
 #endif
 
-            var enabled = IsOnlineRoom ? Main.Settings.MultiplayerEnemyTurnSpeedUp : IsSinglePlayerButton;
             // a change held at its tick names who it waits for, in place of the sped-up label
             var status = IsOnlineRoom ? BarrierStatus() : null;
+            var result = TurnSpeedOutcomeTracker.Result.None;
+
+            _frameBarrier = status != null;
+
+            if (enabled && (IsEnemyTurn() || status != null))
+            {
+                result = EnsureControls(status);
+            }
+
+            var present = result is TurnSpeedOutcomeTracker.Result.Built or TurnSpeedOutcomeTracker.Result.Reused;
+            var table = present ? _screen.initiativeTable : null;
+
+            // a missing table is told apart from one the game hides on purpose (e.g. for a close-up)
+            _tracker.RecordResult(result,
+                !table ? TurnSpeedOutcomeTracker.Bar.Missing :
+                table.Shown ? TurnSpeedOutcomeTracker.Bar.Shown : TurnSpeedOutcomeTracker.Bar.Hidden);
+
             // Shown turns false as soon as the bar starts hiding, e.g. in ContextualSequenceStart for a close-up
-            var show = enabled && (IsEnemyTurn() || status != null) && EnsureControls(status) &&
-                       _screen.initiativeTable && _screen.initiativeTable.Shown;
+            var show = present && table && table.Shown;
 
             if (!show)
             {
@@ -382,6 +449,76 @@ internal static partial class MultiplayerTurnSpeedContext
             }
         }
 
+        // the battle state the outcome tracker needs, as plain values. The ordinary turn's contender ignores legendary
+        // actions; a legendary contender is the active contender while it differs from that one. A missing character
+        // service or contender makes the kind unknown, never party.
+        private static TurnSpeedOutcomeTracker.Frame ReadFrame(
+            IGameLocationBattleService battleService, GameLocationBattle battle, bool enabled)
+        {
+            var frame = new TurnSpeedOutcomeTracker.Frame
+            {
+                Battle = battle,
+                SettingOn = enabled,
+                Confirmations = _legendaryConfirmations,
+                ConfirmedBattle = _confirmedBattle,
+                ConfirmedContender = _confirmedContender
+            };
+
+            if (battle == null)
+            {
+                return frame;
+            }
+
+            var characterService = ServiceRepository.GetService<IGameLocationCharacterService>();
+            var contender = battle.ActiveContenderIgnoringLegendary;
+            var active = battle.ActiveContender;
+
+            frame.Started = battleService is { IsBattleInProgress: true, HasBattleStarted: true };
+            frame.Round = battle.CurrentRound;
+            frame.Contender = contender;
+            frame.ContenderKind = KindOf(characterService, contender);
+
+            if (active != null && !ReferenceEquals(active, contender))
+            {
+                frame.Legendary = active;
+                frame.LegendaryKind = KindOf(characterService, active);
+            }
+
+            return frame;
+        }
+
+        private static TurnSpeedOutcomeTracker.Kind KindOf(
+            IGameLocationCharacterService characterService, GameLocationCharacter character)
+        {
+            if (characterService == null || character == null)
+            {
+                return TurnSpeedOutcomeTracker.Kind.Unknown;
+            }
+
+            return characterService.PartyHasCharacter(character, true, true)
+                ? TurnSpeedOutcomeTracker.Kind.Party
+                : TurnSpeedOutcomeTracker.Kind.NonParty;
+        }
+
+        // where and when a diagnostic line is written: the computer's role, the location and its state machine's
+        // state, the battle's state and round, the local network tick, and whether a barrier line was up
+        private static TurnSpeedOutcomeTracker.Context CaptureContext()
+        {
+            var battle = ServiceRepository.GetService<IGameLocationBattleService>()?.Battle;
+            var gameLocation = ServiceRepository.GetService<IGameLocationService>()?.GameLocation;
+
+            return new TurnSpeedOutcomeTracker.Context
+            {
+                Mode = ModeName(),
+                Location = gameLocation?.LocationDefinition?.Name,
+                LocationState = gameLocation?.FiniteStateMachine?.CurrentState?.GetType().Name,
+                BattleState = battle?.FiniteStateMachine?.CurrentState?.GetType().Name,
+                Round = battle?.CurrentRound ?? 0,
+                Tick = TickText(),
+                Barrier = _frameBarrier
+            };
+        }
+
         // the copied button keeps the menu button's fixed 70x30 size, made for "MENU", and its layout group sizes the
         // label to that width, so longer texts wrapped word by word over the box and the label above it. The button
         // is widened to the text on one line instead
@@ -421,35 +558,58 @@ internal static partial class MultiplayerTurnSpeedContext
         // throws removes what it made and latches until another battle. In a battle where no frame meets these, no new
         // pair is built, though an intact pair from an earlier battle on the same screen is still reused.
         // RefreshControls shows the controls only while the initiative bar is shown.
-        private bool EnsureControls(string status)
+        // Every reason a pair isn't there is logged at most once per battle, each with its own allowance: no battle
+        // screen, an inactive screen (the "deferred" line), a missing source button, and a failed build (an error,
+        // once, as the latch stops further attempts). The result tells the outcome tracker what this frame gave.
+        private TurnSpeedOutcomeTracker.Result EnsureControls(string status)
         {
             var screen = Gui.GuiService?.GetScreen<GameLocationScreenBattle>();
 
             if (!screen)
             {
-                return false;
+                if (_controls.TakeLog(LoggedReason.NoScreen))
+                {
+                    Main.Info($"[TurnSpeedUi] no battle screen ({CaptureContext()})");
+                }
+
+                return TurnSpeedOutcomeTracker.Result.NoScreen;
             }
 
             if (_screen == screen && _button && _indicator)
             {
-                return true;
+                return TurnSpeedOutcomeTracker.Result.Reused;
             }
 
             var result = _controls.TryBuild(screen.transform, screen.transform.Find(SourceButtonName));
 
-            if (ShouldLogDeferral(result, _controls))
+            if (ShouldLog(result, _controls))
             {
-                LogDeferral(screen, status);
+                if (result == BuildResult.Deferred)
+                {
+                    LogDeferral(screen, status);
+                }
+                else
+                {
+                    Main.Info($"[TurnSpeedUi] no source button: screen={PathOf(screen.transform)} " +
+                              $"({CaptureContext()})");
+                }
             }
 
             if (result == BuildResult.Failed)
             {
-                Main.Error($"[TurnSpeedUi] building the enemy-turn speed controls failed: {_controls.LastError}");
+                Main.Error($"[TurnSpeedUi] building the enemy-turn speed controls failed ({CaptureContext()}): " +
+                           _controls.LastError);
             }
 
             if (result != BuildResult.Built)
             {
-                return false;
+                return result switch
+                {
+                    BuildResult.Deferred => TurnSpeedOutcomeTracker.Result.Inactive,
+                    BuildResult.NoSource => TurnSpeedOutcomeTracker.Result.NoSource,
+                    BuildResult.Latched => TurnSpeedOutcomeTracker.Result.Latched,
+                    _ => TurnSpeedOutcomeTracker.Result.Failed
+                };
             }
 
             // the controls of an earlier screen belong to it and go with it
@@ -475,14 +635,32 @@ internal static partial class MultiplayerTurnSpeedContext
             _indicatorModifier = -1f;
             _controls.Release();
 
-            return true;
+            return TurnSpeedOutcomeTracker.Result.Built;
         }
 
-        // the deferral line is spent only on an inactive screen, once per battle; a missing source button doesn't use
-        // it, so it can't hide a later inactive-screen observation in the same battle
-        private static bool ShouldLogDeferral(BuildResult result, ControlsBuilder builder)
+        // an inactive screen and a missing source button each have their own line, once per battle, so one reason
+        // can't hide a later observation of the other in the same battle
+        private static bool ShouldLog(BuildResult result, ControlsBuilder builder)
         {
-            return result == BuildResult.Deferred && builder.TakeDeferralLog();
+            return result switch
+            {
+                BuildResult.Deferred => builder.TakeLog(LoggedReason.Inactive),
+                BuildResult.NoSource => builder.TakeLog(LoggedReason.NoSource),
+                _ => false
+            };
+        }
+
+        // the object's path from the scene root, for a log line
+        private static string PathOf(Transform transform)
+        {
+            var path = transform.name;
+
+            for (var parent = transform.parent; parent; parent = parent.parent)
+            {
+                path = $"{parent.name}/{path}";
+            }
+
+            return path;
         }
 
         // one line per battle when building waits for the screen: which object in its chain is inactive, the location
@@ -500,18 +678,18 @@ internal static partial class MultiplayerTurnSpeedContext
             var gameLocation = ServiceRepository.GetService<IGameLocationService>()?.GameLocation;
             var locationState = gameLocation?.FiniteStateMachine?.CurrentState?.GetType().Name;
             var battleState = battleService?.Battle?.FiniteStateMachine?.CurrentState?.GetType().Name;
-            var tick = ServiceRepository.GetService<INetworkingService>() is NetworkingManager networking
-                ? networking.tick.LocalTick.ToString()
-                : "-";
+            var tick = TickText();
 
             // Main.Info, not Main.Log: Main.Log is [Conditional("DEBUG")] and is compiled out of CI and release
             // builds, where this line is needed.
             Main.Info(
-                $"[TurnSpeedUi] deferred: screen activeSelf={screen.gameObject.activeSelf} " +
+                $"[TurnSpeedUi] deferred: mode={ModeName()} round={battleService?.Battle?.CurrentRound ?? 0} " +
+                $"screen activeSelf={screen.gameObject.activeSelf} " +
                 $"activeInHierarchy={screen.gameObject.activeInHierarchy} " +
                 $"firstInactive={(inactive ? inactive.name : "-")} " +
                 $"location={gameLocation?.LocationDefinition?.Name ?? "-"} locationState={locationState ?? "-"} " +
-                $"battle={battleService?.IsBattleInProgress == true} started={battleService?.HasBattleStarted == true} " +
+                $"battle={battleService?.IsBattleInProgress == true} " +
+                $"started={battleService?.HasBattleStarted == true} " +
                 $"battleState={battleState ?? "-"} " +
                 $"initiativeShown={screen.initiativeTable && screen.initiativeTable.Shown} tick={tick} " +
                 $"barrier={status != null}");
@@ -522,10 +700,20 @@ internal static partial class MultiplayerTurnSpeedContext
             Built,
             // the parent isn't active in the hierarchy: waits, and may log one deferral line per battle
             Deferred,
-            // the screen has no source button to copy: waits without logging
+            // the screen has no source button to copy: waits, and may log one line per battle
             NoSource,
             Latched,
             Failed
+        }
+
+        // the reasons with a log line of their own, each spent once per battle
+        [System.Flags]
+        private enum LoggedReason
+        {
+            None = 0,
+            NoScreen = 1,
+            Inactive = 2,
+            NoSource = 4
         }
 
         // Builds one button and indicator pair under a parent, set up completely or not at all, and holds the failure
@@ -534,7 +722,7 @@ internal static partial class MultiplayerTurnSpeedContext
         private sealed class ControlsBuilder
         {
             private object _battle;
-            private bool _deferralLogged;
+            private LoggedReason _logged;
 
             internal GameObject Button { get; private set; }
             internal Button ButtonComponent { get; private set; }
@@ -551,8 +739,8 @@ internal static partial class MultiplayerTurnSpeedContext
 
             // Called every frame with the game's current battle (null outside combat). A battle other than the last one
             // seen, including one replacing another between two frames or after a reload, lifts the latch and allows
-            // one more deferral line; a null battle only forgets the last one. So outside combat nothing is lifted,
-            // and a barrier status that still reaches EnsureControls after a battle can't retry a failed build.
+            // each reason's line once more; a null battle only forgets the last one. So outside combat nothing is
+            // lifted, and a barrier status that still reaches EnsureControls after a battle can't retry a failed build.
             internal void ObserveBattle(object battle)
             {
                 if (battle == null)
@@ -569,18 +757,18 @@ internal static partial class MultiplayerTurnSpeedContext
 
                 _battle = battle;
                 Latched = false;
-                _deferralLogged = false;
+                _logged = LoggedReason.None;
             }
 
-            // true once per battle, for the line logged when building waits
-            internal bool TakeDeferralLog()
+            // true once per battle for each reason, for its log line
+            internal bool TakeLog(LoggedReason reason)
             {
-                if (_deferralLogged)
+                if ((_logged & reason) != 0)
                 {
                     return false;
                 }
 
-                _deferralLogged = true;
+                _logged |= reason;
 
                 return true;
             }
@@ -942,13 +1130,18 @@ internal static partial class MultiplayerTurnSpeedContext
                 Report("battle replaced directly", failed && builder.TryBuild(target, source) == BuildResult.Built);
                 builder.DestroyBuilt();
 
-                // the deferral line through the same decision EnsureControls uses: a missing source button doesn't
-                // spend it, an inactive ancestor spends it once per battle, frames outside combat add none
+                // the lines through the same decision EnsureControls uses: a missing source button and an inactive
+                // ancestor each have their own line, spent once per battle whichever comes first; frames outside
+                // combat add none
                 builder = new ControlsBuilder();
                 builder.ObserveBattle(battleA);
 
-                var noSource = builder.TryBuild(target, null);
-                var noSourceLogged = ShouldLogDeferral(noSource, builder);
+                var noSourceLines = 0;
+
+                for (var i = 0; i < 3; i++)
+                {
+                    noSourceLines += ShouldLog(builder.TryBuild(target, null), builder) ? 1 : 0;
+                }
 
                 root.SetActive(false);
 
@@ -956,20 +1149,29 @@ internal static partial class MultiplayerTurnSpeedContext
 
                 for (var i = 0; i < 3; i++)
                 {
-                    lines += ShouldLogDeferral(builder.TryBuild(target, source), builder) ? 1 : 0;
+                    lines += ShouldLog(builder.TryBuild(target, source), builder) ? 1 : 0;
                 }
 
                 for (var i = 0; i < 3; i++)
                 {
                     builder.ObserveBattle(null);
-                    lines += ShouldLogDeferral(builder.TryBuild(target, source), builder) ? 1 : 0;
+                    lines += ShouldLog(builder.TryBuild(target, source), builder) ? 1 : 0;
                 }
 
                 var linesBefore = lines;
+                var noSourceBefore = noSourceLines;
 
+                // battle B in the other order: the inactive ancestor first, then the missing source button
                 builder.ObserveBattle(battleB);
-                lines += ShouldLogDeferral(builder.TryBuild(target, source), builder) ? 1 : 0;
-                Report("missing source spends no deferral line", noSource == BuildResult.NoSource && !noSourceLogged);
+                lines += ShouldLog(builder.TryBuild(target, source), builder) ? 1 : 0;
+                root.SetActive(true);
+
+                for (var i = 0; i < 2; i++)
+                {
+                    noSourceLines += ShouldLog(builder.TryBuild(target, null), builder) ? 1 : 0;
+                }
+
+                Report("one missing-source line per battle", noSourceBefore == 1 && noSourceLines == 2);
                 Report("one deferral line per battle", linesBefore == 1 && lines == 2);
 
                 yield return null;

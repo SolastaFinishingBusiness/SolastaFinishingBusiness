@@ -38,6 +38,20 @@ public static class GameLocationBattlePatcher
         }
     }
 
+    // the AI took a legendary action: the enemy-turn speed controls' diagnostics count it as one (the game sets the
+    // legendary contender before deciding, and calls this only when the action is taken)
+    [HarmonyPatch(typeof(GameLocationBattle), nameof(GameLocationBattle.StartLegendaryTurn))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class StartLegendaryTurn_Patch
+    {
+        [UsedImplicitly]
+        public static void Postfix(GameLocationBattle __instance)
+        {
+            MultiplayerTurnSpeedContext.OnLegendaryTurnStarted(__instance);
+        }
+    }
+
     [HarmonyPatch(typeof(GameLocationBattle), nameof(GameLocationBattle.SignalEndToContenders))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
     [UsedImplicitly]
