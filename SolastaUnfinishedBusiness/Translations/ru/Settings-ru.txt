@@ -117,7 +117,7 @@ ModUi/&AddBleedingToLesserRestoration=Добавить <color=#D89555>Крово
 ModUi/&AddCustomIconsToOfficialItems=Добавить кастомные значки к официальным игровым предметам <i><color=#F0DAA0>[боеприпасы, рецепты, наборы и т.д.]</color></i> <b><i><color=#C04040E0>[Необходим перезапуск]</color></i></b>
 ModUi/&AddDarknessPerceptiveToDarkRaces=Включить <color=#D89555>Восприятие тьмы</color> для рас <color=#D89555>Тёмных эльфов</color>, <color=#D89555>Тёмных кобольдов</color> и <color=#D89555>Серых дварфов</color> <i><color=#F0DAA0>\n[даёт преимущество при проверках восприятия, когда персонаж не на свету или находится в магической темноте]</color></i>
 ModUi/&AddDexModifierToEnemiesInitiativeRoll=Добавлять модификатор Ловкости к <color=#D89555>броскам Инициативы</color> противников
-ModUi/&AddHumanoidFavoredEnemyToRanger=Включить <color=#D89555>Гуманоидов</color> в список избранных врагов <b><i><color=#C04040E0>[Необходим перезапуск]</color></i></b>
+ModUi/&AddHumanoidFavoredEnemyToRanger=Включить <color=#D89555>Гуманоидов</color> в список избранных врагов
 ModUi/&AddNewScrollsToShops=Добавьте прокрутки для новых заклинаний в соответствующие магазины <b> <i> <color =#C04040e0> [Требуется перезапуск] </color> </i> </b>
 ModUi/&AddNewScrollsToTreasure=Добавьте свитки для новых заклинаний в соответствующие пакеты сокровищ <b> <i> <color =#C04040e0> [требуется перезапуск] </color> </i> </b>
 ModUi/&AddNewWeaponsAndRecipesToShops=Добавить новые оружия и рецепты в магазины <i><color=#F0DAA0>[обмотки, алебарды, пики, длинные булавы, ручные арбалеты]</color></i> <b><i><color=#C04040E0>[Необходим перезапуск]</color></i></b>
@@ -235,7 +235,6 @@ ModUi/&EnableBardMagicalSecrets2024=Заменить <color=#D89555>Тайны �
 ModUi/&EnableBardSuperiorInspiration2024=Включить <color=#D89555>Превосходное вдохновение</color> на уровне 18 вместо 20, а также давать 2 использования вместо 1
 ModUi/&EnableBardWordsOfCreation2024=Включить <color=#D89555>Слова творения</color> на уровне 20
 ModUi/&EnableBardicInspiration2024=Заменить <color=#D89555>Вдохновение барда</color> на версию из 5e 2024 <i><color=#F0DAA0>[длительность равна 1 часу вместо 10 минут]</color></i>
-ModUi/&EnableBetaContent=Включить бета-контент <b><i><color=#C04040E0>[Необходим перезапуск]</color></i></b>
 ModUi/&EnableCancelEditOnRightMouseClick=Включить отмену действия правым кликом мыши
 ModUi/&EnableCantripsTriggeringOnWarMagic=Разрешить срабатывание дополнительной бонусной атаки <color=#D89555>Боевой магии</color> от заговоров
 ModUi/&EnableCharactersOnFireToEmitLight=<color=#D89555>Горящие</color> персонажи должны излучать свет <i><color=#F0DAA0>[Куб света, Огненный элементаль, Огненный балагур, Огненная скопа, Огненный паук, а также любые горящие существа]</color></i>
@@ -559,7 +558,7 @@ ModUi/&StealthBreaksWhenAttackMisses=Включить потерю скрытн�
 ModUi/&StealthBreaksWhenCastingMaterial=Включить потерю скрытности при использовании <color=#D89555>Материального</color> компонента заклинания <i><color=#F0DAA0>[любое не атакующее заклинание, выбирающее целью ВСЕХ или ПРОТИВНИКОВ]</color></i>
 ModUi/&StealthBreaksWhenCastingSomatic=Включить потерю скрытности при использовании <color=#D89555>Соматического</color> компонента заклинания <i><color=#F0DAA0>[любое не атакующее заклинание, выбирающее целью ВСЕХ или ПРОТИВНИКОВ]</color></i>
 ModUi/&StealthBreaksWhenCastingVerbose=Включить потерю скрытности при использовании <color=#D89555>Вербального</color> компонента заклинания <i><color=#F0DAA0>[любое не атакующее заклинание, выбирающее целью ВСЕХ или ПРОТИВНИКОВ]</color></i>
-ModUi/&StealthBreaksWhenMoving=Включить потерю скрытности при переезде. Удежный подвиг будет иметь преимущество, нормальные враги имеют недостаток <b> <i> <color =#c04040e0> [требуется перезапуск] </color> </i> </b>
+ModUi/&StealthBreaksWhenMoving=Включить потерю скрытности при переезде. Удежный подвиг будет иметь преимущество, нормальные враги имеют недостаток
 ModUi/&StealthDoesNotBreakWithSubtle=Включить сохранение скрытности, если используется <color=#D89555>Неуловимое заклинание</color> (метамагия) и не используется <b>Материальный</b> компонент
 ModUi/&StealthRollForBreak=Включите Stealth Rolling для разрыва (если потеря невидится выше)
 ModUi/&StockGorimStoreWithAllNonMagicalClothing=Пополнить магазин Горима всей немагической одеждой <b><i><color=#C04040E0>[Необходим перезапуск]</color></i></b>
@@ -630,7 +629,6 @@ ModUi/&UseWeaponMasteryMonkWayOfBlade=<i>+ Дайте 2 выбора масте�
 ModUi/&UseWeaponMasterySystem=Включить правила <color=#D89555>Оружейного мастерства</color>
 ModUi/&UseWeaponMasterySystemAddCleaveDamage=<i>+ Мастерство рассекающего удара добавляет модификатор характеристики к урону второй атаки</i>
 ModUi/&UseWeaponMasterySystemAddWeaponTag=<i>+ Добавить метку мастерства ко всему оружию в игре</i>
-ModUi/&UseWeaponMasterySystemAlternateProperties=<i>+ Альтернативные свойства оружия для представления реальных свойств из небольшого исследования. «Vex» на короткобалле не имеет смысла <b> <i> <color =#c04040e0> [Требуется перезапуск] </color> </i> </b> </i>
 ModUi/&UseWeaponMasterySystemFlurryTriggersMastery=<i>+ Дополнительная атакая Двойного шквала может активировать ещё одно оружейное мастерство</i>
 ModUi/&UseWeaponMasterySystemNickDualFlurry=<i>+ Дополнительная атака мастерства Царапина может вызвать двойной шквал</i>
 ModUi/&UseWeaponMasterySystemNickExtraAttackTriggersMastery=<i>+ Дополнительная атака Царапины может активировать ещё одно оружейное мастерство</i>
@@ -641,7 +639,7 @@ ModUi/&WeaponMasterySystemCustomizeToggle=Настроить свойства м
 ModUi/&WideScreenBattleUI=Включить широкоэкранный пользовательский интерфейс боя <i><color=#F0DAA0>(Для разрешений с соотношением сторон более 16:9)</color></i>
 ModUi/&WildSurgeDieRollThreshold=<color=white>Установить пороговое значение вероятности срабатывания <color=#D89555>Дикой магии Чародея</color>:</color>\n<i><color=#F0DAA0>[Волна дикой магии срабатывает, если бросок меньше или равен пороговому значению]</color></i>
 ModUi/&AddOriginFeatsToAutoLearn= + Добавить черты происхождения в автоизучение
-ModUi/&AllMagicThrownReturn=Всё магическое метательное оружие возвращается к бросившему <b><i><color=#C04040E0>[Для отключения нужен перезапуск]</color></i></b>
+ModUi/&AllMagicThrownReturn=Всё магическое метательное оружие возвращается к бросившему
 ModUi/&AllowMistyStepAndDimensionDoorIntoAir=Разрешить <color=#D89555>%Spell/&MistyStepTitle%</color> и <color=#D89555>%Spell/&DimensionDoorTitle%</color> телепортировать в воздух <i><color=#F0DAA0>[цельтесь с помощью выбора высоты в игре; существо, не умеющее летать или парить, падает после завершения заклинания и может получить урон от падения или погибнуть, если внизу нет земли; существо, взятое с собой заклинанием %Spell/&DimensionDoorTitle%, появляется рядом с вами]</color></i>
 ModUi/&AllowShortRestWithPartySpreadOut=Разрешить короткий отдых, когда отряд разбросан <i><color=#F0DAA0>[меняет правило игры, что отряд должен быть в пределах 10 клеток; не в бою, разговоре или сцене, а остальные правила отдыха (враги рядом, опасные зоны, еда) по-прежнему действуют. Также в Геймплей > Мультиплеер и Геймплей > Кампании]</color></i>
 ModUi/&CombineWaitWithLongRest=Если отряд уже совершил долгий отдых сегодня, кнопка «Долгий отдых» ждёт, пока снова можно отдохнуть, и затем отдыхает <i><color=#F0DAA0>[одно подтверждение с общим временем и одно одобрение в мультиплеере, в том числе у костров; все остальные правила отдыха по-прежнему действуют]</color></i>

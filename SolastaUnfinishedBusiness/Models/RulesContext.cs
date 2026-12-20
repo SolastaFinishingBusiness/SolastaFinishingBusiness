@@ -606,7 +606,13 @@ internal static class RulesContext
         // Preferred Enemy
         //
 
-        var preferredEnemies = AdditionalDamageRangerFavoredEnemyChoice.FeatureSet;
+        // Humanoid is always built, whatever the setting at startup, so heroes who chose it load and the setting can
+        // be switched without a restart; ClassesContext lists it in the pool only while the setting is applied.
+        var preferredEnemies = AdditionalDamageRangerFavoredEnemyChoice.FeatureSet
+            .OfType<FeatureDefinitionAdditionalDamage>()
+            .Append(CommonBuilders.AdditionalDamageMarshalFavoredEnemyHumanoid)
+            .Distinct()
+            .ToArray();
 
         var preferredEnemySprites = new Dictionary<string, byte[]>
         {
@@ -626,14 +632,14 @@ internal static class RulesContext
             { "Undead", Resources.PreferredEnemyUndead }
         };
 
-        foreach (var featureDefinitionPreferredEnemy in preferredEnemies.OfType<FeatureDefinitionAdditionalDamage>())
+        foreach (var featureDefinitionPreferredEnemy in preferredEnemies)
         {
             var preferredEnemyName = featureDefinitionPreferredEnemy.RequiredCharacterFamily.Name;
             var guiPresentation = featureDefinitionPreferredEnemy.RequiredCharacterFamily.GuiPresentation;
             var sprite = Sprites.GetSprite(preferredEnemyName, preferredEnemySprites[preferredEnemyName], 128);
             var enemyTitle = Gui.Localize($"CharacterFamily/&{preferredEnemyName}Title");
 
-            _ = CustomInvocationDefinitionBuilder
+            var invocation = CustomInvocationDefinitionBuilder
                 .Create($"CustomInvocation{Name}PreferredEnemy{preferredEnemyName}")
                 .SetGuiPresentation(
                     Gui.Format(guiPresentation.Title, enemyTitle),
@@ -643,6 +649,11 @@ internal static class RulesContext
                 .SetGrantedFeature(featureDefinitionPreferredEnemy)
                 .AddCustomSubFeatures(ModifyInvocationVisibility.Marker)
                 .AddToDB();
+
+            if (featureDefinitionPreferredEnemy == CommonBuilders.AdditionalDamageMarshalFavoredEnemyHumanoid)
+            {
+                ClassesContext.RegisterHumanoidFavoredEnemyInvocation(invocation);
+            }
         }
 
         // replace the original features with custom invocation pools

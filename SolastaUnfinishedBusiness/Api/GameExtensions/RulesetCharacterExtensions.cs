@@ -8,6 +8,7 @@ using SolastaUnfinishedBusiness.Behaviors.Specific;
 using SolastaUnfinishedBusiness.Classes;
 using SolastaUnfinishedBusiness.Interfaces;
 using SolastaUnfinishedBusiness.Models;
+using SolastaUnfinishedBusiness.Subclasses;
 using SolastaUnfinishedBusiness.Validators;
 using static RuleDefinitions;
 using static ActionDefinitions;
@@ -543,8 +544,12 @@ internal static class RulesetCharacterExtensions
             return false;
         }
 
+        // Humanoid always counts: a hero who chose it keeps it as a favored enemy when the setting that offers it
+        // is off, since the choice list then no longer holds it
         return DatabaseHelper.FeatureDefinitionFeatureSets.AdditionalDamageRangerFavoredEnemyChoice.FeatureSet
             .OfType<FeatureDefinitionAdditionalDamage>()
+            .Append(CommonBuilders.AdditionalDamageMarshalFavoredEnemyHumanoid)
+            .Distinct()
             .Intersect(me.FeaturesByType<FeatureDefinitionAdditionalDamage>())
             .Any(x => x.RequiredCharacterFamily.Name == enemy.CharacterFamily);
     }

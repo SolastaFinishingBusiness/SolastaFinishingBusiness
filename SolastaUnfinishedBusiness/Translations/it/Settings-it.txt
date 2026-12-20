@@ -117,7 +117,7 @@ ModUi/&AddBleedingToLesserRestoration=Aggiungi la condizione <color=#D89555>Sang
 ModUi/&AddCustomIconsToOfficialItems=Aggiungi icone personalizzate agli oggetti di gioco ufficiali <i><color=#F0DAA0>[munizioni, ricette, kit, ecc.]</color></i> <b><i><color=#C04040E0>[Richiede il riavvio]</color></i></b>
 ModUi/&AddDarknessPerceptiveToDarkRaces=Abilita <color=#D89555>Percezione dell'oscurità</color> su <color=#D89555>Elfo scuro</color>, <color=#D89555>Kobold oscuro</color> e <color=#D89555>Nano grigio</color> <i><color=#F0DAA0>\n[concede vantaggio sui controlli di percezione quando non è illuminato o sotto oscurità magica]</color></i>
 ModUi/&AddDexModifierToEnemiesInitiativeRoll=Aggiungi modificatore DEX al tiro di iniziativa dei nemici <color=#D89555>
-ModUi/&AddHumanoidFavoredEnemyToRanger=Abilita i nemici preferiti <color=#D89555>Umanoidi</color> <b><i><color=#C04040E0>[Richiede riavvio]</color></i></b>
+ModUi/&AddHumanoidFavoredEnemyToRanger=Abilita i nemici preferiti <color=#D89555>Umanoidi</color>
 ModUi/&AddNewScrollsToShops=Aggiungi le pergamene per nuovi incantesimi ai negozi appropriati <b> <i> <color =#c04040e0> [richiede riavvio] </ color> </i> </b>
 ModUi/&AddNewScrollsToTreasure=Aggiungi le pergamene per nuovi incantesimi ai pacchetti di tesori appropriati <b> <i> <color =#c04040e0> [richiede riavvio] </ color> </i> </b>
 ModUi/&AddNewWeaponsAndRecipesToShops=Aggiungi nuove armi e ricette ai negozi <i><color=#F0DAA0>[fasce per le mani, alabarde, picche, mazze lunghe, balestre a mano]</color></i> <b><i><color=#C04040E0>[Richiede riavvio]</color></i></b>
@@ -235,7 +235,6 @@ ModUi/&EnableBardMagicalSecrets2024=Sostituisci <color=#D89555>Segreti magici</c
 ModUi/&EnableBardSuperiorInspiration2024=Abilita <color=#D89555>Ispirazione superiore</color> al livello 18 invece che 20 e concedi anche due ricariche invece di 1
 ModUi/&EnableBardWordsOfCreation2024=Abilita <color=#D89555>Parole di Creazione</color> al livello 20
 ModUi/&EnableBardicInspiration2024=Sostituisci <color=#D89555>Ispirazione bardica</color> con la versione 5e 2024 <i><color=#F0DAA0>[la durata è di 1 ora invece di 10 minuti]</color></i>
-ModUi/&EnableBetaContent=Abilita contenuto beta <b><i><color=#C04040E0>[Richiede riavvio]</color></i></b>
 ModUi/&EnableCancelEditOnRightMouseClick=Abilita l'annullamento delle azioni con il clic destro del mouse
 ModUi/&EnableCantripsTriggeringOnWarMagic=Consenti ai trucchetti di attivare l'attacco bonus extra <color=#D89555>Magia di guerra</color>
 ModUi/&EnableCharactersOnFireToEmitLight=I personaggi <color=#D89555>In fiamme</color> dovrebbero emettere luce <i><color=#F0DAA0>[Cubo di luce, Elementale di fuoco, Giullare di fuoco, Falco pescatore di fuoco, Ragno di fuoco e famiglia di condizioni in fiamme]</color></i>
@@ -559,9 +558,9 @@ ModUi/&StealthBreaksWhenAttackMisses=Abilita la perdita furtiva quando l'attacco
 ModUi/&StealthBreaksWhenCastingMaterial=Abilita la perdita furtiva quando lanci <color=#D89555>Materiale</color> <i><color=#F0DAA0>[qualsiasi incantesimo non di attacco con bersaglio TUTTI o NEMICO]</color></i>
 ModUi/&StealthBreaksWhenCastingSomatic=Abilita la perdita furtiva quando lanci <color=#D89555>Somatico</color> <i><color=#F0DAA0>[qualsiasi incantesimo non di attacco con bersaglio TUTTI o NEMICO]</color></i>
 ModUi/&StealthBreaksWhenCastingVerbose=Abilita la perdita furtiva quando lanci <color=#D89555>Verbale</color> <i><color=#F0DAA0>[qualsiasi incantesimo non di attacco con bersaglio TUTTI o NEMICO]</color></i>
-ModUi/&StealthBreaksWhenMoving=Abilita la perdita invisibile quando si sposta. Feat invisibile avrà un vantaggio, i nemici normali hanno svantaggio <b> <i> <color =#c04040e0> [richiede riavvio] </ color> </i> </b>
+ModUi/&StealthBreaksWhenMoving=Abilita la perdita invisibile quando si sposta. Feat invisibile avrà un vantaggio, i nemici normali hanno svantaggio
 ModUi/&StealthDoesNotBreakWithSubtle=Abilita la furtività senza rotolamento se <color=#D89555>Metamagia sottile</color> e nessun componente <b>Materiale</b>
-ModUi/&StealthRollForBreak=Abilita il rotolamento invisibile per la pausa (se la perdita invisibile è abilitata sopra) <b> <i> <color =#c04040e0> [richiede riavvio] </ color> </i> </b>
+ModUi/&StealthRollForBreak=Abilita il rotolamento invisibile per la pausa (se la perdita invisibile è abilitata sopra)
 ModUi/&StockGorimStoreWithAllNonMagicalClothing=Riempi il negozio di Gorim con tutti gli abiti non magici <b><i><color=#C04040E0>[Richiede riavvio]</color></i></b>
 ModUi/&StockGorimStoreWithAllNonMagicalInstruments=Riempi il negozio di Gorim con tutti gli strumenti musicali non magici <b><i><color=#C04040E0>[Richiede riavvio]</color></i></b>
 ModUi/&StockHugoStoreWithAdditionalFoci=Fai scorta nel negozio di Hugo con <color=#D89555>Bastone Arcano</color>, <color=#D89555>Collo del Druido</color>, <color=#D89555>Bastone</color> e <color=#D89555>Mazza</color> impostati come oggetti principali
@@ -630,7 +629,6 @@ ModUi/&UseWeaponMasteryMonkWayOfBlade=<i>+ Concede 2 scelte di maestria nelle ar
 ModUi/&UseWeaponMasterySystem=Abilita le regole <color=#D89555>Padronanza delle armi</color>
 ModUi/&UseWeaponMasterySystemAddCleaveDamage=<i>+ La maestria di Cleave aggiunge il modificatore del punteggio attributo al danno del secondo attacco</i>
 ModUi/&UseWeaponMasterySystemAddWeaponTag=<i>+ Aggiungi tag di maestria a tutte le armi del gioco</i>
-ModUi/&UseWeaponMasterySystemAlternateProperties=<i>+ Proprietà dell'arma alternative per rappresentare le proprietà della vita reale da una piccola ricerca. "Vex" su corta non ha senso <b> <i> <color =#c04040e0> [richiede riavvio] </ color> </i> </b> </i>
 ModUi/&UseWeaponMasterySystemFlurryTriggersMastery=<i>+ L'attacco extra Dual Flurry può innescare un'altra maestria</i>
 ModUi/&UseWeaponMasterySystemNickDualFlurry=<i>+ L'attacco extra della maestria di Nick può attivare la Doppia Raffica</i>
 ModUi/&UseWeaponMasterySystemNickExtraAttackTriggersMastery=<i>+ L'attacco extra di Nick Mastery può innescare un'altra maestria</i>
@@ -641,7 +639,7 @@ ModUi/&WeaponMasterySystemCustomizeToggle=Personalizza le proprietà della padro
 ModUi/&WideScreenBattleUI=Abilita l'interfaccia utente della battaglia su schermo ampio <i><color=#F0DAA0>(per risoluzioni con proporzioni superiori a 16:9)</color></i>
 ModUi/&WildSurgeDieRollThreshold=<color=white>Imposta la soglia di probabilità di dado <color=#D89555>Magia selvaggia dello stregone</color>:</color>\n<i><color=#F0DAA0>[L'ondata selvaggia si innesca se i tiri sono inferiori o uguali alla soglia]</color></i>
 ModUi/&AddOriginFeatsToAutoLearn= + Aggiungi i talenti di origine all'apprendimento automatico
-ModUi/&AllMagicThrownReturn=Tutte le armi da lancio magiche tornano a chi le lancia <b><i><color=#C04040E0>[Riavvio richiesto per rimuovere]</color></i></b>
+ModUi/&AllMagicThrownReturn=Tutte le armi da lancio magiche tornano a chi le lancia
 ModUi/&AllowMistyStepAndDimensionDoorIntoAir=Consenti a <color=#D89555>%Spell/&MistyStepTitle%</color> e <color=#D89555>%Spell/&DimensionDoorTitle%</color> di teletrasportare in aria <i><color=#F0DAA0>[mira con il puntamento in altezza del gioco; una creatura che non può volare né levitare cade una volta terminato l'incantesimo e può subire danni da caduta, o morire se sotto non c'è terreno; una creatura portata con %Spell/&DimensionDoorTitle% appare accanto a te]</color></i>
 ModUi/&AllowShortRestWithPartySpreadOut=Consenti un riposo breve quando il gruppo è sparpagliato <i><color=#F0DAA0>[cambia la regola del gioco per cui il gruppo deve stare entro 10 caselle; non in combattimento, in una conversazione o in una scena, e le altre regole di riposo (nemici vicini, aree non sicure, cibo) valgono ancora. Anche in Gameplay > Multigiocatore e Gameplay > Campagne]</color></i>
 ModUi/&CombineWaitWithLongRest=Quando il gruppo ha già fatto un riposo lungo oggi, il pulsante Riposo lungo attende finché non può riposare di nuovo, poi riposa <i><color=#F0DAA0>[una conferma con il tempo totale e un'approvazione in multigiocatore, anche ai falò; tutte le altre regole di riposo valgono ancora]</color></i>

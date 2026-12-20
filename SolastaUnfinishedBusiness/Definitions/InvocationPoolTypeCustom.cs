@@ -4,6 +4,7 @@ using SolastaUnfinishedBusiness.Api.GameExtensions;
 using SolastaUnfinishedBusiness.Api.LanguageExtensions;
 using SolastaUnfinishedBusiness.Builders;
 using SolastaUnfinishedBusiness.Classes;
+using SolastaUnfinishedBusiness.Models;
 using SolastaUnfinishedBusiness.Subclasses;
 using UnityEngine.AddressableAssets;
 using static ActionDefinitions;
@@ -141,7 +142,9 @@ internal class InvocationPoolTypeCustom
     private void Refresh(IEnumerable<InvocationDefinitionCustom> invocations)
     {
         _privateFeaturesByLevel.Clear();
-        AllFeatures.SetRange(invocations.Where(d => d.PoolType == this));
+        // entries switched off by a setting (ClassesContext.IsInvocationAvailable) are left out of the lists, so
+        // the picker doesn't offer them; heroes who already have one keep it
+        AllFeatures.SetRange(invocations.Where(d => d.PoolType == this && ClassesContext.IsInvocationAvailable(d)));
         AllFeatures.ForEach(f => GetOrMakeLevelFeatures(f.requiredLevel).Add(f));
         AllLevels.SetRange(_privateFeaturesByLevel.Select(e => e.Key));
         AllLevels.Sort();

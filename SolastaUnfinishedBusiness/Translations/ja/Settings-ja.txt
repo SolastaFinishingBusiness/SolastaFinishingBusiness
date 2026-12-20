@@ -117,7 +117,7 @@ ModUi/&AddBleedingToLesserRestoration=<color=#D89555>Greater</color> と <color=
 ModUi/&AddCustomIconsToOfficialItems=公式ゲームアイテムにカスタムアイコンを追加します <i><color=#F0DAA0>[弾薬、レシピ、キットなど]</color></i> <b><i><color=#C04040E0>[再起動が必要]</color></i></b>
 ModUi/&AddDarknessPerceptiveToDarkRaces=<color=#D89555>ダークエルフ</color>、<color=#D89555>ダークコボルド</color>、<color=#D89555>グレイドワーフ</color>に<color=#D89555>闇知覚</color>を有効にする <i><color=#F0DAA0>\n[照明が消えているときや魔法の暗闇にいるときに知覚判定に有利を与える]</color></i>
 ModUi/&AddDexModifierToEnemiesInitiativeRoll=敵に DEX 修飾子を追加する <color=#D89555>イニシアティブ ロール</color>
-ModUi/&AddHumanoidFavoredEnemyToRanger=<color=#D89555>ヒューマノイド</color>優先敵を有効にする <b><i><color=#C04040E0>[再起動が必要]</color></i></b>
+ModUi/&AddHumanoidFavoredEnemyToRanger=<color=#D89555>ヒューマノイド</color>優先敵を有効にする
 ModUi/&AddNewScrollsToShops=適切なショップに新しい呪文の巻物を追加<b> <i> <色=＃c04040e0> [再起動が必要] </color> </i> </b>
 ModUi/&AddNewScrollsToTreasure=適切なトレジャーパックに新しい呪文の巻物を追加<b> <i> <色=＃c04040e0> [再起動が必要] </color> </i> </b>
 ModUi/&AddNewWeaponsAndRecipesToShops=新しい武器とレシピをショップに追加します <i><color=#F0DAA0>[ハンドラップ、ハルバード、パイク、ロングメイス、ハンドクロスボウ]</color></i> <b><i><color=#C04040E0>[再起動が必要です]</color></i></b>
@@ -235,7 +235,6 @@ ModUi/&EnableBardMagicalSecrets2024=<color=#D89555>Magical Secrets</color> を 5
 ModUi/&EnableBardSuperiorInspiration2024=<color=#D89555>優れたインスピレーション</color>をレベル20ではなくレベル18で有効化し、リチャージ回数を1回ではなく2回付与する
 ModUi/&EnableBardWordsOfCreation2024=レベル20で<color=#D89555>創造の言葉</color>を有効にする
 ModUi/&EnableBardicInspiration2024=<color=#D89555>バード インスピレーション</color> を 5e 2024 バージョン <i><color=#F0DAA0>[持続時間は 10 分ではなく 1 時間]</color></i> と入れ替えます
-ModUi/&EnableBetaContent=ベータ版コンテンツを有効にする <b><i><color=#C04040E0>[再起動が必要]</color></i></b>
 ModUi/&EnableCancelEditOnRightMouseClick=マウスの右クリックでキャンセルアクションを有効にする
 ModUi/&EnableCantripsTriggeringOnWarMagic=呪文で<color=#D89555>戦争魔法</color>の追加ボーナス攻撃を発動できるようにする
 ModUi/&EnableCharactersOnFireToEmitLight=<color=#D89555>On Fire</color> のキャラクターは、<i><color=#F0DAA0>[Cube of Light、Fire Elemental、Fire Jester、Fire Osprey、Fire Spider、および On Fire 状態ファミリー]</color></i> を発するはずです。
@@ -559,9 +558,9 @@ ModUi/&StealthBreaksWhenAttackMisses=武器や呪文攻撃が外れた場合に�
 ModUi/&StealthBreaksWhenCastingMaterial=<color=#D89555>マテリアル</color> <i><color=#F0DAA0>[ALL または ENEMY をターゲットとする非攻撃呪文]</color></i> をキャストするときにステルスを失うようにします。
 ModUi/&StealthBreaksWhenCastingSomatic=<color=#D89555>Somatic</color> <i><color=#F0DAA0>[ALL または ENEMY をターゲットとする非攻撃呪文]</color></i> をキャストするときにステルスを失うようにします。
 ModUi/&StealthBreaksWhenCastingVerbose=<color=#D89555>Verbal</color> <i><color=#F0DAA0>[ALL または ENEMY をターゲットとする非攻撃呪文]</color></i> をキャストするときにステルスを失うようにします。
-ModUi/&StealthBreaksWhenMoving=移動するときにステルス損失を有効にします。ステルスの偉業には利点があり、通常の敵には不利な点があります<b> <i> <color =＃c04040e0> [再起動が必要] </color> </i> </b>
+ModUi/&StealthBreaksWhenMoving=移動するときにステルス損失を有効にします。ステルスの偉業には利点があり、通常の敵には不利な点があります
 ModUi/&StealthDoesNotBreakWithSubtle=<color=#D89555>微妙なメタマジック</color>と<b>マテリアル</b>コンポーネントがない場合、ステルスをロールしないようにする
-ModUi/&StealthRollForBreak=ステルスローリングを切断するためにステルスローリングを有効にします（ステルス損失が上で有効になっている場合）<b> <i> <色=＃c04040e0> [再起動が必要] </color> </i> </b>
+ModUi/&StealthRollForBreak=ステルスローリングを切断するためにステルスローリングを有効にします（ステルス損失が上で有効になっている場合）
 ModUi/&StockGorimStoreWithAllNonMagicalClothing=ゴリムの店に魔法以外の衣類をすべて揃える <b><i><color=#C04040E0>[再起動が必要]</color></i></b>
 ModUi/&StockGorimStoreWithAllNonMagicalInstruments=ゴリムの店に魔法以外の楽器をすべて揃える <b><i><color=#C04040E0>[再起動が必要]</color></i></b>
 ModUi/&StockHugoStoreWithAdditionalFoci=ヒューゴの店に、<color=#D89555>アーケイン スタッフ</color>、<color=#D89555>ドルイド ネック</color>、<color=#D89555>スタッフ</color>、<color=#D89555>クラブ</color>をフォーカス アイテムとして設定して在庫します。
@@ -630,7 +629,6 @@ ModUi/&UseWeaponMasteryMonkWayOfBlade=<i>+ Way of Blade Monk サブクラスに�
 ModUi/&UseWeaponMasterySystem=<color=#D89555>武器の熟練度</color>ルールを有効にする
 ModUi/&UseWeaponMasterySystemAddCleaveDamage=<i>+ 斬撃マスタリーは 2 回目の攻撃ダメージに属性スコア修正値を追加します</i>
 ModUi/&UseWeaponMasterySystemAddWeaponTag=<i>+ ゲームのすべての武器にマスタリータグを追加</i>
-ModUi/&UseWeaponMasterySystemAlternateProperties=<i>+小さな研究の実生活の特性を表すための代替兵器特性。ショートボーの「vex」は意味がありません<b> <i> <色=＃c04040e0> [再起動が必要] </color> </i> </b> </i>
 ModUi/&UseWeaponMasterySystemFlurryTriggersMastery=<i>+ デュアル フラリーの追加攻撃で別のマスタリーを発動できる</i>
 ModUi/&UseWeaponMasterySystemNickDualFlurry=<i>+ ニックマスタリー追加攻撃でデュアルフルーリーをトリガー可能</i>
 ModUi/&UseWeaponMasterySystemNickExtraAttackTriggersMastery=<i>+ ニック マスタリーの追加攻撃で別のマスタリーを発動できる</i>
@@ -641,7 +639,7 @@ ModUi/&WeaponMasterySystemCustomizeToggle=武器の習得プロパティをカ�
 ModUi/&WideScreenBattleUI=ワイド スクリーン バトル UI を有効にする <i><color=#F0DAA0>(アスペクト比が 16:9 を超える解像度の場合)</color></i>
 ModUi/&WildSurgeDieRollThreshold=<color=white><color=#D89555>ソーサラー ワイルド マジック</color> の確率ダイスしきい値を設定します:</color>\n<i><color=#F0DAA0>[ロールがしきい値以下であればワイルド サージが発動します]</color></i>
 ModUi/&AddOriginFeatsToAutoLearn= + 出自特技を自動習得に追加
-ModUi/&AllMagicThrownReturn=すべての魔法の投擲武器が投げた者の手に戻る <b><i><color=#C04040E0>[解除には再起動が必要]</color></i></b>
+ModUi/&AllMagicThrownReturn=すべての魔法の投擲武器が投げた者の手に戻る
 ModUi/&AllowMistyStepAndDimensionDoorIntoAir=<color=#D89555>%Spell/&MistyStepTitle%</color>と<color=#D89555>%Spell/&DimensionDoorTitle%</color>で空中へ瞬間移動できるようにする <i><color=#F0DAA0>[ゲームの高さ指定で狙う。飛行も浮遊もできないクリーチャーは呪文の終了後に落下し、落下ダメージを受けることがあり、下に地面がなければ死亡する。%Spell/&DimensionDoorTitle%で連れていくクリーチャーは術者の隣に現れる]</color></i>
 ModUi/&AllowShortRestWithPartySpreadOut=パーティーが散らばっていても小休憩を許可 <i><color=#F0DAA0>[パーティーが10マス以内にいなければならないゲームのルールを変更。戦闘中、会話中、カットシーン中は不可で、その他の休憩ルール（近くの敵、危険な場所、食料）は引き続き適用。ゲームプレイ > マルチプレイ と ゲームプレイ > キャンペーン にもあり]</color></i>
 ModUi/&CombineWaitWithLongRest=パーティーが今日すでに大休憩を取っている場合、大休憩ボタンは再び休憩できるまで待ってから休憩する <i><color=#F0DAA0>[合計時間を示す確認が1回、マルチプレイでは承認が1回、キャンプファイアでも同様。その他の休憩ルールは引き続き適用]</color></i>
