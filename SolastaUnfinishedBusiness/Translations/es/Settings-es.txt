@@ -117,7 +117,7 @@ ModUi/&AddBleedingToLesserRestoration=Agregue la condición <color=#D89555>Sangr
 ModUi/&AddCustomIconsToOfficialItems=Añade íconos personalizados a los elementos oficiales del juego <i><color=#F0DAA0>[municiones, recetas, kits, etc.]</color></i> <b><i><color=#C04040E0>[Requiere reinicio]</color></i></b>
 ModUi/&AddDarknessPerceptiveToDarkRaces=Habilita <color=#D89555>Percepción de la oscuridad</color> en <color=#D89555>Darkelf</color>, <color=#D89555>Kóbold oscuro</color> y <color=#D89555>Enano gris</color> <i><color=#F0DAA0>\n[otorga ventaja en las pruebas de percepción cuando no está iluminado o bajo oscuridad mágica]</color></i>
 ModUi/&AddDexModifierToEnemiesInitiativeRoll=Añade el modificador DEX a los enemigos <color=#D89555>Tiro de iniciativa</color>
-ModUi/&AddHumanoidFavoredEnemyToRanger=Habilitar enemigos preferidos <color=#D89555>humanoides</color> <b><i><color=#C04040E0>[Requiere reinicio]</color></i></b>
+ModUi/&AddHumanoidFavoredEnemyToRanger=Habilitar enemigos preferidos <color=#D89555>humanoides</color>
 ModUi/&AddNewScrollsToShops=Agregue pergaminos para nuevos hechizos a las tiendas apropiadas <b> <i> <color =#C04040E0> [Requiere reiniciar] </ color> </i> </b>
 ModUi/&AddNewScrollsToTreasure=Agregue los pergaminos para nuevos hechizos a los paquetes de tesoros apropiados <b> <i> <color =#C04040E0> [Requiere reiniciar] </color> </i> </b>
 ModUi/&AddNewWeaponsAndRecipesToShops=Añade nuevas armas y recetas a las tiendas <i><color=#F0DAA0>[vendas de mano, alabardas, picas, mazas largas, ballestas de mano]</color></i> <b><i><color=#C04040E0>[Requiere reinicio]</color></i></b>
@@ -235,7 +235,6 @@ ModUi/&EnableBardMagicalSecrets2024=Intercambio de <color=#D89555>Secretos mági
 ModUi/&EnableBardSuperiorInspiration2024=Habilita <color=#D89555>Inspiración superior</color> en el nivel 18 en lugar de 20 y también otorga dos recargas en lugar de 1.
 ModUi/&EnableBardWordsOfCreation2024=Habilita <color=#D89555>Palabras de creación</color> en el nivel 20
 ModUi/&EnableBardicInspiration2024=Intercambia <color=#D89555>Inspiración bárdica</color> con la versión 5e 2024 <i><color=#F0DAA0>[la duración es 1 hora en lugar de 10 minutos]</color></i>
-ModUi/&EnableBetaContent=Habilitar contenido beta <b><i><color=#C04040E0>[Requiere reinicio]</color></i></b>
 ModUi/&EnableCancelEditOnRightMouseClick=Habilitar acciones de cancelación con clic derecho del mouse
 ModUi/&EnableCantripsTriggeringOnWarMagic=Permitir que los trucos activen un ataque adicional adicional de <color=#D89555>Magia de guerra</color>
 ModUi/&EnableCharactersOnFireToEmitLight=Los personajes <color=#D89555>On Fire</color> deben emitir luz <i><color=#F0DAA0>[Cubo de luz, Elemental de fuego, Bufón de fuego, Águila pescadora de fuego, Araña de fuego y familia de condición en llamas]</color></i>
@@ -559,9 +558,9 @@ ModUi/&StealthBreaksWhenAttackMisses=Habilitar pérdida de sigilo cuando falla u
 ModUi/&StealthBreaksWhenCastingMaterial=Habilitar pérdida de sigilo al lanzar <color=#D89555>Material</color> <i><color=#F0DAA0>[cualquier hechizo que no sea de ataque con objetivo TODOS o ENEMIGO]</color></i>
 ModUi/&StealthBreaksWhenCastingSomatic=Habilita la pérdida de sigilo al lanzar <color=#D89555>Somático</color> <i><color=#F0DAA0>[cualquier hechizo que no sea de ataque con objetivo TODOS o ENEMIGO]</color></i>
 ModUi/&StealthBreaksWhenCastingVerbose=Habilita la pérdida de sigilo al lanzar <color=#D89555>Verbal</color> <i><color=#F0DAA0>[cualquier hechizo que no sea de ataque con objetivo TODOS o ENEMIGO]</color></i>
-ModUi/&StealthBreaksWhenMoving=Habilite la pérdida de sigilo cuando se mueva. La hazaña sigilosa tendrá ventaja, los enemigos normales tienen desventaja <b> <i> <color =#c04040e0> [requiere reiniciar] </ color> </i> </b>
+ModUi/&StealthBreaksWhenMoving=Habilite la pérdida de sigilo cuando se mueva. La hazaña sigilosa tendrá ventaja, los enemigos normales tienen desventaja
 ModUi/&StealthDoesNotBreakWithSubtle=Habilitar sigilo sin rodar si hay <color=#D89555>Metamagia sutil</color> y ningún componente <b>Material</b>
-ModUi/&StealthRollForBreak=Habilitar el rodamiento de sigilo para la ruptura (si la pérdida de sigilo está habilitado arriba) <b> <i> <color =#C04040E0> [Requiere reiniciar] </ color> </i> </b>
+ModUi/&StealthRollForBreak=Habilitar el rodamiento de sigilo para la ruptura (si la pérdida de sigilo está habilitado arriba)
 ModUi/&StockGorimStoreWithAllNonMagicalClothing=Llena la tienda de Gorim con toda la ropa no mágica. <b><i><color=#C04040E0>[Requiere reinicio]</color></i></b>
 ModUi/&StockGorimStoreWithAllNonMagicalInstruments=Llena la tienda de Gorim con todos los instrumentos musicales no mágicos. <b><i><color=#C04040E0>[Requiere reinicio]</color></i></b>
 ModUi/&StockHugoStoreWithAdditionalFoci=Llena la tienda de Hugo con <color=#D89555>Bastón Arcano</color>, <color=#D89555>Cuello de Druida</color>, <color=#D89555>Bastón</color> y <color=#D89555>Maza</color> como elementos de foco
@@ -631,7 +630,6 @@ ModUi/&UseWeaponMasteryMonkWayOfBlade=<i>+ Otorga 2 selecciones de dominio de ar
 ModUi/&UseWeaponMasterySystem=Habilitar las reglas de <color=#D89555>Maestría en armas</color>
 ModUi/&UseWeaponMasterySystemAddCleaveDamage=<i>+ Maestría en hendidura: añade un modificador de puntuación de atributo al daño del segundo ataque</i>
 ModUi/&UseWeaponMasterySystemAddWeaponTag=<i>+ Añadir etiqueta de maestría a todas las armas del juego</i>
-ModUi/&UseWeaponMasterySystemAlternateProperties=<i>+ propiedades de arma alternativa para representar propiedades de la vida real a partir de un poco de investigación. "Vex" en Shortbow no tiene sentido <b> <i> <color =#C04040E0> [Requiere reiniciar] </ color> </i> </b> </i>
 ModUi/&UseWeaponMasterySystemFlurryTriggersMastery=<i>+ El ataque adicional de Doble Ráfaga puede activar otra maestría</i>
 ModUi/&UseWeaponMasterySystemNickDualFlurry=<i>+ El ataque adicional de dominio de Nick puede activar Dual Flurry</i>
 ModUi/&UseWeaponMasterySystemNickExtraAttackTriggersMastery=<i>+ El ataque adicional de maestría de Nick puede activar otra maestría</i>
@@ -642,7 +640,7 @@ ModUi/&WeaponMasterySystemCustomizeToggle=Personalizar propiedades de dominio de
 ModUi/&WideScreenBattleUI=Habilite la interfaz de usuario de batalla en pantalla ancha <i><color=#F0DAA0>(Para resoluciones con una relación de aspecto superior a 16:9)</color></i>
 ModUi/&WildSurgeDieRollThreshold=<color=white>Establecer umbral de dados de probabilidad de <color=#D89555>Magia salvaje de hechicero</color>:</color><99}<i><color=#F0DAA0>[la oleada salvaje se activa si los resultados son menores o iguales al umbral]</color></i>
 ModUi/&AddOriginFeatsToAutoLearn= + Añadir dotes de origen al aprendizaje automático
-ModUi/&AllMagicThrownReturn=Todas las armas arrojadizas mágicas vuelven a quien las lanza <b><i><color=#C04040E0>[Requiere reinicio para quitarlo]</color></i></b>
+ModUi/&AllMagicThrownReturn=Todas las armas arrojadizas mágicas vuelven a quien las lanza
 ModUi/&AllowMistyStepAndDimensionDoorIntoAir=Permitir que <color=#D89555>%Spell/&MistyStepTitle%</color> y <color=#D89555>%Spell/&DimensionDoorTitle%</color> teletransporten al aire <i><color=#F0DAA0>[apunta con la selección de altura del juego; una criatura que no puede volar ni levitar cae cuando el conjuro ha terminado y puede sufrir daño por caída, o morir si no hay suelo debajo; una criatura llevada con %Spell/&DimensionDoorTitle% aparece a tu lado]</color></i>
 ModUi/&AllowShortRestWithPartySpreadOut=Permitir un descanso corto cuando el grupo está disperso <i><color=#F0DAA0>[cambia la regla del juego de que el grupo debe estar a 10 casillas o menos; no en combate, en una conversación ni en una escena, y las demás reglas de descanso (enemigos cerca, zonas inseguras, comida) siguen aplicándose. También en Jugabilidad > Multijugador y Jugabilidad > Campañas]</color></i>
 ModUi/&CombineWaitWithLongRest=Cuando el grupo ya hizo un descanso largo hoy, el botón Descanso largo espera hasta poder descansar de nuevo y luego descansa <i><color=#F0DAA0>[una confirmación con el tiempo total y una aprobación en multijugador, también en hogueras; todas las demás reglas de descanso siguen aplicándose]</color></i>

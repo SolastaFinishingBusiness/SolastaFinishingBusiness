@@ -117,7 +117,7 @@ ModUi/&AddBleedingToLesserRestoration=Füge den Zustand <color=#D89555>Blutung</
 ModUi/&AddCustomIconsToOfficialItems=Fügen Sie offiziellen Spielgegenständen benutzerdefinierte Symbole hinzu <i><color=#F0DAA0>[Munition, Rezepte, Kits usw.]</color></i> <b><i><color=#C04040E0>[Neustart erforderlich]</color></i></b>
 ModUi/&AddDarknessPerceptiveToDarkRaces=Aktiviere <color=#D89555>Dunkelheitswahrnehmung</color> bei <color=#D89555>Dunkelelf</color>, <color=#D89555>Dunkelkobold</color> und <color=#D89555>Grauem Zwerg</color> <i><color=#F0DAA0>\n[gewährt einen Vorteil bei Wahrnehmungsprüfungen im unbeleuchteten Zustand oder in magischer Dunkelheit]</color></i>
 ModUi/&AddDexModifierToEnemiesInitiativeRoll=DEX-Modifikator zu Feinden hinzufügen <color=#D89555>Initiative Roll</color>
-ModUi/&AddHumanoidFavoredEnemyToRanger=Aktiviere <color=#D89555>Humanoide</color> bevorzugte Feinde <b><i><color=#C04040E0>[Neustart erforderlich]</color></i></b>
+ModUi/&AddHumanoidFavoredEnemyToRanger=Aktiviere <color=#D89555>Humanoide</color> bevorzugte Feinde
 ModUi/&AddNewScrollsToShops=Fügen Sie Schriftrollen für neue Zauber in geeignete Geschäfte hinzu <b> <i> <color =#C04040E0> [Benötigt Neustart] </color> </i> </b>
 ModUi/&AddNewScrollsToTreasure=Fügen Sie Scrolls für neue Zaubersprüche zu den entsprechenden Schatzpackungen hinzu <b> <i> <color =#C04040E0> [Benötigt Neustart] </color> </i> </b>
 ModUi/&AddNewWeaponsAndRecipesToShops=Neue Waffen und Rezepte zu den Läden hinzufügen <i><color=#F0DAA0>[Handbandagen, Hellebarden, Piken, lange Streitkolben, Handarmbrüste]</color></i> <b><i><color=#C04040E0>[Neustart erforderlich]</color></i></b>
@@ -235,7 +235,6 @@ ModUi/&EnableBardMagicalSecrets2024=Tauschen Sie <color=#D89555>Magische Geheimn
 ModUi/&EnableBardSuperiorInspiration2024=Aktiviere <color=#D89555>Überlegene Inspiration</color> auf Level 18 statt 20 und gewähre außerdem zwei Aufladungen statt einer
 ModUi/&EnableBardWordsOfCreation2024=Aktiviere <color=#D89555>Worte der Schöpfung</color> auf Level 20
 ModUi/&EnableBardicInspiration2024=Tauschen Sie <color=#D89555>Bardic Inspiration</color> gegen die 5e 2024-Version aus <i><color=#F0DAA0>[Dauer beträgt 1 Stunde statt 10 Minuten]</color></i>
-ModUi/&EnableBetaContent=Beta-Inhalte aktivieren <b><i><color=#C04040E0>[Neustart erforderlich]</color></i></b>
 ModUi/&EnableCancelEditOnRightMouseClick=Abbruchaktionen mit rechtem Mausklick aktivieren
 ModUi/&EnableCantripsTriggeringOnWarMagic=Erlaube Cantrips, um einen zusätzlichen Bonusangriff von <color=#D89555>Kriegsmagie</color> auszulösen
 ModUi/&EnableCharactersOnFireToEmitLight=Charaktere, die <color=#D89555>brennen</color>, sollten Licht ausstrahlen <i><color=#F0DAA0>[Lichtwürfel, Feuerelementar, Feuernarr, Feuerfischadler, Feuerspinne und Familie der Feuerzustände]</color></i>
@@ -559,9 +558,9 @@ ModUi/&StealthBreaksWhenAttackMisses=Aktivieren Sie den Tarnverlust, wenn Waffen
 ModUi/&StealthBreaksWhenCastingMaterial=Aktiviere Tarnverlust beim Wirken von <color=#D89555>Material</color> <i><color=#F0DAA0>[jeder Nichtangriffszauber mit Ziel ALLE oder FEIND]</color></i>
 ModUi/&StealthBreaksWhenCastingSomatic=Aktiviere den Verlust der Tarnung beim Wirken von <color=#D89555>Somatic</color> <i><color=#F0DAA0>[jeder Nichtangriffszauber mit Ziel ALLE oder FEINDE]</color></i>
 ModUi/&StealthBreaksWhenCastingVerbose=Aktivieren Sie den Verlust der Tarnung beim Wirken von <color=#D89555>Verbal</color> <i><color=#F0DAA0>[jeder Nichtangriffszauber mit Ziel ALLE oder FEIND]</color></i>
-ModUi/&StealthBreaksWhenMoving=Aktivieren Sie den Verlust von Stealth beim Umzug. Stealthy Feat wird Vorteil haben, normale Feinde haben Nachteile <b> <i> <color =#C04040E0> [Erfordert neu starten] </color> </i> </b>
+ModUi/&StealthBreaksWhenMoving=Aktivieren Sie den Verlust von Stealth beim Umzug. Stealthy Feat wird Vorteil haben, normale Feinde haben Nachteile
 ModUi/&StealthDoesNotBreakWithSubtle=Aktivieren Sie Tarnung ohne Rollen, wenn <color=#D89555>Subtile Metamagie</color> und keine <b>materielle</b> Komponente vorhanden ist.
-ModUi/&StealthRollForBreak=Aktivieren Sie das Stealth Rolling für Break (wenn der Stealth -Verlust oben aktiviert ist) <b> <i> <color =#C04040E0> [erfordert Neustart] </color> </i> </b>
+ModUi/&StealthRollForBreak=Aktivieren Sie das Stealth Rolling für Break (wenn der Stealth -Verlust oben aktiviert ist)
 ModUi/&StockGorimStoreWithAllNonMagicalClothing=Füllen Sie Gorims Laden mit allen nicht magischen Kleidungsstücken auf <b><i><color=#C04040E0>[Neustart erforderlich]</color></i></b>
 ModUi/&StockGorimStoreWithAllNonMagicalInstruments=Füllen Sie Gorims Laden mit allen nicht magischen Musikinstrumenten auf <b><i><color=#C04040E0>[Neustart erforderlich]</color></i></b>
 ModUi/&StockHugoStoreWithAdditionalFoci=Füllen Sie Hugos Laden mit <color=#D89555>Arkanstab</color>, <color=#D89555>Druidenhals</color>, <color=#D89555>Stab</color> und <color=#D89555>Keule</color> als Fokusgegenstände.
@@ -631,7 +630,6 @@ ModUi/&UseWeaponMasteryMonkWayOfBlade=<i>+ Gewähre der Unterklasse „Way of Bl
 ModUi/&UseWeaponMasterySystem=Aktivieren Sie die Regeln für <color=#D89555>Waffenbeherrschung</color>
 ModUi/&UseWeaponMasterySystemAddCleaveDamage=<i>+ Cleave-Meisterung fügt Attributwertmodifikator zum Schaden des zweiten Angriffs hinzu</i>
 ModUi/&UseWeaponMasterySystemAddWeaponTag=<i>+ Meisterschafts-Tag zu allen Spielwaffen hinzufügen</i>
-ModUi/&UseWeaponMasterySystemAlternateProperties=<i>+ alternative Waffeneigenschaften zur Darstellung realer Eigenschaften aus einer kleinen Forschung. "Vex" auf Shortbow macht keinen Sinn <b> <i> <color =#C04040E0> [erfordert neu starten] </color> </i> </b> </i>
 ModUi/&UseWeaponMasterySystemFlurryTriggersMastery=<i>+ Dual Flurry-Zusatzangriff kann eine weitere Meisterung auslösen</i>
 ModUi/&UseWeaponMasterySystemNickDualFlurry=<i>+ Nick-Meisterungs-Zusatzangriff kann Dual Flurry auslösen</i>
 ModUi/&UseWeaponMasterySystemNickExtraAttackTriggersMastery=<i>+ Nick-Meisterung – zusätzlicher Angriff kann eine weitere Meisterung auslösen</i>
@@ -642,7 +640,7 @@ ModUi/&WeaponMasterySystemCustomizeToggle=Passen Sie die Meisterschaften der Waf
 ModUi/&WideScreenBattleUI=Aktivieren Sie die Breitbild-Kampf-Benutzeroberfläche <i><color=#F0DAA0>(Für Auflösungen mit einem Seitenverhältnis von mehr als 16:9)</color></i>
 ModUi/&WildSurgeDieRollThreshold=<color=white>Setze den Schwellenwert für die Chance des <color=#D89555>Sorcerer Wild Magic</color>-Würfels:</color>\n<i><color=#F0DAA0>[Wild Surge wird ausgelöst, wenn der Würfel kleiner oder gleich dem Schwellenwert ist]</color></i>
 ModUi/&AddOriginFeatsToAutoLearn= + Herkunftstalente zum automatischen Lernen hinzufügen
-ModUi/&AllMagicThrownReturn=Alle magischen Wurfwaffen kehren zum Werfer zurück <b><i><color=#C04040E0>[Neustart zum Entfernen nötig]</color></i></b>
+ModUi/&AllMagicThrownReturn=Alle magischen Wurfwaffen kehren zum Werfer zurück
 ModUi/&AllowMistyStepAndDimensionDoorIntoAir=<color=#D89555>%Spell/&MistyStepTitle%</color> und <color=#D89555>%Spell/&DimensionDoorTitle%</color> dürfen in die Luft teleportieren <i><color=#F0DAA0>[mit der Höhenzielwahl des Spiels zielen; eine Kreatur, die weder fliegen noch schweben kann, fällt, sobald der Zauber beendet ist, und kann Fallschaden erleiden oder sterben, wenn kein Boden darunter ist; eine mit %Spell/&DimensionDoorTitle% mitgenommene Kreatur erscheint neben dir]</color></i>
 ModUi/&AllowShortRestWithPartySpreadOut=Kurze Rast erlauben, wenn die Gruppe verteilt ist <i><color=#F0DAA0>[ändert die Spielregel, dass die Gruppe innerhalb von 10 Feldern sein muss; nicht im Kampf, Gespräch oder in einer Zwischensequenz, und die anderen Rastregeln (Feinde in der Nähe, unsichere Bereiche, Nahrung) gelten weiter. Auch unter Gameplay > Mehrspieler und Gameplay > Kampagnen]</color></i>
 ModUi/&CombineWaitWithLongRest=Wenn die Gruppe heute schon lange gerastet hat, wartet der Lange-Rast-Knopf, bis wieder gerastet werden kann, und rastet dann <i><color=#F0DAA0>[eine Bestätigung mit der Gesamtzeit und eine Zustimmung im Mehrspieler, auch bei Lagerfeuern; alle anderen Rastregeln gelten weiter]</color></i>

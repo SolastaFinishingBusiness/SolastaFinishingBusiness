@@ -117,7 +117,7 @@ ModUi/&AddBleedingToLesserRestoration=将<color=#D89555>出血</color>状态添�
 ModUi/&AddCustomIconsToOfficialItems=为官方游戏物品添加自定义图标<i><color=#F0DAA0>[弹药、配方、工具包等]</color></i> <b><i><color=#C04040E0>[需要重启]</color></i></b>
 ModUi/&AddDarknessPerceptiveToDarkRaces=对<color=#D89555>暗精灵</color>、<color=#D89555>黑暗狗头人</color>和<color=#D89555>灰矮人</color>启用<color=#D89555>黑暗感知</color> <i><color=#F0DAA0>\n[在无光或在魔法黑暗下时在感知检查上获得优势]</color></i>
 ModUi/&AddDexModifierToEnemiesInitiativeRoll=为敌人的<color=#D89555>先攻检定</color>添加敏捷调整值
-ModUi/&AddHumanoidFavoredEnemyToRanger=启用<color=#D89555>人形</color>首选敌人<b><i><color=#C04040E0>[需要重启]</color></i></b>
+ModUi/&AddHumanoidFavoredEnemyToRanger=启用<color=#D89555>人形</color>首选敌人
 ModUi/&AddNewScrollsToShops=将新法术的卷轴添加到适当的商店<b> <i> <color =＃c04040e0> [需要重新启动] </color> </i> </i> </b>
 ModUi/&AddNewScrollsToTreasure=添加新法术的卷轴到适当的宝藏包<b> <i> <color =＃c04040e0> [需要重新启动] </color> </i> </i> </b>
 ModUi/&AddNewWeaponsAndRecipesToShops=在商店中添加新武器和配方<i><color=#F0DAA0>[手套、戟、长矛、长锤、手弩]</color></i> <b><i><color=#C04040E0>[需要重启]</color></i></b>
@@ -235,7 +235,6 @@ ModUi/&EnableBardMagicalSecrets2024=启用 5e 2024 版本<color=#D89555>魔法�
 ModUi/&EnableBardSuperiorInspiration2024=在第 18 级（而非 20 级）启用<color=#D89555>先发激励</color>，并且重获 2 次次数（而非 1 次）
 ModUi/&EnableBardWordsOfCreation2024=在 20 级时启用<color=#D89555>创生圣言</color>
 ModUi/&EnableBardicInspiration2024=启用 5e 2024 版本<color=#D89555>吟游诗人激励</color><i><color=#F0DAA0>[持续时间为 1 小时而不是 10 分钟]</color></i>
-ModUi/&EnableBetaContent=启用测试版内容<b><i><color=#C04040E0>[需要重启]</color></i></b>
 ModUi/&EnableCancelEditOnRightMouseClick=通过鼠标右键单击启用取消动作
 ModUi/&EnableCantripsTriggeringOnWarMagic=允许戏法触发<color=#D89555>战争魔法</color>的额外攻击
 ModUi/&EnableCharactersOnFireToEmitLight=<color=#D89555>着火</color>的角色应该发光<i><color=#F0DAA0>[光之立方体、火元素、火小丑、火鱼鹰、火蜘蛛和一系列的着火状态]</color></i>
@@ -559,9 +558,9 @@ ModUi/&StealthBreaksWhenAttackMisses=当武器或法术攻击未命中时启用�
 ModUi/&StealthBreaksWhenCastingMaterial=施放<color=#D89555>材料</color>时启用隐身损失<i><color=#F0DAA0>[任何以全部或敌人为目标的非攻击性法术]</color></i>
 ModUi/&StealthBreaksWhenCastingSomatic=施放 <color=#D89555>Somatic</color> 时启用隐身丧失 <i><color=#F0DAA0>[任何以全部或敌人为目标的非攻击性法术]</color></i>
 ModUi/&StealthBreaksWhenCastingVerbose=施放<color=#D89555>口头</color>时启用隐身丧失<i><color=#F0DAA0>[任何以全部或敌人为目标的非攻击性法术]</color></i>
-ModUi/&StealthBreaksWhenMoving=移动时启用隐身损失。隐形壮举将具有优势，普通敌人有劣势<b> <i> <color =＃c04040e0> [需要重新启动] </color> </i> </i> </b>
+ModUi/&StealthBreaksWhenMoving=移动时启用隐身损失。隐形壮举将具有优势，普通敌人有劣势
 ModUi/&StealthDoesNotBreakWithSubtle=如果 <color=#D89555>Subtle Metamagic</color> 且没有 <b>Material</b> 组件，则启用隐身而不是滚动
-ModUi/&StealthRollForBreak=启用隐身滚动以进行休息（如果上方启用了隐形损失）<b> <> <color =＃c04040e0> [需要重新启动] </color> </i> </i> </b>
+ModUi/&StealthRollForBreak=启用隐身滚动以进行休息（如果上方启用了隐形损失）
 ModUi/&StockGorimStoreWithAllNonMagicalClothing=将 Gorim 商店中的所有非魔法服装都存入库存<b><i><color=#C04040E0>[需要重启]</color></i></b>
 ModUi/&StockGorimStoreWithAllNonMagicalInstruments=将所有非魔法乐器存入 Gorim 商店<b><i><color=#C04040E0>[需要重启]</color></i></b>
 ModUi/&StockHugoStoreWithAdditionalFoci=将 <color=#D89555>奥术法杖</color>、<color=#D89555>德鲁伊项链</color>、<color=#D89555>法杖</color> 和 <color=#D89555>棍棒</color> 设置为焦点物品，放入 Hugo 的商店
@@ -631,7 +630,6 @@ ModUi/&UseWeaponMasteryMonkWayOfBlade=<i>+ 为刀锋武僧子类别授予 2 个�
 ModUi/&UseWeaponMasterySystem=启用<color=#D89555>武器精通</color>规则
 ModUi/&UseWeaponMasterySystemAddCleaveDamage=<i>+ 顺劈斩精通为第二次攻击伤害添加属性分数修正</i>
 ModUi/&UseWeaponMasterySystemAddWeaponTag=<i>+ 为所有游戏武器添加精通标签</i>
-ModUi/&UseWeaponMasterySystemAlternateProperties=<i>+替代武器属性，以代表一些研究的现实生活。短弓上的“ vex”没有意义<b> <i> <color =＃c04040e0> [需要重新启动] </color> </i> </i> </b> </i>
 ModUi/&UseWeaponMasterySystemFlurryTriggersMastery=<i>+ 双重乱舞额外攻击可以触发另一项精通</i>
 ModUi/&UseWeaponMasterySystemNickDualFlurry=<i>+尼克掌握额外攻击可以触发双乱舞</i>
 ModUi/&UseWeaponMasterySystemNickExtraAttackTriggersMastery=<i>+ 尼克精通额外攻击可以触发另一项精通</i>
@@ -642,7 +640,7 @@ ModUi/&WeaponMasterySystemCustomizeToggle=自定义武器精通属性
 ModUi/&WideScreenBattleUI=启用宽屏战斗 UI<i><color=#F0DAA0>（适用于宽高比大于 16:9 的分辨率）</color></i>
 ModUi/&WildSurgeDieRollThreshold=<color=white>设置<color=#D89555>术士狂野魔法</color>几率骰子阈值：</color>\n<i><color=#F0DAA0>[如果掷出的骰子小于或等于阈值，则触发狂野魔法浪涌]</color></i>
 ModUi/&AddOriginFeatsToAutoLearn= + 将起源专长加入自动学习
-ModUi/&AllMagicThrownReturn=所有魔法投掷武器都会回到投掷者手中 <b><i><color=#C04040E0>[关闭需要重启]</color></i></b>
+ModUi/&AllMagicThrownReturn=所有魔法投掷武器都会回到投掷者手中
 ModUi/&AllowMistyStepAndDimensionDoorIntoAir=允许<color=#D89555>%Spell/&MistyStepTitle%</color>和<color=#D89555>%Spell/&DimensionDoorTitle%</color>传送到空中 <i><color=#F0DAA0>[使用游戏的高度瞄准进行选择；无法飞行或悬浮的生物会在法术结束后坠落，可能受到坠落伤害，若下方没有地面则会死亡；用%Spell/&DimensionDoorTitle%带上的生物会出现在你身旁]</color></i>
 ModUi/&AllowShortRestWithPartySpreadOut=允许在队伍分散时进行短休 <i><color=#F0DAA0>[改变队伍必须在10格内的游戏规则；不能在战斗、对话或过场动画中，其他休息规则（附近有敌人、不安全区域、食物）仍然适用。也位于 游戏玩法 > 多人游戏 和 游戏玩法 > 战役]</color></i>
 ModUi/&CombineWaitWithLongRest=队伍今天已长休过时，长休按钮会等待到可以再次休息，然后休息 <i><color=#F0DAA0>[一次显示总时长的确认，多人游戏中一次批准，营火处也是；其他休息规则仍然适用]</color></i>

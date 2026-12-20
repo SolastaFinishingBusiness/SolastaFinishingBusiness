@@ -117,7 +117,7 @@ ModUi/&AddBleedingToLesserRestoration=<color=#D89555>상위</color> 및 <color=#
 ModUi/&AddCustomIconsToOfficialItems=공식 게임 아이템에 사용자 지정 아이콘 추가 <i><color=#F0DAA0>[탄약, 레시피, 키트 등]</color></i> <b><i><color=#C04040E0>[재시작 필요]</color></i></b>
 ModUi/&AddDarknessPerceptiveToDarkRaces=<color=#D89555>다크엘프</color>, <color=#D89555>다크 코볼드</color>, <color=#D89555>그레이 드워프</color>에게 <color=#D89555>어둠 지각</color>을 활성화합니다. <i><color=#F0DAA0>\n[조명이 없거나 마법적 어둠에 있을 때 지각 검사에 유리합니다]</color></i>
 ModUi/&AddDexModifierToEnemiesInitiativeRoll=적에게 DEX 수정치를 추가합니다 <color=#D89555>이니셔티브 롤</color>
-ModUi/&AddHumanoidFavoredEnemyToRanger=<color=#D89555>인간형</color> 선호 적 활성화 <b><i><color=#C04040E0>[재시작 필요]</color></i></b>
+ModUi/&AddHumanoidFavoredEnemyToRanger=<color=#D89555>인간형</color> 선호 적 활성화
 ModUi/&AddNewScrollsToShops=적절한 상점에 ​​새 주문에 대한 두루마리를 추가하십시오.
 ModUi/&AddNewScrollsToTreasure=적절한 보물 팩에 새 주문에 대한 두루마리를 추가하십시오 <b> <i> <color =#c04040e0> [다시 시작해야합니다] </color> </i> </b>
 ModUi/&AddNewWeaponsAndRecipesToShops=상점에 새로운 무기와 제조법을 추가하세요 <i><color=#F0DAA0>[손가락 묶는 무기, 도끼창, 창, 긴 메이스, 손 석궁]</color></i> <b><i><color=#C04040E0>[재시작 필요]</color></i></b>
@@ -235,7 +235,6 @@ ModUi/&EnableBardMagicalSecrets2024=<color=#D89555>Magical Secrets</color>를 5e
 ModUi/&EnableBardSuperiorInspiration2024=레벨 20 대신 레벨 18에서 <color=#D89555>우수한 영감</color>을 활성화하고 1회 대신 2회 충전을 허용합니다.
 ModUi/&EnableBardWordsOfCreation2024=레벨 20에서 <color=#D89555>창조의 말씀</color>을 활성화합니다.
 ModUi/&EnableBardicInspiration2024=<color=#D89555>Bardic Inspiration</color>을 5e 2024 버전과 교환하세요 <i><color=#F0DAA0>[기간은 10분이 아닌 1시간입니다]</color></i>
-ModUi/&EnableBetaContent=베타 콘텐츠 활성화 <b><i><color=#C04040E0>[재시작 필요]</color></i></b>
 ModUi/&EnableCancelEditOnRightMouseClick=마우스 오른쪽 클릭으로 취소 작업 활성화
 ModUi/&EnableCantripsTriggeringOnWarMagic=주문이 <color=#D89555>전쟁 마법</color> 추가 보너스 공격을 발동하도록 허용합니다.
 ModUi/&EnableCharactersOnFireToEmitLight=<color=#D89555>불타는</color> 캐릭터는 빛을 내야 합니다. <i><color=#F0DAA0>[빛의 큐브, 불의 정령, 불의 광대, 불의 물수리, 불의 거미, 불의 상태 패밀리]</color></i>
@@ -559,9 +558,9 @@ ModUi/&StealthBreaksWhenAttackMisses=무기 또는 주문 공격이 빗나갔을
 ModUi/&StealthBreaksWhenCastingMaterial=<color=#D89555>재료</color>를 시전할 때 은신 해제를 활성화합니다. <i><color=#F0DAA0>[대상이 모두 또는 적인 모든 비공격 주문]</color></i>
 ModUi/&StealthBreaksWhenCastingSomatic=<color=#D89555>체학</color> <i><color=#F0DAA0>[대상이 전체 또는 적인 모든 비공격 주문]</color></i>인 경우 은신 해제를 활성화합니다.
 ModUi/&StealthBreaksWhenCastingVerbose=<color=#D89555>구두</color> 시전 시 은신 해제 활성화 <i><color=#F0DAA0>[대상 전체 또는 적에게 공격이 아닌 모든 주문]</color></i>
-ModUi/&StealthBreaksWhenMoving=움직일 때 스텔스 손실을 가능하게합니다. 은밀한 업적은 유리할 것입니다. 정상적인 적은 단점 <b> <i> <color =#c04040e0> [다시 시작해야합니다] </color> </i> </b>
+ModUi/&StealthBreaksWhenMoving=움직일 때 스텔스 손실을 가능하게합니다. 은밀한 업적은 유리할 것입니다. 정상적인 적은 단점
 ModUi/&StealthDoesNotBreakWithSubtle=<color=#D89555>미묘한 메타매직</color>과 <b>재료</b> 구성 요소가 없는 경우 스텔스 활성화 굴리기
-ModUi/&StealthRollForBreak=휴식을위한 스텔스 롤링 활성화 (위에서 스텔스 손실이 가능하면) <b> <i> <color =#c04040e0> [다시 시작해야합니다] </color> </i> </b>
+ModUi/&StealthRollForBreak=휴식을위한 스텔스 롤링 활성화 (위에서 스텔스 손실이 가능하면)
 ModUi/&StockGorimStoreWithAllNonMagicalClothing=고림의 상점에 마법이 아닌 모든 의류를 비치하세요 <b><i><color=#C04040E0>[재시작 필요]</color></i></b>
 ModUi/&StockGorimStoreWithAllNonMagicalInstruments=고림의 상점에 마법이 아닌 모든 악기를 채워 넣으세요 <b><i><color=#C04040E0>[재시작 필요]</color></i></b>
 ModUi/&StockHugoStoreWithAdditionalFoci=<color=#D89555>비전 지팡이</color>, <color=#D89555>드루이드 목</color>, <color=#D89555>지팡이</color> 및 <color=#D89555>클럽</color> 세트를 초점 아이템으로 휴고의 상점에 비축하세요.
@@ -631,7 +630,6 @@ ModUi/&UseWeaponMasteryMonkWayOfBlade=<i>+ Way of Blade Monk 하위 클래스에
 ModUi/&UseWeaponMasterySystem=<color=#D89555>무기 마스터리</color> 규칙 활성화
 ModUi/&UseWeaponMasterySystemAddCleaveDamage=<i>+ 클리브 마스터리 2차 공격 데미지에 속성 점수 수정치 추가</i>
 ModUi/&UseWeaponMasterySystemAddWeaponTag=<i>+ 모든 게임 무기에 마스터리 태그 추가</i>
-ModUi/&UseWeaponMasterySystemAlternateProperties=<i>+ 작은 연구에서 실제 속성을 나타내는 대체 무기 특성. Shortbow의 "Vex"는 의미가 없습니다
 ModUi/&UseWeaponMasterySystemFlurryTriggersMastery=<i>+ 듀얼 플러리 추가 공격은 다른 마스터리를 발동할 수 있습니다.</i>
 ModUi/&UseWeaponMasterySystemNickDualFlurry=<i>+ 닉 마스터리 추가 공격으로 듀얼 플러리 발동 가능</i>
 ModUi/&UseWeaponMasterySystemNickExtraAttackTriggersMastery=<i>+닉 마스터리 추가 공격은 다른 마스터리를 발동할 수 있습니다.</i>
@@ -642,7 +640,7 @@ ModUi/&WeaponMasterySystemCustomizeToggle=무기 숙달 속성을 사용자 정�
 ModUi/&WideScreenBattleUI=와이드 스크린 전투 UI 활성화 <i><color=#F0DAA0>(가로세로 비율이 16:9보다 큰 해상도의 경우)</color></i>
 ModUi/&WildSurgeDieRollThreshold=<color=white><color=#D89555>마법사 야생 마법</color> 확률 주사위 임계값 설정:</color>\n<i><color=#F0DAA0>[임계값 이하로 굴리면 야생 급증이 발동]</color></i>
 ModUi/&AddOriginFeatsToAutoLearn= + 출신 재주를 자동 습득에 추가
-ModUi/&AllMagicThrownReturn=모든 마법 투척 무기가 던진 사람에게 돌아옵니다 <b><i><color=#C04040E0>[해제하려면 재시작 필요]</color></i></b>
+ModUi/&AllMagicThrownReturn=모든 마법 투척 무기가 던진 사람에게 돌아옵니다
 ModUi/&AllowMistyStepAndDimensionDoorIntoAir=<color=#D89555>%Spell/&MistyStepTitle%</color> 및 <color=#D89555>%Spell/&DimensionDoorTitle%</color>(으)로 공중으로 순간이동할 수 있게 허용 <i><color=#F0DAA0>[게임의 높이 조준으로 겨냥합니다. 비행하거나 공중에 뜰 수 없는 생물은 주문이 끝나면 떨어지며 낙하 피해를 입을 수 있고, 아래에 땅이 없으면 죽습니다. %Spell/&DimensionDoorTitle%(으)로 데려가는 생물은 시전자 옆에 나타납니다]</color></i>
 ModUi/&AllowShortRestWithPartySpreadOut=파티가 흩어져 있어도 짧은 휴식 허용 <i><color=#F0DAA0>[파티가 10칸 안에 있어야 한다는 게임 규칙을 바꿈. 전투, 대화, 컷신 중에는 불가하며 다른 휴식 규칙(근처의 적, 위험 지역, 식량)은 그대로 적용. 게임플레이 > 멀티플레이와 게임플레이 > 캠페인에도 있음]</color></i>
 ModUi/&CombineWaitWithLongRest=파티가 오늘 이미 긴 휴식을 했다면 긴 휴식 버튼이 다시 휴식할 수 있을 때까지 기다린 뒤 휴식 <i><color=#F0DAA0>[총 시간이 표시된 확인 한 번, 멀티플레이에서는 승인 한 번, 모닥불에서도 동일. 다른 휴식 규칙은 그대로 적용]</color></i>

@@ -117,7 +117,7 @@ ModUi/&AddBleedingToLesserRestoration=Ajoutez la condition <color=#D89555>Saigne
 ModUi/&AddCustomIconsToOfficialItems=Ajoutez des icônes personnalisées aux éléments de jeu officiels <i><color=#F0DAA0>[munitions, recettes, kits, etc.]</color></i> <b><i><color=#C04040E0>[Nécessite un redémarrage]</color></i></b>
 ModUi/&AddDarknessPerceptiveToDarkRaces=Activez la <color=#D89555>Perception des Ténèbres</color> sur <color=#D89555>Darkelf</color>, <color=#D89555>Dark Kobold</color> et <color=#D89555>Gray Dwarf</color> <i><color=#F0DAA0>\n[accorde un avantage aux tests de perception lorsqu'il n'est pas éclairé ou sous l'obscurité magique]</color></i>
 ModUi/&AddDexModifierToEnemiesInitiativeRoll=Ajoutez un modificateur DEX aux ennemis <color=#D89555>Initiative Roll</color>
-ModUi/&AddHumanoidFavoredEnemyToRanger=Activer les ennemis préférés <color=#D89555>humanoïdes</color> <b><i><color=#C04040E0>[Nécessite un redémarrage]</color></i></b>
+ModUi/&AddHumanoidFavoredEnemyToRanger=Activer les ennemis préférés <color=#D89555>humanoïdes</color>
 ModUi/&AddNewScrollsToShops=Ajoutez des parchemins pour de nouveaux sorts aux magasins appropriés <b> <i> <color = # c04040e0> [nécessite un redémarrage] </ormor> </i> </b>
 ModUi/&AddNewScrollsToTreasure=Ajoutez des parchemins pour de nouveaux sorts aux packs de trésors appropriés <b> <i> <color = # c04040e0> [nécessite un redémarrage] </imor> </i> </b>
 ModUi/&AddNewWeaponsAndRecipesToShops=Ajoutez de nouvelles armes et recettes aux magasins <i><color=#F0DAA0>[bandages de main, hallebardes, piques, longues masses, arbalètes à main]</color></i> <b><i><color=#C04040E0>[Nécessite un redémarrage]</color></i></b>
@@ -235,7 +235,6 @@ ModUi/&EnableBardMagicalSecrets2024=Échangez <color=#D89555>Secrets magiques</c
 ModUi/&EnableBardSuperiorInspiration2024=Activez <color=#D89555>Inspiration supérieure</color> au niveau 18 au lieu de 20 et accordez également deux recharges au lieu d'une
 ModUi/&EnableBardWordsOfCreation2024=Activer les <color=#D89555>Paroles de création</color> au niveau 20
 ModUi/&EnableBardicInspiration2024=Échangez <color=#D89555>Inspiration bardique</color> avec la version 5e 2024 <i><color=#F0DAA0>[la durée est de 1 h au lieu de 10 minutes]</color></i>
-ModUi/&EnableBetaContent=Activer le contenu bêta <b><i><color=#C04040E0>[Nécessite un redémarrage]</color></i></b>
 ModUi/&EnableCancelEditOnRightMouseClick=Activer les actions d'annulation avec un clic droit de la souris
 ModUi/&EnableCantripsTriggeringOnWarMagic=Autoriser les tours de passe-passe à déclencher une attaque bonus supplémentaire de <color=#D89555>Magie de guerre</color>
 ModUi/&EnableCharactersOnFireToEmitLight=Les personnages <color=#D89555>En feu</color> doivent émettre de la lumière <i><color=#F0DAA0>[Cube de lumière, Élémentaire de feu, Bouffon de feu, Balbuzard pêcheur de feu, Araignée de feu et famille de conditions en feu]</color></i>
@@ -559,9 +558,9 @@ ModUi/&StealthBreaksWhenAttackMisses=Activer la perte de furtivité lorsque l'at
 ModUi/&StealthBreaksWhenCastingMaterial=Activer la perte de furtivité lors du lancement de <color=#D89555>Matériel</color> <i><color=#F0DAA0>[tout sort non offensif avec pour cible TOUS ou ENNEMI]</color></i>
 ModUi/&StealthBreaksWhenCastingSomatic=Activer la perte de furtivité lors du lancement de <color=#D89555>Somatique</color> <i><color=#F0DAA0>[tout sort non offensif avec pour cible TOUS ou ENNEMI]</color></i>
 ModUi/&StealthBreaksWhenCastingVerbose=Activer la perte de furtivité lors du lancement de <color=#D89555>Verbal</color> <i><color=#F0DAA0>[tout sort non offensif avec pour cible TOUS ou ENNEMI]</color></i>
-ModUi/&StealthBreaksWhenMoving=Activer la perte de furtivité lors du déménagement. L'exploit furtif aura un avantage, les ennemis normaux ont un inconvénient <b> <i> <color = # c04040e0> [nécessite un redémarrage] </ colori> </i> </b>
+ModUi/&StealthBreaksWhenMoving=Activer la perte de furtivité lors du déménagement. L'exploit furtif aura un avantage, les ennemis normaux ont un inconvénient
 ModUi/&StealthDoesNotBreakWithSubtle=Activer la furtivité sans lancer de dés si <color=#D89555>Métamagie subtile</color> et aucun composant <b>Matériel</b>
-ModUi/&StealthRollForBreak=Activer le roulement furtif pour la rupture (si la perte de furtivité est activée ci-dessus) <b> <i> <color = # c04040e0> [nécessite un redémarrage] </ colori> </i> </b>
+ModUi/&StealthRollForBreak=Activer le roulement furtif pour la rupture (si la perte de furtivité est activée ci-dessus)
 ModUi/&StockGorimStoreWithAllNonMagicalClothing=Remplissez la boutique de Gorim avec tous les vêtements non magiques <b><i><color=#C04040E0>[Nécessite un redémarrage]</color></i></b>
 ModUi/&StockGorimStoreWithAllNonMagicalInstruments=Remplissez le magasin de Gorim avec tous les instruments de musique non magiques <b><i><color=#C04040E0>[Nécessite un redémarrage]</color></i></b>
 ModUi/&StockHugoStoreWithAdditionalFoci=Remplissez la boutique Hugo avec le <color=#D89555>bâton arcanique</color>, le <color=#D89555>cou de druide</color>, le <color=#D89555>bâton</color> et le <color=#D89555>club</color> définis comme objets prioritaires
@@ -631,7 +630,6 @@ ModUi/&UseWeaponMasteryMonkWayOfBlade=<i>+ Accordez 2 choix de maîtrise des arm
 ModUi/&UseWeaponMasterySystem=Activer les règles de <color=#D89555>Maîtrise des armes</color>
 ModUi/&UseWeaponMasterySystemAddCleaveDamage=<i>+ La maîtrise de Cleave ajoute un modificateur de score d'attribut aux dégâts de la deuxième attaque</i>
 ModUi/&UseWeaponMasterySystemAddWeaponTag=<i>+ Ajouter une balise de maîtrise à toutes les armes du jeu</i>
-ModUi/&UseWeaponMasterySystemAlternateProperties=<i> + Propriétés des armes alternatives pour représenter les propriétés réelles à partir d'un peu de recherche. "Vex" sur Shortbow n'a aucun sens <b> <i> <color = # c04040e0> [nécessite un redémarrage] </ color> </i> </b> </i>
 ModUi/&UseWeaponMasterySystemFlurryTriggersMastery=<i>+ L'attaque supplémentaire Dual Flurry peut déclencher une autre maîtrise</i>
 ModUi/&UseWeaponMasterySystemNickDualFlurry=<i>+ L'attaque supplémentaire de maîtrise de Nick peut déclencher Dual Flurry</i>
 ModUi/&UseWeaponMasterySystemNickExtraAttackTriggersMastery=<i>+ L'attaque supplémentaire de maîtrise de Nick peut déclencher une autre maîtrise</i>
@@ -642,7 +640,7 @@ ModUi/&WeaponMasterySystemCustomizeToggle=Personnaliser les propriétés de maî
 ModUi/&WideScreenBattleUI=Activer l'interface utilisateur de combat sur écran large <i><color=#F0DAA0>(Pour les résolutions avec un rapport hauteur/largeur supérieur à 16:9)</color></i>
 ModUi/&WildSurgeDieRollThreshold=<color=white>Définissez le seuil de chances de dé de <color=#D89555>Magie sauvage du sorcier</color> :</color>\n<i><color=#F0DAA0>[la poussée sauvage se déclenche si le résultat est inférieur ou égal au seuil]</color></i>
 ModUi/&AddOriginFeatsToAutoLearn= + Ajouter les dons d'origine à l'apprentissage automatique
-ModUi/&AllMagicThrownReturn=Toutes les armes de jet magiques reviennent au lanceur <b><i><color=#C04040E0>[Redémarrage requis pour retirer]</color></i></b>
+ModUi/&AllMagicThrownReturn=Toutes les armes de jet magiques reviennent au lanceur
 ModUi/&AllowMistyStepAndDimensionDoorIntoAir=Permettre à <color=#D89555>%Spell/&MistyStepTitle%</color> et <color=#D89555>%Spell/&DimensionDoorTitle%</color> de téléporter dans les airs <i><color=#F0DAA0>[visez avec le ciblage en hauteur du jeu ; une créature qui ne peut ni voler ni léviter tombe une fois le sort terminé et peut subir des dégâts de chute, ou mourir s'il n'y a pas de sol en dessous ; une créature emmenée par %Spell/&DimensionDoorTitle% apparaît à côté de vous]</color></i>
 ModUi/&AllowShortRestWithPartySpreadOut=Autoriser un repos court quand le groupe est dispersé <i><color=#F0DAA0>[change la règle du jeu qui exige que le groupe soit à moins de 10 cases ; pas en combat, en conversation ni en cinématique, et les autres règles de repos (ennemis proches, zones dangereuses, nourriture) s'appliquent toujours. Aussi dans Gameplay > Multijoueur et Gameplay > Campagnes]</color></i>
 ModUi/&CombineWaitWithLongRest=Quand le groupe a déjà pris un repos long aujourd'hui, le bouton Repos long attend jusqu'à pouvoir se reposer à nouveau, puis se repose <i><color=#F0DAA0>[une confirmation avec la durée totale, et une approbation en multijoueur, aussi pour les feux de camp ; toutes les autres règles de repos s'appliquent toujours]</color></i>
