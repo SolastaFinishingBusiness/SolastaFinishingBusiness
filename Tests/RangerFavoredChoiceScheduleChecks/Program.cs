@@ -58,7 +58,7 @@ var starts = new Dictionary<string, Func<List<(string, int)>>>
 {
     ["game schedule"] = () => [.. unrelated.Take(1), (terrainChoice, 1), (enemyChoice, 1), (terrainChoice, 6),
         (enemyChoice, 6), (terrainChoice, 10), (enemyChoice, 14), .. unrelated.Skip(1)],
-    // What RulesContext used to leave for the 2024 switch when level-up selection was off
+    // Both the game's sets and the pools at the same levels, the doubled schedule
     ["game sets and pools"] = () => [(terrainChoice, 1), (enemyChoice, 1), (terrainChoice, 6), (enemyChoice, 6),
         (terrainChoice, 10), (enemyChoice, 14), .. unrelated, (terrainPool, 1), (enemyPool, 1), (terrainPool, 6),
         (enemyPool, 6), (terrainPool, 10), (enemyPool, 14)],
@@ -119,7 +119,21 @@ foreach (var levelUp in new[] { false, true })
     var with2024 = starts["game sets and pools"]();
     Rebuild(with2024, true, levelUp);
     Check(At(with2024, 1).SequenceEqual([fe2024]) && At(with2024, 6).Count == 0 && At(with2024, 10).Count == 0 &&
-          At(with2024, 14).Count == 0, $"2024 (level-up selection {(levelUp ? "on" : "off")}): only the 2024 set, at level 1");
+          At(with2024, 14).Count == 0,
+        $"2024 (level-up selection {(levelUp ? "on" : "off")}): only the 2024 set, at level 1");
+}
+
+// Entries are matched by identity: a different definition with the same text is left alone
+var lookalike = Def("AdditionalDamageRangerFavoredEnemyChoice");
+foreach (var (use2024, levelUp) in combinations)
+{
+    var list = new List<(string Def, int Level)> { (lookalike, 1), (enemyChoice, 1), (lookalike, 6) };
+    Rebuild(list, use2024, levelUp);
+    Check(list.Count(x => ReferenceEquals(x.Def, lookalike)) == 2 &&
+          list.Where(x => ReferenceEquals(x.Def, lookalike)).Select(x => x.Level).SequenceEqual([1, 6]),
+        $"a same-text lookalike survives (2024 {use2024}, level-up selection {levelUp})");
+    Check(Favored(list) == ExpectedFor(use2024, levelUp),
+        $"the real entries are still rebuilt beside a lookalike (2024 {use2024}, level-up selection {levelUp})");
 }
 
 Console.WriteLine($"All {count} checks passed.");

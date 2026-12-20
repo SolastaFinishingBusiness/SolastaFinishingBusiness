@@ -185,12 +185,11 @@ public static partial class Tabletop2024Context
     }
 
     /// <summary>
-    ///     Gives the Ranger class exactly one favored enemy and favored terrain schedule: the 2024 Favored Enemy feature
-    ///     set at level 1 when that option is on; otherwise the mod's invocation pickers when level-up features
-    ///     selection is on, or the game's own choice feature sets when it is off, at the game's Ranger levels (enemy 1,
-    ///     6, 14; terrain 1, 6, 10). This is the only writer of these entries in the Ranger's class unlocks. It runs at
-    ///     startup and from the live 2024 toggles; level-up features selection is read only at startup, so it holds the
-    ///     same value for every call in a session.
+    ///     Gives the Ranger class exactly one favored enemy and favored terrain schedule: the 2024 Favored Enemy
+    ///     feature set at level 1 when that option is on; otherwise the mod's invocation pickers when level-up
+    ///     features selection is on, or the game's own choice feature sets when it is off, at the game's Ranger
+    ///     levels (enemy 1, 6, 14; terrain 1, 6, 10). This is the only writer of these entries in the Ranger's class
+    ///     unlocks. It runs at startup and from the live 2024 toggles, with the current value of both settings.
     /// </summary>
     internal static void SwitchRangerFavoredEnemy()
     {

@@ -4,9 +4,9 @@ using System.Collections.Generic;
 namespace SolastaUnfinishedBusiness.Models;
 
 /// <summary>
-///     Rebuilds the Ranger's favored enemy and favored terrain entries in a class's feature unlocks, so the class grants
-///     exactly one of three schedules: the 2024 Favored Enemy feature set at level 1; the mod's choice pools (the
-///     invocation pickers used when level-up features selection is on); or the game's own choice feature sets. The
+///     Rebuilds the Ranger's favored enemy and favored terrain entries in a class's feature unlocks, so the class
+///     grants exactly one of three schedules: the 2024 Favored Enemy feature set at level 1; the mod's choice pools
+///     (the invocation pickers used when level-up features selection is on); or the game's own choice feature sets. The
 ///     pools and the game's sets follow the game's Ranger levels: favored enemy at 1, 6 and 14, favored terrain at 1,
 ///     6 and 10. Every entry of the five definitions is removed first, whichever schedule put it there, so repeated
 ///     calls and any mix of earlier entries end with one schedule and no duplicates; other entries are left as they
