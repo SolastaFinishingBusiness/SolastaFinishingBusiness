@@ -1227,7 +1227,7 @@ internal static class UpdateContext
     private static string PortraitsNote => "\n\n" + Gui.Localize("Message/&UpdateRollbackPortraitsNote");
 
     // The shared files (presets, guides, missing portraits) the rollback puts back to their pre-update state, from the
-    // snapshot's AffectedShared; empty when there are none. The text above the list tells the player that files not
+    // snapshot's AffectedShared; empty when there are none. The sentence after the list tells the player that files not
     // listed aren't changed, so every non-portrait file is always listed. Only portraits are cut when the list is
     // long: a rollback only ever adds missing portraits, so an unlisted one can't lose anything.
     private static string SharedFilesNote([CanBeNull] ModPayloadStore.StartupReport report, string version)
