@@ -410,16 +410,16 @@ internal static partial class MultiplayerTurnSpeedContext
             }
         }
 
-        // builds the button and label in the current battle screen, once per screen. Building waits until the screen
-        // is active in the hierarchy: GuiManager.GetScreen returns the battle screen whether or not it is shown, and
-        // a TextMeshProUGUI added under an inactive parent skips Awake, which is what sets its canvas renderer, so its
-        // outline setter (SetOutlineThickness) then throws on the null renderer. RefreshControls calls this on the
-        // frames the controls could show: the setting on, and an enemy turn or, in an online room, a BarrierStatus line
-        // (a speed change held at its tick past the noticeable wait, with no game wait message). An intact pair on the
-        // same screen is reused; otherwise the builder builds only with the screen active, its source button present
-        // and no failure latched for this battle (ControlsBuilder). So they are built on the first such frame that
-        // meets all of these, and not at all in a battle where none does; RefreshControls then shows them only while
-        // the initiative bar is shown.
+        // builds the button and label in the current battle screen, reusing them while both still exist on that screen.
+        // Building waits until the screen is active in the hierarchy: GuiManager.GetScreen returns the battle screen
+        // whether or not it is shown, and a TextMeshProUGUI added under an inactive parent skips Awake, which is what
+        // sets its canvas renderer, so its outline setter (SetOutlineThickness) then throws on the null renderer.
+        // RefreshControls calls this on the frames the controls could show: the setting on, and an enemy turn or, in an
+        // online room, a BarrierStatus line (a speed change held at its tick past the noticeable wait, with no game
+        // wait message). When there is nothing to reuse, a build is attempted on the first such frame with the screen
+        // active, its source button present and no failure latched for this battle (ControlsBuilder); an attempt that
+        // throws leaves nothing and latches until another battle. A battle where no frame meets these gets no controls.
+        // RefreshControls shows built controls only while the initiative bar is shown.
         private bool EnsureControls(string status)
         {
             var screen = Gui.GuiService?.GetScreen<GameLocationScreenBattle>();
