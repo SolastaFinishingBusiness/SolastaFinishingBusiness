@@ -18,14 +18,17 @@ namespace SolastaUnfinishedBusiness.Models;
 //   isn't party. The game sets the contender before deciding whether the action is taken, so an observation stays
 //   provisional until the confirmation counter (raised by GameLocationBattle.StartLegendaryTurn) moves for the same
 //   battle and contender. When the contender is cleared or changes, a confirmed observation is completed and an
-//   unconfirmed one (a declined opportunity) is discarded with its results.
+//   unconfirmed one (a declined opportunity) is discarded with its results. A confirmation that finds no observation
+//   to confirm yet (the contender's kind still unknown) is held while that contender stays set in that battle with
+//   the setting on, and is dropped otherwise; each value of the counter confirms at most one observation.
 // - A battle that becomes null or is replaced flushes the pending observations as interrupted (an unconfirmed
 //   legendary one is discarded), then writes the battle's summary if any turn missed its controls.
 // - The setting going off discards the pending observations; they count nowhere.
 // - Outcome of a completed observation: "no controls" when no frame built or reused them; "no initiative bar" when
 //   they existed but the initiative table was missing on every such frame (a shown or intentionally hidden bar rules
 //   it out); otherwise fine.
-// Each kind of line is written at most once per battle; the summary counts every turn.
+// Each kind of line is written at most once per battle, with the context captured when its observation started or
+// its reason last changed; the summary counts every turn and carries the battle's last captured context.
 internal sealed class TurnSpeedOutcomeTracker(Action<string> write, Func<TurnSpeedOutcomeTracker.Context> capture)
 {
     internal enum Kind
@@ -77,15 +80,19 @@ internal sealed class TurnSpeedOutcomeTracker(Action<string> write, Func<TurnSpe
         internal string Mode;
         internal string Location;
         internal string LocationState;
+        internal bool InProgress;
+        internal bool Started;
         internal string BattleState;
         internal int Round;
+        internal string Contender;
         internal string Tick;
         internal bool Barrier;
 
         public override string ToString()
         {
             return $"mode={Mode ?? "-"} location={Location ?? "-"} locationState={LocationState ?? "-"} " +
-                   $"battleState={BattleState ?? "-"} round={Round} tick={Tick ?? "-"} barrier={Barrier}";
+                   $"battle={InProgress} started={Started} battleState={BattleState ?? "-"} round={Round} " +
+                   $"contender={Contender ?? "-"} tick={Tick ?? "-"} barrier={Barrier}";
         }
     }
 
@@ -131,26 +138,44 @@ internal sealed class TurnSpeedOutcomeTracker(Action<string> write, Func<TurnSpe
     private Counts _counts;
     private Line _written;
     private int _seenConfirmations;
+    private object _heldBattle;
+    private object _heldContender;
+    private Context _battleContext;
+    private bool _hasBattleContext;
 
-    // phase one: resolves what ended since the last frame and picks the observation this frame belongs to
+    // phase one: resolves what ended since the last frame and picks the observation this frame belongs to. The frame's
+    // confirmation references are only read when the counter has moved, so the caller may clear them afterwards.
     internal void BeginFrame(Frame frame)
     {
         _current = null;
 
-        // the counter starts at zero, as the game's does, so a confirmation is fresh until a frame has seen it
-        var fresh = frame.Confirmations != _seenConfirmations;
+        // the counter starts at zero, as the game's does, so a confirmation is new until a frame has seen it
+        if (frame.Confirmations != _seenConfirmations)
+        {
+            _seenConfirmations = frame.Confirmations;
+            _heldBattle = frame.ConfirmedBattle;
+            _heldContender = frame.ConfirmedContender;
+        }
 
-        _seenConfirmations = frame.Confirmations;
+        Step(frame);
 
+        // a confirmation still unused is kept only while its creature is the legendary contender of the same battle
+        // with the setting on: it waits there for the creature's kind to become known
+        if (_heldContender != null &&
+            (_battle == null || !frame.SettingOn || !ReferenceEquals(_heldBattle, _battle) ||
+             !ReferenceEquals(frame.Legendary, _heldContender)))
+        {
+            DropHeld();
+        }
+    }
+
+    private void Step(Frame frame)
+    {
         if (!ReferenceEquals(frame.Battle, _battle))
         {
-            // a confirmation of the battle being left is still taken before its flush; one of the new battle is
-            // left for its own observation
-            if (ApplyConfirmation(fresh, frame, _battle))
-            {
-                fresh = false;
-            }
-
+            // a confirmation of the battle being left is still taken before its flush; one of the new battle stays
+            // held for its own observation
+            ApplyConfirmation();
             FlushBattle();
             _battle = frame.Battle;
         }
@@ -174,18 +199,14 @@ internal sealed class TurnSpeedOutcomeTracker(Action<string> write, Func<TurnSpe
                 (!ReferenceEquals(_legendary.Contender, frame.Legendary) || _legendary.Round != frame.Round))
             {
                 // a confirmation of the observation being replaced is taken before it is resolved
-                if (ApplyConfirmation(fresh, frame, _battle))
-                {
-                    fresh = false;
-                }
-
+                ApplyConfirmation();
                 ResolveLegendary();
             }
 
-            // a new confirmation for an observation already confirmed is the same creature's next legendary action,
+            // a held confirmation for an observation already confirmed is the same creature's next legendary action,
             // cleared and set again between two frames: the first one is resolved and the new one starts confirmed
-            if (fresh && _legendary is { Confirmed: true } && ReferenceEquals(frame.ConfirmedBattle, _battle) &&
-                ReferenceEquals(frame.ConfirmedContender, _legendary.Contender))
+            if (_legendary is { Confirmed: true } && ReferenceEquals(_heldBattle, _battle) &&
+                ReferenceEquals(_heldContender, _legendary.Contender))
             {
                 ResolveLegendary();
             }
@@ -195,7 +216,7 @@ internal sealed class TurnSpeedOutcomeTracker(Action<string> write, Func<TurnSpe
                 _legendary = new Observation { Contender = frame.Legendary, Round = frame.Round };
             }
 
-            ApplyConfirmation(fresh, frame, _battle);
+            ApplyConfirmation();
 
             // the ordinary turn is paused; an unknown or party legendary contender is not observed
             _current = frame.LegendaryKind == Kind.NonParty ? _legendary : null;
@@ -205,7 +226,7 @@ internal sealed class TurnSpeedOutcomeTracker(Action<string> write, Func<TurnSpe
 
         if (_legendary != null)
         {
-            ApplyConfirmation(fresh, frame, _battle);
+            ApplyConfirmation();
             ResolveLegendary();
         }
 
@@ -238,38 +259,50 @@ internal sealed class TurnSpeedOutcomeTracker(Action<string> write, Func<TurnSpe
             return;
         }
 
-        if (result is Result.Built or Result.Reused)
+        var present = result is Result.Built or Result.Reused;
+
+        if (present)
         {
             _current.Present = true;
             _current.BarSeen |= bar != Bar.Missing;
-
-            return;
         }
 
-        if (_current.HasContext && _current.Reason == result)
+        // the context is captured on the observation's first result, so every outcome has one, and again when the
+        // reason it has no controls changes
+        if (_current.HasContext && (present || _current.Reason == result))
         {
             return;
         }
 
-        _current.Reason = result;
+        if (!present)
+        {
+            _current.Reason = result;
+        }
+
         _current.Context = capture();
         _current.HasContext = true;
+        _battleContext = _current.Context;
+        _hasBattleContext = true;
     }
 
-    // a confirmation that moved since the last frame confirms the pending, still unconfirmed legendary observation of
-    // that battle and contender; each value of the counter is used once
-    private bool ApplyConfirmation(bool fresh, Frame frame, object battle)
+    // a held confirmation confirms the pending, still unconfirmed legendary observation of its battle and creature,
+    // and is used up by it
+    private void ApplyConfirmation()
     {
-        if (!fresh || _legendary is null or { Confirmed: true } || battle == null ||
-            !ReferenceEquals(frame.ConfirmedBattle, battle) ||
-            !ReferenceEquals(frame.ConfirmedContender, _legendary.Contender))
+        if (_heldContender == null || _legendary is null or { Confirmed: true } || _battle == null ||
+            !ReferenceEquals(_heldBattle, _battle) || !ReferenceEquals(_heldContender, _legendary.Contender))
         {
-            return false;
+            return;
         }
 
         _legendary.Confirmed = true;
+        DropHeld();
+    }
 
-        return true;
+    private void DropHeld()
+    {
+        _heldBattle = null;
+        _heldContender = null;
     }
 
     private void CompleteTurn()
@@ -287,7 +320,7 @@ internal sealed class TurnSpeedOutcomeTracker(Action<string> write, Func<TurnSpe
         else if (!turn.BarSeen)
         {
             _counts.NoBar++;
-            WriteOnce(Line.TurnNoBar, "enemy turn controls without initiative bar");
+            WriteOnce(Line.TurnNoBar, $"enemy turn controls without initiative bar ({turn.Context})");
         }
     }
 
@@ -312,7 +345,7 @@ internal sealed class TurnSpeedOutcomeTracker(Action<string> write, Func<TurnSpe
         else if (!legendary.BarSeen)
         {
             _counts.LegendaryNoBar++;
-            WriteOnce(Line.LegendaryNoBar, "legendary action controls without initiative bar");
+            WriteOnce(Line.LegendaryNoBar, $"legendary action controls without initiative bar ({legendary.Context})");
         }
     }
 
@@ -343,20 +376,22 @@ internal sealed class TurnSpeedOutcomeTracker(Action<string> write, Func<TurnSpe
                 $"without bar {counts.NoBar}, interrupted {counts.Interrupted}, " +
                 $"legendary observed {counts.LegendaryObserved}, " +
                 $"legendary without controls {counts.LegendaryNoControls}, " +
-                $"legendary without bar {counts.LegendaryNoBar}");
+                $"legendary without bar {counts.LegendaryNoBar}" +
+                (_hasBattleContext ? $" (last {_battleContext})" : ""));
         }
 
         _turn = null;
         _legendary = null;
         _counts = default;
         _written = Line.None;
+        _hasBattleContext = false;
     }
 
     private static string Describe(Observation observation)
     {
-        return observation.HasContext
-            ? $"{ReasonName(observation.Reason)} ({observation.Context})"
-            : "no result recorded";
+        return observation.Reason == Result.None
+            ? "no result recorded"
+            : $"{ReasonName(observation.Reason)} ({observation.Context})";
     }
 
     internal static string ReasonName(Result result)

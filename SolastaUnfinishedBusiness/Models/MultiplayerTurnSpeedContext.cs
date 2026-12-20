@@ -39,6 +39,7 @@ internal static partial class MultiplayerTurnSpeedContext
 
     // raised by GameLocationBattle.StartLegendaryTurn, read by the controls' outcome diagnostics (see
     // TurnSpeedOutcomeTracker): how many legendary actions have started, and the battle and creature of the last one
+    // until the next frame's diagnostics have taken them
     private static int _legendaryConfirmations;
     private static object _confirmedBattle;
     private static object _confirmedContender;
@@ -372,16 +373,15 @@ internal static partial class MultiplayerTurnSpeedContext
             // resets the builder's per-battle log allowances
             _tracker.BeginFrame(ReadFrame(battleService, battle, enabled));
 
+            // the tracker has taken any new confirmation (it holds one it can't use yet itself), so the references
+            // are let go at once: neither an earlier battle nor its creature is kept alive by them. The counter keeps
+            // its value, so a confirmation is never taken twice.
+            _confirmedBattle = null;
+            _confirmedContender = null;
+
             // every frame, before the checks below can skip building: a new battle lifts a failed build's latch and
             // allows each reason's line once more (see ControlsBuilder.ObserveBattle)
             _controls.ObserveBattle(battle);
-
-            if (battle == null)
-            {
-                // nothing is left to confirm; the counter keeps its value, so an old confirmation can't be reused
-                _confirmedBattle = null;
-                _confirmedContender = null;
-            }
 #if FB_DEVELOPMENT
             StartSelfCheckOnce();
 #endif
@@ -501,19 +501,33 @@ internal static partial class MultiplayerTurnSpeedContext
         }
 
         // where and when a diagnostic line is written: the computer's role, the location and its state machine's
-        // state, the battle's state and round, the local network tick, and whether a barrier line was up
+        // state, whether a battle is in progress and has started, its state and round, the active contender's kind
+        // (a legendary one marked as such), the local network tick, and whether a barrier line was up
         private static TurnSpeedOutcomeTracker.Context CaptureContext()
         {
-            var battle = ServiceRepository.GetService<IGameLocationBattleService>()?.Battle;
+            var battleService = ServiceRepository.GetService<IGameLocationBattleService>();
+            var battle = battleService?.Battle;
             var gameLocation = ServiceRepository.GetService<IGameLocationService>()?.GameLocation;
+            var active = battle?.ActiveContender;
+            var kind = KindOf(ServiceRepository.GetService<IGameLocationCharacterService>(), active) switch
+            {
+                TurnSpeedOutcomeTracker.Kind.Party => "party",
+                TurnSpeedOutcomeTracker.Kind.NonParty => "enemy",
+                _ => null
+            };
 
             return new TurnSpeedOutcomeTracker.Context
             {
                 Mode = ModeName(),
                 Location = gameLocation?.LocationDefinition?.Name,
                 LocationState = gameLocation?.FiniteStateMachine?.CurrentState?.GetType().Name,
+                InProgress = battleService?.IsBattleInProgress == true,
+                Started = battleService?.HasBattleStarted == true,
                 BattleState = battle?.FiniteStateMachine?.CurrentState?.GetType().Name,
                 Round = battle?.CurrentRound ?? 0,
+                Contender = kind != null && !ReferenceEquals(active, battle.ActiveContenderIgnoringLegendary)
+                    ? $"legendary {kind}"
+                    : kind,
                 Tick = TickText(),
                 Barrier = _frameBarrier
             };

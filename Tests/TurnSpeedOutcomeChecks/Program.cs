@@ -79,6 +79,10 @@ namespace TurnSpeedOutcomeChecks
                     ConfirmedBattle = ConfirmedBattle,
                     ConfirmedContender = ConfirmedContender
                 });
+
+                // as MultiplayerTurnSpeedContext does: the references are let go once the tracker has seen them
+                ConfirmedBattle = null;
+                ConfirmedContender = null;
                 Tracker.RecordResult(result, bar);
             }
 
@@ -116,8 +120,19 @@ namespace TurnSpeedOutcomeChecks
                 return Lines.Count(x => x.StartsWith(start, StringComparison.Ordinal));
             }
 
-            internal string Summary =>
+            // the battle's summary without the context at its end
+            internal string Summary => WithoutContext(FullSummary);
+
+            internal string FullSummary =>
                 Lines.SingleOrDefault(x => x.StartsWith("battle summary", StringComparison.Ordinal));
+        }
+
+        // a summary line without the context at its end
+        private static string WithoutContext(string line)
+        {
+            var at = line?.IndexOf(" (last ", StringComparison.Ordinal) ?? -1;
+
+            return at >= 0 ? line.Substring(0, at) : line;
         }
 
         private static string Summary(int observed, int noControls, int noBar, int interrupted, int legendary = 0,
@@ -161,7 +176,8 @@ namespace TurnSpeedOutcomeChecks
             run.Enemy(b);
             run.Frame(Result.Built);
             Check(run.Lines.SequenceEqual(["enemy turn without controls: battle screen inactive (mode=test " +
-                                           "location=- locationState=- battleState=- round=1 tick=- barrier=False)"]),
+                                           "location=- locationState=- battle=False started=False battleState=- " +
+                                           "round=1 contender=- tick=- barrier=False)"]),
                 "consecutive: A written with its reason and context when B starts");
             run.Frame(Result.Reused);
             run.Party(p);
@@ -291,8 +307,8 @@ namespace TurnSpeedOutcomeChecks
             run.Frame(Result.None);
             run.End();
             Check(run.Count("enemy turn without controls") == 2, "once per battle: one line in each battle");
-            Check(run.Lines.Count(x => x == Summary(2, 2, 0, 0)) == 1 &&
-                  run.Lines.Count(x => x == Summary(1, 1, 0, 0)) == 1,
+            Check(run.Lines.Count(x => WithoutContext(x) == Summary(2, 2, 0, 0)) == 1 &&
+                  run.Lines.Count(x => WithoutContext(x) == Summary(1, 1, 0, 0)) == 1,
                 "once per battle: each battle's summary has its own counts");
         }
 
@@ -318,6 +334,9 @@ namespace TurnSpeedOutcomeChecks
             Check(run.Count("enemy turn controls without initiative bar") == 1,
                 "bar: missing the whole turn written once");
             Check(run.Summary == Summary(3, 0, 1, 0), "bar: hidden and mixed turns are fine");
+            Check(run.Lines.Any(x => x.StartsWith("enemy turn controls without initiative bar (mode=test")),
+                "bar: the line carries the context captured at the turn's start");
+            Check(run.FullSummary.Contains(" (last mode=test"), "bar: the summary carries the battle's last context");
 
             // a missing bar on a frame without controls doesn't count as a bar problem
             run = new Run();
@@ -344,7 +363,7 @@ namespace TurnSpeedOutcomeChecks
             run.Frame(Result.None);
             Check(run.Lines.Count == 2 &&
                   run.Lines[0].StartsWith("enemy turn interrupted without controls: no battle screen") &&
-                  run.Lines[1] == Summary(0, 0, 0, 1), "replaced: interrupted line, then the summary");
+                  WithoutContext(run.Lines[1]) == Summary(0, 0, 0, 1), "replaced: interrupted line, then the summary");
 
             // null-battle gaps end the battle the same way
             run = new Run();
@@ -478,7 +497,8 @@ namespace TurnSpeedOutcomeChecks
             run.Frame(Result.NoScreen);
             run.End();
             Check(run.Lines.Count == 3 && run.Lines[0].StartsWith("legendary action interrupted") &&
-                  run.Lines[1].StartsWith("enemy turn interrupted") && run.Lines[2] == Summary(0, 0, 0, 2),
+                  run.Lines[1].StartsWith("enemy turn interrupted") &&
+                  WithoutContext(run.Lines[2]) == Summary(0, 0, 0, 2),
                 "flush order on battle end");
 
             // the same monster twice in a row, with a clear between
@@ -572,6 +592,66 @@ namespace TurnSpeedOutcomeChecks
             run.Frame(Result.None);
             run.End();
             Check(run.Lines.Count == 0, "confirmation while the setting is off: not used later");
+
+            // the kind unknown when the confirmation arrives: it is held until the kind is known, then used once
+            run = new Run();
+            run.Party(p);
+            run.Legendary = l;
+            run.LegendaryKind = Kind.Unknown;
+            run.Confirm();
+            run.Frame(Result.None);
+            run.LegendaryKind = Kind.NonParty;
+            run.Frame(Result.NoScreen);
+            run.Legendary = null;
+            run.Frame(Result.None);
+            run.Round = 2;
+            run.Legendary = l;
+            run.Frame(Result.NoScreen);
+            run.Legendary = null;
+            run.Frame(Result.None);
+            run.End();
+            Check(run.Count("legendary action without controls") == 1 && run.Summary == Summary(0, 0, 0, 0, 1, 1),
+                "unknown kind: the held confirmation counts the action, the later declined one not");
+
+            // a held confirmation whose opportunity ends unused is dropped
+            run = new Run();
+            run.Party(p);
+            run.Legendary = l;
+            run.LegendaryKind = Kind.Unknown;
+            run.Confirm();
+            run.Frame(Result.None);
+            run.Legendary = null;
+            run.Frame(Result.None);
+            run.LegendaryKind = Kind.NonParty;
+            run.Legendary = l;
+            run.Frame(Result.NoScreen);
+            run.Legendary = null;
+            run.Frame(Result.None);
+            run.End();
+            Check(run.Lines.Count == 0, "unused held confirmation: dropped when its opportunity ends");
+
+            // a confirmation seen on the same frame as the battle's replacement is taken before the flush
+            run = new Run();
+            run.Party(p);
+            run.Legendary = l;
+            run.Frame(Result.NoScreen);
+            run.Confirm();
+            run.Battle = new object();
+            run.Legendary = null;
+            run.Frame(Result.None);
+            Check(run.Count("legendary action interrupted without controls") == 1 &&
+                  run.Summary == Summary(0, 0, 0, 1), "confirmation on the replacement frame: interrupted, counted");
+
+            // a confirmation seen on the same frame as the clear is taken before it is resolved
+            run = new Run();
+            run.Party(p);
+            run.Legendary = l;
+            run.Frame(Result.NoScreen);
+            run.Confirm();
+            run.Legendary = null;
+            run.Frame(Result.None);
+            run.End();
+            Check(run.Count("legendary action without controls") == 1, "confirmation on the clear frame: counted");
 
             // a successful legendary action alone writes no summary
             run = new Run();
