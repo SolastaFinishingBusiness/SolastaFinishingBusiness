@@ -510,6 +510,9 @@ public sealed class SorcerousWildMagic : AbstractSubclass
 
         rolledValues.Add(maxDie);
         damage += maxDie;
+        // This die is added after the modifier pool has been spent, even if it reduced the roll to zero.
+        Models.DamageBreakdownContext.Change(damage - maxDie, damage, Models.DamageStepKind.AdditionalDamage,
+            Models.DamageOrigins.Title(FeatureSpellBombardment));
     }
 
 

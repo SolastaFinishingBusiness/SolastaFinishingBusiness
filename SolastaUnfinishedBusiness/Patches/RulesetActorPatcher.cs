@@ -230,14 +230,17 @@ public static class RulesetActorPatcher
                 formsParams.targetCharacter.HasConditionOfCategoryAndType(
                     AttributeDefinitions.TagEffect, "ConditionFeatShieldTechniquesMark"))
             {
+                var before = rolledDamage;
                 rolledDamage /= 2;
+                DamageBreakdownContext.Change(before, rolledDamage, DamageStepKind.Halved,
+                    DamageOrigins.Title(DamageOrigins.Resolve<FeatDefinition>("FeatShieldTechniques")));
             }
 
             //PATCH: support for FeatureDefinitionReduceDamage
             var reduction = FeatureDefinitionReduceDamage.DamageReduction(formsParams, rolledDamage, damageType);
 
             rolledDamage -= reduction;
-            //rollInfo.modifier -= reduction;
+            DamageBreakdownContext.StartAffinity(rolledDamage);
         }
     }
 
@@ -934,7 +937,7 @@ public static class RulesetActorPatcher
                 List<FeatureDefinition>,
                 Dictionary<FeatureDefinition, FeatureOrigin>,
                 RulesetImplementationDefinitions.ApplyFormsParams,
-                ulong
+                ulong, string, List<string>, bool
             >(EnumerateIDamageAffinityProvider).Method;
 
             return instructions
@@ -944,6 +947,9 @@ public static class RulesetActorPatcher
                     // ulong sourceGuid, ...): argument 1 says what deals the damage (#44), argument 4 who
                     new CodeInstruction(OpCodes.Ldarg_1), // forms params
                     new CodeInstruction(OpCodes.Ldarg, 4), // source guid
+                    new CodeInstruction(OpCodes.Ldarg_2), // damage type
+                    new CodeInstruction(OpCodes.Ldarg, 5), // actual tags, including null for static damage
+                    new CodeInstruction(OpCodes.Ldarg, 6), // first form
                     new CodeInstruction(OpCodes.Call, myEnumerate));
         }
 
@@ -952,10 +958,23 @@ public static class RulesetActorPatcher
             List<FeatureDefinition> featuresToBrowse,
             Dictionary<FeatureDefinition, FeatureOrigin> featuresOrigin,
             RulesetImplementationDefinitions.ApplyFormsParams formsParams,
-            ulong guid)
+            ulong guid, string damageType, List<string> sourceTags, bool first)
         {
-            //PATCH: supports IIgnoreDamageAffinity   
-            actor.EnumerateFeaturesToBrowse<IDamageAffinityProvider>(featuresToBrowse, featuresOrigin);
+            // The game passes null here. Keep origins private to this enumeration.
+            featuresOrigin ??= new Dictionary<FeatureDefinition, FeatureOrigin>();
+
+            try
+            {
+                actor.EnumerateFeaturesToBrowse<IDamageAffinityProvider>(featuresToBrowse, featuresOrigin);
+            }
+            catch (ArgumentException)
+            {
+                // The hero's direct invocation and metamagic paths use Dictionary.Add without
+                // checking for a duplicate. Fall back to the game's null-origin enumeration,
+                // which clears and repopulates the list before either affinity hook has run.
+                featuresOrigin.Clear();
+                actor.EnumerateFeaturesToBrowse<IDamageAffinityProvider>(featuresToBrowse);
+            }
 
             ServiceRepository.GetService<IRulesetEntityService>().TryGetEntityByGuid(guid, out var rulesetEntity);
 
@@ -980,9 +999,14 @@ public static class RulesetActorPatcher
                              .Where(slot => slot.EquipedItem != null && !slot.Disabled && !slot.ConfigSlot)
                              .Select(slot => slot.EquipedItem))
                 {
-                    featuresToBrowse.AddRange(equipedItem.DynamicItemProperties
-                        .Select(dynamicItemProperty => dynamicItemProperty.FeatureDefinition)
-                        .Where(definition => definition is IDamageAffinityProvider));
+                    foreach (var property in equipedItem.DynamicItemProperties)
+                    {
+                        if (property.FeatureDefinition is IDamageAffinityProvider)
+                        {
+                            featuresToBrowse.Add(property.FeatureDefinition);
+                            DamageBreakdownContext.Origins?.AddItem(property.FeatureDefinition, equipedItem.ItemDefinition);
+                        }
+                    }
                 }
             }
 
@@ -994,6 +1018,12 @@ public static class RulesetActorPatcher
             // so a hook such as Elemental Adept's also stripped its owner's own resistance whenever the owner was
             // the one taking damage, from any source. The context tells the hooks what deals the damage, and is
             // cleared afterwards so no later call sees a stale effect.
+            var previousEffect = ModifyDamageAffinityContext.ActiveEffect;
+            var previousMode = ModifyDamageAffinityContext.AttackMode;
+            var previousType = ModifyDamageAffinityContext.DamageType;
+            var previousTags = ModifyDamageAffinityContext.SourceTags;
+            ModifyDamageAffinityContext.DamageType = damageType;
+            ModifyDamageAffinityContext.SourceTags = sourceTags;
             ModifyDamageAffinityContext.ActiveEffect = formsParams.activeEffect;
             ModifyDamageAffinityContext.AttackMode = formsParams.attackMode;
 
@@ -1015,11 +1045,16 @@ public static class RulesetActorPatcher
                 {
                     feature.ModifyDamageAffinity(actor, caster, featuresToBrowse);
                 }
+
+                DamageBreakdownContext.Origins?.Collect(actor, featuresToBrowse, featuresOrigin,
+                    damageType, sourceTags, first);
             }
             finally
             {
-                ModifyDamageAffinityContext.ActiveEffect = null;
-                ModifyDamageAffinityContext.AttackMode = null;
+                ModifyDamageAffinityContext.ActiveEffect = previousEffect;
+                ModifyDamageAffinityContext.AttackMode = previousMode;
+                ModifyDamageAffinityContext.DamageType = previousType;
+                ModifyDamageAffinityContext.SourceTags = previousTags;
             }
         }
     }

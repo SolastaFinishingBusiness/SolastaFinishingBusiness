@@ -188,6 +188,7 @@ public sealed class RoguishDuelist : AbstractSubclass
             }
 
             actionModifier.DefenderDamageMultiplier *= 0.5f;
+            Models.DamageBreakdownContext.Ledger(actionModifier).Defense.Add(Models.DamageOrigins.Title(featureReflexiveParry));
             rulesetDefender.DamageHalved(rulesetDefender, featureReflexiveParry);
             rulesetDefender.InflictCondition(
                 conditionReflexiveParty.Name,

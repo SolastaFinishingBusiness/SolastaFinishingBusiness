@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using SolastaUnfinishedBusiness.Api.GameExtensions;
 using SolastaUnfinishedBusiness.Api.Helpers;
 using SolastaUnfinishedBusiness.Behaviors.Specific;
+using SolastaUnfinishedBusiness.Models;
 
 // ReSharper disable once CheckNamespace
 internal delegate int ReducedDamageHandler(
@@ -73,6 +74,11 @@ internal sealed class FeatureDefinitionReduceDamage : FeatureDefinition
                     reduction += tmp;
                     tmp = 0;
                 }
+
+                // Only the spent portion changes this form; the remainder is still in sourceTags.
+                DamageBreakdownContext.Change(damage - reduction + tmp2 - tmp, damage - reduction,
+                    DamageStepKind.Reduction, DamageOrigins.Title(feature) ??
+                    DamageOrigins.Title(feature.SourceCondition) ?? DamageOrigins.Title(feature.FeedbackPower));
 
                 // need double if check here to avoid issues with unity objects lifecycle
                 if (feature.FeedbackPower)
