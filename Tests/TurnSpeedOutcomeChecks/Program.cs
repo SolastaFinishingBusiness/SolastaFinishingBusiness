@@ -528,7 +528,8 @@ namespace TurnSpeedOutcomeChecks
             run.Legendary = null;
             run.Frame(Result.None);
             run.End();
-            Check(run.Summary == Summary(0, 0, 0, 0, 2, 1), "twice without a clear frame: the counter tells them apart");
+            Check(run.Summary == Summary(0, 0, 0, 0, 2, 1),
+                "twice without a clear frame: the counter tells them apart");
 
             // a confirmed action, then a declined opportunity for the same monster: the confirmation is used once
             run = new Run();
@@ -612,6 +613,21 @@ namespace TurnSpeedOutcomeChecks
             run.End();
             Check(run.Count("legendary action without controls") == 1 && run.Summary == Summary(0, 0, 0, 0, 1, 1),
                 "unknown kind: the held confirmation counts the action, the later declined one not");
+
+            // a held confirmation doesn't cross into the next round, even with no clear frame between
+            run = new Run();
+            run.Party(p);
+            run.Legendary = l;
+            run.LegendaryKind = Kind.Unknown;
+            run.Confirm();
+            run.Frame(Result.None);
+            run.Round = 2;
+            run.LegendaryKind = Kind.NonParty;
+            run.Frame(Result.NoScreen);
+            run.Legendary = null;
+            run.Frame(Result.None);
+            run.End();
+            Check(run.Lines.Count == 0, "held confirmation: dropped at the next round");
 
             // a held confirmation whose opportunity ends unused is dropped
             run = new Run();

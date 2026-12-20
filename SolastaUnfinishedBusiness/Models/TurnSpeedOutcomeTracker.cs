@@ -19,8 +19,8 @@ namespace SolastaUnfinishedBusiness.Models;
 //   provisional until the confirmation counter (raised by GameLocationBattle.StartLegendaryTurn) moves for the same
 //   battle and contender. When the contender is cleared or changes, a confirmed observation is completed and an
 //   unconfirmed one (a declined opportunity) is discarded with its results. A confirmation that finds no observation
-//   to confirm yet (the contender's kind still unknown) is held while that contender stays set in that battle with
-//   the setting on, and is dropped otherwise; each value of the counter confirms at most one observation.
+//   to confirm yet (the contender's kind still unknown) is held while that contender stays set in that battle and
+//   round with the setting on, and is dropped otherwise; each value of the counter confirms at most one observation.
 // - A battle that becomes null or is replaced flushes the pending observations as interrupted (an unconfirmed
 //   legendary one is discarded), then writes the battle's summary if any turn missed its controls.
 // - The setting going off discards the pending observations; they count nowhere.
@@ -140,6 +140,7 @@ internal sealed class TurnSpeedOutcomeTracker(Action<string> write, Func<TurnSpe
     private int _seenConfirmations;
     private object _heldBattle;
     private object _heldContender;
+    private int _heldRound;
     private Context _battleContext;
     private bool _hasBattleContext;
 
@@ -155,15 +156,16 @@ internal sealed class TurnSpeedOutcomeTracker(Action<string> write, Func<TurnSpe
             _seenConfirmations = frame.Confirmations;
             _heldBattle = frame.ConfirmedBattle;
             _heldContender = frame.ConfirmedContender;
+            _heldRound = frame.Round;
         }
 
         Step(frame);
 
         // a confirmation still unused is kept only while its creature is the legendary contender of the same battle
-        // with the setting on: it waits there for the creature's kind to become known
+        // and round with the setting on: it waits there for the creature's kind to become known
         if (_heldContender != null &&
             (_battle == null || !frame.SettingOn || !ReferenceEquals(_heldBattle, _battle) ||
-             !ReferenceEquals(frame.Legendary, _heldContender)))
+             !ReferenceEquals(frame.Legendary, _heldContender) || frame.Round != _heldRound))
         {
             DropHeld();
         }
@@ -206,7 +208,7 @@ internal sealed class TurnSpeedOutcomeTracker(Action<string> write, Func<TurnSpe
             // a held confirmation for an observation already confirmed is the same creature's next legendary action,
             // cleared and set again between two frames: the first one is resolved and the new one starts confirmed
             if (_legendary is { Confirmed: true } && ReferenceEquals(_heldBattle, _battle) &&
-                ReferenceEquals(_heldContender, _legendary.Contender))
+                ReferenceEquals(_heldContender, _legendary.Contender) && _heldRound == _legendary.Round)
             {
                 ResolveLegendary();
             }
@@ -285,12 +287,13 @@ internal sealed class TurnSpeedOutcomeTracker(Action<string> write, Func<TurnSpe
         _hasBattleContext = true;
     }
 
-    // a held confirmation confirms the pending, still unconfirmed legendary observation of its battle and creature,
-    // and is used up by it
+    // a held confirmation confirms the pending, still unconfirmed legendary observation of its battle, round and
+    // creature, and is used up by it
     private void ApplyConfirmation()
     {
         if (_heldContender == null || _legendary is null or { Confirmed: true } || _battle == null ||
-            !ReferenceEquals(_heldBattle, _battle) || !ReferenceEquals(_heldContender, _legendary.Contender))
+            !ReferenceEquals(_heldBattle, _battle) || !ReferenceEquals(_heldContender, _legendary.Contender) ||
+            _heldRound != _legendary.Round)
         {
             return;
         }
