@@ -1,0 +1,2 @@
+- The enemy-turn speed-up button and its label are no longer built while the battle screen is still hidden. On a multiplayer client this made the label throw an error on every frame from the start of a battle, leaving a broken copy behind each time. If building them ever fails, the error is now logged once per battle instead of every frame, nothing is left behind, and the next battle tries again.
+- Not tested in game: a multiplayer client entering a battle, the case the fix is for.
