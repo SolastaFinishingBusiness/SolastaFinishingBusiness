@@ -65,7 +65,7 @@ internal static class ClassesContext
     /// </summary>
     internal static bool IsInvocationAvailable(InvocationDefinitionCustom invocation)
     {
-        return RangerHumanoidSwitch.Applied == true || !HumanoidFavoredEnemyInvocations.Contains(invocation);
+        return RangerHumanoidSwitch.IsListed(HumanoidFavoredEnemyInvocations.Contains(invocation));
     }
 
     /// <summary>

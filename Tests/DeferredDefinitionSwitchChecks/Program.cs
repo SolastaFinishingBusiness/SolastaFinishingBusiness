@@ -75,7 +75,32 @@ Check(!sw.Reconcile(true, false, Apply) && applies == before, "a change undone w
 
 // A failing apply leaves the applied value unchanged, so the next reconcile retries it
 var failing = new DeferredDefinitionSwitch();
-try { failing.Reconcile(true, false, _ => throw new InvalidOperationException()); } catch (InvalidOperationException) { }
+try
+{
+    failing.Reconcile(true, false, _ => throw new InvalidOperationException());
+}
+catch (InvalidOperationException)
+{
+}
+
 Check(failing.Applied == null, "a failed apply doesn't count as applied");
+var retried = false;
+Check(failing.Reconcile(true, false, _ => retried = true) && retried && failing.Applied == true,
+    "the next reconcile retries the same value");
+
+// Listing (the pools' availability check, ClassesContext.IsInvocationAvailable): controlled entries follow the
+// applied value only, other entries are always listed
+var listing = new DeferredDefinitionSwitch();
+Check(!listing.IsListed(true) && listing.IsListed(false), "before any apply a controlled entry isn't listed");
+listing.Reconcile(false, false, _ => { });
+Check(!listing.IsListed(true) && listing.IsListed(false), "applied off: controlled entry hidden, others listed");
+listing.Reconcile(true, true, _ => { });
+Check(!listing.IsListed(true), "a change to on waiting behind an open screen doesn't list the entry yet");
+listing.Reconcile(true, false, _ => { });
+Check(listing.IsListed(true) && listing.IsListed(false), "once applied on, the controlled entry is listed");
+listing.Reconcile(false, true, _ => { });
+Check(listing.IsListed(true), "a change to off waiting behind an open screen keeps the entry listed");
+listing.Reconcile(false, false, _ => { });
+Check(!listing.IsListed(true), "once applied off, it is hidden again");
 
 Console.WriteLine($"{count} checks passed");

@@ -34,6 +34,15 @@ internal sealed class DeferredDefinitionSwitch
     }
 
     /// <summary>
+    ///     Whether an entry is listed: entries the switch controls only while it is applied on, every other entry
+    ///     always. Goes by the applied value, so a change waiting for a reconcile doesn't show yet.
+    /// </summary>
+    internal bool IsListed(bool controlledBySwitch)
+    {
+        return !controlledBySwitch || Applied == true;
+    }
+
+    /// <summary>
     ///     Removes every copy of <paramref name="item" /> from <paramref name="list" />, then adds one when
     ///     <paramref name="include" /> is true, so repeated applies never leave duplicates.
     /// </summary>
