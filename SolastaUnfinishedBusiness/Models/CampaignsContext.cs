@@ -1231,12 +1231,24 @@ internal static class CampaignsContext
         }
     }
 
-    private static void LoadRemoveBugVisualModels()
+    // Each spider, beetle and remorhaz's own look and its replacement, found the first time the switch runs (at startup,
+    // before it changes anything), so "Remove bug visual models" swaps them without a restart (issue #27). Monsters
+    // already on the map keep their look until the map is loaded again.
+    private static List<(MonsterDefinition Monster, MonsterLook Own, MonsterLook Replacement)> _bugLooks;
+
+    internal static void SwitchRemoveBugVisualModels()
     {
-        if (!Main.Settings.RemoveBugVisualModels)
+        _bugLooks ??= FindBugLooks();
+
+        foreach (var (monster, own, replacement) in _bugLooks)
         {
-            return;
+            (Main.Settings.RemoveBugVisualModels ? replacement : own).ApplyTo(monster);
         }
+    }
+
+    private static List<(MonsterDefinition Monster, MonsterLook Own, MonsterLook Replacement)> FindBugLooks()
+    {
+        var looks = new List<(MonsterDefinition Monster, MonsterLook Own, MonsterLook Replacement)>();
 
         // Spiderlings, fire spider, kindred spirit spider, BadlandsSpider(normal, conjured and wildshape versions)
         const string ASSET_REFERENCE_SPIDER_1 = "362fc51df586d254ab182ef854396f82";
@@ -1272,36 +1284,69 @@ internal static class CampaignsContext
                 case ASSET_REFERENCE_SPIDER_1:
                 case ASSET_REFERENCE_SPIDER_2:
                 case ASSET_REFERENCE_SPIDER_3:
-                    monster.MonsterPresentation.malePrefabReference = bearPrefab;
-                    monster.MonsterPresentation.femalePrefabReference = bearPrefab;
-                    monster.GuiPresentation.spriteReference = brownBear.GuiPresentation.SpriteReference;
-                    monster.bestiarySpriteReference = brownBear.BestiarySpriteReference;
-                    monster.MonsterPresentation.monsterPresentationDefinitions = brownBear.MonsterPresentation
-                        .MonsterPresentationDefinitions;
+                    looks.Add((monster, new MonsterLook(monster), new MonsterLook(bearPrefab, brownBear,
+                        monster.MonsterPresentation.maleModelScale, monster.MonsterPresentation.femaleModelScale)));
                     break;
                 // swap apes for remorhaz
                 case ASSET_REFERENCE_REMORHAZ:
-                    monster.MonsterPresentation.malePrefabReference = apePrefab;
-                    monster.MonsterPresentation.femalePrefabReference = apePrefab;
-                    monster.GuiPresentation.spriteReference = ape.GuiPresentation.SpriteReference;
-                    monster.bestiarySpriteReference = ape.BestiarySpriteReference;
-                    monster.MonsterPresentation.monsterPresentationDefinitions = ape.MonsterPresentation
-                        .MonsterPresentationDefinitions;
+                    looks.Add((monster, new MonsterLook(monster), new MonsterLook(apePrefab, ape,
+                        monster.MonsterPresentation.maleModelScale, monster.MonsterPresentation.femaleModelScale)));
                     break;
                 // swap wolves for beetles
                 case ASSET_REFERENCE_BEETLE:
-                    monster.MonsterPresentation.malePrefabReference = wolfPrefab;
-                    monster.MonsterPresentation.femalePrefabReference = wolfPrefab;
-                    monster.GuiPresentation.spriteReference = wolf.GuiPresentation.SpriteReference;
-                    monster.bestiarySpriteReference = wolf.BestiarySpriteReference;
-                    monster.MonsterPresentation.monsterPresentationDefinitions = wolf.MonsterPresentation
-                        .MonsterPresentationDefinitions;
-
                     // changing beetle scale to suit replacement model
-                    monster.MonsterPresentation.maleModelScale = 0.655f;
-                    monster.MonsterPresentation.femaleModelScale = 0.655f;
+                    looks.Add((monster, new MonsterLook(monster), new MonsterLook(wolfPrefab, wolf, 0.655f, 0.655f)));
                     break;
             }
+        }
+
+        return looks;
+    }
+
+    // What a monster looks like: its models, their scale, its portraits and its presentation.
+    private sealed class MonsterLook
+    {
+        private readonly AssetReferenceSprite _bestiarySprite;
+        private readonly AssetReference _femalePrefab;
+        private readonly float _femaleScale;
+        private readonly AssetReference _malePrefab;
+        private readonly float _maleScale;
+        private readonly MonsterPresentationDefinition[] _presentationDefinitions;
+        private readonly AssetReferenceSprite _sprite;
+
+        // the monster's look as it is now
+        internal MonsterLook(MonsterDefinition monster)
+        {
+            _malePrefab = monster.MonsterPresentation.malePrefabReference;
+            _femalePrefab = monster.MonsterPresentation.femalePrefabReference;
+            _maleScale = monster.MonsterPresentation.maleModelScale;
+            _femaleScale = monster.MonsterPresentation.femaleModelScale;
+            _sprite = monster.GuiPresentation.spriteReference;
+            _bestiarySprite = monster.bestiarySpriteReference;
+            _presentationDefinitions = monster.MonsterPresentation.monsterPresentationDefinitions;
+        }
+
+        // another animal's model, portraits and presentation, at the given scale
+        internal MonsterLook(AssetReference prefab, MonsterDefinition animal, float maleScale, float femaleScale)
+        {
+            _malePrefab = prefab;
+            _femalePrefab = prefab;
+            _maleScale = maleScale;
+            _femaleScale = femaleScale;
+            _sprite = animal.GuiPresentation.SpriteReference;
+            _bestiarySprite = animal.BestiarySpriteReference;
+            _presentationDefinitions = animal.MonsterPresentation.MonsterPresentationDefinitions;
+        }
+
+        internal void ApplyTo(MonsterDefinition monster)
+        {
+            monster.MonsterPresentation.malePrefabReference = _malePrefab;
+            monster.MonsterPresentation.femalePrefabReference = _femalePrefab;
+            monster.MonsterPresentation.maleModelScale = _maleScale;
+            monster.MonsterPresentation.femaleModelScale = _femaleScale;
+            monster.GuiPresentation.spriteReference = _sprite;
+            monster.bestiarySpriteReference = _bestiarySprite;
+            monster.MonsterPresentation.monsterPresentationDefinitions = _presentationDefinitions;
         }
     }
 
@@ -1504,7 +1549,7 @@ internal static class CampaignsContext
         InventoryManagementContext.Load();
         SwitchCrownOfTheMagister();
         SwitchEmpressGarb();
-        LoadRemoveBugVisualModels();
+        SwitchRemoveBugVisualModels();
         LoadFeatCrusherToggle();
         LoadPaladinSmiteToggle();
         LoadFormationGrid();

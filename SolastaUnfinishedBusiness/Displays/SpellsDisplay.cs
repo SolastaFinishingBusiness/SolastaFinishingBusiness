@@ -1,6 +1,7 @@
 ﻿using System.Linq;
 using SolastaUnfinishedBusiness.Api.LanguageExtensions;
 using SolastaUnfinishedBusiness.Api.ModKit;
+using SolastaUnfinishedBusiness.ItemCrafting;
 using SolastaUnfinishedBusiness.Models;
 
 namespace SolastaUnfinishedBusiness.Displays;
@@ -372,6 +373,7 @@ internal static class SpellsDisplay
                 UI.Width(ModUi.PixelsPerColumn)))
         {
             Main.Settings.AddNewScrollsToTreasure = toggle;
+            ScrollsData.SwitchScrollsInTreasure();
         }
 
         UI.Label();

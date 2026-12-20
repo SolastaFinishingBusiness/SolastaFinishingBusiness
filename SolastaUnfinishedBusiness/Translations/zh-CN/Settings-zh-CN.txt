@@ -119,7 +119,7 @@ ModUi/&AddDarknessPerceptiveToDarkRaces=对<color=#D89555>暗精灵</color>、<c
 ModUi/&AddDexModifierToEnemiesInitiativeRoll=为敌人的<color=#D89555>先攻检定</color>添加敏捷调整值
 ModUi/&AddHumanoidFavoredEnemyToRanger=启用<color=#D89555>人形</color>首选敌人<b><i><color=#C04040E0>[需要重启]</color></i></b>
 ModUi/&AddNewScrollsToShops=将新法术的卷轴添加到适当的商店<b> <i> <color =＃c04040e0> [需要重新启动] </color> </i> </i> </b>
-ModUi/&AddNewScrollsToTreasure=添加新法术的卷轴到适当的宝藏包<b> <i> <color =＃c04040e0> [需要重新启动] </color> </i> </i> </b>
+ModUi/&AddNewScrollsToTreasure=添加新法术的卷轴到适当的宝藏包
 ModUi/&AddNewWeaponsAndRecipesToShops=在商店中添加新武器和配方<i><color=#F0DAA0>[手套、戟、长矛、长锤、手弩]</color></i> <b><i><color=#C04040E0>[需要重启]</color></i></b>
 ModUi/&AddPaladinSmiteToggle=添加一个开关以允许<color=#D89555>圣骑士</color>仅在暴击时启用至圣斩<i><color=#F0DAA0>[有助于最大限度地减少反应提示]</color></i>
 ModUi/&AddPickPocketableLoot=添加可扒窃的战利品<i><color=#F0DAA0>[建议在启用<color=#D89555>扒窃</color>功能时添加]</color></i>
@@ -498,7 +498,7 @@ ModUi/&RefreshVoice=刷新语音列表
 ModUi/&RelicForgeries=文物伪造
 ModUi/&RemoveAttunementRequirements=删除同调要求<b><i><color=#C04040E0>[需要重启]</color></i></b>
 ModUi/&RemoveBardSongOfRest2024=删除 2 级的<color=#D89555>休憩曲</color>
-ModUi/&RemoveBugVisualModels=在游戏中将蜘蛛类模型替换为熊类模型<i><color=#F0DAA0>[蜘蛛恐惧症]</color></i> <b><i><color=#C04040E0>[需要重启]</color></i></b>
+ModUi/&RemoveBugVisualModels=在游戏中将蜘蛛类模型替换为熊类模型<i><color=#F0DAA0>[蜘蛛恐惧症]</color></i>
 ModUi/&RemoveHumanoidFilterOnHideousLaughter=删除<color=#D89555>Hideous Laughter</color>上的人形过滤器
 ModUi/&RemoveRangerPrimevalAwareness2024=删除 3 级的<color=#D89555>原始意识</color>
 ModUi/&RemoveRecurringEffectOnEntangle=仅在施法时应用<color=#D89555>纠缠</color>效果，并强制进行力量检查以摆脱藤蔓
@@ -726,7 +726,7 @@ ModUi/&MultiplayerSecondsBeforeLowerTickBuffer=<color=white>无需等待多少�
 ModUi/&MultiplayerShowFpsOverlay=多人游戏会话期间，在左上角显示一个小叠加层，列出你能看到的帧率和延迟
 ModUi/&MultiplayerSpreadOverlappedCharacters=将共享格子的角色稍微分开绘制，以便每个都能被指向 <i><color=#F0DAA0>[仅视觉效果：两个并排，三个呈三角形，更多则围成更大的环；移动时回到中心]</color></i>
 ModUi/&MultiplayerTimeTitle=<color=#F0DAA0>时间与休息：</color>
-ModUi/&PickPocketNonHostiles=也为许多非敌对NPC添加可扒窃的战利品 <i><color=#F0DAA0>[失败会影响声望]</color></i> <b><i><color=#C04040E0>[需要重启]</color></i></b>
+ModUi/&PickPocketNonHostiles=也为许多非敌对NPC添加可扒窃的战利品 <i><color=#F0DAA0>[失败会影响声望]</color></i>
 ModUi/&SearchClear=清除
 ModUi/&SearchNoResults=没有与“{0}”匹配的设置。
 ModUi/&SearchSettings=搜索设置：

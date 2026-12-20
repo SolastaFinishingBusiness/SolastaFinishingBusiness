@@ -119,7 +119,7 @@ ModUi/&AddDarknessPerceptiveToDarkRaces=Abilita <color=#D89555>Percezione dell'o
 ModUi/&AddDexModifierToEnemiesInitiativeRoll=Aggiungi modificatore DEX al tiro di iniziativa dei nemici <color=#D89555>
 ModUi/&AddHumanoidFavoredEnemyToRanger=Abilita i nemici preferiti <color=#D89555>Umanoidi</color> <b><i><color=#C04040E0>[Richiede riavvio]</color></i></b>
 ModUi/&AddNewScrollsToShops=Aggiungi le pergamene per nuovi incantesimi ai negozi appropriati <b> <i> <color =#c04040e0> [richiede riavvio] </ color> </i> </b>
-ModUi/&AddNewScrollsToTreasure=Aggiungi le pergamene per nuovi incantesimi ai pacchetti di tesori appropriati <b> <i> <color =#c04040e0> [richiede riavvio] </ color> </i> </b>
+ModUi/&AddNewScrollsToTreasure=Aggiungi le pergamene per nuovi incantesimi ai pacchetti di tesori appropriati
 ModUi/&AddNewWeaponsAndRecipesToShops=Aggiungi nuove armi e ricette ai negozi <i><color=#F0DAA0>[fasce per le mani, alabarde, picche, mazze lunghe, balestre a mano]</color></i> <b><i><color=#C04040E0>[Richiede riavvio]</color></i></b>
 ModUi/&AddPaladinSmiteToggle=Aggiungi un'opzione per consentire ai <color=#D89555>Paladini</color> di abilitare le punizioni solo sui colpi critici <i><color=#F0DAA0>[utile per ridurre al minimo le richieste di reazione]</color></i>
 ModUi/&AddPickPocketableLoot=Aggiungi bottino borseggiabile <i><color=#F0DAA0>[suggerito se è abilitata l'abilità <color=#D89555>Borsino</color>]</color></i>
@@ -498,7 +498,7 @@ ModUi/&RefreshVoice=Aggiorna elenco voci
 ModUi/&RelicForgeries=Falsificazioni di reliquie
 ModUi/&RemoveAttunementRequirements=Rimuovi i requisiti di sintonizzazione <b><i><color=#C04040E0>[Richiede riavvio]</color></i></b>
 ModUi/&RemoveBardSongOfRest2024=Rimuovi <color=#D89555>Canzone del Riposo</color> al livello 2
-ModUi/&RemoveBugVisualModels=Sostituisci i modelli simili a ragni con modelli simili a orsi nel gioco <i><color=#F0DAA0>[aracnofobia]</color></i> <b><i><color=#C04040E0>[Richiede riavvio]</color></i></b>
+ModUi/&RemoveBugVisualModels=Sostituisci i modelli simili a ragni con modelli simili a orsi nel gioco <i><color=#F0DAA0>[aracnofobia]</color></i>
 ModUi/&RemoveHumanoidFilterOnHideousLaughter=Rimuovi filtro umanoide su <color=#D89555>Risata orribile</color>
 ModUi/&RemoveRangerPrimevalAwareness2024=Rimuovi <color=#D89555>Consapevolezza Primordiale</color> al livello 3
 ModUi/&RemoveRecurringEffectOnEntangle=Applica l'effetto <color=#D89555>Intrappolamento</color> solo al momento del lancio e forza anche un controllo di forza per liberarti dai tralci
@@ -726,7 +726,7 @@ ModUi/&MultiplayerSecondsBeforeLowerTickBuffer=<color=white>Secondi senza attese
 ModUi/&MultiplayerShowFpsOverlay=Mostra in alto a sinistra, durante una sessione multigiocatore, una piccola sovrapposizione con i fotogrammi al secondo e i ping che puoi vedere
 ModUi/&MultiplayerSpreadOverlappedCharacters=Disegna leggermente distanziati i personaggi che condividono una casella così da poter indicare ciascuno <i><color=#F0DAA0>[solo visivo: due affiancati, tre a triangolo, di più in un anello più ampio; tornano al centro quando si muovono]</color></i>
 ModUi/&MultiplayerTimeTitle=<color=#F0DAA0>Tempo e riposi:</color>
-ModUi/&PickPocketNonHostiles=Aggiungi bottino da borseggiare anche a molti PNG non ostili <i><color=#F0DAA0>[un fallimento influisce sulla reputazione]</color></i> <b><i><color=#C04040E0>[Richiede il riavvio]</color></i></b>
+ModUi/&PickPocketNonHostiles=Aggiungi bottino da borseggiare anche a molti PNG non ostili <i><color=#F0DAA0>[un fallimento influisce sulla reputazione]</color></i>
 ModUi/&SearchClear=Cancella
 ModUi/&SearchNoResults=Nessuna impostazione corrisponde a "{0}".
 ModUi/&SearchSettings=Cerca impostazioni:

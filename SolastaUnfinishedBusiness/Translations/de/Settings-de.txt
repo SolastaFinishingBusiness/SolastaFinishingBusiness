@@ -119,7 +119,7 @@ ModUi/&AddDarknessPerceptiveToDarkRaces=Aktiviere <color=#D89555>Dunkelheitswahr
 ModUi/&AddDexModifierToEnemiesInitiativeRoll=DEX-Modifikator zu Feinden hinzufügen <color=#D89555>Initiative Roll</color>
 ModUi/&AddHumanoidFavoredEnemyToRanger=Aktiviere <color=#D89555>Humanoide</color> bevorzugte Feinde <b><i><color=#C04040E0>[Neustart erforderlich]</color></i></b>
 ModUi/&AddNewScrollsToShops=Fügen Sie Schriftrollen für neue Zauber in geeignete Geschäfte hinzu <b> <i> <color =#C04040E0> [Benötigt Neustart] </color> </i> </b>
-ModUi/&AddNewScrollsToTreasure=Fügen Sie Scrolls für neue Zaubersprüche zu den entsprechenden Schatzpackungen hinzu <b> <i> <color =#C04040E0> [Benötigt Neustart] </color> </i> </b>
+ModUi/&AddNewScrollsToTreasure=Fügen Sie Scrolls für neue Zaubersprüche zu den entsprechenden Schatzpackungen hinzu
 ModUi/&AddNewWeaponsAndRecipesToShops=Neue Waffen und Rezepte zu den Läden hinzufügen <i><color=#F0DAA0>[Handbandagen, Hellebarden, Piken, lange Streitkolben, Handarmbrüste]</color></i> <b><i><color=#C04040E0>[Neustart erforderlich]</color></i></b>
 ModUi/&AddPaladinSmiteToggle=Fügen Sie einen Schalter hinzu, um <color=#D89555>Paladinen</color> zu erlauben, Smites nur bei kritischen Treffern zu aktivieren <i><color=#F0DAA0>[nützlich, um Reaktionsaufforderungen zu minimieren]</color></i>
 ModUi/&AddPickPocketableLoot=Beute, die durch Taschendiebstahl gestohlen werden kann, hinzufügen <i><color=#F0DAA0>[empfohlen, wenn die Fähigkeit <color=#D89555>Taschendiebstahl</color> aktiviert ist]</color></i>
@@ -498,7 +498,7 @@ ModUi/&RefreshVoice=Stimmenliste aktualisieren
 ModUi/&RelicForgeries=Reliquienfälschungen
 ModUi/&RemoveAttunementRequirements=Abstimmungsanforderungen entfernen <b><i><color=#C04040E0>[Neustart erforderlich]</color></i></b>
 ModUi/&RemoveBardSongOfRest2024=Entferne <color=#D89555>Song of Rest</color> auf Level 2
-ModUi/&RemoveBugVisualModels=Ersetzen Sie im Spiel spinnenähnliche Modelle durch bärenähnliche Modelle <i><color=#F0DAA0>[Spinnenphobie]</color></i> <b><i><color=#C04040E0>[Neustart erforderlich]</color></i></b>
+ModUi/&RemoveBugVisualModels=Ersetzen Sie im Spiel spinnenähnliche Modelle durch bärenähnliche Modelle <i><color=#F0DAA0>[Spinnenphobie]</color></i>
 ModUi/&RemoveHumanoidFilterOnHideousLaughter=Humanoidenfilter bei <color=#D89555>Greuelhaftes Gelächter</color> entfernen
 ModUi/&RemoveRangerPrimevalAwareness2024=Entferne <color=#D89555>Urbewusstsein</color> auf Stufe 3
 ModUi/&RemoveRecurringEffectOnEntangle=Wende den <color=#D89555>Verstricken</color>-Effekt nur beim Zaubern an und erzwinge außerdem eine Stärkeprüfung, um sich von den Ranken zu befreien.
@@ -726,7 +726,7 @@ ModUi/&MultiplayerSecondsBeforeLowerTickBuffer=<color=white>Sekunden ohne Warten
 ModUi/&MultiplayerShowFpsOverlay=Während einer Mehrspielersitzung oben links ein kleines Overlay mit den Bildraten und Pings anzeigen, die Sie sehen dürfen
 ModUi/&MultiplayerSpreadOverlappedCharacters=Charaktere, die sich ein Feld teilen, leicht auseinander zeichnen, damit jeder angezeigt werden kann <i><color=#F0DAA0>[nur optisch: zwei nebeneinander, drei im Dreieck, mehr in einem weiteren Ring; sie kehren in die Mitte zurück, wenn sie sich bewegen]</color></i>
 ModUi/&MultiplayerTimeTitle=<color=#F0DAA0>Zeit und Rasten:</color>
-ModUi/&PickPocketNonHostiles=Auch vielen nicht feindseligen NSCs Beute zum Taschendiebstahl hinzufügen <i><color=#F0DAA0>[ein Fehlschlag wirkt sich auf den Ruf aus]</color></i> <b><i><color=#C04040E0>[Neustart erforderlich]</color></i></b>
+ModUi/&PickPocketNonHostiles=Auch vielen nicht feindseligen NSCs Beute zum Taschendiebstahl hinzufügen <i><color=#F0DAA0>[ein Fehlschlag wirkt sich auf den Ruf aus]</color></i>
 ModUi/&SearchClear=Leeren
 ModUi/&SearchNoResults=Keine Einstellungen passen zu "{0}".
 ModUi/&SearchSettings=Einstellungen suchen:

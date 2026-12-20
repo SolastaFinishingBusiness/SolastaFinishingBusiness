@@ -119,7 +119,7 @@ ModUi/&AddDarknessPerceptiveToDarkRaces=Habilita <color=#D89555>Percepción de l
 ModUi/&AddDexModifierToEnemiesInitiativeRoll=Añade el modificador DEX a los enemigos <color=#D89555>Tiro de iniciativa</color>
 ModUi/&AddHumanoidFavoredEnemyToRanger=Habilitar enemigos preferidos <color=#D89555>humanoides</color> <b><i><color=#C04040E0>[Requiere reinicio]</color></i></b>
 ModUi/&AddNewScrollsToShops=Agregue pergaminos para nuevos hechizos a las tiendas apropiadas <b> <i> <color =#C04040E0> [Requiere reiniciar] </ color> </i> </b>
-ModUi/&AddNewScrollsToTreasure=Agregue los pergaminos para nuevos hechizos a los paquetes de tesoros apropiados <b> <i> <color =#C04040E0> [Requiere reiniciar] </color> </i> </b>
+ModUi/&AddNewScrollsToTreasure=Agregue los pergaminos para nuevos hechizos a los paquetes de tesoros apropiados
 ModUi/&AddNewWeaponsAndRecipesToShops=Añade nuevas armas y recetas a las tiendas <i><color=#F0DAA0>[vendas de mano, alabardas, picas, mazas largas, ballestas de mano]</color></i> <b><i><color=#C04040E0>[Requiere reinicio]</color></i></b>
 ModUi/&AddPaladinSmiteToggle=Agregar un interruptor para permitir que los <color=#D89555>Paladines</color> solo habiliten golpes críticos. <i><color=#F0DAA0>[útil para minimizar las solicitudes de reacción]</color></i>
 ModUi/&AddPickPocketableLoot=Añadir botín hurtable <i><color=#F0DAA0>[sugerido si la dote <color=#D89555>Hurto</color> está habilitada]</color></i>
@@ -498,7 +498,7 @@ ModUi/&RefreshVoice=Actualizar lista de voces
 ModUi/&RelicForgeries=Falsificaciones de reliquias
 ModUi/&RemoveAttunementRequirements=Eliminar requisitos de sintonización <b><i><color=#C04040E0>[Requiere reinicio]</color></i></b>
 ModUi/&RemoveBardSongOfRest2024=Eliminar <color=#D89555>Canción de descanso</color> en el nivel 2
-ModUi/&RemoveBugVisualModels=Reemplaza los modelos tipo araña por modelos tipo oso en el juego. <i><color=#F0DAA0>[arachnophobia]</color></i> <b><i><color=#C04040E0>[Requiere reinicio]</color></i></b>
+ModUi/&RemoveBugVisualModels=Reemplaza los modelos tipo araña por modelos tipo oso en el juego. <i><color=#F0DAA0>[arachnophobia]</color></i>
 ModUi/&RemoveHumanoidFilterOnHideousLaughter=Eliminar filtro humanoide en <color=#D89555>Risas espantosas</color>
 ModUi/&RemoveRangerPrimevalAwareness2024=Eliminar <color=#D89555>Conciencia primigenia</color> en el nivel 3
 ModUi/&RemoveRecurringEffectOnEntangle=Solo aplica el efecto <color=#D89555>Enredar</color> en el momento del lanzamiento y también fuerza una prueba de fuerza para liberarte de las enredaderas.
@@ -726,7 +726,7 @@ ModUi/&MultiplayerSecondsBeforeLowerTickBuffer=<color=white>Segundos sin esperas
 ModUi/&MultiplayerShowFpsOverlay=Mostrar arriba a la izquierda, durante una sesión multijugador, una pequeña superposición con los fotogramas por segundo y los pings que puedes ver
 ModUi/&MultiplayerSpreadOverlappedCharacters=Dibujar un poco separados a los personajes que comparten casilla para poder señalar a cada uno <i><color=#F0DAA0>[solo visual: dos lado a lado, tres en triángulo, más en un anillo más amplio; vuelven al centro cuando se mueven]</color></i>
 ModUi/&MultiplayerTimeTitle=<color=#F0DAA0>Tiempo y descansos:</color>
-ModUi/&PickPocketNonHostiles=Añadir también botín para robar a muchos PNJ no hostiles <i><color=#F0DAA0>[fallar afecta a la reputación]</color></i> <b><i><color=#C04040E0>[Requiere reinicio]</color></i></b>
+ModUi/&PickPocketNonHostiles=Añadir también botín para robar a muchos PNJ no hostiles <i><color=#F0DAA0>[fallar afecta a la reputación]</color></i>
 ModUi/&SearchClear=Borrar
 ModUi/&SearchNoResults=Ningún ajuste coincide con "{0}".
 ModUi/&SearchSettings=Buscar ajustes:

@@ -156,53 +156,78 @@ internal static class PickPocketContext
         {
             switch (monster.CharacterFamily)
             {
-                case "Humanoid" when monster.DefaultFaction == "HostileMonsters" ||
-                                     Main.Settings.PickPocketNonHostiles &&
-                                     !monster.StealableLootDefinition:
-                    {
-                        if (monster.ChallengeRating < 1.0)
-                        {
-                            monster.stealableLootDefinition = pickPocketableLootTrivial;
-                        }
-
-                        if (monster.ChallengeRating > 0.9 &&
-                            monster.ChallengeRating < 2.0)
-                        {
-                            monster.stealableLootDefinition = pickPocketableLootA;
-                        }
-
-                        if (monster.ChallengeRating > 1.9 &&
-                            monster.ChallengeRating < 3.0)
-                        {
-                            monster.stealableLootDefinition = pickPocketableLootB;
-                        }
-
-                        if (monster.ChallengeRating > 2.9 &&
-                            monster.ChallengeRating < 5.0)
-                        {
-                            monster.stealableLootDefinition = pickPocketableLootC;
-                        }
-
-                        if (monster.ChallengeRating > 4.9 &&
-                            monster.ChallengeRating < 7.0)
-                        {
-                            monster.stealableLootDefinition = pickPocketableLootD;
-                        }
-
-                        if (monster.ChallengeRating > 6.9)
-                        {
-                            monster.stealableLootDefinition = pickPocketableLootE;
-                        }
-
-                        break;
-                    }
-                case "Undead" when monster.DefaultFaction.Contains("HostileMonsters") ||
-                                   Main.Settings.PickPocketNonHostiles &&
-                                   !monster.StealableLootDefinition && !monster.Name.Contains("Ghost") &&
-                                   !monster.Name.Contains("Spectral") && !monster.Name.Contains("Servant"):
+                case "Humanoid" when monster.DefaultFaction == "HostileMonsters":
+                    monster.stealableLootDefinition = HumanoidLoot(monster);
+                    break;
+                case "Humanoid" when !monster.StealableLootDefinition:
+                    NonHostileLoot.Add((monster, HumanoidLoot(monster)));
+                    break;
+                case "Undead" when monster.DefaultFaction.Contains("HostileMonsters"):
                     monster.stealableLootDefinition = pickPocketableLootUndead;
                     break;
+                case "Undead" when !monster.StealableLootDefinition && !monster.Name.Contains("Ghost") &&
+                                   !monster.Name.Contains("Spectral") && !monster.Name.Contains("Servant"):
+                    NonHostileLoot.Add((monster, pickPocketableLootUndead));
+                    break;
             }
+        }
+
+        SwitchPickPocketNonHostiles();
+
+        return;
+
+        LootPackDefinition HumanoidLoot(MonsterDefinition monster)
+        {
+            LootPackDefinition loot = null;
+
+            if (monster.ChallengeRating < 1.0)
+            {
+                loot = pickPocketableLootTrivial;
+            }
+
+            if (monster.ChallengeRating > 0.9 &&
+                monster.ChallengeRating < 2.0)
+            {
+                loot = pickPocketableLootA;
+            }
+
+            if (monster.ChallengeRating > 1.9 &&
+                monster.ChallengeRating < 3.0)
+            {
+                loot = pickPocketableLootB;
+            }
+
+            if (monster.ChallengeRating > 2.9 &&
+                monster.ChallengeRating < 5.0)
+            {
+                loot = pickPocketableLootC;
+            }
+
+            if (monster.ChallengeRating > 4.9 &&
+                monster.ChallengeRating < 7.0)
+            {
+                loot = pickPocketableLootD;
+            }
+
+            if (monster.ChallengeRating > 6.9)
+            {
+                loot = pickPocketableLootE;
+            }
+
+            return loot;
+        }
+    }
+
+    // The non-hostile humanoids and undead with no stealable loot of their own, with the loot "Also add pickpocketable
+    // loot to many non-hostile NPCs" gives them, so the setting applies without a restart (issue #27). The game makes
+    // an NPC's stealable items the first time someone steals from it, so NPCs already stolen from keep theirs.
+    private static readonly List<(MonsterDefinition Monster, LootPackDefinition Loot)> NonHostileLoot = [];
+
+    internal static void SwitchPickPocketNonHostiles()
+    {
+        foreach (var (monster, loot) in NonHostileLoot)
+        {
+            monster.stealableLootDefinition = Main.Settings.PickPocketNonHostiles ? loot : null;
         }
     }
 }

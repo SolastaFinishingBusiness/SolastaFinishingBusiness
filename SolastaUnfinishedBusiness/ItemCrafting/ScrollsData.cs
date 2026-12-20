@@ -81,10 +81,7 @@ internal static class ScrollsData
             AddScrollsToMerchants();
         }
 
-        if (Main.Settings.AddNewScrollsToTreasure)
-        {
-            AddScrollsToTreasureTables();
-        }
+        SwitchScrollsInTreasure();
 
         foreach (var item in DatabaseRepository.GetDatabase<ItemDefinition>())
         {
@@ -99,6 +96,25 @@ internal static class ScrollsData
         foreach (var merchant in DatabaseRepository.GetDatabase<MerchantDefinition>())
         {
             AddScrollsToMerchant(merchant);
+        }
+    }
+
+    // The treasure options "Add scrolls for new spells to appropriate treasure packs" added, with their table, so turning
+    // it off takes them out again without a restart (issue #27). Treasure already found stays as it is.
+    private static readonly List<(TreasureTableDefinition Table, TreasureOption Option)> TreasureOptionsAdded = [];
+
+    internal static void SwitchScrollsInTreasure()
+    {
+        foreach (var (table, option) in TreasureOptionsAdded)
+        {
+            table.TreasureOptions.Remove(option);
+        }
+
+        TreasureOptionsAdded.Clear();
+
+        if (Main.Settings.AddNewScrollsToTreasure)
+        {
+            AddScrollsToTreasureTables();
         }
     }
 
@@ -135,28 +151,26 @@ internal static class ScrollsData
 
                 foreach (var scroll in ScrollsByLevel[level])
                 {
-                    treasure.TreasureOptions.Add(new TreasureOption
-                    {
-                        itemDefinition = scroll,
-                        amount = amount,
-                        odds = odds
-                    });
+                    AddTreasureOption(treasure, scroll, amount, odds);
                 }
 
                 if (level == 8)
                 {
                     foreach (var scroll in ScrollsByLevel[9])
                     {
-                        treasure.TreasureOptions.Add(new TreasureOption
-                        {
-                            itemDefinition = scroll,
-                            amount = amount,
-                            odds = odds
-                        });
+                        AddTreasureOption(treasure, scroll, amount, odds);
                     }
                 }
             }
         }
+    }
+
+    private static void AddTreasureOption(TreasureTableDefinition treasure, ItemDefinition scroll, int amount, int odds)
+    {
+        var option = new TreasureOption { itemDefinition = scroll, amount = amount, odds = odds };
+
+        treasure.TreasureOptions.Add(option);
+        TreasureOptionsAdded.Add((treasure, option));
     }
 
     internal static bool IsScrollItem(ItemDefinition item)

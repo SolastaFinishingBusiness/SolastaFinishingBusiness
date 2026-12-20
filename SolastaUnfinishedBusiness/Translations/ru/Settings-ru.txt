@@ -119,7 +119,7 @@ ModUi/&AddDarknessPerceptiveToDarkRaces=Включить <color=#D89555>Восп
 ModUi/&AddDexModifierToEnemiesInitiativeRoll=Добавлять модификатор Ловкости к <color=#D89555>броскам Инициативы</color> противников
 ModUi/&AddHumanoidFavoredEnemyToRanger=Включить <color=#D89555>Гуманоидов</color> в список избранных врагов <b><i><color=#C04040E0>[Необходим перезапуск]</color></i></b>
 ModUi/&AddNewScrollsToShops=Добавьте прокрутки для новых заклинаний в соответствующие магазины <b> <i> <color =#C04040e0> [Требуется перезапуск] </color> </i> </b>
-ModUi/&AddNewScrollsToTreasure=Добавьте свитки для новых заклинаний в соответствующие пакеты сокровищ <b> <i> <color =#C04040e0> [требуется перезапуск] </color> </i> </b>
+ModUi/&AddNewScrollsToTreasure=Добавьте свитки для новых заклинаний в соответствующие пакеты сокровищ
 ModUi/&AddNewWeaponsAndRecipesToShops=Добавить новые оружия и рецепты в магазины <i><color=#F0DAA0>[обмотки, алебарды, пики, длинные булавы, ручные арбалеты]</color></i> <b><i><color=#C04040E0>[Необходим перезапуск]</color></i></b>
 ModUi/&AddPaladinSmiteToggle=Добавить переключатель, чтобы позволить <color=#D89555>Паладинам</color> использовать кару только при критах <i><color=#F0DAA0>[полезно для уменьшения количества запросов на реакции]</color></i>
 ModUi/&AddPickPocketableLoot=Добавить лута для кражи <i><color=#F0DAA0>[рекомендуется, если черта <color=#D89555>Кража</color> включена]</color></i>
@@ -498,7 +498,7 @@ ModUi/&RefreshVoice=Обновить список голосов
 ModUi/&RelicForgeries=Поддельные реликвии
 ModUi/&RemoveAttunementRequirements=Убрать требования настройки <b><i><color=#C04040E0>[Необходим перезапуск]</color></i></b>
 ModUi/&RemoveBardSongOfRest2024=Убрать <color=#D89555>Песнь отдыха</color> на уровне 2
-ModUi/&RemoveBugVisualModels=Заменить паукообразные модельки в игре на медведеобразные <i><color=#F0DAA0>[арахнофобия]</color></i> <b><i><color=#C04040E0>[Необходим перезапуск]</color></i></b>
+ModUi/&RemoveBugVisualModels=Заменить паукообразные модельки в игре на медведеобразные <i><color=#F0DAA0>[арахнофобия]</color></i>
 ModUi/&RemoveHumanoidFilterOnHideousLaughter=Убрать гуманоидный фильтр на <color=#D89555>Жуткий смех</color>
 ModUi/&RemoveRangerPrimevalAwareness2024=Убрать <color=#D89555>Первозданную осведомлённость</color> на уровне 3
 ModUi/&RemoveRecurringEffectOnEntangle=Применять эффект <color=#D89555>Опутывания</color> только на время действия заклинания, а также принудительно совершать проверку Силы, чтобы вырваться из лоз
@@ -726,7 +726,7 @@ ModUi/&MultiplayerSecondsBeforeLowerTickBuffer=<color=white>Секунд без 
 ModUi/&MultiplayerShowFpsOverlay=Показывать во время сетевой сессии в левом верхнем углу небольшой оверлей с частотой кадров и пингом, которые вам видны
 ModUi/&MultiplayerSpreadOverlappedCharacters=Рисовать персонажей в одной клетке чуть раздвинутыми, чтобы на каждого можно было навести <i><color=#F0DAA0>[только визуально: двое рядом, трое треугольником, больше по более широкому кругу; при движении они возвращаются в центр]</color></i>
 ModUi/&MultiplayerTimeTitle=<color=#F0DAA0>Время и отдых:</color>
-ModUi/&PickPocketNonHostiles=Также добавить добычу для карманной кражи многим невраждебным NPC <i><color=#F0DAA0>[неудача влияет на репутацию]</color></i> <b><i><color=#C04040E0>[Необходим перезапуск]</color></i></b>
+ModUi/&PickPocketNonHostiles=Также добавить добычу для карманной кражи многим невраждебным NPC <i><color=#F0DAA0>[неудача влияет на репутацию]</color></i>
 ModUi/&SearchClear=Очистить
 ModUi/&SearchNoResults=Нет настроек, подходящих под "{0}".
 ModUi/&SearchSettings=Поиск настроек:

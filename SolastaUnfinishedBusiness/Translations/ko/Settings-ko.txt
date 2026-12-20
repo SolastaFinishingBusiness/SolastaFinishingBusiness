@@ -119,7 +119,7 @@ ModUi/&AddDarknessPerceptiveToDarkRaces=<color=#D89555>다크엘프</color>, <co
 ModUi/&AddDexModifierToEnemiesInitiativeRoll=적에게 DEX 수정치를 추가합니다 <color=#D89555>이니셔티브 롤</color>
 ModUi/&AddHumanoidFavoredEnemyToRanger=<color=#D89555>인간형</color> 선호 적 활성화 <b><i><color=#C04040E0>[재시작 필요]</color></i></b>
 ModUi/&AddNewScrollsToShops=적절한 상점에 ​​새 주문에 대한 두루마리를 추가하십시오.
-ModUi/&AddNewScrollsToTreasure=적절한 보물 팩에 새 주문에 대한 두루마리를 추가하십시오 <b> <i> <color =#c04040e0> [다시 시작해야합니다] </color> </i> </b>
+ModUi/&AddNewScrollsToTreasure=적절한 보물 팩에 새 주문에 대한 두루마리를 추가하십시오
 ModUi/&AddNewWeaponsAndRecipesToShops=상점에 새로운 무기와 제조법을 추가하세요 <i><color=#F0DAA0>[손가락 묶는 무기, 도끼창, 창, 긴 메이스, 손 석궁]</color></i> <b><i><color=#C04040E0>[재시작 필요]</color></i></b>
 ModUi/&AddPaladinSmiteToggle=<color=#D89555>성기사</color>가 치명타에만 스마이트를 사용할 수 있도록 토글을 추가합니다. <i><color=#F0DAA0>[반응 프롬프트를 최소화하는 데 유용함]</color></i>
 ModUi/&AddPickPocketableLoot=주머니털이 가능한 전리품 추가 <i><color=#F0DAA0>[<color=#D89555>주머니털이</color> 특기가 활성화된 경우 추천]</color></i>
@@ -498,7 +498,7 @@ ModUi/&RefreshVoice=음성 목록 새로 고침
 ModUi/&RelicForgeries=유물 위조
 ModUi/&RemoveAttunementRequirements=조율 요구 사항 제거 <b><i><color=#C04040E0>[재시작 필요]</color></i></b>
 ModUi/&RemoveBardSongOfRest2024=레벨 2에서 <color=#D89555>휴식의 노래</color>를 제거합니다.
-ModUi/&RemoveBugVisualModels=게임에서 거미와 유사한 모델을 곰과 유사한 모델로 교체 <i><color=#F0DAA0>[거미공포증]</color></i> <b><i><color=#C04040E0>[재시작 필요]</color></i></b>
+ModUi/&RemoveBugVisualModels=게임에서 거미와 유사한 모델을 곰과 유사한 모델로 교체 <i><color=#F0DAA0>[거미공포증]</color></i>
 ModUi/&RemoveHumanoidFilterOnHideousLaughter=<color=#D89555>끔찍한 웃음</color>에서 인간형 필터를 제거하세요
 ModUi/&RemoveRangerPrimevalAwareness2024=레벨 3에서 <color=#D89555>원시적 인식</color>을 제거합니다.
 ModUi/&RemoveRecurringEffectOnEntangle=시전 시에만 <color=#D89555>얽힘</color> 효과를 적용하고 덩굴에서 벗어나기 위해 힘 검사를 강제로 시행합니다.
@@ -726,7 +726,7 @@ ModUi/&MultiplayerSecondsBeforeLowerTickBuffer=<color=white>지연을 낮추기 
 ModUi/&MultiplayerShowFpsOverlay=멀티플레이 세션 중 왼쪽 위에 볼 수 있는 프레임 속도와 핑을 표시하는 작은 오버레이를 표시
 ModUi/&MultiplayerSpreadOverlappedCharacters=같은 칸에 있는 캐릭터를 조금 떨어뜨려 그려 각각 가리킬 수 있게 함 <i><color=#F0DAA0>[시각 효과만: 둘은 나란히, 셋은 삼각형, 그 이상은 더 넓은 원. 이동하면 중앙으로 돌아옴]</color></i>
 ModUi/&MultiplayerTimeTitle=<color=#F0DAA0>시간과 휴식:</color>
-ModUi/&PickPocketNonHostiles=많은 비적대 NPC에게도 소매치기할 전리품 추가 <i><color=#F0DAA0>[실패하면 평판에 영향]</color></i> <b><i><color=#C04040E0>[재시작 필요]</color></i></b>
+ModUi/&PickPocketNonHostiles=많은 비적대 NPC에게도 소매치기할 전리품 추가 <i><color=#F0DAA0>[실패하면 평판에 영향]</color></i>
 ModUi/&SearchClear=지우기
 ModUi/&SearchNoResults="{0}"와(과) 일치하는 설정이 없습니다.
 ModUi/&SearchSettings=설정 검색:

@@ -119,7 +119,7 @@ ModUi/&AddDarknessPerceptiveToDarkRaces=Habilitar <color=#D89555>Percepção da 
 ModUi/&AddDexModifierToEnemiesInitiativeRoll=Adicione modificador de DEX aos inimigos <color=#D89555>Rolagem de Iniciativa</color>
 ModUi/&AddHumanoidFavoredEnemyToRanger=Habilitar inimigos preferenciais <color=#D89555>Humanoides</color> <b><i><color=#C04040E0>[Requer reinicialização]</color></i></b>
 ModUi/&AddNewScrollsToShops=Adicione rolos para novos feitiços às lojas apropriadas <b> <i> <color =#c04040e0> [requer reinicialização] </color> </i> </b>
-ModUi/&AddNewScrollsToTreasure=Adicione rolos para novos feitiços aos pacotes de tesouro apropriados <b> <i> <color =#c04040e0> [requer reinicialização] </ro Color> </i> </b>
+ModUi/&AddNewScrollsToTreasure=Adicione rolos para novos feitiços aos pacotes de tesouro apropriados
 ModUi/&AddNewWeaponsAndRecipesToShops=Adicionar novas armas e receitas às lojas <i><color=#F0DAA0>[bandagens de mão, alabardas, lanças, maças longas, bestas de mão]</color></i> <b><i><color=#C04040E0>[Requer reinicialização]</color></i></b>
 ModUi/&AddPaladinSmiteToggle=Adicione uma alternância para permitir que <color=#D89555>Paladinos</color> habilitem golpes somente em acertos críticos <i><color=#F0DAA0>[útil para minimizar prompts de reação]</color></i>
 ModUi/&AddPickPocketableLoot=Adicionar saque que pode ser roubado <i><color=#F0DAA0>[sugerido se o talento <color=#D89555>Batedor de carteira</color> estiver habilitado]</color></i>
@@ -498,7 +498,7 @@ ModUi/&RefreshVoice=Atualizar lista de vozes
 ModUi/&RelicForgeries=Falsificações de relíquias
 ModUi/&RemoveAttunementRequirements=Remover requisitos de sintonização <b><i><color=#C04040E0>[Requer reinicialização]</color></i></b>
 ModUi/&RemoveBardSongOfRest2024=Remova <color=#D89555>Canção do Descanso</color> no nível 2
-ModUi/&RemoveBugVisualModels=Substitua modelos semelhantes a aranhas por modelos semelhantes a ursos no jogo <i><color=#F0DAA0>[aracnofobia]</color></i> <b><i><color=#C04040E0>[Requer reinicialização]</color></i></b>
+ModUi/&RemoveBugVisualModels=Substitua modelos semelhantes a aranhas por modelos semelhantes a ursos no jogo <i><color=#F0DAA0>[aracnofobia]</color></i>
 ModUi/&RemoveHumanoidFilterOnHideousLaughter=Remova o filtro humanoide em <color=#D89555>Risada Hedionda</color>
 ModUi/&RemoveRangerPrimevalAwareness2024=Remova <color=#D89555>Consciência Primordial</color> no nível 3
 ModUi/&RemoveRecurringEffectOnEntangle=Aplique o efeito <color=#D89555>Entangle</color> somente no momento do lançamento e também force um teste de força para se libertar das videiras
@@ -726,7 +726,7 @@ ModUi/&MultiplayerSecondsBeforeLowerTickBuffer=<color=white>Segundos sem espera 
 ModUi/&MultiplayerShowFpsOverlay=Mostrar no canto superior esquerdo, durante uma sessão multijogador, uma pequena sobreposição com as taxas de quadros e pings que você pode ver
 ModUi/&MultiplayerSpreadOverlappedCharacters=Desenhar levemente afastados os personagens que dividem uma casa para poder apontar cada um <i><color=#F0DAA0>[só visual: dois lado a lado, três em triângulo, mais em um anel maior; eles voltam ao centro quando se movem]</color></i>
 ModUi/&MultiplayerTimeTitle=<color=#F0DAA0>Tempo e descansos:</color>
-ModUi/&PickPocketNonHostiles=Também adicionar saque para furtar a muitos NPCs não hostis <i><color=#F0DAA0>[falhar afeta a reputação]</color></i> <b><i><color=#C04040E0>[Requer reinicialização]</color></i></b>
+ModUi/&PickPocketNonHostiles=Também adicionar saque para furtar a muitos NPCs não hostis <i><color=#F0DAA0>[falhar afeta a reputação]</color></i>
 ModUi/&SearchClear=Limpar
 ModUi/&SearchNoResults=Nenhuma configuração corresponde a "{0}".
 ModUi/&SearchSettings=Buscar configurações:

@@ -119,7 +119,7 @@ ModUi/&AddDarknessPerceptiveToDarkRaces=Activez la <color=#D89555>Perception des
 ModUi/&AddDexModifierToEnemiesInitiativeRoll=Ajoutez un modificateur DEX aux ennemis <color=#D89555>Initiative Roll</color>
 ModUi/&AddHumanoidFavoredEnemyToRanger=Activer les ennemis préférés <color=#D89555>humanoïdes</color> <b><i><color=#C04040E0>[Nécessite un redémarrage]</color></i></b>
 ModUi/&AddNewScrollsToShops=Ajoutez des parchemins pour de nouveaux sorts aux magasins appropriés <b> <i> <color = # c04040e0> [nécessite un redémarrage] </ormor> </i> </b>
-ModUi/&AddNewScrollsToTreasure=Ajoutez des parchemins pour de nouveaux sorts aux packs de trésors appropriés <b> <i> <color = # c04040e0> [nécessite un redémarrage] </imor> </i> </b>
+ModUi/&AddNewScrollsToTreasure=Ajoutez des parchemins pour de nouveaux sorts aux packs de trésors appropriés
 ModUi/&AddNewWeaponsAndRecipesToShops=Ajoutez de nouvelles armes et recettes aux magasins <i><color=#F0DAA0>[bandages de main, hallebardes, piques, longues masses, arbalètes à main]</color></i> <b><i><color=#C04040E0>[Nécessite un redémarrage]</color></i></b>
 ModUi/&AddPaladinSmiteToggle=Ajoutez une option pour permettre aux <color=#D89555>paladins</color> d'activer uniquement les coups critiques <i><color=#F0DAA0>[utile pour minimiser les invites de réaction]</color></i>
 ModUi/&AddPickPocketableLoot=Ajouter un butin pouvant être volé à la tire <i><color=#F0DAA0>[suggéré si l'exploit <color=#D89555>Pickpocket</color> est activé]</color></i>
@@ -498,7 +498,7 @@ ModUi/&RefreshVoice=Actualiser la liste des voix
 ModUi/&RelicForgeries=Contrefaçons de reliques
 ModUi/&RemoveAttunementRequirements=Supprimer les exigences d'harmonisation <b><i><color=#C04040E0>[Nécessite un redémarrage]</color></i></b>
 ModUi/&RemoveBardSongOfRest2024=Supprimez <color=#D89555>Chant de repos</color> au niveau 2
-ModUi/&RemoveBugVisualModels=Remplacez les modèles ressemblant à des araignées par des modèles ressemblant à des ours dans le jeu <i><color=#F0DAA0>[arachnophobie]</color></i> <b><i><color=#C04040E0>[Nécessite un redémarrage]</color></i></b>
+ModUi/&RemoveBugVisualModels=Remplacez les modèles ressemblant à des araignées par des modèles ressemblant à des ours dans le jeu <i><color=#F0DAA0>[arachnophobie]</color></i>
 ModUi/&RemoveHumanoidFilterOnHideousLaughter=Supprimer le filtre humanoïde sur <color=#D89555>Hideous Laugher</color>
 ModUi/&RemoveRangerPrimevalAwareness2024=Supprimez <color=#D89555>Conscience primitive</color> au niveau 3
 ModUi/&RemoveRecurringEffectOnEntangle=Appliquez uniquement l'effet <color=#D89555>Enchevêtrement</color> au moment de l'incantation et forcez également un test de force pour vous libérer des vignes
@@ -726,7 +726,7 @@ ModUi/&MultiplayerSecondsBeforeLowerTickBuffer=<color=white>Secondes sans attent
 ModUi/&MultiplayerShowFpsOverlay=Afficher en haut à gauche, pendant une session multijoueur, une petite superposition avec les fréquences d'images et pings que vous pouvez voir
 ModUi/&MultiplayerSpreadOverlappedCharacters=Dessiner légèrement écartés les personnages qui partagent une case pour pouvoir pointer chacun <i><color=#F0DAA0>[visuel uniquement : deux côte à côte, trois en triangle, plus en anneau plus large ; ils reviennent au centre quand ils se déplacent]</color></i>
 ModUi/&MultiplayerTimeTitle=<color=#F0DAA0>Temps et repos :</color>
-ModUi/&PickPocketNonHostiles=Ajouter aussi du butin à voler à de nombreux PNJ non hostiles <i><color=#F0DAA0>[un échec affecte la réputation]</color></i> <b><i><color=#C04040E0>[Nécessite un redémarrage]</color></i></b>
+ModUi/&PickPocketNonHostiles=Ajouter aussi du butin à voler à de nombreux PNJ non hostiles <i><color=#F0DAA0>[un échec affecte la réputation]</color></i>
 ModUi/&SearchClear=Effacer
 ModUi/&SearchNoResults=Aucun paramètre ne correspond à "{0}".
 ModUi/&SearchSettings=Rechercher des paramètres :

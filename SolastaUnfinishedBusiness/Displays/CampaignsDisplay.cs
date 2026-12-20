@@ -138,6 +138,7 @@ internal static class CampaignsDisplay
             if (UI.Toggle(Gui.Localize("ModUi/&PickPocketNonHostiles"), ref toggle, UI.AutoWidth()))
             {
                 Main.Settings.PickPocketNonHostiles = toggle;
+                PickPocketContext.SwitchPickPocketNonHostiles();
             }
         }
 
@@ -350,6 +351,7 @@ internal static class CampaignsDisplay
         if (UI.Toggle(Gui.Localize("ModUi/&RemoveBugVisualModels"), ref toggle, UI.AutoWidth()))
         {
             Main.Settings.RemoveBugVisualModels = toggle;
+            CampaignsContext.SwitchRemoveBugVisualModels();
         }
 
         toggle = Main.Settings.ShowButtonWithControlledMonsterInfo;

@@ -119,7 +119,7 @@ ModUi/&AddDarknessPerceptiveToDarkRaces=<color=#D89555>ダークエルフ</color
 ModUi/&AddDexModifierToEnemiesInitiativeRoll=敵に DEX 修飾子を追加する <color=#D89555>イニシアティブ ロール</color>
 ModUi/&AddHumanoidFavoredEnemyToRanger=<color=#D89555>ヒューマノイド</color>優先敵を有効にする <b><i><color=#C04040E0>[再起動が必要]</color></i></b>
 ModUi/&AddNewScrollsToShops=適切なショップに新しい呪文の巻物を追加<b> <i> <色=＃c04040e0> [再起動が必要] </color> </i> </b>
-ModUi/&AddNewScrollsToTreasure=適切なトレジャーパックに新しい呪文の巻物を追加<b> <i> <色=＃c04040e0> [再起動が必要] </color> </i> </b>
+ModUi/&AddNewScrollsToTreasure=適切なトレジャーパックに新しい呪文の巻物を追加
 ModUi/&AddNewWeaponsAndRecipesToShops=新しい武器とレシピをショップに追加します <i><color=#F0DAA0>[ハンドラップ、ハルバード、パイク、ロングメイス、ハンドクロスボウ]</color></i> <b><i><color=#C04040E0>[再起動が必要です]</color></i></b>
 ModUi/&AddPaladinSmiteToggle=<color=#D89555>パラディン</color>がクリティカルヒット時にのみスマイトを有効にするようにするトグルを追加します <i><color=#F0DAA0>[反応プロンプトを最小限に抑えるのに役立ちます]</color></i>
 ModUi/&AddPickPocketableLoot=スリ可能な戦利品を追加 <i><color=#F0DAA0>[<color=#D89555>スリ</color> 能力が有効になっている場合に推奨]</color></i>
@@ -498,7 +498,7 @@ ModUi/&RefreshVoice=ボイスリストを更新
 ModUi/&RelicForgeries=遺物の偽造
 ModUi/&RemoveAttunementRequirements=調整要件を削除します <b><i><color=#C04040E0>[再起動が必要です]</color></i></b>
 ModUi/&RemoveBardSongOfRest2024=レベル2で<color=#D89555>安息の歌</color>を削除します
-ModUi/&RemoveBugVisualModels=ゲーム内のクモのようなモデルをクマのようなモデルに置き換えます <i><color=#F0DAA0>[クモ恐怖症]</color></i> <b><i><color=#C04040E0>[再起動が必要]</color></i></b>
+ModUi/&RemoveBugVisualModels=ゲーム内のクモのようなモデルをクマのようなモデルに置き換えます <i><color=#F0DAA0>[クモ恐怖症]</color></i>
 ModUi/&RemoveHumanoidFilterOnHideousLaughter=<color=#D89555>Hideous Laughter</color> のヒューマノイド フィルターを削除します
 ModUi/&RemoveRangerPrimevalAwareness2024=レベル3で<color=#D89555>原始の意識</color>を削除します
 ModUi/&RemoveRecurringEffectOnEntangle=<color=#D89555>絡みつく</color>効果は詠唱時にのみ適用され、蔓から逃れるには筋力チェックも強制される。
@@ -726,7 +726,7 @@ ModUi/&MultiplayerSecondsBeforeLowerTickBuffer=<color=white>遅延を下げる�
 ModUi/&MultiplayerShowFpsOverlay=マルチプレイ中、左上に見られるフレームレートとpingを表示する小さなオーバーレイを出す
 ModUi/&MultiplayerSpreadOverlappedCharacters=同じマスにいるキャラクターを少し離して描き、それぞれを指せるようにする <i><color=#F0DAA0>[見た目のみ：2人は横並び、3人は三角形、それ以上はより広い輪。移動すると中央に戻る]</color></i>
 ModUi/&MultiplayerTimeTitle=<color=#F0DAA0>時間と休憩：</color>
-ModUi/&PickPocketNonHostiles=多くの非敵対NPCにもスリ用の戦利品を追加 <i><color=#F0DAA0>[失敗すると評判に影響する]</color></i> <b><i><color=#C04040E0>[再起動が必要]</color></i></b>
+ModUi/&PickPocketNonHostiles=多くの非敵対NPCにもスリ用の戦利品を追加 <i><color=#F0DAA0>[失敗すると評判に影響する]</color></i>
 ModUi/&SearchClear=クリア
 ModUi/&SearchNoResults=「{0}」に一致する設定はありません。
 ModUi/&SearchSettings=設定を検索：

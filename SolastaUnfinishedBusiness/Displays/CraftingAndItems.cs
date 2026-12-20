@@ -5,6 +5,7 @@ using SolastaUnfinishedBusiness.Api.LanguageExtensions;
 using SolastaUnfinishedBusiness.Api.ModKit;
 using SolastaUnfinishedBusiness.Api.ModKit.Utility;
 using SolastaUnfinishedBusiness.CustomUI;
+using SolastaUnfinishedBusiness.ItemCrafting;
 using SolastaUnfinishedBusiness.Models;
 using UnityEngine;
 
@@ -241,6 +242,7 @@ internal static class CraftingAndItems
         if (UI.Toggle(Gui.Localize(Gui.Localize("ModUi/&AddNewScrollsToTreasure")), ref toggle, UI.AutoWidth()))
         {
             Main.Settings.AddNewScrollsToTreasure = toggle;
+            ScrollsData.SwitchScrollsInTreasure();
         }
 
         toggle = Main.Settings.AddCustomIconsToOfficialItems;

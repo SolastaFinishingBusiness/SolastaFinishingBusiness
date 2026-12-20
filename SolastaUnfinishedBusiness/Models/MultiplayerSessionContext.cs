@@ -1046,6 +1046,11 @@ internal static partial class MultiplayerSessionContext
         Tabletop2024Context.SwitchPaladinSpellCastingAtOne();
         // rebuilds the move modes of spectral weapons on the map if "move through walls" differs (issue #163)
         SpectralWeaponContext.SyncSetting();
+        // settings no longer marked "Requires Restart" whose switch changes definitions (issue #27): pickpocketable
+        // loot on non-hostile NPCs, the bug models, and the mod's scrolls in treasure
+        PickPocketContext.SwitchPickPocketNonHostiles();
+        CampaignsContext.SwitchRemoveBugVisualModels();
+        ItemCrafting.ScrollsData.SwitchScrollsInTreasure();
         // the Channel Divinity class features (number of uses, the Paladin's level 11 unlock, the Cleric's Divine
         // Spark) follow the 2024 options of the settings now in use
         Tabletop2024Context.SwitchPaladinChannelDivinity();
