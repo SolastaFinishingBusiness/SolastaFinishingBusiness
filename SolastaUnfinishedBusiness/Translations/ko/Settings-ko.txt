@@ -496,7 +496,7 @@ ModUi/&RecipeCost=<color=white>레시피 비용</color>
 ModUi/&RefreshLightingWhenObscurementChanges=<color=#D89555>암흑</color>, <color=#D89555>안개 구름</color>, 연기 등 크리처를 완전히 가리는 구름이 나타나거나 움직이거나 끝나면 즉시 크리처의 조명을 갱신합니다\n<i><color=#F0DAA0>[근처에 횃불이나 등불이 없으면 크리처가 움직일 때까지 게임이 이전 조명 상태와 햇빛 민감성 같은 빛 감도를 유지하는 문제를 수정합니다. 기본값: 켜짐]</color></i>
 ModUi/&RefreshVoice=음성 목록 새로 고침
 ModUi/&RelicForgeries=유물 위조
-ModUi/&RemoveAttunementRequirements=조율 요구 사항 제거 <b><i><color=#C04040E0>[재시작 필요]</color></i></b>
+ModUi/&RemoveAttunementRequirements=조율 요구 사항 제거
 ModUi/&RemoveBardSongOfRest2024=레벨 2에서 <color=#D89555>휴식의 노래</color>를 제거합니다.
 ModUi/&RemoveBugVisualModels=게임에서 거미와 유사한 모델을 곰과 유사한 모델로 교체 <i><color=#F0DAA0>[거미공포증]</color></i> <b><i><color=#C04040E0>[재시작 필요]</color></i></b>
 ModUi/&RemoveHumanoidFilterOnHideousLaughter=<color=#D89555>끔찍한 웃음</color>에서 인간형 필터를 제거하세요

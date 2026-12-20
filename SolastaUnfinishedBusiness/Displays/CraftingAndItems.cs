@@ -125,6 +125,7 @@ internal static class CraftingAndItems
         if (UI.Toggle(Gui.Localize("ModUi/&RemoveAttunementRequirements"), ref toggle, UI.AutoWidth()))
         {
             Main.Settings.RemoveAttunementRequirements = toggle;
+            ItemCraftingMerchantContext.SwitchRemoveAttunementRequirements();
         }
 
         UI.Label();

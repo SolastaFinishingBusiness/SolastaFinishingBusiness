@@ -496,7 +496,7 @@ ModUi/&RecipeCost=<color=white>Custo da receita</color>
 ModUi/&RefreshLightingWhenObscurementChanges=Atualizar a iluminação das criaturas assim que <color=#D89555>Escuridão</color>, <color=#D89555>Névoa Obscurecente</color>, fumaça ou outra nuvem que as oculte totalmente aparecer, se mover ou terminar\n<i><color=#F0DAA0>[corrige o jogo manter a iluminação anterior, e sensibilidades à luz como Sensibilidade à Luz Solar, até que se movam quando não há tocha ou lâmpada por perto; ligado por padrão]</color></i>
 ModUi/&RefreshVoice=Atualizar lista de vozes
 ModUi/&RelicForgeries=Falsificações de relíquias
-ModUi/&RemoveAttunementRequirements=Remover requisitos de sintonização <b><i><color=#C04040E0>[Requer reinicialização]</color></i></b>
+ModUi/&RemoveAttunementRequirements=Remover requisitos de sintonização
 ModUi/&RemoveBardSongOfRest2024=Remova <color=#D89555>Canção do Descanso</color> no nível 2
 ModUi/&RemoveBugVisualModels=Substitua modelos semelhantes a aranhas por modelos semelhantes a ursos no jogo <i><color=#F0DAA0>[aracnofobia]</color></i> <b><i><color=#C04040E0>[Requer reinicialização]</color></i></b>
 ModUi/&RemoveHumanoidFilterOnHideousLaughter=Remova o filtro humanoide em <color=#D89555>Risada Hedionda</color>

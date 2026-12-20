@@ -496,7 +496,7 @@ ModUi/&RecipeCost=<color=white>食谱成本</color>
 ModUi/&RefreshLightingWhenObscurementChanges=当<color=#D89555>黑暗术</color>、<color=#D89555>云雾术</color>、烟雾或其他完全遮蔽生物的云出现、移动或结束时，立即更新生物的光照\n<i><color=#F0DAA0>[修复附近没有火把或灯时，游戏在生物移动前一直保留其旧光照状态及日光敏感等光敏效果的问题；默认开启]</color></i>
 ModUi/&RefreshVoice=刷新语音列表
 ModUi/&RelicForgeries=文物伪造
-ModUi/&RemoveAttunementRequirements=删除同调要求<b><i><color=#C04040E0>[需要重启]</color></i></b>
+ModUi/&RemoveAttunementRequirements=删除同调要求
 ModUi/&RemoveBardSongOfRest2024=删除 2 级的<color=#D89555>休憩曲</color>
 ModUi/&RemoveBugVisualModels=在游戏中将蜘蛛类模型替换为熊类模型<i><color=#F0DAA0>[蜘蛛恐惧症]</color></i> <b><i><color=#C04040E0>[需要重启]</color></i></b>
 ModUi/&RemoveHumanoidFilterOnHideousLaughter=删除<color=#D89555>Hideous Laughter</color>上的人形过滤器

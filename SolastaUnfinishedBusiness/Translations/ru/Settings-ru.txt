@@ -496,7 +496,7 @@ ModUi/&RecipeCost=<color=white>Стоимость рецепта</color>
 ModUi/&RefreshLightingWhenObscurementChanges=Сразу обновлять освещение существ, когда <color=#D89555>Тьма</color>, <color=#D89555>Туманное облако</color>, дым или другое облако, полностью скрывающее их, появляется, перемещается или исчезает\n<i><color=#F0DAA0>[исправляет то, что игра сохраняет их прежнее освещение и светочувствительность, например Чувствительность к солнечному свету, пока они не сдвинутся, если рядом нет факела или лампы; включено по умолчанию]</color></i>
 ModUi/&RefreshVoice=Обновить список голосов
 ModUi/&RelicForgeries=Поддельные реликвии
-ModUi/&RemoveAttunementRequirements=Убрать требования настройки <b><i><color=#C04040E0>[Необходим перезапуск]</color></i></b>
+ModUi/&RemoveAttunementRequirements=Убрать требования настройки
 ModUi/&RemoveBardSongOfRest2024=Убрать <color=#D89555>Песнь отдыха</color> на уровне 2
 ModUi/&RemoveBugVisualModels=Заменить паукообразные модельки в игре на медведеобразные <i><color=#F0DAA0>[арахнофобия]</color></i> <b><i><color=#C04040E0>[Необходим перезапуск]</color></i></b>
 ModUi/&RemoveHumanoidFilterOnHideousLaughter=Убрать гуманоидный фильтр на <color=#D89555>Жуткий смех</color>

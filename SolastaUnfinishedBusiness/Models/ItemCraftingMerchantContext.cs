@@ -24,7 +24,7 @@ internal static class ItemCraftingMerchantContext
         CraftingContext.Load();
         PickPocketContext.Load();
         SwitchCustomIcons();
-        LoadRemoveAttunementRequirements();
+        SwitchRemoveAttunementRequirements();
         SwitchAttuneArcaneShieldstaff();
         SwitchSetBeltOfDwarvenKindBeardChances();
         LoadClothingGorimStock();
@@ -353,21 +353,45 @@ internal static class ItemCraftingMerchantContext
         }
     }
 
-    private static void LoadRemoveAttunementRequirements()
+    // The items whose attunement "Remove attunement requirements" took off, and the item properties it made active and
+    // visible, kept so turning it off puts them back without a restart (issue #27). Items already equipped follow from
+    // the hero's next refresh; an item that needs attunement again works once the hero attunes to it.
+    private static readonly List<ItemDefinition> ItemsWithAttunementRemoved = [];
+    private static readonly List<ItemPropertyDescription> PropertiesMadeVisible = [];
+
+    internal static void SwitchRemoveAttunementRequirements()
     {
         if (!Main.Settings.RemoveAttunementRequirements)
         {
+            foreach (var item in ItemsWithAttunementRemoved)
+            {
+                item.requiresAttunement = true;
+            }
+
+            foreach (var staticProperty in PropertiesMadeVisible)
+            {
+                staticProperty.knowledgeAffinity = KnowledgeAffinity.InactiveAndHidden;
+            }
+
+            ItemsWithAttunementRemoved.Clear();
+            PropertiesMadeVisible.Clear();
+
             return;
         }
 
         foreach (var item in DatabaseRepository.GetDatabase<ItemDefinition>())
         {
-            item.requiresAttunement = false;
+            if (item.requiresAttunement)
+            {
+                item.requiresAttunement = false;
+                ItemsWithAttunementRemoved.Add(item);
+            }
 
             foreach (var staticProperty in item.StaticProperties
                          .Where(x => x.KnowledgeAffinity == KnowledgeAffinity.InactiveAndHidden))
             {
                 staticProperty.knowledgeAffinity = KnowledgeAffinity.ActiveAndVisible;
+                PropertiesMadeVisible.Add(staticProperty);
             }
         }
     }

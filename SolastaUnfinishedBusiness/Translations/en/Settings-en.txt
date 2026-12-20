@@ -486,7 +486,7 @@ ModUi/&RecipeCost=<color=white>Recipe's cost</color>
 ModUi/&RefreshLightingWhenObscurementChanges=Update the lighting of creatures as soon as <color=#D89555>Darkness</color>, <color=#D89555>Fog Cloud</color>, smoke or another cloud that fully obscures them appears, moves or ends\n<i><color=#F0DAA0>[fixes the game keeping their old lighting, and light sensitivities such as Sunlight Sensitivity, until they move when no torch or lamp is nearby; on by default]</color></i>
 ModUi/&RefreshVoice=Refresh Voices List
 ModUi/&RelicForgeries=Relic Forgeries
-ModUi/&RemoveAttunementRequirements=Remove attunement requirements <b><i><color=#C04040E0>[Requires Restart]</color></i></b>
+ModUi/&RemoveAttunementRequirements=Remove attunement requirements
 ModUi/&RemoveBardSongOfRest2024=Remove <color=#D89555>Song of Rest</color> at level 2
 ModUi/&RemoveBugVisualModels=Replace spider like models with bear like models in the game <i><color=#F0DAA0>[arachnophobia]</color></i> <b><i><color=#C04040E0>[Requires Restart]</color></i></b>
 ModUi/&RemoveHumanoidFilterOnHideousLaughter=Remove humanoid filter on <color=#D89555>Hideous Laughter</color>

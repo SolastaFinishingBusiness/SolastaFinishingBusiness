@@ -496,7 +496,7 @@ ModUi/&RecipeCost=<color=white>レシピのコスト</color>
 ModUi/&RefreshLightingWhenObscurementChanges=<color=#D89555>暗闇</color>、<color=#D89555>フォグ・クラウド</color>、煙など、クリーチャーを完全に覆い隠す雲が出現・移動・終了したら、すぐにそのクリーチャーの照明を更新する\n<i><color=#F0DAA0>[近くに松明やランプがないと、クリーチャーが移動するまでゲームが古い照明状態と日光過敏などの光感度を保持してしまう問題を修正します。デフォルトでオン]</color></i>
 ModUi/&RefreshVoice=ボイスリストを更新
 ModUi/&RelicForgeries=遺物の偽造
-ModUi/&RemoveAttunementRequirements=調整要件を削除します <b><i><color=#C04040E0>[再起動が必要です]</color></i></b>
+ModUi/&RemoveAttunementRequirements=調整要件を削除します
 ModUi/&RemoveBardSongOfRest2024=レベル2で<color=#D89555>安息の歌</color>を削除します
 ModUi/&RemoveBugVisualModels=ゲーム内のクモのようなモデルをクマのようなモデルに置き換えます <i><color=#F0DAA0>[クモ恐怖症]</color></i> <b><i><color=#C04040E0>[再起動が必要]</color></i></b>
 ModUi/&RemoveHumanoidFilterOnHideousLaughter=<color=#D89555>Hideous Laughter</color> のヒューマノイド フィルターを削除します

@@ -496,7 +496,7 @@ ModUi/&RecipeCost=<color=white>Kosten des Rezepts</color>
 ModUi/&RefreshLightingWhenObscurementChanges=Beleuchtung von Kreaturen sofort aktualisieren, wenn <color=#D89555>Dunkelheit</color>, <color=#D89555>Nebelwolke</color>, Rauch oder eine andere Wolke, die sie vollständig verhüllt, erscheint, sich bewegt oder endet\n<i><color=#F0DAA0>[behebt, dass das Spiel ihre alte Beleuchtung und Lichtempfindlichkeiten wie Sonnenlichtempfindlichkeit beibehält, bis sie sich bewegen, wenn keine Fackel oder Lampe in der Nähe ist; standardmäßig an]</color></i>
 ModUi/&RefreshVoice=Stimmenliste aktualisieren
 ModUi/&RelicForgeries=Reliquienfälschungen
-ModUi/&RemoveAttunementRequirements=Abstimmungsanforderungen entfernen <b><i><color=#C04040E0>[Neustart erforderlich]</color></i></b>
+ModUi/&RemoveAttunementRequirements=Abstimmungsanforderungen entfernen
 ModUi/&RemoveBardSongOfRest2024=Entferne <color=#D89555>Song of Rest</color> auf Level 2
 ModUi/&RemoveBugVisualModels=Ersetzen Sie im Spiel spinnenähnliche Modelle durch bärenähnliche Modelle <i><color=#F0DAA0>[Spinnenphobie]</color></i> <b><i><color=#C04040E0>[Neustart erforderlich]</color></i></b>
 ModUi/&RemoveHumanoidFilterOnHideousLaughter=Humanoidenfilter bei <color=#D89555>Greuelhaftes Gelächter</color> entfernen
