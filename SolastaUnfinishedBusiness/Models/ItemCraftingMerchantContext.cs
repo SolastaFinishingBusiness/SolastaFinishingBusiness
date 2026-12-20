@@ -23,7 +23,7 @@ internal static class ItemCraftingMerchantContext
     {
         CraftingContext.Load();
         PickPocketContext.Load();
-        LoadCustomIcons();
+        SwitchCustomIcons();
         LoadRemoveAttunementRequirements();
         SwitchAttuneArcaneShieldstaff();
         SwitchSetBeltOfDwarvenKindBeardChances();
@@ -68,27 +68,29 @@ internal static class ItemCraftingMerchantContext
         }
     }
 
-    private static void LoadCustomIcons()
+    // The official items' own icons, kept the first time the switch sees each item (at startup, before it changes
+    // any), so turning "Add custom icons to official game items" off puts them back without a restart (issue #27).
+    private static readonly Dictionary<ItemDefinition, AssetReferenceSprite> OfficialIcons = [];
+
+    internal static void SwitchCustomIcons()
     {
-        if (!Main.Settings.AddCustomIconsToOfficialItems)
+        SwitchCustomIcon(Bolt_Alchemy_Corrosive, "AcidBolt", Resources.AcidBolt, 120, 125);
+        SwitchCustomIcon(Bolt_Alchemy_Flaming, "FlamingBolt", Resources.FlamingBolt, 120, 125);
+        SwitchCustomIcon(Bolt_Alchemy_Flash, "RadiantBolt", Resources.RadiantBolt, 120, 125);
+        SwitchCustomIcon(ArtisanToolSmithTools, "ArtisanToolSmithTools", Resources.ArtisanToolSmithTools, 118, 120);
+        SwitchCustomIcon(HerbalismKit, "RecipeRadiantBolt", Resources.HerbalismKit, 120, 121);
+    }
+
+    private static void SwitchCustomIcon(ItemDefinition item, string name, byte[] bitmap, int sizeX, int sizeY)
+    {
+        if (!OfficialIcons.ContainsKey(item))
         {
-            return;
+            OfficialIcons.Add(item, item.GuiPresentation.spriteReference);
         }
 
-        Bolt_Alchemy_Corrosive.GuiPresentation.spriteReference =
-            Sprites.GetSprite("AcidBolt", Resources.AcidBolt, 120, 125);
-
-        Bolt_Alchemy_Flaming.GuiPresentation.spriteReference =
-            Sprites.GetSprite("FlamingBolt", Resources.FlamingBolt, 120, 125);
-
-        Bolt_Alchemy_Flash.GuiPresentation.spriteReference =
-            Sprites.GetSprite("RadiantBolt", Resources.RadiantBolt, 120, 125);
-
-        ArtisanToolSmithTools.GuiPresentation.spriteReference =
-            Sprites.GetSprite("ArtisanToolSmithTools", Resources.ArtisanToolSmithTools, 118, 120);
-
-        HerbalismKit.GuiPresentation.spriteReference =
-            Sprites.GetSprite("RecipeRadiantBolt", Resources.HerbalismKit, 120, 121);
+        item.GuiPresentation.spriteReference = Main.Settings.AddCustomIconsToOfficialItems
+            ? Sprites.GetSprite(name, bitmap, sizeX, sizeY)
+            : OfficialIcons[item];
     }
 
     private static void LoadClothingGorimStock()

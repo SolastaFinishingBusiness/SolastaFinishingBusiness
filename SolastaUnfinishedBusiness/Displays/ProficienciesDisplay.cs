@@ -39,6 +39,7 @@ internal static class ProficienciesDisplay
         if (UI.Toggle(Gui.Localize("ModUi/&DisableCastSpellPreRequisitesOnModFeats"), ref toggle, UI.AutoWidth()))
         {
             Main.Settings.DisableCastSpellPreRequisitesOnModFeats = toggle;
+            FeatsContext.SwitchCastSpellPrerequisiteOnModFeats();
         }
 
         UI.Label();

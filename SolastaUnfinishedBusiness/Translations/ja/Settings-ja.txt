@@ -114,7 +114,7 @@ ModUi/&AccountForAllDiceOnFollowUpStrike=基本武器のすべての追加効果
 ModUi/&AccountForAllDiceOnSavageAttack=基本武器ダメージからのすべてのダイスを、1 つのダイスのみではなく、基本武器ダメージを追加する機能に追加します <i><color=#F0DAA0>[サベージ アタック、2H 武器など]</color></i>
 ModUi/&AddAllToStore=以下をショップに追加します <i><color=#F0DAA0>[これらは他の武器カテゴリで再利用されたゲームレシピです]</color></i>
 ModUi/&AddBleedingToLesserRestoration=<color=#D89555>Greater</color> と <color=#D89555>Lesser Restoration</color> によって解除された状態に加えて、<color=#D89555>Bleeding</color> 状態を追加します。
-ModUi/&AddCustomIconsToOfficialItems=公式ゲームアイテムにカスタムアイコンを追加します <i><color=#F0DAA0>[弾薬、レシピ、キットなど]</color></i> <b><i><color=#C04040E0>[再起動が必要]</color></i></b>
+ModUi/&AddCustomIconsToOfficialItems=公式ゲームアイテムにカスタムアイコンを追加します <i><color=#F0DAA0>[弾薬、レシピ、キットなど]</color></i>
 ModUi/&AddDarknessPerceptiveToDarkRaces=<color=#D89555>ダークエルフ</color>、<color=#D89555>ダークコボルド</color>、<color=#D89555>グレイドワーフ</color>に<color=#D89555>闇知覚</color>を有効にする <i><color=#F0DAA0>\n[照明が消えているときや魔法の暗闇にいるときに知覚判定に有利を与える]</color></i>
 ModUi/&AddDexModifierToEnemiesInitiativeRoll=敵に DEX 修飾子を追加する <color=#D89555>イニシアティブ ロール</color>
 ModUi/&AddHumanoidFavoredEnemyToRanger=<color=#D89555>ヒューマノイド</color>優先敵を有効にする <b><i><color=#C04040E0>[再起動が必要]</color></i></b>
@@ -179,7 +179,7 @@ ModUi/&CriticalOption2=<color=#D89555><b>2</b></color>: 可能な限り最高の
 ModUi/&CriticalOption3=<color=#D89555><b>3</b></color>: 追加のサイコロを振る代わりに、攻撃の合計ダメージを 2 倍にします。<i><color=#F0DAA0>[(XdY+Z)*2]</color></i>
 ModUi/&DeferFallDuringEldritchBlastMoves=1つのアクションによる強制移動がすべて解決してからクリーチャーを落下させる <i><color=#F0DAA0>[1つの呪文・パワー・攻撃・突き飛ばしによる押し出しや引き寄せで足場のない場所へ動かされたクリーチャーは、その最後の移動が終わった位置から落下する。後の引き寄せで先に戻すこともできる。オフの場合、移動で足場を失った時点ですぐに落下する]</color></i>
 ModUi/&DisableAutoEquip=インベントリ内のアイテムの自動装備を無効にする
-ModUi/&DisableCastSpellPreRequisitesOnModFeats=モッド <color=#D89555>feats</color> の呪文詠唱の前提条件を無効にします <b><i><color=#C04040E0>[再起動が必要]</color></i></b>
+ModUi/&DisableCastSpellPreRequisitesOnModFeats=モッド <color=#D89555>feats</color> の呪文詠唱の前提条件を無効にします
 ModUi/&DisableClassPrerequisitesOnModFeats=<color=#D89555>特技</color>のレベル前提条件を無効にする
 ModUi/&CastingPanelSlotsRowAtBottom=共有呪文スロットと呪文ポイントの行を呪文詠唱パネルの下部に表示する <i><color=#F0DAA0>[オフ: 上部]</color></i>
 ModUi/&DisableMultilineSpellOffering=アクションバーでの複数行の呪文の提供を無効にする <i><color=#F0DAA0>[主に非マルチキャスターヒーローを使用するコントローラーユーザー向け]</color></i>
@@ -410,7 +410,7 @@ ModUi/&FeatGroups=<color=#F0DAA0>特技グループ</color>
 ModUi/&FeatGroupsHelp=• 各グループは、類似の <color=#D89555>特技</color> <i><color=#F0DAA0>[例: 信条、戦闘スタイル、メタマジックなど]</color></i> を統合したものです\n• これらのグループの特技は、熟練度選択ステージで直接表示されなくなります\n• グループを選択すると、ゲーム画面を整理するためにドロップダウンリストに表示されます
 ModUi/&Feats=<color=#F0DAA0>特技</color>
 ModUi/&FightingStyles=<color=#F0DAA0>戦闘スタイル</color>
-ModUi/&FixAsianLanguagesTextWrap=アジア言語のゲーム UI テキストの折り返しを修正 <b><i><color=#C04040E0>[再起動が必要]</color></i></b>
+ModUi/&FixAsianLanguagesTextWrap=アジア言語のゲーム UI テキストの折り返しを修正
 ModUi/&FixEldritchBlastRange=<color=#D89555>エルドリッチ ブラスト</color>で24セルの範囲を使用します <i><color=#F0DAA0>[12の代わりに]</color></i>
 ModUi/&FixRingOfRegenerationHealRate=<color=#D89555>再生の指輪</color>の回復速度を3分ごとに1HPに設定
 ModUi/&FlightSuspendWingedBoots=<i>+ ウィングドブーツの公式ルールを使用 <color=#F0DAA0>[飛行が中断されると残り時間はカウントされません]</color></i>

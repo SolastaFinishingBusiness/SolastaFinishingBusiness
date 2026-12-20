@@ -114,7 +114,7 @@ ModUi/&AccountForAllDiceOnFollowUpStrike=将基础武器的所有附加效果添
 ModUi/&AccountForAllDiceOnSavageAttack=将基础武器伤害中的所有骰子添加到添加基础武器伤害的功能中，而不仅仅是 1 个骰子<i><color=#F0DAA0>[野蛮攻击、双手武器等]</color></i>
 ModUi/&AddAllToStore=添加到商店<i><color=#F0DAA0>[这些是其他武器类别上重复使用的游戏配方]</color></i>
 ModUi/&AddBleedingToLesserRestoration=将<color=#D89555>出血</color>状态添加到<color=#D89555>高等复原术</color>和<color=#D89555>次级复原术</color>可以消除的状态列表中
-ModUi/&AddCustomIconsToOfficialItems=为官方游戏物品添加自定义图标<i><color=#F0DAA0>[弹药、配方、工具包等]</color></i> <b><i><color=#C04040E0>[需要重启]</color></i></b>
+ModUi/&AddCustomIconsToOfficialItems=为官方游戏物品添加自定义图标<i><color=#F0DAA0>[弹药、配方、工具包等]</color></i>
 ModUi/&AddDarknessPerceptiveToDarkRaces=对<color=#D89555>暗精灵</color>、<color=#D89555>黑暗狗头人</color>和<color=#D89555>灰矮人</color>启用<color=#D89555>黑暗感知</color> <i><color=#F0DAA0>\n[在无光或在魔法黑暗下时在感知检查上获得优势]</color></i>
 ModUi/&AddDexModifierToEnemiesInitiativeRoll=为敌人的<color=#D89555>先攻检定</color>添加敏捷调整值
 ModUi/&AddHumanoidFavoredEnemyToRanger=启用<color=#D89555>人形</color>首选敌人<b><i><color=#C04040E0>[需要重启]</color></i></b>
@@ -179,7 +179,7 @@ ModUi/&CriticalOption2=<color=#D89555><b>2</b></color>：继续重新掷出任�
 ModUi/&CriticalOption3=<color=#D89555><b>3</b></color>：将你的攻击总伤害加倍，而不是掷额外的骰子。<i><color=#F0DAA0>[(XdY+Z)*2]</color></i>
 ModUi/&DeferFallDuringEldritchBlastMoves=仅在单个动作造成的所有强制移动都结算完毕后，才让生物坠落 <i><color=#F0DAA0>[被同一个法术、能力、攻击或推撞的推动和拉动移到悬空处的生物，会从其中最后一次移动结束的位置坠落，因此之后的拉动可以先把它拉回来；关闭时，一旦某次移动使它失去立足点，它就会立刻坠落]</color></i>
 ModUi/&DisableAutoEquip=禁用库存中的物品自动装备
-ModUi/&DisableCastSpellPreRequisitesOnModFeats=禁用 mod <color=#D89555>专长</color> 上的施法先决条件<b><i><color=#C04040E0>[需要重启]</color></i></b>
+ModUi/&DisableCastSpellPreRequisitesOnModFeats=禁用 mod <color=#D89555>专长</color> 上的施法先决条件
 ModUi/&DisableClassPrerequisitesOnModFeats=禁用<color=#D89555>功绩</color>的等级先决条件
 ModUi/&CastingPanelSlotsRowAtBottom=在施法面板底部显示共享法术位和法术点数行<i><color=#F0DAA0>[关闭：在顶部]</color></i>
 ModUi/&DisableMultilineSpellOffering=禁用动作栏上的多行法术提供<i><color=#F0DAA0>[主要针对使用非兼职施法者英雄的手柄用户]</color></i>
@@ -410,7 +410,7 @@ ModUi/&FeatGroups=<color=#F0DAA0>功绩团体</color>
 ModUi/&FeatGroupsHelp=• 每个组都是类似<color=#D89555>专长</color>的整合<i><color=#F0DAA0>[即：信条、格斗风格、超魔法等]</color></i>\n• 这些组中的专长将不再在熟练选择阶段直接可见\n• 选择组后，会在下拉列表中提供这些专长，以使游戏屏幕更加简洁
 ModUi/&Feats=<color=#F0DAA0>壮举</color>
 ModUi/&FightingStyles=<color=#F0DAA0>格斗风格</color>
-ModUi/&FixAsianLanguagesTextWrap=修复亚洲语言的游戏 UI 文本换行<b><i><color=#C04040E0>[需要重启]</color></i></b>
+ModUi/&FixAsianLanguagesTextWrap=修复亚洲语言的游戏 UI 文本换行
 ModUi/&FixEldritchBlastRange=使用 24 个单元格范围与 <color=#D89555>Eldritch Blast</color> <i><color=#F0DAA0>[而不是 12 个]</color></i>
 ModUi/&FixRingOfRegenerationHealRate=将<color=#D89555>再生之环</color>的治疗率设置为每 3 分钟 1 点生命值
 ModUi/&FlightSuspendWingedBoots=<i>+ 使用 Winged Boots 官方规则<color=#F0DAA0>[暂停飞行时不计算剩余时长]</color></i>

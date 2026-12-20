@@ -2,7 +2,7 @@ ModUi/&AccountForAllDiceOnFollowUpStrike=Add all additional effect from base wea
 ModUi/&AccountForAllDiceOnSavageAttack=Add all dice from base weapon damage to features that add base weapon damage instead of 1 dice only <i><color=#F0DAA0>[Savage Attack, 2H weapons, etc.]</color></i>
 ModUi/&AddAllToStore=Add below to shops <i><color=#F0DAA0>[these are reused game recipes on other weapon categories]</color></i>
 ModUi/&AddBleedingToLesserRestoration=Add the <color=#D89555>Bleeding</color> condition to the ones removed by <color=#D89555>Greater</color> and <color=#D89555>Lesser Restoration</color>
-ModUi/&AddCustomIconsToOfficialItems=Add custom icons to official game items <i><color=#F0DAA0>[ammunition, recipes, kits, etc.]</color></i> <b><i><color=#C04040E0>[Requires Restart]</color></i></b>
+ModUi/&AddCustomIconsToOfficialItems=Add custom icons to official game items <i><color=#F0DAA0>[ammunition, recipes, kits, etc.]</color></i>
 ModUi/&AddDarknessPerceptiveToDarkRaces=Enable <color=#D89555>Darkness Perceptive</color> on <color=#D89555>Darkelf</color>, <color=#D89555>Dark Kobold</color>, and <color=#D89555>Gray Dwarf</color> <i><color=#F0DAA0>\n[grants advantage on perception checks when unlit or under magical darkness]</color></i>
 ModUi/&AddDexModifierToEnemiesInitiativeRoll=Add DEX modifier to enemies <color=#D89555>Initiative Roll</color>
 ModUi/&AddHumanoidFavoredEnemyToRanger=Enable <color=#D89555>Humanoid</color> preferred enemies <b><i><color=#C04040E0>[Requires Restart]</color></i></b>
@@ -175,7 +175,7 @@ ModUi/&CriticalOption3=<color=#D89555><b>3</b></color>: Double your attack's tot
 ModUI/&EnableCriticalHitsMissesAt10=Enable critical hits and misses when the difference between the AC and modified attack roll result is 10 or greater
 ModUi/&DeferFallDuringEldritchBlastMoves=Let a creature fall only after all forced movements from a single action has been resolved <i><color=#F0DAA0>[a creature that the pushes and pulls of one spell, power, attack or shove move over a drop falls from where the last of them leaves it, so a later pull can bring it back first; when off, it falls as soon as a move leaves it without footing]</color></i>
 ModUi/&DisableAutoEquip=Disable auto-equip of items in inventory
-ModUi/&DisableCastSpellPreRequisitesOnModFeats=Disable cast spell pre-requisites on mod <color=#D89555>feats</color> <b><i><color=#C04040E0>[Requires Restart]</color></i></b>
+ModUi/&DisableCastSpellPreRequisitesOnModFeats=Disable cast spell pre-requisites on mod <color=#D89555>feats</color>
 ModUi/&DisableClassPrerequisitesOnModFeats=Disable level pre-requisites on <color=#D89555>feats</color>
 ModUi/&CastingPanelSlotsRowAtBottom=Show the shared spell slots and spell points row at the bottom of the spell casting panel <i><color=#F0DAA0>[off: at its top]</color></i>
 ModUi/&DisableMultilineSpellOffering=Disable multi-line spell offering on action bar <i><color=#F0DAA0>[mainly for controller users using non multicaster heroes]</color></i>
@@ -413,7 +413,7 @@ ModUi/&FeatGroups=<color=#F0DAA0>Feat Groups</color>
 ModUi/&FeatGroupsHelp=• Each group is a consolidation of similar <color=#D89555>feats</color> <i><color=#F0DAA0>[i.e.: creeds, fighting styles, metamagic, etc]</color></i>\n• Feats in these groups won't be directly visible anymore on the proficiency selection stage\n• The group, when selected, offers them on a dropdown list to de-clutter the game screen
 ModUi/&Feats=<color=#F0DAA0>Feats</color>
 ModUi/&FightingStyles=<color=#F0DAA0>Fighting Styles</color>
-ModUi/&FixAsianLanguagesTextWrap=Fix Asian languages' game UI text wrap <b><i><color=#C04040E0>[Requires Restart]</color></i></b>
+ModUi/&FixAsianLanguagesTextWrap=Fix Asian languages' game UI text wrap
 ModUi/&FixEldritchBlastRange=Use 24 cells range with <color=#D89555>Eldritch Blast</color> <i><color=#F0DAA0>[instead of 12]</color></i>
 ModUi/&FixRingOfRegenerationHealRate=Set <color=#D89555>Ring of Regeneration</color> heal rate to 1 HP per 3 minutes
 ModUi/&FlightSuspendWingedBoots=<i>+ Use Winged Boots official rules <color=#F0DAA0>[remaining duration not counted when flight suspended]</color></i>

@@ -1036,6 +1036,10 @@ internal static partial class MultiplayerSessionContext
     // definition-changing settings still apply only at startup.
     internal static void ReapplyDefinitionSwitches()
     {
+        // settings no longer marked "Requires Restart" whose switch changes definitions (issue #27): the custom icons
+        // of five official items, and the cast spell prerequisite of the mod's feats
+        ItemCraftingMerchantContext.SwitchCustomIcons();
+        FeatsContext.SwitchCastSpellPrerequisiteOnModFeats();
         Tabletop2024Context.SwitchShineCantripDC();
         Tabletop2014Context.SwitchColdResistanceAndImmunityAlsoGrantsWeatherImmunity();
         SpellsContext.SwitchEnableUpcastConjureElementalAndFey();

@@ -29,6 +29,10 @@ internal static class FeatsContext
 
     internal static HashSet<FeatDefinition> Feats { get; private set; } = [];
     internal static HashSet<FeatDefinition> FeatGroups { get; private set; } = [];
+
+    // The mod's feats that require casting spells unless "Disable cast spell pre-requisites on mod feats" is on (their
+    // builder's SetMustCastSpellsPrerequisite), so the setting applies to them without a restart (issue #27).
+    internal static List<FeatDefinition> FeatsWithCastSpellPrerequisite { get; } = [];
     private static int PreviousTotalFeatsGrantedFirstLevel { get; set; } = -1;
     private static bool PreviousAlternateHuman { get; set; }
 
@@ -164,6 +168,14 @@ internal static class FeatsContext
     private static void UpdateFeatGroupsVisibility([NotNull] BaseDefinition featDefinition)
     {
         featDefinition.GuiPresentation.hidden = !Main.Settings.FeatGroupEnabled.Contains(featDefinition.Name);
+    }
+
+    internal static void SwitchCastSpellPrerequisiteOnModFeats()
+    {
+        foreach (var feat in FeatsWithCastSpellPrerequisite)
+        {
+            feat.mustCastSpellsPrerequisite = !Main.Settings.DisableCastSpellPreRequisitesOnModFeats;
+        }
     }
 
     internal static void SwitchFeat(FeatDefinition featDefinition, bool active)

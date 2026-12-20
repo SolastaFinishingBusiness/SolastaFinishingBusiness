@@ -114,7 +114,7 @@ ModUi/&AccountForAllDiceOnFollowUpStrike=Füge alle zusätzlichen Effekte der Ba
 ModUi/&AccountForAllDiceOnSavageAttack=Füge alle Würfel vom Basiswaffenschaden zu Funktionen hinzu, die Basiswaffenschaden hinzufügen, anstatt nur 1 Würfel <i><color=#F0DAA0>[Wilder Angriff, 2H-Waffen usw.]</color></i>
 ModUi/&AddAllToStore=Unten zu den Shops hinzufügen <i><color=#F0DAA0>[das sind wiederverwendete Spielrezepte für andere Waffenkategorien]</color></i>
 ModUi/&AddBleedingToLesserRestoration=Füge den Zustand <color=#D89555>Blutung</color> zu denen hinzu, die durch <color=#D89555>Größere</color> und <color=#D89555>Geringere Wiederherstellung</color> entfernt wurden.
-ModUi/&AddCustomIconsToOfficialItems=Fügen Sie offiziellen Spielgegenständen benutzerdefinierte Symbole hinzu <i><color=#F0DAA0>[Munition, Rezepte, Kits usw.]</color></i> <b><i><color=#C04040E0>[Neustart erforderlich]</color></i></b>
+ModUi/&AddCustomIconsToOfficialItems=Fügen Sie offiziellen Spielgegenständen benutzerdefinierte Symbole hinzu <i><color=#F0DAA0>[Munition, Rezepte, Kits usw.]</color></i>
 ModUi/&AddDarknessPerceptiveToDarkRaces=Aktiviere <color=#D89555>Dunkelheitswahrnehmung</color> bei <color=#D89555>Dunkelelf</color>, <color=#D89555>Dunkelkobold</color> und <color=#D89555>Grauem Zwerg</color> <i><color=#F0DAA0>\n[gewährt einen Vorteil bei Wahrnehmungsprüfungen im unbeleuchteten Zustand oder in magischer Dunkelheit]</color></i>
 ModUi/&AddDexModifierToEnemiesInitiativeRoll=DEX-Modifikator zu Feinden hinzufügen <color=#D89555>Initiative Roll</color>
 ModUi/&AddHumanoidFavoredEnemyToRanger=Aktiviere <color=#D89555>Humanoide</color> bevorzugte Feinde <b><i><color=#C04040E0>[Neustart erforderlich]</color></i></b>
@@ -179,7 +179,7 @@ ModUi/&CriticalOption2=<color=#D89555><b>2</b></color>: Wirf alle Schadenswürfe
 ModUi/&CriticalOption3=<color=#D89555><b>3</b></color>: Verdoppeln Sie den Gesamtschaden Ihres Angriffs, anstatt zusätzliche Würfel zu werfen. <i><color=#F0DAA0>[(XdY+Z)*2]</color></i>
 ModUi/&DeferFallDuringEldritchBlastMoves=Eine Kreatur erst fallen lassen, nachdem alle erzwungenen Bewegungen einer einzelnen Aktion abgehandelt sind <i><color=#F0DAA0>[eine Kreatur, die die Stöße und Züge eines einzelnen Zaubers, einer Kraft, eines Angriffs oder Schubsens über einen Abgrund bewegen, fällt von dort, wo der letzte davon sie lässt, sodass ein späterer Zug sie vorher zurückholen kann; wenn aus, fällt sie, sobald eine Bewegung sie ohne Halt lässt]</color></i>
 ModUi/&DisableAutoEquip=Automatisches Ausrüsten von Gegenständen im Inventar deaktivieren
-ModUi/&DisableCastSpellPreRequisitesOnModFeats=Deaktivieren Sie die Voraussetzungen für das Wirken von Zaubern bei Mod <color=#D89555>feats</color> <b><i><color=#C04040E0>[Neustart erforderlich]</color></i></b>
+ModUi/&DisableCastSpellPreRequisitesOnModFeats=Deaktivieren Sie die Voraussetzungen für das Wirken von Zaubern bei Mod <color=#D89555>feats</color>
 ModUi/&DisableClassPrerequisitesOnModFeats=Deaktivieren Sie Levelvoraussetzungen für <color=#D89555>Talente</color>
 ModUi/&CastingPanelSlotsRowAtBottom=Die Zeile mit geteilten Zauberplätzen und Zauberpunkten unten im Zauberwirkungsfenster anzeigen <i><color=#F0DAA0>[aus: oben]</color></i>
 ModUi/&DisableMultilineSpellOffering=Deaktivieren Sie das Anbieten von mehrzeiligen Zaubersprüchen in der Aktionsleiste <i><color=#F0DAA0>[hauptsächlich für Controller-Benutzer, die Helden ohne Multicaster verwenden]</color></i>
@@ -410,7 +410,7 @@ ModUi/&FeatGroups=<color=#F0DAA0>Talentgruppen</color>
 ModUi/&FeatGroupsHelp=• Jede Gruppe ist eine Zusammenfassung ähnlicher <color=#D89555>Fähigkeiten</color> <i><color=#F0DAA0>[z. B.: Glaubensbekenntnisse, Kampfstile, Metamagie usw.]</color></i>\n• Fähigkeiten in diesen Gruppen sind in der Phase der Kompetenzauswahl nicht mehr direkt sichtbar.\n• Wenn die Gruppe ausgewählt ist, werden sie in einer Dropdown-Liste angeboten, um den Spielbildschirm übersichtlicher zu gestalten.
 ModUi/&Feats=<color=#F0DAA0>Talente</color>
 ModUi/&FightingStyles=<color=#F0DAA0>Kampfstile</color>
-ModUi/&FixAsianLanguagesTextWrap=Textumbruch der Spiel-UI in asiatischen Sprachen korrigieren <b><i><color=#C04040E0>[Neustart erforderlich]</color></i></b>
+ModUi/&FixAsianLanguagesTextWrap=Textumbruch der Spiel-UI in asiatischen Sprachen korrigieren
 ModUi/&FixEldritchBlastRange=Nutze 24 Zellen Reichweite mit <color=#D89555>Eldritch Blast</color> <i><color=#F0DAA0>[anstelle von 12]</color></i>
 ModUi/&FixRingOfRegenerationHealRate=Setzt die Heilrate des <color=#D89555>Rings der Regeneration</color> auf 1 HP alle 3 Minuten.
 ModUi/&FlightSuspendWingedBoots=<i>+ Offizielle Regeln für geflügelte Stiefel verwenden <color=#F0DAA0>[verbleibende Dauer wird bei Flugunterbrechung nicht gezählt]</color></i>

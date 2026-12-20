@@ -114,7 +114,7 @@ ModUi/&AccountForAllDiceOnFollowUpStrike=Adicione todos os efeitos adicionais da
 ModUi/&AccountForAllDiceOnSavageAttack=Adicione todos os dados do dano base da arma aos recursos que adicionam dano base da arma em vez de apenas 1 dado <i><color=#F0DAA0>[Ataque Selvagem, armas 2H, etc.]</color></i>
 ModUi/&AddAllToStore=Adicione abaixo às lojas <i><color=#F0DAA0>[estas são receitas de jogos reutilizadas em outras categorias de armas]</color></i>
 ModUi/&AddBleedingToLesserRestoration=Adicione a condição <color=#D89555>Sangramento</color> àquelas removidas por <color=#D89555>Maior</color> e <color=#D89555>Menor Restauração</color>
-ModUi/&AddCustomIconsToOfficialItems=Adicionar ícones personalizados aos itens oficiais do jogo <i><color=#F0DAA0>[munição, receitas, kits, etc.]</color></i> <b><i><color=#C04040E0>[Requer reinicialização]</color></i></b>
+ModUi/&AddCustomIconsToOfficialItems=Adicionar ícones personalizados aos itens oficiais do jogo <i><color=#F0DAA0>[munição, receitas, kits, etc.]</color></i>
 ModUi/&AddDarknessPerceptiveToDarkRaces=Habilitar <color=#D89555>Percepção da Escuridão</color> em <color=#D89555>Elfo Escuro</color>, <color=#D89555>Kobold Escuro</color> e <color=#D89555>Anão Cinzento</color> <i><color=#F0DAA0>\n[concede vantagem em testes de percepção quando apagado ou sob escuridão mágica]</color></i>
 ModUi/&AddDexModifierToEnemiesInitiativeRoll=Adicione modificador de DEX aos inimigos <color=#D89555>Rolagem de Iniciativa</color>
 ModUi/&AddHumanoidFavoredEnemyToRanger=Habilitar inimigos preferenciais <color=#D89555>Humanoides</color> <b><i><color=#C04040E0>[Requer reinicialização]</color></i></b>
@@ -179,7 +179,7 @@ ModUi/&CriticalOption2=<color=#D89555><b>2</b></color>: continue rolando novamen
 ModUi/&CriticalOption3=<color=#D89555><b>3</b></color>: Duplique o dano total do seu ataque em vez de rolar dados adicionais. <i><color=#F0DAA0>[(XdY+Z)*2]</color></i>
 ModUi/&DeferFallDuringEldritchBlastMoves=Deixar uma criatura cair apenas depois que todos os movimentos forçados de uma única ação forem resolvidos <i><color=#F0DAA0>[uma criatura que os empurrões e puxões de uma única magia, poder, ataque ou encontrão movem sobre um vão cai de onde o último deles a deixa, então um puxão posterior pode trazê-la de volta antes; desativado, ela cai assim que um movimento a deixa sem apoio]</color></i>
 ModUi/&DisableAutoEquip=Desabilitar equipamento automático de itens no inventário
-ModUi/&DisableCastSpellPreRequisitesOnModFeats=Desabilitar pré-requisitos de conjuração de magias em <color=#D89555>talentos</color> do mod <b><i><color=#C04040E0>[Requer reinicialização]</color></i></b>
+ModUi/&DisableCastSpellPreRequisitesOnModFeats=Desabilitar pré-requisitos de conjuração de magias em <color=#D89555>talentos</color> do mod
 ModUi/&DisableClassPrerequisitesOnModFeats=Desabilitar pré-requisitos de nível em <color=#D89555>talentos</color>
 ModUi/&CastingPanelSlotsRowAtBottom=Mostrar a linha de espaços de magia compartilhados e pontos de magia na parte inferior do painel de conjuração <i><color=#F0DAA0>[desligado: no topo]</color></i>
 ModUi/&DisableMultilineSpellOffering=Desabilitar oferta de magia multi-linha na barra de ação <i><color=#F0DAA0>[principalmente para usuários de controle que usam heróis não multicaster]</color></i>
@@ -410,7 +410,7 @@ ModUi/&FeatGroups=<color=#F0DAA0>Grupos de talentos</color>
 ModUi/&FeatGroupsHelp=• Cada grupo é uma consolidação de <color=#D89555>talentos</color> semelhantes <i><color=#F0DAA0>[por exemplo: credos, estilos de luta, metamagia, etc.]</color></i>\n• Os talentos nesses grupos não serão mais diretamente visíveis no estágio de seleção de proficiência\n• O grupo, quando selecionado, os oferece em uma lista suspensa para organizar a tela do jogo
 ModUi/&Feats=<color=#F0DAA0>Feitos</color>
 ModUi/&FightingStyles=<color=#F0DAA0>Estilos de luta</color>
-ModUi/&FixAsianLanguagesTextWrap=Corrigir quebra de texto da interface do usuário do jogo em idiomas asiáticos <b><i><color=#C04040E0>[Requer reinicialização]</color></i></b>
+ModUi/&FixAsianLanguagesTextWrap=Corrigir quebra de texto da interface do usuário do jogo em idiomas asiáticos
 ModUi/&FixEldritchBlastRange=Use o intervalo de 24 células com <color=#D89555>Explosão Eldritch</color> <i><color=#F0DAA0>[em vez de 12]</color></i>
 ModUi/&FixRingOfRegenerationHealRate=Defina a taxa de cura do <color=#D89555>Anel de Regeneração</color> para 1 HP a cada 3 minutos
 ModUi/&FlightSuspendWingedBoots=<i>+ Use as regras oficiais das Botas Aladas <color=#F0DAA0>[duração restante não contada quando o voo é suspenso]</color></i>

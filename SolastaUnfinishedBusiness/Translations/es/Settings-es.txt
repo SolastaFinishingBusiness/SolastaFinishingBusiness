@@ -114,7 +114,7 @@ ModUi/&AccountForAllDiceOnFollowUpStrike=Añade todos los efectos adicionales de
 ModUi/&AccountForAllDiceOnSavageAttack=Agrega todos los dados del daño del arma base a las características que agregan daño del arma base en lugar de solo 1 dado. <i><color=#F0DAA0>[Ataque salvaje, armas a 2 manos, etc.]</color></i>
 ModUi/&AddAllToStore=Agregue a continuación a las tiendas <i><color=#F0DAA0>[estas son recetas de juegos reutilizadas en otras categorías de armas]</color></i>
 ModUi/&AddBleedingToLesserRestoration=Agregue la condición <color=#D89555>Sangrado</color> a las eliminadas por <color=#D89555>Mayor</color> y <color=#D89555>Restauración menor</color>
-ModUi/&AddCustomIconsToOfficialItems=Añade íconos personalizados a los elementos oficiales del juego <i><color=#F0DAA0>[municiones, recetas, kits, etc.]</color></i> <b><i><color=#C04040E0>[Requiere reinicio]</color></i></b>
+ModUi/&AddCustomIconsToOfficialItems=Añade íconos personalizados a los elementos oficiales del juego <i><color=#F0DAA0>[municiones, recetas, kits, etc.]</color></i>
 ModUi/&AddDarknessPerceptiveToDarkRaces=Habilita <color=#D89555>Percepción de la oscuridad</color> en <color=#D89555>Darkelf</color>, <color=#D89555>Kóbold oscuro</color> y <color=#D89555>Enano gris</color> <i><color=#F0DAA0>\n[otorga ventaja en las pruebas de percepción cuando no está iluminado o bajo oscuridad mágica]</color></i>
 ModUi/&AddDexModifierToEnemiesInitiativeRoll=Añade el modificador DEX a los enemigos <color=#D89555>Tiro de iniciativa</color>
 ModUi/&AddHumanoidFavoredEnemyToRanger=Habilitar enemigos preferidos <color=#D89555>humanoides</color> <b><i><color=#C04040E0>[Requiere reinicio]</color></i></b>
@@ -179,7 +179,7 @@ ModUi/&CriticalOption2=<color=#D89555><b>2</b></color>: sigue tirando los dados 
 ModUi/&CriticalOption3=<color=#D89555><b>3</b></color>: Duplica el daño total de tu ataque en lugar de tirar dados adicionales. <i><color=#F0DAA0>[(XdY+Z)*2]</color></i>
 ModUi/&DeferFallDuringEldritchBlastMoves=Dejar caer a una criatura solo después de que se hayan resuelto todos los movimientos forzados de una misma acción <i><color=#F0DAA0>[una criatura que los empujes y arrastres de un mismo conjuro, poder, ataque o empellón mueven sobre un vacío cae desde donde la deja el último de ellos, así que un arrastre posterior puede traerla de vuelta antes; desactivado, cae en cuanto un movimiento la deja sin apoyo]</color></i>
 ModUi/&DisableAutoEquip=Deshabilitar el equipamiento automático de artículos en el inventario
-ModUi/&DisableCastSpellPreRequisitesOnModFeats=Deshabilitar los requisitos previos para lanzar hechizos en el mod <color=#D89555>dotes</color> <b><i><color=#C04040E0>[Requiere reinicio]</color></i></b>
+ModUi/&DisableCastSpellPreRequisitesOnModFeats=Deshabilitar los requisitos previos para lanzar hechizos en el mod <color=#D89555>dotes</color>
 ModUi/&DisableClassPrerequisitesOnModFeats=Deshabilitar los requisitos previos de nivel en <color=#D89555>dotes</color>
 ModUi/&CastingPanelSlotsRowAtBottom=Mostrar la fila de espacios de conjuro compartidos y puntos de conjuro en la parte inferior del panel de lanzamiento de conjuros <i><color=#F0DAA0>[desactivado: en la parte superior]</color></i>
 ModUi/&DisableMultilineSpellOffering=Desactivar la oferta de hechizos multilínea en la barra de acción <i><color=#F0DAA0>[principalmente para usuarios de controlador que usan héroes que no son multicaster]</color></i>
@@ -410,7 +410,7 @@ ModUi/&FeatGroups=<color=#F0DAA0>Grupos de dotes</color>
 ModUi/&FeatGroupsHelp=• Cada grupo es una consolidación de <color=#D89555>dotes</color> similares <i><color=#F0DAA0>[es decir: credos, estilos de lucha, metamagia, etc.]</color></i>\n• Los dotes en estos grupos ya no serán visibles directamente en la etapa de selección de competencia\n• El grupo, cuando se selecciona, los ofrece en una lista desplegable para despejar la pantalla del juego.
 ModUi/&Feats=<color=#F0DAA0>Hazañas</color>
 ModUi/&FightingStyles=<color=#F0DAA0>Estilos de lucha</color>
-ModUi/&FixAsianLanguagesTextWrap=Corregir el error de ajuste de texto de la interfaz de usuario del juego en idiomas asiáticos <b><i><color=#C04040E0>[Requiere reinicio]</color></i></b>
+ModUi/&FixAsianLanguagesTextWrap=Corregir el error de ajuste de texto de la interfaz de usuario del juego en idiomas asiáticos
 ModUi/&FixEldritchBlastRange=Utilice un rango de 24 celdas con <color=#D89555>Eldritch Blast</color> <i><color=#F0DAA0>[en lugar de 12]</color></i>
 ModUi/&FixRingOfRegenerationHealRate=Establece la tasa de curación del <color=#D89555>Anillo de regeneración</color> en 1 HP cada 3 minutos.
 ModUi/&FlightSuspendWingedBoots=<i>+ Usa las reglas oficiales de Winged Boots <color=#F0DAA0>[la duración restante no se cuenta cuando el vuelo está suspendido]</color></i>

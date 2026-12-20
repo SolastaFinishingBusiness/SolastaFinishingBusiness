@@ -114,7 +114,7 @@ ModUi/&AccountForAllDiceOnFollowUpStrike=Добавлять все дополн�
 ModUi/&AccountForAllDiceOnSavageAttack=Добавлять все кости от базового урона оружия к способностям, которые добавляют базовый урон оружия вместо только одной <i><color=#F0DAA0>[Свирепые атаки, Двуручное оружие и т.д.]</color></i>
 ModUi/&AddAllToStore=Добавить всё по списку ниже в магазины <i><color=#F0DAA0>[это рецепты из игры для других категорий оружия]</color></i>
 ModUi/&AddBleedingToLesserRestoration=Добавить <color=#D89555>Кровотечение</color> к состояниям, снимаемым <color=#D89555>Высшим</color> и <color=#D89555>Малым восстановлением</color>
-ModUi/&AddCustomIconsToOfficialItems=Добавить кастомные значки к официальным игровым предметам <i><color=#F0DAA0>[боеприпасы, рецепты, наборы и т.д.]</color></i> <b><i><color=#C04040E0>[Необходим перезапуск]</color></i></b>
+ModUi/&AddCustomIconsToOfficialItems=Добавить кастомные значки к официальным игровым предметам <i><color=#F0DAA0>[боеприпасы, рецепты, наборы и т.д.]</color></i>
 ModUi/&AddDarknessPerceptiveToDarkRaces=Включить <color=#D89555>Восприятие тьмы</color> для рас <color=#D89555>Тёмных эльфов</color>, <color=#D89555>Тёмных кобольдов</color> и <color=#D89555>Серых дварфов</color> <i><color=#F0DAA0>\n[даёт преимущество при проверках восприятия, когда персонаж не на свету или находится в магической темноте]</color></i>
 ModUi/&AddDexModifierToEnemiesInitiativeRoll=Добавлять модификатор Ловкости к <color=#D89555>броскам Инициативы</color> противников
 ModUi/&AddHumanoidFavoredEnemyToRanger=Включить <color=#D89555>Гуманоидов</color> в список избранных врагов <b><i><color=#C04040E0>[Необходим перезапуск]</color></i></b>
@@ -179,7 +179,7 @@ ModUi/&CriticalOption2=<color=#D89555><b>2</b></color>: продолжает к�
 ModUi/&CriticalOption3=<color=#D89555><b>3</b></color>: полностью удваивает урон вместо бросания дополнительных костей. <i><color=#F0DAA0>[(XdY+Z)*2]</color></i>
 ModUi/&DeferFallDuringEldritchBlastMoves=Существо падает только после того, как завершены все принудительные перемещения от одного действия <i><color=#F0DAA0>[существо, которое толчки и притягивания одного заклинания, способности, атаки или толкания перемещают за край, падает оттуда, где его оставит последнее из них, так что последующее притягивание может сначала вернуть его; если выключено, оно падает, как только перемещение оставит его без опоры]</color></i>
 ModUi/&DisableAutoEquip=Отключить автонадевание предметов в инвентаре
-ModUi/&DisableCastSpellPreRequisitesOnModFeats=Отключить обязательные условия наложения заклинаний для <color=#D89555>черт</color> из этого мода <b><i><color=#C04040E0>[Необходим перезапуск]</color></i></b>
+ModUi/&DisableCastSpellPreRequisitesOnModFeats=Отключить обязательные условия наложения заклинаний для <color=#D89555>черт</color> из этого мода
 ModUi/&DisableClassPrerequisitesOnModFeats=Отключить требования по уровню для <color=#D89555>черт</color>
 ModUi/&CastingPanelSlotsRowAtBottom=Показывать строку общих ячеек заклинаний и очков заклинаний внизу панели сотворения заклинаний <i><color=#F0DAA0>[выкл.: вверху]</color></i>
 ModUi/&DisableMultilineSpellOffering=Отключить многострочное отображение заклинаний на панели действий <i><color=#F0DAA0>[в первую очередь для пользователей контроллеров, играющих за персонажей, не являющихся мультикастерами]</color></i>
@@ -410,7 +410,7 @@ ModUi/&FeatGroups=<color=#F0DAA0>Группы черт</color>
 ModUi/&FeatGroupsHelp=• Каждая группа объединяет схожие <color=#D89555>черты</color> <i><color=#F0DAA0>[например: вероучения, боевые стили, метамагия и т.д.]</color></i>\n• Черты в этих группах больше не будут отдельно отображаться на стадии выбора владениями\n• При выборе группы, черты отображаются выпадающим списком, чтобы не перегружать экран
 ModUi/&Feats=<color=#F0DAA0>Черты</color>
 ModUi/&FightingStyles=<color=#F0DAA0>Боевые стили</color>
-ModUi/&FixAsianLanguagesTextWrap=Исправить перенос текста интерфейсом для азиатских языков <b><i><color=#C04040E0>[Необходим перезапуск]</color></i></b>
+ModUi/&FixAsianLanguagesTextWrap=Исправить перенос текста интерфейсом для азиатских языков
 ModUi/&FixEldritchBlastRange=Использовать дальность в 24 клетки для <color=#D89555>Мистического заряда</color> <i><color=#F0DAA0>[вместо 12]</color></i>
 ModUi/&FixRingOfRegenerationHealRate=Установить скорость лечения от <color=#D89555>Кольца регенерации</color> на 1 ОЗ в 3 минуты
 ModUi/&FlightSuspendWingedBoots=<i>+ Использовать официальные правила Крылатых сапог <color=#F0DAA0>[оставшееся время использования не учитывается при приостановке полёта]</color></i>

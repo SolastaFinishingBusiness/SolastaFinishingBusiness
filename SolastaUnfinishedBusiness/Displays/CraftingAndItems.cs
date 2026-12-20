@@ -247,6 +247,7 @@ internal static class CraftingAndItems
         if (UI.Toggle(Gui.Localize(Gui.Localize("ModUi/&AddCustomIconsToOfficialItems")), ref toggle, UI.AutoWidth()))
         {
             Main.Settings.AddCustomIconsToOfficialItems = toggle;
+            ItemCraftingMerchantContext.SwitchCustomIcons();
         }
 
         toggle = Main.Settings.DisableAutoEquip;
