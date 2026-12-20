@@ -6,6 +6,7 @@ using JetBrains.Annotations;
 using SolastaUnfinishedBusiness.Api.GameExtensions;
 using SolastaUnfinishedBusiness.Behaviors.Specific;
 using SolastaUnfinishedBusiness.Builders;
+using SolastaUnfinishedBusiness.Models;
 using UnityEngine;
 using UnityEngine.AddressableAssets;
 using UnityEngine.UI;
@@ -363,7 +364,9 @@ internal class CustomInvocationSelectionPanel : CharacterStagePanel
             {
                 var feature = learned[i];
 
-                if (!PowerBundle.ValidatePrerequisites(currentHero, feature, feature.Validators, out _))
+                // a choice whose entry a setting switched off since it was picked is dropped as well
+                if (!ClassesContext.IsInvocationAvailable(feature) ||
+                    !PowerBundle.ValidatePrerequisites(currentHero, feature, feature.Validators, out _))
                 {
                     dirty = true;
                     learned.RemoveAt(i);
@@ -1212,7 +1215,8 @@ internal static class SpellsByLevelGroupExtensions
             var selected = learned.Contains(boxFeature);
             var isUnlearned = unlearnedFeatures != null && unlearnedFeatures.Contains(boxFeature);
             var isValid = PowerBundle.ValidatePrerequisites(
-                hero, boxFeature, boxFeature.Validators, out var requirements);
+                hero, boxFeature, boxFeature.Validators, out var requirements) &&
+                ClassesContext.IsInvocationAvailable(boxFeature);
             var canLearn = !selected && !alreadyHas && isValid;
 
             box.SetupUI(hero, pool.Sprite, requirements);

@@ -43,20 +43,81 @@ internal static class ClassesContext
 
     #region Ranger
 
+    // "Humanoid as a preferred enemy" changes lists that character building reads: the Ranger's favored enemy
+    // choice, Oath of Hatred's Elevated Hate (built as a copy of it) and the custom pools whose Humanoid entries
+    // (RangerPreferredEnemy, GrudgeBearerChoice) are always registered but listed only while it is applied.
+    // A level-up or creation screen builds its choices from those lists when it opens and keeps them while open,
+    // so a change made meanwhile is applied when the next one opens (OnBeginShow prefixes in
+    // CharacterEditionScreenPatcher) instead of under the open screen.
+    private static readonly DeferredDefinitionSwitch RangerHumanoidSwitch = new();
+
+    // the Humanoid entries of the RangerPreferredEnemy and GrudgeBearerChoice pools, registered by their builders
+    private static readonly HashSet<InvocationDefinitionCustom> HumanoidFavoredEnemyInvocations = [];
+
+    internal static void RegisterHumanoidFavoredEnemyInvocation(InvocationDefinitionCustom invocation)
+    {
+        HumanoidFavoredEnemyInvocations.Add(invocation);
+    }
+
+    /// <summary>
+    ///     False for a Humanoid favored enemy entry while Humanoid isn't applied; true for every other invocation.
+    ///     Reads the applied value, never the setting, so the pools only change at a reconcile.
+    /// </summary>
+    internal static bool IsInvocationAvailable(InvocationDefinitionCustom invocation)
+    {
+        return RangerHumanoidSwitch.Applied == true || !HumanoidFavoredEnemyInvocations.Contains(invocation);
+    }
+
+    /// <summary>
+    ///     Called when the setting changes (startup, mod menu, host settings): applies it unless a character-building
+    ///     screen is open, in which case that screen's next opening applies it.
+    /// </summary>
     internal static void SwitchRangerHumanoidFavoredEnemy()
     {
-        if (Main.Settings.AddHumanoidFavoredEnemyToRanger)
+        RangerHumanoidSwitch.Reconcile(
+            Main.Settings.AddHumanoidFavoredEnemyToRanger, IsCharacterBuildingScreenOpen(), ApplyRangerHumanoid);
+    }
+
+    /// <summary>Called as a character-building screen opens, before it builds its stage panels.</summary>
+    internal static void ReconcileRangerHumanoidOnScreenOpening()
+    {
+        RangerHumanoidSwitch.Reconcile(Main.Settings.AddHumanoidFavoredEnemyToRanger, false, ApplyRangerHumanoid);
+    }
+
+    // Visible is the object's active state: true from before OnBeginShow until the hide animation has ended,
+    // so a screen that is opening or closing also counts as open.
+    private static bool IsCharacterBuildingScreenOpen()
+    {
+        var guiService = Gui.GuiService;
+
+        if (guiService == null)
         {
-            AdditionalDamageRangerFavoredEnemyChoice.featureSet.Add(CommonBuilders
-                .AdditionalDamageMarshalFavoredEnemyHumanoid);
-        }
-        else
-        {
-            AdditionalDamageRangerFavoredEnemyChoice.featureSet.Remove(CommonBuilders
-                .AdditionalDamageMarshalFavoredEnemyHumanoid);
+            return false;
         }
 
+        var levelUpScreen = guiService.GetScreen<CharacterLevelUpScreen>();
+        var creationScreen = guiService.GetScreen<CharacterCreationScreen>();
+
+        return (levelUpScreen && levelUpScreen.Visible) || (creationScreen && creationScreen.Visible);
+    }
+
+    // Leaves exactly one Humanoid entry in each favored enemy choice list when on, none when off. Elevated Hate's set
+    // doesn't exist yet on the startup call (classes load before subclasses); it is then created as a copy of the
+    // Ranger's list as already set here.
+    private static void ApplyRangerHumanoid(bool include)
+    {
+        var humanoid = CommonBuilders.AdditionalDamageMarshalFavoredEnemyHumanoid;
+
+        DeferredDefinitionSwitch.SetMembership(AdditionalDamageRangerFavoredEnemyChoice.FeatureSet, humanoid, include);
         AdditionalDamageRangerFavoredEnemyChoice.FeatureSet.Sort(Sorting.CompareTitle);
+
+        if (!TryGetDefinition<FeatureDefinitionFeatureSet>("FeatureSetHatredElevatedHate", out var elevatedHate))
+        {
+            return;
+        }
+
+        DeferredDefinitionSwitch.SetMembership(elevatedHate.FeatureSet, humanoid, include);
+        elevatedHate.FeatureSet.Sort(Sorting.CompareTitle);
     }
 
     #endregion

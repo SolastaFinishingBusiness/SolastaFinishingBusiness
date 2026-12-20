@@ -1053,9 +1053,9 @@ internal static partial class MultiplayerSessionContext
         // the 2024 Divine Smite option: the Paladin's level 2 unlock, the Paladin spell list's Divine Smite, the 2014
         // smite's visibility, and each party Paladin's smite features and prepared spells (issue #190)
         Tabletop2024Context.SwitchPaladinDivineSmite();
-        // settings no longer marked "Requires Restart" whose switch changes definitions (issue #27): the Ranger's
-        // favored enemy choices, and the returning property of magical thrown weapons (a weapon in hand follows it
-        // from the hero's next turn, when the game rebuilds the hero's equipment features)
+        // settings whose switch changes definitions: the Ranger's favored enemy choices (applied at once, or when the
+        // next character-building screen opens if one is open), and the returning property of magical thrown weapons
+        // (a weapon in hand follows it from the hero's next turn, when the game rebuilds its equipment features)
         ClassesContext.SwitchRangerHumanoidFavoredEnemy();
         CustomItemsContext.SwitchAllMagicThrownReturn();
         // Redraws the selected hero's panel: its portrait counters (Channel Divinity among them) are worked out

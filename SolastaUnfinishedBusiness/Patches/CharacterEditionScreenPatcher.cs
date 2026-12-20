@@ -30,6 +30,35 @@ public static class CharacterEditionScreenPatcher
         }
     }
 
+    // Both screens override OnBeginShow and build their stage panels from it, so a prefix on each runs before any
+    // choice list is read. It also runs for each chained level-up (CharacterEditionScreen.OnFinishCbDone(true)
+    // calls OnEndHide then OnBeginShow without hiding the screen), which starts with fresh selections.
+    [HarmonyPatch(typeof(CharacterLevelUpScreen), nameof(CharacterLevelUpScreen.OnBeginShow))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class CharacterLevelUpScreen_OnBeginShow_Patch
+    {
+        [UsedImplicitly]
+        public static void Prefix()
+        {
+            //PATCH: applies a "Humanoid as a preferred enemy" change made while a character-building screen was open
+            ClassesContext.ReconcileRangerHumanoidOnScreenOpening();
+        }
+    }
+
+    [HarmonyPatch(typeof(CharacterCreationScreen), nameof(CharacterCreationScreen.OnBeginShow))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class CharacterCreationScreen_OnBeginShow_Patch
+    {
+        [UsedImplicitly]
+        public static void Prefix()
+        {
+            //PATCH: applies a "Humanoid as a preferred enemy" change made while a character-building screen was open
+            ClassesContext.ReconcileRangerHumanoidOnScreenOpening();
+        }
+    }
+
     [HarmonyPatch(typeof(CharacterEditionScreen), nameof(CharacterEditionScreen.DoAbort))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
     [UsedImplicitly]

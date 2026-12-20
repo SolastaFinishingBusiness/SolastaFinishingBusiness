@@ -15,6 +15,7 @@ using SolastaUnfinishedBusiness.CustomUI;
 using SolastaUnfinishedBusiness.Interfaces;
 using SolastaUnfinishedBusiness.Models;
 using SolastaUnfinishedBusiness.Properties;
+using SolastaUnfinishedBusiness.Subclasses;
 using SolastaUnfinishedBusiness.Validators;
 using TA;
 using static RuleDefinitions;
@@ -462,7 +463,12 @@ internal static class RaceFeats
     {
         const string Name = "FeatGrudgeBearer";
 
-        var preferredEnemies = FeatureDefinitionFeatureSets.AdditionalDamageRangerFavoredEnemyChoice.FeatureSet;
+        // Humanoid is always built, as for the Ranger's pool (RulesContext); listed only while the setting is applied
+        var preferredEnemies = FeatureDefinitionFeatureSets.AdditionalDamageRangerFavoredEnemyChoice.FeatureSet
+            .OfType<FeatureDefinitionAdditionalDamage>()
+            .Append(CommonBuilders.AdditionalDamageMarshalFavoredEnemyHumanoid)
+            .Distinct()
+            .ToArray();
         var preferredEnemySprites = new Dictionary<string, byte[]>
         {
             { "Aberration", Resources.PreferredEnemyAberration },
@@ -481,7 +487,7 @@ internal static class RaceFeats
             { "Undead", Resources.PreferredEnemyUndead }
         };
 
-        foreach (var featureDefinitionPreferredEnemy in preferredEnemies.OfType<FeatureDefinitionAdditionalDamage>())
+        foreach (var featureDefinitionPreferredEnemy in preferredEnemies)
         {
             var familyName = featureDefinitionPreferredEnemy.RequiredCharacterFamily.Name;
             var guiPresentation = featureDefinitionPreferredEnemy.RequiredCharacterFamily.GuiPresentation;
@@ -498,7 +504,7 @@ internal static class RaceFeats
 
             combatAffinity.AddCustomSubFeatures(new ModifyAttackActionModifierGrudgeBearer(combatAffinity, familyName));
 
-            _ = CustomInvocationDefinitionBuilder
+            var invocation = CustomInvocationDefinitionBuilder
                 .Create($"CustomInvocation{Name}{familyName}")
                 .SetGuiPresentation(
                     Gui.Format(guiPresentation.Title, enemyTitle),
@@ -508,6 +514,11 @@ internal static class RaceFeats
                 .SetGrantedFeature(combatAffinity)
                 .AddCustomSubFeatures(ModifyInvocationVisibility.Marker)
                 .AddToDB();
+
+            if (featureDefinitionPreferredEnemy == CommonBuilders.AdditionalDamageMarshalFavoredEnemyHumanoid)
+            {
+                ClassesContext.RegisterHumanoidFavoredEnemyInvocation(invocation);
+            }
         }
 
         var invocationPool = CustomInvocationPoolDefinitionBuilder
