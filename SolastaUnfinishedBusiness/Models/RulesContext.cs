@@ -656,30 +656,20 @@ internal static class RulesContext
             }
         }
 
+        // The Ranger class's favored enemy and terrain unlocks are set by Tabletop2024Context.SwitchRangerFavoredEnemy,
+        // which runs later in the boot and picks one schedule from the 2024 option and level-up features selection.
+
         // replace the original features with custom invocation pools
         if (!Main.Settings.EnableLevelUpFeaturesSelection)
         {
             return;
         }
 
-        // Ranger
-
-        var replacedFeatures = Ranger.FeatureUnlocks
-            .Select(x =>
-                x.FeatureDefinition == TerrainTypeAffinityRangerNaturalExplorerChoice
-                    ? new FeatureUnlockByLevel(InvocationPoolRangerTerrainType, x.Level)
-                    : x.FeatureDefinition == AdditionalDamageRangerFavoredEnemyChoice
-                        ? new FeatureUnlockByLevel(InvocationPoolRangerPreferredEnemy, x.Level)
-                        : x)
-            .ToArray();
-
-        Ranger.FeatureUnlocks.SetRange(replacedFeatures);
-
         // Ranger Survivalist
 
         var rangerSurvivalist = GetDefinition<CharacterSubclassDefinition>("RangerSurvivalist");
 
-        replacedFeatures = rangerSurvivalist.FeatureUnlocks
+        var replacedFeatures = rangerSurvivalist.FeatureUnlocks
             .Select(x =>
                 x.FeatureDefinition == AdditionalDamageRangerFavoredEnemyChoice
                     ? new FeatureUnlockByLevel(InvocationPoolRangerPreferredEnemy, x.Level)
