@@ -418,8 +418,9 @@ internal static partial class MultiplayerTurnSpeedContext
         // online room, a BarrierStatus line (a speed change held at its tick past the noticeable wait, with no game
         // wait message). When there is nothing to reuse, a build is attempted on the first such frame with the screen
         // active, its source button present and no failure latched for this battle (ControlsBuilder); an attempt that
-        // throws leaves nothing and latches until another battle. A battle where no frame meets these gets no controls.
-        // RefreshControls shows built controls only while the initiative bar is shown.
+        // throws removes what it made and latches until another battle. In a battle where no frame meets these, no new
+        // pair is built, though an intact pair from an earlier battle on the same screen is still reused.
+        // RefreshControls shows the controls only while the initiative bar is shown.
         private bool EnsureControls(string status)
         {
             var screen = Gui.GuiService?.GetScreen<GameLocationScreenBattle>();
