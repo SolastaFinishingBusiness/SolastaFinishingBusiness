@@ -413,8 +413,10 @@ internal static partial class MultiplayerTurnSpeedContext
         // builds the button and label in the current battle screen, once per screen. Building waits until the screen
         // is active in the hierarchy: GuiManager.GetScreen returns the battle screen whether or not it is shown, and
         // a TextMeshProUGUI added under an inactive parent skips Awake, which is what sets its canvas renderer, so its
-        // outline setter (SetOutlineThickness) then throws on the null renderer. Update calls this every frame, so the
-        // controls are built on the first frame the screen is active.
+        // outline setter (SetOutlineThickness) then throws on the null renderer. RefreshControls calls this every frame
+        // the controls could show (setting on, and an enemy turn or a pending speed change), so they are built on the
+        // first such frame with the screen active and its source button present: in a battle where the party acts
+        // first, that is the first enemy turn. A screen inactive through every such frame leaves no controls.
         private bool EnsureControls(string status)
         {
             var screen = Gui.GuiService?.GetScreen<GameLocationScreenBattle>();
