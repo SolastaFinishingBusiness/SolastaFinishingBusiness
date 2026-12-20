@@ -312,6 +312,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- the published releases' file lists the updater checks the former updater's backups against -->
+    <EmbeddedResource Include="Resources/LegacyReleaseInventories.json" LogicalName="SolastaUnfinishedBusiness.LegacyReleaseInventories.json" />
     <EmbeddedResource Update="Properties/Resources.resx">
       <Generator>PublicResXFileCodeGenerator</Generator>
       <LastGenOutput>Resources.Designer.cs</LastGenOutput>
