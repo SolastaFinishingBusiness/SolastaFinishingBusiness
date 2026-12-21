@@ -14,7 +14,8 @@ using System.Text.RegularExpressions;
 //   1. The archive inside the DLL has exactly the files of the Translations folder the DLL was built from, byte for
 //      byte. Development-<lang>.txt files must be there in a development build and must not be in a release build.
 //   2. The texts can be loaded: every line is "term=text", no term is given twice, none is empty, every language has
-//      exactly the English terms and asks for the same values ({0}, {1} ...).
+//      exactly the English terms and asks for the same values ({0}, {1} ...), and every %Category/&Term% names a term
+//      that exists. The Fallback-<lang>.txt files are compared among themselves, as the mod loads them separately.
 // The DLL is only read, never loaded or run. Compare a DLL with the checkout that built it: another checkout may have
 // other line endings.
 // Usage: dotnet run --project Tests/TranslationResourceChecks -- <mod DLL> <Translations folder> development|release
@@ -33,10 +34,26 @@ namespace TranslationResourceChecks
 
         private static readonly Regex Value = new(@"\{(\d+)[^}]*\}", RegexOptions.Compiled);
 
-        // Texts that ask for other values than the English one on purpose. The three Chinese group descriptions name
-        // the group in plain words where the English text lists its members through {0}; Gui.Format ignores a value no
-        // text asks for.
-        private static readonly HashSet<(string language, string term)> OtherValuesAllowed =
+        // a text naming another term, which TranslatorContext.ResolveTermReferences replaces with that term's text
+        private static readonly Regex Reference = new(@"%([A-Za-z]+/&[A-Za-z0-9_]+)%", RegexOptions.Compiled);
+
+        // part of every term's name, and in no text outside a complete reference; two lines run together show it too
+        private const string TermNameMark = "/&";
+
+        // The game's own terms that texts refer to. The checker can't read the game's texts, so a new reference to one
+        // is added here once its name has been checked in the game.
+        private static readonly HashSet<string> GameTerms =
+        [
+            "Feature/&RelentlessEnduranceTitle",
+            "Spell/&DimensionDoorTitle",
+            "Spell/&MistyStepTitle",
+            "Spell/&SpiderClimbTitle"
+        ];
+
+        // Texts that leave out the English one's {0} on purpose, and only that. The three Chinese group descriptions
+        // name the group in plain words where the English text lists its members; Gui.Format ignores a value no text
+        // asks for.
+        private static readonly HashSet<(string language, string term)> MemberListLeftOut =
         [
             ("zh-CN", "Feat/&FeatGroupCreedDescription"),
             ("zh-CN", "Feat/&FeatGroupFightingStyleDescription"),
@@ -201,7 +218,22 @@ namespace TranslationResourceChecks
 
         private static void CheckTexts(SortedDictionary<string, byte[]> files)
         {
-            var terms = Languages.ToDictionary(x => x, x => ReadTerms(files, x));
+            var terms = Languages.ToDictionary(x => x, x => ReadTerms(files, x, false));
+            var fallbackTerms = Languages.ToDictionary(x => x, x => ReadTerms(files, x, true));
+
+            CheckTexts(terms, terms[English]);
+            CheckTexts(fallbackTerms, terms[English]);
+
+            // a fallback is only for a term nothing else has a text for
+            Problems.AddRange(fallbackTerms[English].Keys.Intersect(terms[English].Keys)
+                .Select(x => $"the fallback term {x} already has a text"));
+        }
+
+        // compares one set of terms in every language with its English texts; references may name any term of the mod's
+        // ordinary files (known) or one of the game's
+        private static void CheckTexts(
+            Dictionary<string, Dictionary<string, string>> terms, Dictionary<string, string> known)
+        {
             var english = terms[English];
 
             foreach (var language in Languages)
@@ -218,10 +250,29 @@ namespace TranslationResourceChecks
                         Problems.Add($"{language} has an empty text for {term}");
                     }
 
-                    if (english.TryGetValue(term, out var reference) && !Values(text).SetEquals(Values(reference)) &&
-                        !OtherValuesAllowed.Contains((language, term)))
+                    if (english.TryGetValue(term, out var reference))
                     {
-                        Problems.Add($"{language} asks for other values than English in {term}: {text}");
+                        var expected = Values(reference);
+
+                        if (MemberListLeftOut.Contains((language, term)))
+                        {
+                            expected.Remove("0");
+                        }
+
+                        if (!Values(text).SetEquals(expected))
+                        {
+                            Problems.Add($"{language} asks for other values than English in {term}: {text}");
+                        }
+                    }
+
+                    Problems.AddRange(Reference.Matches(text)
+                        .Select(x => x.Groups[1].Value)
+                        .Where(x => !known.ContainsKey(x) && !GameTerms.Contains(x))
+                        .Select(x => $"{language} refers to the unknown term {x} in {term}"));
+
+                    if (Reference.Replace(text, string.Empty).Contains(TermNameMark))
+                    {
+                        Problems.Add($"{language} has part of a term's name in the text of {term}: {text}");
                     }
                 }
             }
@@ -232,15 +283,18 @@ namespace TranslationResourceChecks
             return [.. Value.Matches(text).Select(x => x.Groups[1].Value)];
         }
 
-        // reads a language's files the way TranslatorContext.GetTermsDict does: line by line, split at the first '='
-        private static Dictionary<string, string> ReadTerms(SortedDictionary<string, byte[]> files, string language)
+        // reads a language's ordinary files, or its fallback file, the way TranslatorContext.GetTermsDict does: line by
+        // line, split at the first '='
+        private static Dictionary<string, string> ReadTerms(
+            SortedDictionary<string, byte[]> files, string language, bool fallback)
         {
             var terms = new Dictionary<string, string>();
 
             foreach (var (path, bytes) in files)
             {
                 if (!path.StartsWith($"{language}/", StringComparison.Ordinal) ||
-                    !path.EndsWith($"{language}.txt", StringComparison.Ordinal))
+                    !path.EndsWith($"{language}.txt", StringComparison.Ordinal) ||
+                    path == $"{language}/Fallback-{language}.txt" != fallback)
                 {
                     continue;
                 }
