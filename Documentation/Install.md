@@ -3,11 +3,10 @@
 Adapted from the original Unfinished Business [installation guide](https://github.com/EnderWiggin/SolastaUnfinishedBusiness/wiki/Install).
 
 > [!WARNING]
-> **Use or upgrade to the latest Finishing Business with the latest Unity Mod Manager (UMM).** This needs Finishing
-> Business 1.21.0 or later. When you update both, update Finishing Business first.
-> Finishing Business 1.20.2 and older, and Unfinished Business, don't load with UMM versions above 0.27.10. If you stay
-> on one of those, use UMM 0.27.10. Don't use a UMM older than 0.24.0.
-> Finishing Business is tested in game with UMM 0.27.10 and 0.34.2.
+> **Use the latest Finishing Business with the latest Unity Mod Manager (UMM).** When you update both, update Finishing
+> Business first.
+> Only Finishing Business 1.20.2 and older, and Unfinished Business, still need an old UMM: they don't load with
+> versions above 0.27.10.
 
 Finishing Business replaces Unfinished Business: don't install both. Both use the same mod ID and the same
 `SolastaUnfinishedBusiness` folder, so Finishing Business upgrades an existing Unfinished Business install (see
@@ -22,10 +21,11 @@ If the mod is already installed and UMM works, skip to
 **Step 1: Install Unity Mod Manager (UMM)**
 
 * Have you read the warning above? Are you sure? Please go back and read it.
-* Download the latest UMM from [Unity Mod Manager on Nexus Mods](https://www.nexusmods.com/site/mods/21?tab=files). For
-  Finishing Business 1.20.2 or older, download UMM 0.27.10 instead: the file is named
-  `UnityModManager-21-0-27-10-….zip` and may be listed under older files. Extract it to a folder of your choice (not
-  the Solasta game folder).
+* Download the latest UMM from [Unity Mod Manager on Nexus Mods](https://www.nexusmods.com/site/mods/21) and extract it
+  to a folder of your choice (not the Solasta game folder).
+  * For Finishing Business 1.20.2 or older, or Unfinished Business, download UMM 0.27.10 from the
+    [list of files](https://www.nexusmods.com/site/mods/21?tab=files) instead. It is named
+    `UnityModManager-21-0-27-10-….zip` and may be listed under older files.
 * Start `UnityModManager.exe`.
 * Select *Solasta: Crown of the Magister* from the list of games.
 * If UMM doesn't find the game folder by itself, select it by hand.
@@ -141,8 +141,8 @@ It copies that version's backup back over the mod folder. Presets, guides and po
 backup was made; your current `Settings.xml` stays. Close Solasta and start it again yourself afterwards. If a rollback is
 interrupted, the main menu offers to finish it.
 
-If you go back to 1.20.2 or earlier and your UMM is newer than 0.27.10, install UMM 0.27.10 before you start Solasta
-again: those versions don't load with a newer UMM.
+If you go back to 1.20.2 or earlier and your UMM is newer than 0.27.10, install UMM 0.27.10 (from the
+[list of files](https://www.nexusmods.com/site/mods/21?tab=files)) before you start Solasta again: those versions don't load with a newer UMM.
 
 A version you installed by hand has no backup of the one before it, so there is nothing to roll back to until the next
 update in the game.
