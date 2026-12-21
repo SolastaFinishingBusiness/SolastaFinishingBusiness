@@ -1,2 +1,2 @@
-- When the host changes the 2024 Favored Enemy option while a room is open, the other players now use the new choice too without a restart, so a Ranger gets the same favored enemy features on every computer when it levels up.
-- Not tested in game: a Ranger's level-up on two computers after the host changes the option.
+- In an online room, the other players' Rangers now follow the host's 2024 Favored Enemy option at their next level-up, also when the host changes it while the room is open. Before, those players could be offered the wrong choices, or miss some.
+- Not tested in game: a Ranger's level-up by a player other than the host, which needs two computers.
