@@ -1,0 +1,8 @@
+- Before an update changes anything, the whole mod folder is backed up, your Settings.xml included, and the copy is checked. If the backup can't be made, you choose between trying again and updating without one. The two latest backups are kept, of two different versions, in FinishingBusinessUpdates/Transactions.
+- If an update is interrupted, the version you had still works, and the main menu asks whether to start again with the latest version or to restore the backup. An interrupted rollback can be finished the same way.
+- Rollback (Mod UI > Gameplay > General) copies the previous version's backup back in one step and needs one restart, also for going back to 1.20.2 or earlier. Presets, guides and portraits go back to how they were when the backup was made; your current Settings.xml stays. The question names both versions and the date of the backup.
+- Once a new version has started, the old version's files are removed, the former update helper included. Files you added are kept.
+- Installing a release by hand always works: the version you installed is simply the current one, without warnings about missing or changed files.
+- If files of the running version are missing or incomplete, the game says so once at the start and names the first one. Updating stays possible.
+- The release ZIP now has the mod's own files in a Versions folder. The empty SolastaUnfinishedBusiness.dll beside it is there so 1.20.2 and older can still update.
+- Not tested in game: the updater in other languages, macOS, Linux, a controller on its questions, a failed backup, and multiplayer.

@@ -1,26 +1,25 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
-using System.Xml.Linq;
 using Newtonsoft.Json.Linq;
 using SolastaUnfinishedBusiness.Models;
-using Mode = SolastaUnfinishedBusiness.Models.ModPayloadStore.OfferMode;
 
-// Keep assertion failures inside the process. Unhandled managed exceptions can open a Windows
-// crash dialog during unattended checks. Simulated cuts are still handled inside the fixtures.
+// Headless checks of the in-game updater (ModPayloadStore). Without arguments: updates, rollbacks, interruptions,
+// clean-up, backups and refused packages on small made-up installations. With "<zip> <version>": a real release ZIP is
+// installed over a made-up 1.20.2 the way that version's updater does it, and over a made-up newer version by the store.
+//
+// This program's own DLL stands in for the mod's (same assembly name, version 2.0.0), so the versions used here are
+// development builds of 2.0.0. 1.20.2, with its build files at the mod root, is made up too.
 try
 {
+    // assertion failures stay inside the process: an unhandled exception can open a Windows crash dialog
     CheckProcess.Initialize();
-    if (Environment.GetEnvironmentVariable("FB_CHECKS_INJECT_FAILURE") == "1")
-    {
-        throw new InvalidOperationException("Injected console failure");
-    }
-
-    RunChecks();
+    Checks.Run(args);
     return 0;
 }
 catch (Exception error)
@@ -29,185 +28,372 @@ catch (Exception error)
     return 1;
 }
 
-static void RunChecks()
+internal static class Checks
 {
-    // Headless checks of the side-by-side updater (ModPayloadStore): updates, rollbacks from transactions, the legacy
-    // import and two-step rollback, crash and failure recovery at each step, retention, relocation, pruning and the former
-    // updater's leftovers. This program's own DLL stands in for the mod's (same assembly name, version 2.0.0), so every
-    // version used here is 2.0.0 or a development build of it.
+    private const string Id = ModPayloadStore.Id;
+    private const string Dll = ModPayloadStore.Dll;
+    private const string Old = "1.20.2";
+    private const string A = "2.0.0-dev.0000000a";
+    private const string B = "2.0.0-dev.0000000b";
+    private const string C = "2.0.0-dev.0000000c";
+    private const string D = "2.0.0-dev.0000000d";
 
-    const string id = "SolastaUnfinishedBusiness";
-    const string dll = id + ".dll";
-    const string legacyVersion = "1.20.2";
-    var binary = File.ReadAllBytes(typeof(ModPayloadStore).Assembly.Location);
-    var sandboxes = Path.Combine(AppContext.BaseDirectory, "fixtures");
-    var checks = 0;
-    string sandbox = null, root = null, updates = null, info = null, versions = null, fb2 = null, legacyTx = null;
-    var historical = new Dictionary<string, IDictionary<string, string>>();
-    // another Solasta process (a game still loading, or an older build) as process enumeration would see it
-    var otherProcess = false;
-    var simulateDeleteLock = false;
+    private static readonly byte[] Binary = File.ReadAllBytes(typeof(ModPayloadStore).Assembly.Location);
+    private static readonly string Sandboxes = Path.Combine(AppContext.BaseDirectory, "fixtures");
+    private static readonly string[] OldBuildFiles =
+        ["Mono.Cecil.dll", "UnofficialTranslations/fr/a.txt", "BlenderModels/m.obj", "Installer/helper.exe"];
 
-    void Check(bool ok, string message)
+    private static int _passed;
+    private static int _sandboxCount;
+
+    // every backup gets a time of its own
+    private static DateTime _clock = new(2026, 1, 1, 12, 0, 0);
+
+    internal static void Run(string[] args)
+    {
+        TryDelete(Sandboxes);
+        var time = Stopwatch.StartNew();
+        try
+        {
+            if (args.Length == 2)
+            {
+                RealPackage(args[0], args[1]);
+            }
+            else
+            {
+                foreach (var check in new Action[]
+                         {
+                             FromOldAndBack, RepeatedOldUpdates, ThereAndBack, EveryInterruption, FirstStarts,
+                             MovesNotDone, CompleteBackups, FailedBackups, VersionFolders, ManualInstalls, LockedFiles,
+                             OtherGames, RefusedPackages, Rollbacks, ChangedInfo, OldFileList
+                         })
+                {
+                    var before = _passed;
+                    check();
+                    Console.WriteLine($"{check.Method.Name}: {_passed - before} checks");
+                }
+            }
+
+            Console.WriteLine($"{_passed} checks passed in {time.Elapsed.TotalSeconds:0.0} s");
+        }
+        finally
+        {
+            TryDelete(Sandboxes);
+        }
+    }
+
+    #region Helpers
+
+    private static void Check(bool ok, string message)
     {
         if (!ok)
         {
             throw new InvalidOperationException("FAILED: " + message);
         }
 
-        checks++;
+        _passed++;
     }
 
-    string Sha(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes));
-    string ShaFile(string path) => Sha(File.ReadAllBytes(path));
-    string RootFile(string relative) => Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar));
-    string Text(string relative) => File.Exists(RootFile(relative)) ? File.ReadAllText(RootFile(relative)) : null;
-
-    void NewSandbox()
+    private static void TryDelete(string folder)
     {
-        sandbox = Path.Combine(sandboxes, Guid.NewGuid().ToString("N").Substring(0, 8));
-        var game = Path.Combine(sandbox, "Game");
-        root = Path.Combine(game, "Mods", id);
-        updates = Path.Combine(game, "FinishingBusinessUpdates");
-        info = Path.Combine(root, "Info.json");
-        versions = Path.Combine(root, "Versions");
-        legacyTx = Path.Combine(updates, "Transactions");
-        fb2 = Path.Combine(legacyTx, "fb2");
-        Directory.CreateDirectory(root);
-        // the player's own files at the mod root: never touched by any operation
-        Directory.CreateDirectory(Path.Combine(root, "Settings"));
-        File.WriteAllText(Path.Combine(root, "Settings.xml"), "player settings");
-        File.WriteAllText(Path.Combine(root, "Settings", "mine.xml"), "player preset");
+        if (Directory.Exists(folder))
+        {
+            Directory.Delete(folder, true);
+        }
     }
 
-    byte[] Manifest(string version, string assembly = dll) => Encoding.UTF8.GetBytes(new JObject
-    {
-        ["Id"] = id, ["AssemblyName"] = assembly, ["FbPayloadFormat"] = 1, ["EntryMethod"] = id + ".Main.Load",
-        ["Version"] = version, ["Repository"] = "https://example.org/" + version
-    }.ToString());
+    private static string Sha(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes));
+    private static byte[] Bytes(string text) => Encoding.UTF8.GetBytes(text);
 
-    // The files of a release of the given version: build files (DLL, a dependency, translations, a model) and shared
-    // files (a preset, a portrait, a guide), each with content that differs per version.
-    Dictionary<string, byte[]> ReleaseFiles(string version) => new()
+    private static void CopyTree(string from, string to)
     {
-        ["Info.json"] = Manifest(version),
-        [dll] = binary,
-        ["Mono.Cecil.dll"] = Encoding.UTF8.GetBytes("cecil " + version),
-        ["UnofficialTranslations/xx/a.txt"] = Encoding.UTF8.GetBytes("lang " + version),
-        ["BlenderModels/model.obj"] = Encoding.UTF8.GetBytes("model " + version),
-        ["Settings/empty.xml"] = Encoding.UTF8.GetBytes("preset " + version),
-        ["Portraits/p.png"] = Encoding.UTF8.GetBytes("portrait " + version),
-        ["Documentation/Guide.md"] = Encoding.UTF8.GetBytes("guide " + version)
+        Directory.CreateDirectory(to);
+        foreach (var file in Directory.GetFiles(from, "*", SearchOption.AllDirectories))
+        {
+            // the store's open locks, which end with the process that holds them
+            if (Path.GetFileName(file) == ".fb-update.lock" || Path.GetFileName(file).StartsWith(".fb-lease-"))
+            {
+                continue;
+            }
+
+            var target = Path.Combine(to, Path.GetRelativePath(from, file));
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            using var input = new FileStream(file, FileMode.Open, FileAccess.Read,
+                FileShare.ReadWrite | FileShare.Delete);
+            using var output = File.Create(target);
+            input.CopyTo(output);
+        }
+    }
+
+    // the build files of a version, by path in its folder
+    private static Dictionary<string, byte[]> BuildFiles(string version) => new()
+    {
+        [Dll] = Binary,
+        ["Mono.Cecil.dll"] = Bytes("cecil " + version),
+        ["UnofficialTranslations/fr/a.txt"] = Bytes("french " + version),
+        ["BlenderModels/m.obj"] = Bytes("model " + version)
     };
 
-    // FbInventory.json as the build workflow writes it: each file's SHA-256 and length (lengths left out for a build
-    // made before they were added)
-    byte[] Inventory(string version, Dictionary<string, byte[]> files, bool lengths = true) => Encoding.UTF8.GetBytes(
-        new JObject
-        {
-            ["version"] = version,
-            ["files"] = new JObject(files.Select(f => new JProperty(f.Key, Sha(f.Value)))),
-            ["lengths"] = lengths ? new JObject(files.Select(f => new JProperty(f.Key, f.Value.Length))) : null
-        }.ToString());
-
-    // A release ZIP as the build workflow makes it: one SolastaUnfinishedBusiness/ folder with FbInventory.json.
-    // listed changes the files before the inventory is made (a release with other files), change after it (a package
-    // that doesn't match its inventory).
-    (string path, long size, string sha) Package(string version, Action<Dictionary<string, byte[]>> change = null,
-        bool withInventory = true, string extraEntry = null, Action<Dictionary<string, byte[]>> listed = null)
+    private static Dictionary<string, byte[]> SharedFiles(string version) => new()
     {
-        var files = ReleaseFiles(version);
-        listed?.Invoke(files);
-        var inventory = Inventory(version, files);
-        change?.Invoke(files);
-        var path = Path.Combine(sandbox, version + "-" + Guid.NewGuid().ToString("N").Substring(0, 4) + ".zip");
-        using (var archive = new ZipArchive(File.Create(path), ZipArchiveMode.Create))
+        ["Settings/preset.xml"] = Bytes("preset " + version),
+        ["Portraits/p.png"] = Bytes("portrait " + version),
+        ["Documentation/Guide.md"] = Bytes("guide " + version),
+        // only this version has it
+        [$"Documentation/Only {version}.md"] = Bytes("only " + version)
+    };
+
+    private static JObject Manifest(string version, string assembly) => new()
+    {
+        ["Id"] = Id, ["AssemblyName"] = assembly, ["EntryMethod"] = Id + ".Main.Load", ["Version"] = version
+    };
+
+    // The files of a release ZIP as .github/scripts/package.py makes them. listed changes the files before the inventory
+    // is made, change the finished package.
+    private static Dictionary<string, byte[]> ReleaseFiles(string version, Action<Dictionary<string, byte[]>> change = null)
+    {
+        var own = BuildFiles(version);
+        var shared = SharedFiles(version);
+        var prefix = $"Versions/{version}/";
+        var files = new Dictionary<string, byte[]>
         {
-            foreach (var file in files)
+            ["Info.json"] = Bytes(Manifest(version, prefix + Dll).ToString()),
+            [Dll] = [],
+            [prefix + ".fb-owned"] = Bytes(version),
+            [prefix + "FbInventory.json"] = Bytes(new JObject
             {
-                using var entry = archive.CreateEntry(id + "/" + file.Key).Open();
+                ["version"] = version,
+                ["files"] = new JObject(own.Select(x => new JProperty(x.Key, Sha(x.Value)))),
+                ["lengths"] = new JObject(own.Select(x => new JProperty(x.Key, x.Value.Length))),
+                ["shared"] = new JObject(shared.Select(x => new JProperty(x.Key, Sha(x.Value))))
+            }.ToString())
+        };
+        foreach (var file in own)
+        {
+            files[prefix + file.Key] = file.Value;
+        }
+
+        foreach (var file in shared)
+        {
+            files[file.Key] = file.Value;
+        }
+
+        change?.Invoke(files);
+        return files;
+    }
+
+    private sealed class Interrupted : Exception;
+
+    // One made-up game folder: <folder>/Mods/SolastaUnfinishedBusiness and <folder>/FinishingBusinessUpdates.
+    private sealed class Install
+    {
+        internal readonly string Folder;
+        internal readonly string Root;
+        internal readonly string Updates;
+        internal bool OtherProcess;
+
+        // copies of the whole game folder, taken at every point the store reports a write: what a crash there leaves
+        internal List<(string At, Install State)> Cuts;
+
+        internal Install(Install copyOf = null)
+        {
+            Folder = Path.Combine(Sandboxes, (++_sandboxCount).ToString());
+            Root = Path.Combine(Folder, "Mods", Id);
+            Updates = Path.Combine(Folder, "FinishingBusinessUpdates");
+            if (copyOf != null)
+            {
+                CopyTree(copyOf.Folder, Folder);
+                return;
+            }
+
+            // the player's own files
+            Write("Settings.xml", "player settings");
+            Write("Settings/mine.xml", "player preset");
+            Write("Settings/UseHostSettingsOnNextLaunch.flag", "host");
+            Write("Portraits/mine.png", "player portrait");
+            Write("UnofficialTranslations/player/x.txt", "player language");
+        }
+
+        internal string At(string relative) => Path.Combine(Root, relative.Replace('/', Path.DirectorySeparatorChar));
+        internal string Text(string relative) => File.Exists(At(relative)) ? File.ReadAllText(At(relative)) : null;
+
+        internal void Write(string relative, byte[] bytes)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(At(relative))!);
+            File.WriteAllBytes(At(relative), bytes);
+        }
+
+        internal void Write(string relative, string text) => Write(relative, Bytes(text));
+
+        internal JObject Info => JObject.Parse(Text("Info.json"));
+        internal string Version => (string)Info["Version"];
+        internal string Mark => (string)Info["FbUpdating"];
+        internal string Linked => (string)Info["FbBackup"];
+        internal string Due => (string)Info["FbCleanUp"];
+        internal string Running => Path.GetDirectoryName(At((string)Info["AssemblyName"]))!;
+
+        internal string Transactions => Path.Combine(Updates, "Transactions");
+        internal string BackupOf(string id) => Path.Combine(Transactions, id, "backup");
+
+        // the names and versions of the backups, without the store's help
+        internal (string Id, string Version)[] Backups => !Directory.Exists(Transactions)
+            ? []
+            : Directory.GetDirectories(Transactions).Select(Path.GetFileName).Where(x => x[0] != '.')
+                .Where(x => File.Exists(Path.Combine(BackupOf(x), "Info.json")))
+                .Select(x => (x, (string)JObject.Parse(File.ReadAllText(Path.Combine(BackupOf(x), "Info.json")))
+                    ["Version"])).ToArray();
+
+        // 1.20.2 with everything at the mod root, and the copy of its DLL that Unity Mod Manager loads
+        internal Install WithOld()
+        {
+            foreach (var file in BuildFiles(Old).Concat(SharedFiles(Old)))
+            {
+                Write(file.Key, file.Value);
+            }
+
+            Write(Dll, "main DLL " + Old);
+            Write("Installer/helper.exe", "helper " + Old);
+            Write(Dll + ".123.cache", "main DLL " + Old);
+            Write("Info.json", Manifest(Old, Dll).ToString());
+            return this;
+        }
+
+        // a version of the new layout as its ZIP leaves it, without the empty root DLL and any of the updater's fields
+        internal Install With(string version)
+        {
+            foreach (var file in ReleaseFiles(version).Where(x => x.Key != Dll))
+            {
+                Write(file.Key, file.Value);
+            }
+
+            Write($"Versions/{version}/{Dll}.456.cache", Binary);
+            return this;
+        }
+
+        internal string Zip(string version, Action<Dictionary<string, byte[]>> change = null)
+        {
+            var path = Path.Combine(Folder, Guid.NewGuid().ToString("N") + ".zip");
+            using var zip = new ZipArchive(File.Create(path), ZipArchiveMode.Create);
+            foreach (var file in ReleaseFiles(version, change))
+            {
+                using var entry = zip.CreateEntry(Id + "/" + file.Key).Open();
                 entry.Write(file.Value);
             }
 
-            if (withInventory)
-            {
-                using var entry = archive.CreateEntry(id + "/FbInventory.json").Open();
-                entry.Write(inventory);
-            }
-
-            if (extraEntry != null)
-            {
-                archive.CreateEntry(extraEntry);
-            }
+            return path;
         }
 
-        return (path, new FileInfo(path).Length, ShaFile(path));
-    }
-
-    // A manual install: the ZIP's folder copied over the mod root.
-    void FlatInstall(string version)
-    {
-        var files = ReleaseFiles(version);
-        files["FbInventory.json"] = Inventory(version, ReleaseFiles(version));
-        foreach (var file in files)
+        // the updater of 1.20.2: checks for a root Info.json and DLL, then copies the whole ZIP over the mod folder
+        internal string UpdateFromOld(string version, string zip = null)
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(RootFile(file.Key))!);
-            File.WriteAllBytes(RootFile(file.Key), file.Value);
+            var staged = Path.Combine(Folder, "staged-" + Guid.NewGuid().ToString("N"));
+            ZipFile.ExtractToDirectory(zip ?? Zip(version), staged);
+            var mod = Path.Combine(staged, Id);
+            Check(File.Exists(Path.Combine(mod, "Info.json")) && File.Exists(Path.Combine(mod, Dll)) &&
+                  Directory.GetFileSystemEntries(staged).Length == 1 &&
+                  !File.Exists(Path.Combine(mod, "Settings.xml")), "1.20.2 accepts the package");
+            _clock = _clock.AddMinutes(1);
+            var name = $"{version}-{_clock:yyyyMMdd-HHmmss}";
+            Directory.CreateDirectory(Transactions);
+            ModInstallTransaction.Apply(mod, Root, Path.Combine(Transactions, name));
+            Directory.Delete(staged, true);
+            return name;
+        }
+
+        // the store as the running game opens it
+        internal ModPayloadStore Boot()
+        {
+            var running = Running;
+            var store = new ModPayloadStore(Root, running, Version, Updates, OldBuildFiles)
+            {
+                RetryDelayMs = 0,
+                OtherProcessRunning = () => OtherProcess,
+                LoadedAssemblies = () => [Path.Combine(running, Dll)],
+                Now = () => _clock = _clock.AddMinutes(1)
+            };
+            if (Cuts != null)
+            {
+                store.Fault = at => Cuts.Add((at, new Install(this)));
+                store.Replace = (source, destination) =>
+                {
+                    Cuts.Add(("before " + Path.GetFileName(destination), new Install(this)));
+                    ModPayloadStore.AtomicReplace(source, destination);
+                };
+            }
+
+            return store;
+        }
+
+        internal void Update(string version, bool withoutBackup = false, string zip = null, ModPayloadStore store = null)
+        {
+            zip ??= Zip(version);
+            (store ?? Boot()).Install(zip, version, new FileInfo(zip).Length, Sha(File.ReadAllBytes(zip)), withoutBackup);
+        }
+
+        // a start of the game up to the main menu, where the player reads the message about the new version
+        internal ModPayloadStore.Status Start()
+        {
+            var store = Boot();
+            var status = store.ConfirmStarted();
+            if (status.Failure != null)
+            {
+                throw new InvalidOperationException("FAILED: the start failed", status.Failure);
+            }
+
+            if (status.Event != null)
+            {
+                store.Acknowledge();
+            }
+
+            return status;
+        }
+
+        // What holds after every step: the selected version has all its files, the player's own files are as they were,
+        // and the linked backup is there. With settled, nothing of an interrupted step is left, the shared files are
+        // the selected version's, and there are at most two backups of different versions.
+        internal void Verify(string version, string where, bool settled = true)
+        {
+            Check(Version == version, $"{version} is selected, not {Version}: {where}");
+            foreach (var file in BuildFiles(version))
+            {
+                var path = Path.Combine(Running, file.Key.Replace('/', Path.DirectorySeparatorChar));
+                Check(File.Exists(path) && (version == Old && file.Key == Dll
+                    ? File.ReadAllText(path) == "main DLL " + Old
+                    : File.ReadAllBytes(path).SequenceEqual(file.Value)), $"{file.Key} of {version}: {where}");
+            }
+
+            Check(Text("Settings.xml") == "player settings" && Text("Settings/mine.xml") == "player preset" &&
+                  Text("Portraits/mine.png") == "player portrait" &&
+                  Text("UnofficialTranslations/player/x.txt") == "player language", "the player's files: " + where);
+            var backups = Backups;
+            Check(Linked == null || backups.Any(x => x.Id == Linked), "the linked backup exists: " + where);
+            if (!settled)
+            {
+                return;
+            }
+
+            Check(Mark == null, "no operation is unfinished: " + where);
+            Check(Text("Settings/preset.xml") == "preset " + version && Text("Documentation/Guide.md") == "guide " + version &&
+                  Text($"Documentation/Only {version}.md") != null, "shared files: " + where);
+            Check(backups.Length <= 2 && backups.Select(x => x.Version).Distinct().Count() == backups.Length,
+                $"at most two backups of two versions, not {string.Join(", ", backups)}: {where}");
+            Check(!Directory.EnumerateFileSystemEntries(Root, ".fb-*", SearchOption.AllDirectories)
+                      .Select(Path.GetFileName).Any(x => x is not (".fb-owned" or ".fb-update.lock")) &&
+                  (!Directory.Exists(Transactions) || Directory.GetDirectories(Transactions, ".*").Length == 0),
+                "nothing temporary is left: " + where);
+        }
+
+        // after the clean-up of a new version: nothing of the others but shared files and backups
+        internal void VerifyClean(string where)
+        {
+            Check(Due == null, "the clean-up is done: " + where);
+            Check(Directory.GetDirectories(At("Versions")).Length == 1, "one version folder: " + where);
+            Check(!File.Exists(At(Dll)), "no root DLL: " + where);
         }
     }
 
-    // A game started on the current root Info.json: the folder its AssemblyName names and the version it says.
-    ModPayloadStore Boot()
-    {
-        var manifest = JObject.Parse(File.ReadAllText(info));
-        var assembly = (string)manifest["AssemblyName"];
-        var folder = assembly == dll ? root : Path.Combine(root, "Versions", assembly.Split('/')[1]);
-        return Hooked(new ModPayloadStore(root, folder, (string)manifest["Version"], updates, historical));
-    }
-
-    // The test process isn't Solasta and loads its own copy of the mod's DLL: the process check reads otherProcess, and
-    // the loaded assemblies are the ones a game started from the store's running folder would have.
-    ModPayloadStore Hooked(ModPayloadStore store)
-    {
-        // Fault-injection cases depend on deterministic ordering. The dedicated
-        // concurrent cases below enable the production copy strategy.
-        store.ParallelCopies = false;
-        store.Session = "v3-" + Guid.NewGuid().ToString("N");
-        // Unix permits unlinking an open file. Model the Windows sharing violation at the
-        // deletion boundary there, while Windows exercises its real sharing behavior.
-        store.Fault = point =>
-        {
-            if (simulateDeleteLock && point == "relocation:Mono.Cecil.dll") { throw new IOException(); }
-        };
-        store.RetryDelayMs = 1;
-        store.OtherProcessRunning = () => otherProcess;
-        store.LoadedAssemblies = () => [(id, Path.Combine(store.RunningFolder, dll + ".1.cache"))];
-        return store;
-    }
-
-    // A start that reaches the main menu.
-    ModPayloadStore.StartupReport Start()
-    {
-        var store = Boot();
-        store.Prepare();
-        return store.ConfirmStarted();
-    }
-
-    void Install(ModPayloadStore store, string version, Action<Dictionary<string, byte[]>> change = null)
-    {
-        var (path, size, sha) = Package(version, change);
-        store.Install(path, version, size, sha);
-    }
-
-    string Selected()
-    {
-        var assembly = (string)JObject.Parse(File.ReadAllText(info))["AssemblyName"];
-        return assembly == dll ? "" : assembly.Split('/')[1];
-    }
-
-    string SelectedVersion() => (string)JObject.Parse(File.ReadAllText(info))["Version"];
-
-    void Expect<T>(Action action, string message, string term = null) where T : Exception
+    // the store's failure and its term, or the wanted exception type
+    private static T Refused<T>(Action action, string term, string message) where T : Exception
     {
         try
         {
@@ -215,1476 +401,770 @@ static void RunChecks()
         }
         catch (T e)
         {
-            Check(term == null || e is ModPayloadException p && p.Term == term,
-                message + $" (got {(e as ModPayloadException)?.Term ?? e.Message})");
+            var payload = (e as ModPayloadStore.BackupFailed)?.InnerException as ModPayloadException ??
+                          e as ModPayloadException;
+            Check(term == null || payload?.Term == "Message/&" + term, $"{message}: {e.GetType().Name} {e.Message}");
+            return e;
+        }
+
+        throw new InvalidOperationException($"FAILED: {message}: nothing was refused");
+    }
+
+    #endregion
+
+    #region Sequences
+
+    // 1.20.2 → B → C and back again, one step at a time
+    private static void FromOldAndBack()
+    {
+        var game = new Install().WithOld();
+        var transaction = game.UpdateFromOld(B);
+        Check(game.Text(Dll) == "" && game.Version == B, "1.20.2 installs the ZIP");
+        var status = game.Start();
+        Check(status.Event == null && status.Backup is { Version: Old } && status.Backup.Id == transaction &&
+              status.CanUpdate && status.DamagedFile == null, "the first start links 1.20.2's backup");
+        game.Verify(B, "after 1.20.2's update");
+        game.VerifyClean("after 1.20.2's update");
+        VerifyOldBackup(game, transaction);
+
+        game.Update(C);
+        Check(game.Boot().ConfirmStarted() is { Event: ModPayloadStore.Updated, Backup.Version: B }, "told about C");
+        Check(game.Boot().ConfirmStarted().Event == ModPayloadStore.Updated, "told again until it was shown");
+        Check(Directory.Exists(game.At("Versions/" + B)), "B stays until the message was shown");
+        game.Start();
+        game.Verify(C, "after the update to C");
+        game.VerifyClean("after the update to C");
+        Check(game.Start().Event == null && game.Backups.Length == 2, "told once");
+
+        game.Boot().Rollback(game.Linked);
+        status = game.Start();
+        Check(status is { Event: ModPayloadStore.RolledBack, Backup.Version: Old }, "back at B, 1.20.2 is next");
+        game.Verify(B, "after the rollback to B");
+        game.VerifyClean("after the rollback to B");
+        VerifyOldBackup(game, transaction);
+
+        game.Boot().Rollback(game.Linked);
+        VerifyOldRestored(game, "after the rollback to 1.20.2");
+        Check(File.Exists(Path.Combine(game.Transactions, transaction, "recovered")), "1.20.2 won't offer it again");
+    }
+
+    private static void VerifyOldBackup(Install game, string transaction)
+    {
+        foreach (var file in BuildFiles(Old).Where(x => x.Key != Dll))
+        {
+            var saved = Path.Combine(game.BackupOf(transaction), file.Key);
+            Check(File.Exists(saved) && File.ReadAllBytes(saved).SequenceEqual(file.Value) &&
+                  !File.Exists(game.At(file.Key)), "moved into the backup: " + file.Key);
+        }
+
+        Check(File.ReadAllText(Path.Combine(game.BackupOf(transaction), Dll)) == "main DLL " + Old,
+            "1.20.2 saved its DLL itself");
+        Check(!File.Exists(game.At(Dll + ".123.cache")) && !File.Exists(game.At("Installer/helper.exe")) &&
+              !Directory.Exists(game.At("Installer")), "nothing of 1.20.2 is left at the root");
+        Check(game.Text("UnofficialTranslations/player/x.txt") == "player language", "the player's language stays");
+    }
+
+    private static void VerifyOldRestored(Install game, string where)
+    {
+        game.Verify(Old, where);
+        Check(JToken.DeepEquals(game.Info, Manifest(Old, Dll)), "1.20.2's Info.json is as it was: " + where);
+        Check(game.Text("Installer/helper.exe") == "helper " + Old, "the former installer is back: " + where);
+    }
+
+    // The same version installed by 1.20.2 again and again, while the folder of the last time still exists: 1.20.2 saves
+    // the files its ZIP replaces there, which must not be written back into the running version.
+    private static void RepeatedOldUpdates()
+    {
+        var game = new Install().WithOld();
+        for (var round = 1; round <= 3; round++)
+        {
+            game.UpdateFromOld(B);
+            Check(game.Start().Backup?.Version == Old, "linked in round " + round);
+            game.Verify(B, "round " + round);
+            var held = Directory.GetFiles(game.Running, "*", SearchOption.AllDirectories)
+                .Select(x => new FileStream(x, FileMode.Open, FileAccess.Read, FileShare.Read)).ToArray();
+            try
+            {
+                game.Boot().Rollback(game.Linked);
+            }
+            finally
+            {
+                foreach (var file in held)
+                {
+                    file.Dispose();
+                }
+            }
+
+            VerifyOldRestored(game, "round " + round);
+        }
+    }
+
+    // B → C → D → C → B: only the versions of the last two updates can be restored
+    private static void ThereAndBack()
+    {
+        var game = new Install().With(B);
+        Check(game.Start() is { Backup: null, Event: null, CanUpdate: true }, "a manual install has no backup");
+        foreach (var version in new[] { C, D })
+        {
+            game.Update(version);
+            game.Start();
+            game.Verify(version, "to " + version);
+            game.VerifyClean("to " + version);
+        }
+
+        Check(game.Backups.Select(x => x.Version).OrderBy(x => x).SequenceEqual([B, C]), "backups of B and C");
+        foreach (var version in new[] { C, B })
+        {
+            game.Boot().Rollback(game.Linked);
+            Check(game.Start().Event == ModPayloadStore.RolledBack, "told about the rollback to " + version);
+            game.Verify(version, "back to " + version);
+            game.VerifyClean("back to " + version);
+        }
+
+        Check(game.Start().Backup == null, "B was a manual install");
+
+        // on from there, then the same version again: one backup of each version
+        foreach (var version in new[] { C, D, C, D, D })
+        {
+            game.Update(version);
+            game.Start();
+            game.Verify(version, "again to " + version);
+            game.VerifyClean("again to " + version);
+        }
+    }
+
+    #endregion
+
+    #region Interruptions
+
+    // Every operation is run once with a copy of the game folder taken at every write. Each copy is what a crash at that
+    // point leaves, and is started and settled in every way the player can choose.
+    private static void EveryInterruption()
+    {
+        var before = new Install().WithOld();
+        before.UpdateFromOld(B);
+        before.Start();
+        before.Write("Documentation/Guide.md", "guide " + B);
+
+        var cuts = Cut(before, x => x.Update(C));
+        Check(cuts.Any(x => x.At == "marked") && cuts.Any(x => x.At == "promoted") && cuts.Any(x => x.At == "selected"),
+            "the update's steps are seen");
+        foreach (var (at, state) in cuts)
+        {
+            AfterCutUpdate(state, "update cut at " + at);
+        }
+
+        // Start again and Restore, cut themselves
+        var half = cuts.Last(x => x.State.Mark != null).State;
+        foreach (var (at, state) in Cut(half, x => x.Update(D)))
+        {
+            AfterCutUpdate(state, "Start again cut at " + at);
+        }
+
+        foreach (var (at, state) in Cut(half, x => x.Boot().Restore()))
+        {
+            if (state.Mark != null)
+            {
+                AfterCutUpdate(state, "Restore cut at " + at);
+            }
+            else
+            {
+                Check(state.Start() is { Event: null, CanUpdate: true, Backup.Version: Old }, "restored at " + at);
+                state.Verify(B, "Restore done at " + at);
+                state.VerifyClean("Restore done at " + at);
+            }
+        }
+
+        // the start after an update, and after an update by 1.20.2
+        var after = new Install(before);
+        after.Update(C);
+        foreach (var (at, state) in Cut(after, x => x.Start()))
+        {
+            state.Start();
+            Settle(state, C, "clean-up cut at " + at);
+        }
+
+        var fresh = new Install().WithOld();
+        var transaction = fresh.UpdateFromOld(B);
+        foreach (var (at, state) in Cut(fresh, x => x.Start()))
+        {
+            // rolling back works before anything is moved, and after the moves were finished
+            var other = new Install(state);
+            Check(state.Start().Backup?.Id == transaction, "1.20.2's backup is linked: cut at " + at);
+            Settle(state, B, "first start cut at " + at);
+            VerifyOldBackup(state, transaction);
+            if (other.Linked != null)
+            {
+                other.Boot().Rollback(other.Linked);
+                VerifyOldRestored(other, "rollback from a first start cut at " + at);
+            }
+        }
+
+        // rollbacks to a version folder that is gone, to one that is still there, and to 1.20.2
+        after.Start();
+        foreach (var (at, state) in Cut(after, x => x.Boot().Rollback(x.Linked)))
+        {
+            AfterCutRollback(state, C, B, "rollback cut at " + at);
+        }
+
+        var kept = new Install(before);
+        kept.Update(C);
+        foreach (var (at, state) in Cut(kept, x => x.Boot().Rollback(x.Linked)))
+        {
+            AfterCutRollback(state, C, B, "rollback with B's folder cut at " + at);
+        }
+
+        foreach (var (at, state) in Cut(before, x => x.Boot().Rollback(x.Linked)))
+        {
+            AfterCutRollback(state, B, Old, "rollback to 1.20.2 cut at " + at);
+        }
+    }
+
+    private static List<(string At, Install State)> Cut(Install from, Action<Install> operation)
+    {
+        var game = new Install(from) { Cuts = [] };
+        operation(game);
+        Check(game.Cuts.Count > 2, "the operation reports its writes");
+        return game.Cuts;
+    }
+
+    // a finished operation, whose clean-up can need one more start
+    private static void Settle(Install game, string version, string where)
+    {
+        game.Start();
+        game.Verify(version, where);
+        game.VerifyClean(where);
+    }
+
+    private static void AfterCutUpdate(Install state, string where)
+    {
+        if (state.Version != B)
+        {
+            var updated = state.Version;
+            Check(state.Mark == null && state.Start().Event == ModPayloadStore.Updated, "finished: " + where);
+            Settle(state, updated, where);
             return;
         }
 
-        Check(false, message + " (no exception)");
+        state.Verify(B, where, false);
+        var status = state.Boot().ConfirmStarted();
+        if (state.Mark == null)
+        {
+            // cut before anything of the running version was marked
+            Check(status is { Unfinished: false, CanUpdate: true, Backup.Version: Old }, "as before: " + where);
+            Settle(state, B, where);
+            state.Update(C);
+            state.Start();
+            Settle(state, C, "updated after " + where);
+            return;
+        }
+
+        Check(status is { UpdateUnfinished: true, CanUpdate: false, Backup.Version: B, Event: null },
+            "asks about the update: " + where);
+        Refused<ModPayloadException>(() => state.Boot().Rollback(state.Linked), "UpdateUnfinished",
+            "no rollback meanwhile: " + where);
+
+        // Start again with a newer version, without another backup
+        var again = new Install(state);
+        var mark = state.Mark;
+        again.Update(D);
+        Check(again.Linked == mark, "the first attempt's backup is linked: " + where);
+        Check(again.Start().Event == ModPayloadStore.Updated, "told: " + where);
+        Settle(again, D, "started again after " + where);
+        again.Boot().Rollback(again.Linked);
+        again.Start();
+        Settle(again, B, "rolled back after " + where);
+
+        // or back to how it was
+        state.Boot().Restore();
+        state.Verify(B, "restored after " + where, false);
+        Check(state.Mark == null && state.Start() is { Event: null, Backup.Version: Old }, "restored: " + where);
+        Settle(state, B, "restored after " + where);
     }
 
-    // The files of release 1.20.2 as the former updater installed it flat, with its historical inventory; the shipped
-    // preset's content at the root is given (the player may have edited it).
-    Dictionary<string, byte[]> LegacyFiles() => new()
+    private static void AfterCutRollback(Install state, string from, string to, string where)
     {
-        ["Info.json"] = Manifest(legacyVersion),
-        [dll] = "legacy dll"u8.ToArray(),
-        ["Mono.Cecil.dll"] = "legacy cecil"u8.ToArray(),
-        ["UnofficialTranslations/xx/a.txt"] = "legacy lang"u8.ToArray(),
-        ["UnofficialTranslations/old/x.txt"] = "dropped language"u8.ToArray(),
-        ["Settings/empty.xml"] = "legacy preset"u8.ToArray(),
-        ["FinishingBusinessInstaller.exe"] = "helper"u8.ToArray(),
-        ["FinishingBusinessInstaller.exe.config"] = "helper config"u8.ToArray()
-    };
-
-    void SetUpLegacy(string preset)
-    {
-        var legacy = LegacyFiles();
-        historical[legacyVersion] = legacy.ToDictionary(x => x.Key, x => Sha(x.Value));
-        legacy["Settings/empty.xml"] = Encoding.UTF8.GetBytes(preset);
-        foreach (var file in legacy)
+        if (state.Version == from)
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(RootFile(file.Key))!);
-            File.WriteAllBytes(RootFile(file.Key), file.Value);
+            state.Verify(from, where, false);
+            var status = state.Boot().ConfirmStarted();
+            Check(status.Backup?.Version == to && !status.UpdateUnfinished &&
+                  status.RollbackUnfinished == (state.Mark != null), "asks about the rollback: " + where);
+            if (state.Mark != null)
+            {
+                Refused<ModPayloadException>(() => state.Update(D), "UpdateUnfinished", "no update meanwhile: " + where);
+            }
+
+            state.Boot().Rollback(status.Backup!.Id);
         }
+
+        if (to == Old)
+        {
+            VerifyOldRestored(state, where);
+            return;
+        }
+
+        Check(state.Start().Event == ModPayloadStore.RolledBack, "told: " + where);
+        Settle(state, to, where);
     }
 
-    void LegacyHelperInstall(string folderName, string version)
-    {
-        var source = Path.Combine(sandbox, "release-" + folderName);
-        var files = ReleaseFiles(version);
-        files["FbInventory.json"] = Inventory(version, ReleaseFiles(version));
-        foreach (var file in files)
-        {
-            var path = Path.Combine(source, file.Key);
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.WriteAllBytes(path, file.Value);
-        }
+    #endregion
 
-        ModInstallTransaction.Apply(source, root, Path.Combine(legacyTx, folderName));
+    #region Starts and clean-up
+
+    private static void FirstStarts()
+    {
+        // only the newest transaction can be the one that installed the running version
+        var game = new Install().WithOld();
+        game.UpdateFromOld(B);
+        var stale = new Install(game);
+        CopyTree(stale.BackupOf(stale.Backups[0].Id), stale.BackupOf("2.0.0-20270101-000000"));
+        Check(stale.Start().Backup == null, "a newer transaction without a journal isn't linked");
+        stale = new Install(game);
+        File.WriteAllText(Path.Combine(stale.Transactions, stale.Backups[0].Id, "recovered"), "restored");
+        Check(stale.Start().Backup == null, "a transaction that was undone isn't linked");
+        stale = new Install(game);
+        File.WriteAllText(Path.Combine(stale.Transactions, stale.Backups[0].Id, "staged", "Info.json"),
+            Manifest(C, Dll).ToString());
+        Check(stale.Start().Backup == null, "a transaction that installed another version isn't linked");
+        Check(stale.Text("Mono.Cecil.dll") == "cecil " + Old, "without a backup the old files are left alone");
+        stale.Verify(B, "without a backup");
+        stale.VerifyClean("without a backup");
+
+        // a file the backup already has is never replaced
+        var saved = Path.Combine(game.BackupOf(game.Backups[0].Id), "Mono.Cecil.dll");
+        File.WriteAllText(saved, "already there");
+        game.Start();
+        Check(File.ReadAllText(saved) == "already there" && !File.Exists(game.At("Mono.Cecil.dll")),
+            "a file in the backup is kept and the root copy deleted");
     }
 
-    const string a = "2.0.0-dev.aaaaaaaa", b = "2.0.0-dev.bbbbbbbb", c = "2.0.0-dev.cccccccc", d = "2.0.0";
-    const string helper = "FinishingBusinessInstaller.exe", config = helper + ".config";
-    const string labels = "title=x\nwaiting=x\nworking=x\nstarting=x\nfailed=x\nhint=x\nnotstarted=x\nnotstartedhint=x\nclose=x\n";
-
-    ModPayloadStore LegacyUpdate()
+    // a rollback or another update before the old build files could be moved
+    private static void MovesNotDone()
     {
-        NewSandbox();
-        SetUpLegacy("original");
-        LegacyHelperInstall("old", b);
-        Directory.CreateDirectory(Path.Combine(updates, "installer"));
-        File.Copy(RootFile(helper), Path.Combine(updates, "installer", helper));
-        File.WriteAllText(Path.Combine(updates, "installer", "texts.txt"), labels);
-        var store = Boot();
-        store.InstalledTransaction = Path.Combine(legacyTx, "old");
-        store.Prepare();
-        return store;
+        var game = new Install().WithOld();
+        game.UpdateFromOld(B);
+        game.OtherProcess = true;
+        Check(game.Start().Backup?.Version == Old, "linked with another game running");
+        Check(File.Exists(game.At("Mono.Cecil.dll")) && game.Due == ModPayloadStore.Told, "nothing is moved then");
+        game.OtherProcess = false;
+
+        var back = new Install(game);
+        back.Boot().Rollback(back.Linked);
+        VerifyOldRestored(back, "before the moves");
+
+        game.Update(C);
+        game.Start();
+        game.Verify(C, "update before the moves");
+        game.Boot().Rollback(game.Linked);
+        game.Start();
+        game.Verify(B, "back to B before the moves");
+        game.Boot().Rollback(game.Linked);
+        VerifyOldRestored(game, "back to 1.20.2 after an update before the moves");
     }
 
-    try
+    // Every file of the mod folder is in the backup, and only the running version's folder.
+    private static void CompleteBackups()
     {
-        {
-            var store = LegacyUpdate();
-            var log = Path.Combine(updates, "installer.log");
-            File.WriteAllText(log, "keep");
-            Check(Text(helper) == "helper" && Text(config) != null, "no deletion at prepare");
-            var report = store.ConfirmStarted();
-            Check(report.CanUpdate && report.Rollback?.Mode == Mode.LegacyBridge && Text(helper) == null &&
-                  Text(config) == null && !Directory.Exists(Path.Combine(updates, "installer")) &&
-                  File.ReadAllText(log) == "keep", "confirmed legacy update removes only known helper files");
-            store.Rollback(report.Rollback.Id);
-            Check(Start().Rollback.Mode == Mode.LegacyFinish, "bridge without helper");
-            Boot().Rollback(Boot().Offer().Id);
-            Check(SelectedVersion() == legacyVersion && Text(helper) == null && Text(config) == null,
-                "legacy rollback does not resurrect helper");
-        }
-
-        foreach (var scenario in new[] { "missing result", "wrong result", "ambiguous", "locked", "unknown",
-                     "link", "changed", "crash" })
-        {
-            var store = LegacyUpdate();
-            if (scenario == "missing result") store.InstalledTransaction = null;
-            if (scenario == "wrong result") store.InstalledTransaction = Path.Combine(legacyTx, "other");
-            if (scenario == "ambiguous") LegacyHelperInstall("other", b);
-            if (scenario == "unknown") File.WriteAllText(RootFile(helper), "custom");
-            if (scenario == "link")
-            {
-                store.InspectAttributes = path => path == RootFile(helper)
-                    ? FileAttributes.ReparsePoint : File.GetAttributes(path);
-            }
-            store.Fault = point =>
-            {
-                if (point == "installer:delete:" + helper)
-                {
-                    if (scenario == "locked") throw new IOException();
-                    if (scenario == "changed") File.WriteAllText(RootFile(helper), "changed");
-                }
-                if (scenario == "crash" && point == "installer:delete:" + config)
-                    throw new ModPayloadStore.SimulatedCrashException();
-            };
-            if (scenario == "crash")
-                Expect<ModPayloadStore.SimulatedCrashException>(() => store.ConfirmStarted(), "cut between files");
-            else
-                Check(store.ConfirmStarted().CanUpdate, "cleanup does not block updates " + scenario);
-            store.Fault = _ => { };
-            store.InspectAttributes = File.GetAttributes;
-            store.ConfirmStarted();
-            Start();
-            Check((Text(helper) == null) == (scenario == "crash") && Text(config) == "helper config",
-                "never retry or remove a needed config " + scenario);
-        }
-
-        foreach (var invalid in new[] { labels + "extra=x", "\ufeff" + labels, "private", new string('x', 16385) })
-        {
-            var store = LegacyUpdate();
-            var path = Path.Combine(updates, "installer", "texts.txt");
-            File.WriteAllText(path, invalid);
-            File.WriteAllText(RootFile(config), "custom");
-            store.ConfirmStarted();
-            Check(Text(config) == "custom" && File.ReadAllText(path) == invalid.TrimStart('\ufeff'),
-                "preserve unknown config and texts");
-        }
-
-        {
-            NewSandbox();
-            FlatInstall(a);
-            File.WriteAllText(RootFile(helper), "helper");
-            Check(Start().CanUpdate && Text(helper) != null, "manual install leaves helper");
-            var store = Boot();
-            store.ParallelCopies = true;
-            var package = Package(b);
-            var phases = new List<ModPayloadStore.InstallPhase>();
-            var mailbox = new ModPayloadStore.InstallProgress();
-            var snapshots = new List<ModPayloadStore.InstallProgress.Snapshot>();
-            store.Install(package.path, b, package.size, package.sha, progress: (phase, done, total) =>
-            {
-                mailbox.Publish(phase, done, total);
-                snapshots.Add(mailbox.Latest);
-                // Observer failure inside extraction and private copy workers cannot
-                // abort the operation or prevent subsequent progress notifications.
-                if (done == 1) throw new InvalidOperationException("broken observer");
-            });
-            var previous = 0;
-            foreach (var snapshot in snapshots)
-            {
-                if (phases.Count == 0 || phases.Last() != snapshot.Phase)
-                {
-                    phases.Add(snapshot.Phase);
-                    previous = 0;
-                }
-                Check(snapshot.Operation == mailbox.Latest.Operation && snapshot.Completed >= previous &&
-                      snapshot.Completed <= snapshot.Total, "ordered progress " + snapshot.Phase);
-                previous = snapshot.Completed;
-            }
-            var next = new ModPayloadStore.InstallProgress();
-            next.Publish(ModPayloadStore.InstallPhase.VerifyingDownload, 0, 0);
-            Check(next.Latest.Operation != mailbox.Latest.Operation, "new operation owns a distinct snapshot");
-            Check(phases.SequenceEqual(Enum.GetValues<ModPayloadStore.InstallPhase>()) && Text(helper) != null,
-                "all phases before cleanup");
-            var report = Start();
-            Check(report.Event == "updated" && report.CanUpdate && report.Rollback.Mode == Mode.Payload &&
-                  Text(helper) == null, "confirmed payload update cleans helper and keeps notification");
-            File.WriteAllText(RootFile(helper), "helper");
-            Boot().Rollback(Boot().Offer().Id);
-            Check(Start().Event == "rolledback" && Text(helper) != null, "rollback leaves helper");
-        }
-
-        // Fail inside a parallel build capture. The original failure must reach the
-        // caller after the loop has joined, with no selector or live-file changes.
-        foreach (var crash in new[] { false, true })
-        {
-            NewSandbox();
-            FlatInstall(a);
-            Start();
-            var store = Boot();
-            store.ParallelCopies = true;
-            store.InspectAttributes = path =>
-            {
-                if (path.EndsWith(Path.Combine("build", "Mono.Cecil.dll"), StringComparison.Ordinal))
-                {
-                    if (crash) throw new ModPayloadStore.SimulatedCrashException();
-                    throw new InvalidOperationException("copy worker");
-                }
-                return File.GetAttributes(path);
-            };
-            if (crash)
-                Expect<ModPayloadStore.SimulatedCrashException>(() => Install(store, b), "worker crash");
-            else
-                Expect<InvalidOperationException>(() => Install(store, b), "worker exception");
-            Check(SelectedVersion() == a && Start().CanUpdate && Text("Settings/empty.xml") == "preset " + a,
-                "worker failure recovered before retry");
-        }
-
-        {
-            NewSandbox();
-            FlatInstall(a);
-            Start();
-            var listed = Package(b, listed: files => files[config] = LegacyFiles()[config]);
-            Boot().Install(listed.path, b, listed.size, listed.sha);
-            File.WriteAllText(RootFile(helper), "helper");
-            Check(Start().CanUpdate && Text(helper) != null, "target inventory requires the helper configuration");
-        }
-
-        {
-            NewSandbox();
-            FlatInstall(a);
-            Start();
-            File.WriteAllText(RootFile(helper), "helper");
-            Install(Boot(), b);
-            var store = Boot();
-            store.Prepare();
-            store.Fault = point =>
-            {
-                if (point == "record:before") throw new ModPayloadStore.SimulatedCrashException();
-            };
-            Expect<ModPayloadStore.SimulatedCrashException>(() => store.ConfirmStarted(), "confirmation write");
-            Check(Text(helper) != null && Start().Event == "updated" && Text(helper) == null,
-                "only a durable confirmation permits deletion");
-        }
-
-        if (OperatingSystem.IsWindows())
-        {
-            var store = LegacyUpdate();
-            using (File.Open(RootFile(helper), FileMode.Open, FileAccess.Read, FileShare.None))
-            {
-                Check(store.ConfirmStarted().CanUpdate && Text(config) != null, "locked exe keeps configuration");
-            }
-            Check(Start().CanUpdate && Text(helper) != null, "unlocking the executable does not schedule cleanup");
-        }
-
-        // The rename took effect even though the writer reported an ordinary error.
-        {
-            NewSandbox();
-            FlatInstall(a);
-            var store = Boot();
-            store.Fault = point => { if (point == "publish:after") { throw new IOException(); } };
-            Install(store, b);
-            var state = store.ReadInstallation();
-            Check(state.Pending.State == ModPayloadStore.Phase.Selected && state.Pending.Target.Selector == ShaFile(info) &&
-                  Start().Event == "updated" && Start().Rollback.Mode == Mode.Payload &&
-                  Text("Settings/empty.xml") == "preset " + b, "ordinary error after selector rename");
-        }
-
-        // A malformed inventory may already have been present at the first flat
-        // boot. Its recorded digest cannot certify shared bytes during repair.
-        {
-            NewSandbox();
-            FlatInstall(a);
-            File.WriteAllText(RootFile("FbInventory.json"), "{");
-            File.WriteAllText(RootFile(helper), "helper");
-            File.WriteAllText(RootFile("Settings/empty.xml"), "unclassified");
-            Start();
-            var store = Boot();
-            var package = Package(b);
-            try
-            {
-                store.Install(package.path, b, package.size, package.sha);
-                Check(false, "flat inventory requires consent");
-            }
-            catch (ModPayloadStore.RepairRequired warning)
-            {
-                store.Install(package.path, b, package.size, package.sha, warning.Generation, warning);
-            }
-
-            Check(Start().Rollback.Mode == Mode.Unavailable && Text(helper) == null &&
-                  File.ReadAllText(Path.Combine(store.LastRecoveredFolder, "Settings", "empty.xml")) == "unclassified",
-                "flat repair preserves unclassified edits");
-        }
-
-        // An invalid live inventory must not be parsed using the receipt's digest.
-        // The last good backup survives both the gap and the next slot rotation.
-        {
-            NewSandbox();
-            FlatInstall(a);
-            Install(Boot(), b);
-            Start();
-            var store = Boot();
-            var full = store.ReadInstallation();
-            var good = full.History.Single().Payload;
-            for (var i = 0; i < 32; i++)
-            {
-                full.Cases.Add(new ModPayloadStore.Case { Key = "v3-" + Guid.NewGuid().ToString("N") });
-            }
-            store.WriteInstallation(full);
-            File.WriteAllText(Path.Combine(store.RunningFolder, "FbInventory.json"), "{");
-            var package = Package(c);
-            try
-            {
-                store.Install(package.path, c, package.size, package.sha);
-                Check(false, "malformed inventory needs repair consent");
-            }
-            catch (ModPayloadStore.RepairRequired warning)
-            {
-                Check(warning.From == b && warning.To == c && SelectedVersion() == b, "repair before publication");
-                store.Install(package.path, c, package.size, package.sha, warning.Generation, warning);
-            }
-
-            Check(Start().Rollback.Mode == Mode.Unavailable, "repair cannot cross the gap");
-            Install(Boot(), d);
-            Start();
-            var report = Start();
-            var state = Boot().ReadInstallation();
-            Check(state.Cases.Select(x => x.Key).SequenceEqual(full.Cases.Select(x => x.Key)) &&
-                  state.Repairs.Single().Edges.Single().Payload.Key == good.Key &&
-                  !state.Jobs.Any(j => j.Payload.Key == good.Key && j.Kind == "trim") &&
-                  ShaFile(Path.Combine(fb2, good.Key, "index.json")) == good.Index &&
-                  report.Rollback.Version == c && state.History.Last().Unavailable != null, "repair archives prior history");
-        }
-
-        {
-            NewSandbox();
-            SetUpLegacy("player preset");
-            LegacyHelperInstall("old", b);
-            Start();
-            var key = Boot().ReadInstallation().History.Single().Payload.Key;
-            Install(Boot(), c);
-            Start();
-            Install(Boot(), d);
-            Start();
-            Start();
-            var recovered = Path.Combine(updates, "Recovered", key, "before");
-            Check(File.ReadAllText(Path.Combine(recovered, "Settings", "empty.xml")) == "player preset" &&
-                  File.Exists(Path.Combine(recovered, "index.json")) && !File.Exists(Path.Combine(fb2, key, "index.json")),
-                "imported edits survive trim");
-        }
-
-        void Bridge()
-        {
-            NewSandbox();
-            SetUpLegacy("player preset");
-            LegacyHelperInstall("old", b);
-            Start();
-            Boot().Rollback(Boot().Offer().Id);
-            Check(Start().CanCancel, "isolated B can cancel");
-        }
-
-        void CutFinish(string cut)
-        {
-            var store = Boot();
-            store.Fault = point => { if (point == cut) { throw new ModPayloadStore.SimulatedCrashException(); } };
-            Expect<ModPayloadStore.SimulatedCrashException>(() => store.Rollback(store.Offer().Id), cut);
-        }
-
-        {
-            Bridge();
-            var state = Boot().ReadInstallation();
-            File.Delete(Path.Combine(fb2, state.History.Single().Payload.Key, "index.json"));
-            var report = Start();
-            Check(Boot().Prepare().TargetVersion == legacyVersion && report.TargetVersion == legacyVersion &&
-                  report.Rollback.Mode == Mode.Unavailable && report.CanCancel, "Cancel independent of Finish");
-            Boot().CancelLegacyRollback(report.OperationId, report.Generation);
-            Check(Start().CanUpdate, "cancel without A");
-        }
-
-        // The sealed replay no longer depends on the imported payload. Damage
-        // to the after-image blocks Finish without disabling the independent undo.
-        foreach (var damageFinish in new[] { false, true })
-        {
-            Bridge();
-            CutFinish("exit:FlatReady");
-            var state = Boot().ReadInstallation();
-            var key = damageFinish ? state.Pending.Finish.Key : state.History.Single().Payload.Key;
-            File.Delete(Path.Combine(fb2, key, damageFinish ? "after" : "build", dll));
-            var report = Start();
-            Check(report.CanCancel && report.Rollback.Mode == (damageFinish ? Mode.Unavailable : Mode.LegacyFinish),
-                "phase-specific Finish evidence");
-            if (damageFinish)
-            {
-                Boot().CancelLegacyRollback(report.OperationId, report.Generation);
-                Check(Start().CanUpdate, "undo without Finish after-image");
-            }
-            else
-            {
-                Boot().Rollback(report.Rollback.Id);
-                Check(SelectedVersion() == legacyVersion, "sealed Finish without import");
-            }
-        }
-
-        {
-            // The flat B install's own FbInventory.json is replaced by Finish but is the updater's file, not a player
-            // edit: a Finish with no edited files keeps nothing in Recovered.
-            Bridge();
-            var report = Start();
-            var store = Boot();
-            store.Rollback(report.Rollback.Id);
-            var recovered = Path.Combine(updates, "Recovered");
-            Check(SelectedVersion() == legacyVersion && store.LastRecoveredFolder == null &&
-                  (!Directory.Exists(recovered) ||
-                   !Directory.EnumerateFiles(recovered, "FbInventory.json", SearchOption.AllDirectories).Any()),
-                "clean Finish keeps no inventory as an edit");
-        }
-
-        {
-            Bridge();
-            // Force a real preservation job and inject the token between its
-            // reservation and receipt, after the first marker check has passed.
-            File.WriteAllText(RootFile("Settings/empty.xml"), "edited B");
-            CutFinish("exit:FlatReady");
-            var store = Boot();
-            var marker = Path.Combine(legacyTx, "old", "recovered");
-            var selector = ShaFile(info);
-            var writes = 0;
-            store.Fault = point =>
-            {
-                if (point == "record:after" && ++writes == 1) { File.WriteAllText(marker, "foreign"); }
-            };
-            Expect<ModPayloadException>(() => store.Rollback(store.Offer().Id), "marker during preservation");
-            for (var pass = 0; pass < 2; pass++)
-            {
-                var report = Start();
-                var state = Boot().ReadInstallation();
-                Check(writes == 2 && report.Pending == ModPayloadStore.Phase.FlatReady && !report.CanUpdate &&
-                      state.Receipts.Any(r => r.Payload.Key == state.Pending.Finish.Key && r.Role == "before") &&
-                      File.ReadAllText(marker) == "foreign" && ShaFile(info) == selector &&
-                      ShaFile(RootFile(dll)) == Sha(binary) && Text("Settings/empty.xml") == "edited B",
-                    "foreign marker during preservation blocks all live copies");
-            }
-        }
-
-        foreach (var change in new[] { "foreign", "removed", "replaced", "file", "absence" })
-        {
-            Bridge();
-            CutFinish("exit:FlatReady");
-            var store = Boot();
-            var token = store.Offer().Id;
-            var marker = Path.Combine(legacyTx, "old", "recovered");
-            var selector = ShaFile(info);
-            if (change == "foreign") { File.WriteAllText(marker, "foreign"); }
-            store.Fault = point =>
-            {
-                if (point != "publish:before") { return; }
-                if (change == "removed") { File.Delete(marker); }
-                if (change == "replaced") { File.WriteAllText(marker, "foreign"); }
-                if (change == "file") { File.WriteAllText(RootFile(dll), "foreign"); }
-                if (change == "absence") { File.WriteAllText(RootFile("Documentation/Guide.md"), "foreign"); }
-            };
-            Expect<ModPayloadException>(() => store.Rollback(token), change);
-            for (var pass = 0; pass < 2; pass++)
-            {
-                var report = Start();
-                Check(report.Pending == ModPayloadStore.Phase.FlatReady && !report.CanUpdate &&
-                      ShaFile(info) == selector && (change != "foreign" ||
-                          ShaFile(RootFile(dll)) == Sha(binary) && Text("Settings/empty.xml") == "preset " + b) &&
-                      (change is not ("foreign" or "replaced") || File.ReadAllText(marker) == "foreign") &&
-                      (change != "removed" || !File.Exists(marker)) && (change != "file" || Text(dll) == "foreign") &&
-                      (change != "absence" || Text("Documentation/Guide.md") == "foreign"), "blocked " + change);
-            }
-        }
-
-        foreach (var cancel in new[] { false, true })
-        {
-            Bridge();
-            CutFinish("marker:before");
-            var original = Boot().ReadInstallation().Pending;
-            File.WriteAllText(RootFile("Settings/empty.xml"), "third");
-            Expect<ModPayloadException>(() => Boot().Rollback(Boot().Offer().Id), "unexpected shared edit");
-            var first = Start();
-            var second = Start();
-            var state = Boot().ReadInstallation();
-            var saved = state.Receipts.Single(r => r.Role == "unexpected");
-            Check(first.CanCancel && second.CanCancel && second.Rollback.Mode == Mode.LegacyFinish &&
-                  state.Pending.Finish.Key == original.Finish.Key && state.Pending.State == ModPayloadStore.Phase.FlatReady &&
-                  ShaFile(info) == original.Bridge.Selector && Text("Settings/empty.xml") == "third" &&
-                  File.ReadAllText(Path.Combine(updates, "Recovered", saved.Payload.Key, "unexpected", "Settings",
-                      "empty.xml")) == "third", "preserve edit without losing either direction");
-            File.WriteAllText(RootFile("Settings/empty.xml"), "preset " + b);
-            if (cancel)
-            {
-                Boot().CancelLegacyRollback(second.OperationId, second.Generation);
-            }
-            else
-            {
-                Boot().Rollback(second.Rollback.Id);
-            }
-
-            Check(SelectedVersion() == (cancel ? b : legacyVersion) &&
-                  Text("Settings/empty.xml") == (cancel ? "preset " + b : "player preset") &&
-                  File.Exists(RootFile("Documentation/Guide.md")) == cancel, "resolve edit then retry " + cancel);
-        }
-
-        // Sample the actual sealed order, including the paths whose target is absence.
-        Bridge();
-        CutFinish("publish:before");
-        var probe = Boot();
-        var paths = probe.OpenIndex(probe.ReadInstallation().Pending.Finish).Files
-            .Where(i => i.Role == "before").Select(i => i.Path).ToArray();
-        foreach (var cut in new[] { paths.First(), paths[paths.Length / 2], paths.Last() }
-                     .SelectMany(path => new[] { "apply:" + path, "undo:" + path })
-                     .Concat(new[] { "marker:remove", "marker:removed", "cancel:before", "cancel:after" }))
-        {
-            Bridge();
-            var applying = cut.StartsWith("apply:", StringComparison.Ordinal);
-            CutFinish(applying ? cut : "publish:before");
-            var store = Boot();
-            var op = store.ReadInstallation().Pending;
-            if (!applying)
-            {
-                store.Fault = point => { if (point == cut) { throw new ModPayloadStore.SimulatedCrashException(); } };
-                Expect<ModPayloadStore.SimulatedCrashException>(() => store.CancelLegacyRollback(), cut);
-            }
-
-            var first = Start();
-            var second = Start();
-            var state = Boot().ReadInstallation();
-            var pending = cut != "cancel:after";
-            Check(first.CanCancel == pending && second.CanCancel == pending && second.CanUpdate != pending &&
-                  second.Rollback.Mode == Mode.LegacyFinish && state.Pending?.Finish.Key == (pending ? op.Finish.Key : null) &&
-                  state.History.Single().Payload.Key == op.Source && ShaFile(info) == op.Bridge.Selector,
-                "interrupted legacy choice " + cut);
-            if (pending)
-            {
-                Boot().CancelLegacyRollback(second.OperationId, second.Generation);
-            }
-
-            Check(Start().CanUpdate && Start().Pending == null && Text("Settings/empty.xml") == "preset " + b &&
-                  Text("Documentation/Guide.md") == "guide " + b && !File.Exists(Path.Combine(legacyTx, "old", "recovered")) &&
-                  ShaFile(info) == op.Bridge.Selector, "cancel completes once " + cut);
-        }
-
-
-        foreach (var cut in new[] { "relocation:staged", "relocation:marked", "relocation:reserved",
-                     "relocation:" + dll, "relocation:UnofficialTranslations/xx/a.txt", "relocation:FbInventory.json" })
-        {
-            NewSandbox();
-            FlatInstall(a);
-            Install(Boot(), b);
-            var menu = Boot();
-            menu.Fault = point => { if (point == cut) { throw new ModPayloadStore.SimulatedCrashException(); } };
-            Expect<ModPayloadStore.SimulatedCrashException>(() => menu.ConfirmStarted(), cut);
-            var state = menu.ReadInstallation();
-            var job = state.Jobs.Single(j => j.Kind == "relocate");
-            var folder = Path.Combine(versions, job.Destination);
-            Check(state.History.Single().Payload.Key == job.Payload.Key &&
-                  (cut is "relocation:staged" or "relocation:marked" ? !Directory.Exists(folder) :
-                      File.ReadAllText(Path.Combine(folder, ".fb-relocation")) == job.Payload.Key), "reservation " + cut);
-            var first = Start();
-            var second = Start();
-            Check(first.CanUpdate && second.Rollback.Version == a && second.Rollback.Mode == Mode.Payload &&
-                  ShaFile(info) == state.Active.Selector && !File.Exists(RootFile(dll)) &&
-                  File.ReadAllText(Path.Combine(folder, "Mono.Cecil.dll")) == "cecil " + a &&
-                  !Boot().ReadInstallation().Jobs.Any(j => j.Kind == "relocate"), "relocation restart " + cut);
-        }
-
-        {
-            NewSandbox();
-            FlatInstall(a);
-            Install(Boot(), b);
-            var menu = Boot();
-            var reserved = false;
-            menu.Fault = point =>
-            {
-                if (point == "relocation:reserved") { reserved = true; }
-                if (reserved && point == "record:before") { throw new IOException(); }
-            };
-            var report = menu.ConfirmStarted();
-            Check(reserved && report.CanUpdate && report.Generation == menu.ReadInstallation().Generation &&
-                  report.Rollback.Id == menu.Offer().Id, "checkpoint failure issues usable actions");
-            // Release the simulated disk failure before using the issued token.
-            menu.Fault = _ => { };
-            menu.Rollback(report.Rollback.Id);
-            Check(Start().Event == "rolledback", "checkpoint failure does not stale rollback");
-        }
-
-        // Record the actual transition sequence, including repeated writes in
-        // preservation. Replay each ordinal from a fresh journal and process.
-        foreach (var step in new[] { "import", "isolate", "bridge boot", "finish" })
-        {
-            ModPayloadStore PrepareStep()
-            {
-                NewSandbox();
-                SetUpLegacy("player preset");
-                LegacyHelperInstall("old", b);
-                if (step == "import") { return Boot(); }
-                Start();
-                if (step == "isolate") { return Boot(); }
-                Boot().Rollback(Boot().Offer().Id);
-                if (step == "bridge boot") { return Boot(); }
-                Start();
-                return Boot();
-            }
-
-            void RunStep(ModPayloadStore store)
-            {
-                if (step is "import" or "bridge boot") { store.ConfirmStarted(); }
-                else { store.Rollback(store.Offer().Id); }
-            }
-
-            bool Transition(string p) => p.StartsWith("record:", StringComparison.Ordinal) ||
-                p.StartsWith("enter:", StringComparison.Ordinal) || p.StartsWith("exit:", StringComparison.Ordinal);
-
-            var trace = new List<string>();
-            var baseline = PrepareStep();
-            baseline.Fault = p => { if (Transition(p)) { trace.Add(p); } };
-            RunStep(baseline);
-            Check(trace.Contains("record:flushed") && trace.Any(p => p.StartsWith("enter:", StringComparison.Ordinal)),
-                "record and phase trace " + step);
-            for (var n = 0; n < trace.Count; n++)
-            {
-                var store = PrepareStep();
-                var seen = 0;
-                var label = step + " " + n + " " + trace[n];
-                store.Fault = p =>
-                {
-                    if (!Transition(p) || seen++ != n) { return; }
-                    Check(p == trace[n], "stable cut " + label);
-                    throw new ModPayloadStore.SimulatedCrashException();
-                };
-                Expect<ModPayloadStore.SimulatedCrashException>(() => RunStep(store), label);
-                var selector = ShaFile(info);
-                var published = SelectedVersion() == legacyVersion;
-                var isolated = Selected() != "";
-                var pinned = Boot().ReadInstallation().Pending?.Finish;
-                for (var pass = 0; pass < 2; pass++)
-                {
-                    var report = Start();
-                    var reopened = Boot();
-                    var state = reopened.ReadInstallation();
-                    var edge = state.History.Single();
-                    var source = reopened.OpenIndex(edge.Payload);
-                    var backup = source.Files.Single(f => f.Role == "build" && f.Path == dll);
-                    Check(!report.Busy && !report.InvalidRecord && ShaFile(info) == selector &&
-                          report.CanUpdate == (!isolated && !published) && report.CanCancel == isolated &&
-                          (published ? report.Pending == ModPayloadStore.Phase.LegacyPublished && report.Rollback == null :
-                              report.Rollback.Mode == (isolated ? Mode.LegacyFinish : Mode.LegacyBridge)) &&
-                          state.Pending?.Finish?.Key == pinned?.Key && edge.Legacy == "old" &&
-                          ShaFile(Path.Combine(fb2, source.Key, backup.Storage)) == Sha(LegacyFiles()[dll]) &&
-                          !state.Jobs.Any(j => j.Kind == "trim" && (j.Payload.Key == source.Key || j.Payload.Key == pinned?.Key)) &&
-                          ShaFile(RootFile(dll)) == (published ? Sha(LegacyFiles()[dll]) : Sha(binary)) &&
-                          Text("Settings/empty.xml") == (published ? "player preset" : "preset " + b) &&
-                          Text("Documentation/Guide.md") == (published ? null : "guide " + b) &&
-                          File.Exists(Path.Combine(legacyTx, "old", "recovered")) == published &&
-                          !File.Exists(RootFile("Settings/added.xml")), "reopen " + pass + " " + label);
-                    if (pinned != null)
-                    {
-                        var images = reopened.OpenIndex(pinned);
-                        Check(images.Files.Where(f => f.Storage != null).All(f =>
-                                  ShaFile(Path.Combine(fb2, pinned.Key, f.Storage)) == f.Hash) &&
-                              images.Files.Where(f => f.Role == (published ? "after" : "before")).All(f =>
-                                  f.Hash == (File.Exists(RootFile(f.Path)) ? ShaFile(RootFile(f.Path)) : null)),
-                            "sealed bytes and absences " + label);
-                    }
-                }
-            }
-        }
-
-        // Replay every atomic write, including the flushed but unpublished successor,
-        // during a rollback boot and a later capable install across the flat legacy gap.
-        foreach (var crossing in new[] { false, true })
-        {
-            ModPayloadStore PrepareConfirmation()
-            {
-                if (crossing)
-                {
-                    Bridge();
-                    Boot().Rollback(Boot().Offer().Id);
-                    LegacyHelperInstall("new", c);
-                }
-                else
-                {
-                    NewSandbox();
-                    FlatInstall(a);
-                    var package = Package(b, listed: files => files["Settings/added.xml"] = [1]);
-                    Boot().Install(package.path, b, package.size, package.sha);
-                    Start();
-                    Boot().Rollback(Boot().Offer().Id);
-                }
-
-                return Boot();
-            }
-
-            var writes = 0;
-            var baseline = PrepareConfirmation();
-            baseline.Fault = point => { if (point == "record:before") { writes++; } };
-            baseline.ConfirmStarted();
-            Check(writes > 0, "confirmation includes a durable transition");
-            foreach (var phase in new[] { "record:before", "record:flushed", "record:after" })
-            {
-                for (var n = 1; n <= writes; n++)
-                {
-                    var store = PrepareConfirmation();
-                    var selector = ShaFile(info);
-                    var seen = 0;
-                    store.Fault = point =>
-                    {
-                        if (point == phase && ++seen == n) { throw new ModPayloadStore.SimulatedCrashException(); }
-                    };
-                    Expect<ModPayloadStore.SimulatedCrashException>(() => store.ConfirmStarted(), phase + n);
-                    var first = Start();
-                    var second = Start();
-                    var state = Boot().ReadInstallation();
-                    Check(first.CanUpdate && second.CanUpdate && second.Event == null && state.Pending == null &&
-                          ShaFile(info) == selector && state.Active.Selector == selector && !File.Exists(RootFile("Settings/added.xml")) &&
-                          Text("Settings/empty.xml") == "preset " + (crossing ? c : a) &&
-                          (crossing ? second.Rollback.Mode == Mode.LegacyBridge && second.Rollback.Version == legacyVersion &&
-                              state.History.Single().Legacy == "new" && state.Fingerprints.Count == 2 &&
-                              File.Exists(Path.Combine(legacyTx, "old", "recovered")) &&
-                              state.Receipts.Any(r => r.Payload.Key == state.History.Single().Payload.Key) :
-                              second.Rollback.Mode == Mode.None && state.History.Count == 0 && state.Last.Claimed),
-                        "confirmation reopens twice " + crossing + phase + n);
-                }
-            }
-        }
-
-
-        // Introduce a third value between the first comparison and the final delete.
-        {
-            Bridge();
-            CutFinish("publish:before");
-            var store = Boot();
-            var marker = Path.Combine(legacyTx, "old", "recovered");
-            store.Fault = point =>
-            {
-                if (point == "marker:remove") { File.WriteAllText(marker, "foreign"); }
-            };
-            Expect<ModPayloadException>(() => store.CancelLegacyRollback(), "marker substitution");
-            Check(File.ReadAllText(marker) == "foreign" && !Start().CanCancel, "foreign marker survives");
-        }
-
-        {
-            Bridge();
-            var store = Boot();
-            store.Fault = point =>
-            {
-                if (point == "delete:Documentation/Guide.md") { File.WriteAllText(RootFile("Documentation/Guide.md"), "mine"); }
-            };
-            Expect<ModPayloadException>(() => store.Rollback(store.Offer().Id), "guide substitution");
-            Check(Text("Documentation/Guide.md") == "mine" && Start().CanCancel, "changed guide survives");
-        }
-
-        {
-            NewSandbox();
-            FlatInstall(a);
-            var store = Boot();
-            string staged = null;
-            store.Fault = point =>
-            {
-                if (point == "stage:delete:Settings/empty.xml")
-                {
-                    staged = Directory.GetFiles(versions, "empty.xml", SearchOption.AllDirectories).Single();
-                    File.WriteAllText(staged, "foreign");
-                }
-            };
-            Expect<ModPayloadException>(() => Install(store, b), "staged file substitution");
-            Check(File.ReadAllText(staged!) == "foreign" && SelectedVersion() == a, "changed stage survives");
-        }
-
-
-        // Crash cuts reopen twice. Orphaned sibling temps have no authority, even if fully flushed.
-        foreach (var cut in new[] { "record:before", "record:flushed", "record:after" })
-        {
-            NewSandbox();
-            FlatInstall(a);
-            var store = Boot();
-            var state = store.ReadInstallation();
-            store.WriteInstallation(state);
-            var stale = store.ReadInstallation();
-            store.Fault = point =>
-            {
-                if (point == cut)
-                {
-                    throw new ModPayloadStore.SimulatedCrashException();
-                }
-            };
-            state.ImportClosed = true;
-            Expect<ModPayloadStore.SimulatedCrashException>(() => store.WriteInstallation(state), cut);
-            for (var pass = 0; pass < 2; pass++)
-            {
-                var observed = Boot().ReadInstallation();
-                Check(observed.Generation == (cut == "record:after" ? 2 : 1) &&
-                      observed.ImportClosed == (cut == "record:after") && observed.Uuid == stale.Uuid, cut);
-            }
-
-            store = Boot();
-            store.Replace = (source, target) =>
-            {
-                ModPayloadStore.AtomicReplace(source, target);
-                throw new IOException();
-            };
-            var live = store.ReadInstallation();
-            store.WriteInstallation(live);
-            for (var pass = 0; pass < 2; pass++)
-            {
-                var observed = Boot().ReadInstallation();
-                Check(observed.Generation == live.Generation && observed.Expected.SequenceEqual(live.Expected) &&
-                      observed.ImportClosed == live.ImportClosed, "exact successor after replacement error");
-            }
-            Expect<ModPayloadException>(() => store.WriteInstallation(stale), "stale generation");
-            store.Replace = (_, _) => throw new IOException();
-            var prior = live.Generation;
-            Expect<IOException>(() => store.WriteInstallation(live), "disk full");
-            Check(Boot().ReadInstallation().Generation == prior, "old generation intact");
-        }
-
-        {
-            NewSandbox();
-            FlatInstall(a);
-            Directory.CreateDirectory(fb2);
-            var old = Path.Combine(fb2, "history.json");
-            File.WriteAllText(old, "untrusted development data");
-            var store = Boot();
-            var state = store.ReadInstallation();
-            Check(state.LegacyDevelopmentData && state.Status == ModPayloadStore.BindingState.Baseline,
-                "v2 data ignored");
-            store.WriteInstallation(state);
-            var record = Path.Combine(fb2, "install.v3.json");
-            foreach (var swap in new[] { updates, legacyTx, fb2, record })
-            {
-                store.InspectAttributes = path => path == swap ? FileAttributes.ReparsePoint : File.GetAttributes(path);
-                Expect<ModPayloadException>(() => store.ReadInstallation(), "link rejected " + swap);
-            }
-
-            store.InspectAttributes = File.GetAttributes;
-            var key = "v3-" + Guid.NewGuid().ToString("N");
-            var folder = Path.Combine(fb2, key);
-            Directory.CreateDirectory(folder);
-            var index = new ModPayloadStore.FileIndex { Key = key };
-            var image = new ModPayloadStore.Image { Role = "before", Path = "Settings/a.xml" };
-            index.Files.Add(image);
-            foreach (var alias in new[] { "../x", "x./file", "NUL.txt", "COM1", "SHORT~1/file", "a:b" })
-            {
-                image.Path = alias;
-                Expect<ModPayloadException>(() => store.Seal(index), "unsafe index " + alias);
-            }
-
-            image.Path = "Settings/a.xml";
-            index.Files.Add(new ModPayloadStore.Image { Role = "before", Path = "settings/A.xml" });
-            Expect<ModPayloadException>(() => store.Seal(index), "case collision");
-            index.Files.RemoveAt(1);
-            var reference = store.Seal(index);
-            Check(store.Seal(index).Index == reference.Index, "identical seal replay");
-            Check(store.OpenIndex(reference).Files.Single().Storage == null, "sealed absence");
-            File.AppendAllText(Path.Combine(folder, "index.json"), " ");
-            Expect<ModPayloadException>(() => store.OpenIndex(reference), "changed index");
-            var saved = File.ReadAllText(record);
-            File.WriteAllText(record, saved.Replace(a, b));
-            Expect<ModPayloadException>(() => store.ReadInstallation(), "record checksum");
-            File.WriteAllText(record, saved.Insert(1, "\"Checksum\":\"\","));
-            Expect<ModPayloadException>(() => store.ReadInstallation(), "duplicate field");
-            File.Delete(record);
-            Expect<ModPayloadException>(() => store.ReadInstallation(), "missing authority with evidence");
-            Check(File.ReadAllText(old) == "untrusted development data", "v2 data untouched");
-        }
-
-        foreach (var (count, bytes) in new[] { (128, 262144), (64, 262144), (32, 131072) })
-        {
-            var entries = Enumerable.Repeat("", count).ToList();
-            entries[0] = new string('x', bytes - 3 * count - 1);
-            Check(ModPayloadStore.Fits(entries, count, bytes), "inclusive count and byte limit");
-            entries[0] += "x";
-            Check(!ModPayloadStore.Fits(entries, count, bytes), "one byte over");
-            entries[0] = "";
-            entries.Add("");
-            Check(!ModPayloadStore.Fits(entries, count, bytes), "one item over");
-        }
-        // ---------------------------------------------------------------------------------------------------------------
-        // The historical inventories embedded in the mod parse, and 1.20.2's lists its 957 files and the helper.
-        {
-            var json = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "LegacyReleaseInventories.json"));
-            var parsed = LegacyReleaseInventories.Parse(json);
-            Check(parsed.Count == 14 && parsed["1.20.2"].Count == 957 &&
-                  parsed["1.20.2"].ContainsKey("FinishingBusinessInstaller.exe") &&
-                  parsed["1.10.0"].ContainsKey(dll), "historical inventories");
-        }
-
-        // ---------------------------------------------------------------------------------------------------------------
-        // Each confirmation changes the binding and both slots together. A revert needs no inactive folder.
-        {
-            NewSandbox();
-            FlatInstall(a);
-            File.WriteAllText(RootFile("Portraits/p.png"), "mine");
-            foreach (var version in new[] { b, c, d })
-            {
-                var store = Boot();
-                Install(store, version);
-                Check(store.ConfirmStarted().Event == null, "publishing session cannot confirm");
-                Check(Start().Event == "updated" && Start().Event == null, "claim once " + version);
-                Check(Text("Portraits/p.png") == "mine", "portrait kept " + version);
-            }
-
-            Check(Boot().ReadInstallation().History.Count == 2, "bounded slots");
-            foreach (var version in new[] { c, b })
-            {
-                var store = Boot();
-                var offer = store.Offer();
-                Check(offer.Mode == Mode.Payload && offer.Version == version, "exact rollback head");
-                foreach (var folder in Directory.GetDirectories(versions))
-                {
-                    if (Path.GetFileName(folder) != Selected())
-                    {
-                        Directory.Delete(folder, true);
-                    }
-                }
-
-                File.WriteAllText(RootFile("Settings/empty.xml"), "changed " + version);
-                store.Rollback(offer.Id);
-                Check(File.ReadAllText(Path.Combine(store.LastRecoveredFolder, "Settings", "empty.xml")) ==
-                      "changed " + version, "edit preserved");
-                Check(Start().Event == "rolledback" && SelectedVersion() == version &&
-                      Text("Portraits/p.png") == "mine", "restore from transaction " + version);
-            }
-
-            Check(Boot().Offer().Mode == Mode.None, "no third edge");
-            Install(Boot(), d);
-            Start();
-            var latest = Boot().ReadInstallation().History[0];
-            File.Delete(Path.Combine(fb2, latest.Payload.Key, "index.json"));
-            Check(Boot().Offer().Mode == Mode.Unavailable, "damaged head never skipped");
-        }
-
-        foreach (var cut in new[] { "enter:Preparing", "exit:Preparing", "enter:Ready", "exit:Ready",
-                     "enter:Applying", "exit:Applying", "apply:Settings/empty.xml", "apply:Documentation/Guide.md",
-                     "apply:Settings/added.xml", "stage:delete:Settings/empty.xml", "stage:delete:Documentation/Guide.md",
-                     "stage:delete:Settings/added.xml",
-                     "publish:before", "publish:after", "enter:Selected", "exit:Selected" })
-        {
-            NewSandbox();
-            FlatInstall(a);
-            Start();
-            var store = Boot();
-            store.Fault = point =>
-            {
-                if (point == cut) { throw new ModPayloadStore.SimulatedCrashException(); }
-            };
-            var package = Package(b, listed: files => files["Settings/added.xml"] = [1]);
-            Expect<ModPayloadStore.SimulatedCrashException>(() =>
-                store.Install(package.path, b, package.size, package.sha), cut);
-            var published = SelectedVersion() == b;
-            var first = Start();
-            var second = Start();
-            Check(first.Event == (published ? "updated" : null) && second.Event == null &&
-                  second.Pending == null && !second.Busy && Text("Settings/empty.xml") == "preset " +
-                  (published ? b : a) && Text("Portraits/p.png") == "portrait " + a &&
-                  File.Exists(RootFile("Settings/added.xml")) == published && second.CanUpdate &&
-                  second.Rollback.Mode == (published ? Mode.Payload : Mode.None) &&
-                  Boot().ReadInstallation().History.Count == (published ? 1 : 0), "reconcile twice " + cut);
-        }
-
-        {
-            NewSandbox();
-            FlatInstall(a);
-            File.Delete(RootFile("Portraits/p.png"));
-            var store = Boot();
-            var package = Package(b, listed: files =>
-            {
-                files["Settings/added.xml"] = [1];
-                files["Portraits/new.png"] = [2];
-            });
-            store.Install(package.path, b, package.size, package.sha);
-            var resource = Path.Combine(versions, Selected(), "Mono.Cecil.dll");
-            var bytes = File.ReadAllBytes(resource);
-            File.Delete(resource);
-            var failed = Start();
-            Check(failed.RequiresManualRepair && !failed.CanUpdate && failed.ResourcesIncomplete && failed.Event == null && failed.Pending == ModPayloadStore.Phase.Selected &&
-                  Boot().Offer().Mode == Mode.None, "failed target remains selected");
-            File.WriteAllBytes(resource, bytes);
-            Check(Start().Event == "updated", "later boot verifies restored resource");
-            File.WriteAllText(RootFile("Settings/added.xml"), "my addition");
-            store = Boot();
-            store.Rollback(store.Offer().Id);
-            Check(Start().Event == "rolledback" && !File.Exists(RootFile("Settings/added.xml")) &&
-                  File.ReadAllText(Path.Combine(store.LastRecoveredFolder, "Settings/added.xml")) == "my addition" &&
-                  File.Exists(RootFile("Portraits/new.png")) && Text("Portraits/p.png") == "portrait " + b,
-                "preserve edited addition, keep new portraits");
-        }
-
-        // Keep the loaded version fixed while replacing only the selector. A fresh install
-        // identifies during record creation, an existing one during resource verification.
-        foreach (var recorded in new[] { false, true })
-        {
-            NewSandbox();
-            FlatInstall(a);
-            var store = Boot();
-            if (recorded)
-            {
-                Check(store.ConfirmStarted().CanUpdate, "establish installation record");
-            }
-
-            var manifest = JObject.Parse(File.ReadAllText(info));
-            manifest["Version"] = b;
-            File.WriteAllText(info, manifest.ToString());
-            void CheckUnidentified(ModPayloadStore.StartupReport report)
-            {
-                Check(report.Failure is ModPayloadException { Term: "Message/&UpdateNotIdentified" } &&
-                      !report.Busy && !report.InvalidRecord && report.Unavailable && !report.RequiresManualRepair &&
-                      !report.CanUpdate && report.Rollback == null, "selector mismatch blocks actions without retry");
-            }
-
-            if (!recorded)
-            {
-                CheckUnidentified(store.Prepare());
-            }
-            CheckUnidentified(store.ConfirmStarted());
-        }
-
-        {
-            NewSandbox();
-            FlatInstall(a);
-            Directory.CreateDirectory(versions);
-            using (File.Open(Path.Combine(versions, ".fb-update.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite,
-                       FileShare.None))
-            {
-                var report = Start();
-                Check(report.Busy && !report.RequiresManualRepair && !report.CanUpdate && report.Rollback == null &&
-                      report.Failure is ModPayloadException { Term: "Message/&UpdateBusy", InnerException: IOException },
-                    "held update lock defers confirmation with the OS error");
-            }
-            Check(Start().CanUpdate, "confirmation resumes after lock release");
-
-            // Model Windows denying access during deletion, then allowing the next open.
-            var store = Boot();
-            var attempts = 0;
-            store.InspectAttributes = path => path == RootFile(".fb-installer.lock") && attempts++ == 0
-                ? throw new UnauthorizedAccessException()
-                : File.GetAttributes(path);
-            Check(store.ConfirmStarted().CanUpdate && attempts >= 2, "delete-pending installer lock is retried");
-            store.InspectAttributes = path => path == RootFile(".fb-installer.lock")
-                ? throw new UnauthorizedAccessException()
-                : File.GetAttributes(path);
-            Check(store.ConfirmStarted() is { Unavailable: true, Failure: UnauthorizedAccessException },
-                "persistent lock access denial ends polling");
-        }
-
-        {
-            NewSandbox();
-            FlatInstall(a);
-            File.Delete(RootFile("FbInventory.json"));
-            Check(Start().Resources == ModPayloadStore.Verdict.Unknown, "absent inventory");
-            var store = Boot();
-            var p = Package(b);
-            try
-            {
-                store.Install(p.path, b, p.size, p.sha);
-                Check(false, "requires repair consent");
-            }
-            catch (ModPayloadStore.RepairRequired warning)
-            {
-                Check(SelectedVersion() == a && warning.To == b && warning.From == a, "warning before writes");
-                store.Install(p.path, b, p.size, p.sha, warning.Generation, warning);
-            }
-
-            Check(Start().Event == "updated" && Boot().Offer().Mode == Mode.Unavailable, "repair boundary");
-            otherProcess = true;
-            Check(Start().Busy, "busy defers menu");
-            otherProcess = false;
-            using var held = File.Open(RootFile(".fb-installer.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite,
-                FileShare.None);
-            Check(Start().Busy, "installer lock defers menu");
-        }
-
-        foreach (var cut in new[] { "claim:before", "claim:after" })
-        {
-            NewSandbox();
-            FlatInstall(a);
-            Install(Boot(), b);
-            var store = Boot();
-            store.Fault = point =>
-            {
-                if (point == cut) { throw new ModPayloadStore.SimulatedCrashException(); }
-            };
-            Expect<ModPayloadStore.SimulatedCrashException>(() => store.ConfirmStarted(), cut);
-            Check(Start().Event == (cut == "claim:before" ? "updated" : null) && Start().Event == null,
-                "at most one delivery " + cut);
-        }
-
-        {
-            NewSandbox();
-            FlatInstall(a);
-            var store = Boot();
-            store.Fault = point =>
-            {
-                if (point == "publish:before") { throw new ModPayloadStore.SimulatedCrashException(); }
-            };
-            Expect<ModPayloadStore.SimulatedCrashException>(() => Install(store, b), "interrupted shared writes");
-            File.WriteAllText(RootFile("Settings/empty.xml"), "third value");
-            var report = Start();
-            Check(report.Pending == ModPayloadStore.Phase.Undoing && report.RecoveryPending &&
-                  Text("Settings/empty.xml") == "third value" && Boot().Offer().Mode == Mode.None, "undo pinned");
-            File.WriteAllText(RootFile("Settings/empty.xml"), "preset " + b);
-            Check(Start().Pending == null && Text("Settings/empty.xml") == "preset " + a, "retry undo");
-            Install(Boot(), b);
-            Start();
-            var stale = Boot().Offer();
-            Install(Boot(), c);
-            Start();
-            Expect<ModPayloadException>(() => Boot().Rollback(stale.Id), "stale rollback");
-            Boot().Rollback(Boot().Offer().Id);
-            Start();
-            Install(Boot(), d);
-            Start();
-            Check(Boot().Offer().Version == b, "branch after revert");
-        }
-
-        {
-            NewSandbox();
-            FlatInstall(a);
-            var original = File.ReadAllBytes(info);
-            Install(Boot(), b);
-            File.WriteAllBytes(info, original);
-            var conflict = Start();
-            Check(conflict.Pending == ModPayloadStore.Phase.Conflict && conflict.CanDetach &&
-                  !conflict.CanUpdate && !conflict.CanCancelConflict, "external selector change");
-            var store = Boot();
-            Expect<ModPayloadException>(() => store.CancelConflict(conflict.OperationId, conflict.Generation),
-                "cancel requires prior shared bytes");
-            store.Detach(conflict.Generation);
-            Check(store.ReadInstallation().Status == ModPayloadStore.BindingState.Disconnected &&
-                  store.ReadInstallation().Cases.Count == 1 && store.Offer().Mode == Mode.None,
-                "verified original can detach with shared changes");
-        }
-
-        // Packages: rejected contents leave nothing behind; the same version twice gets its own folder.
-        {
-            NewSandbox();
-            FlatInstall(a);
-            Start();
-            var store = Boot();
-            foreach (var (name, package) in new[]
-                     {
-                         ("traversal", Package(b, extraEntry: id + "/../escape.txt")),
-                         ("executable", Package(b, extraEntry: id + "/FinishingBusinessInstaller.exe")),
-                         ("settings", Package(b, f => f["Settings.xml"] = [1])),
-                         ("no inventory", Package(b, withInventory: false)),
-                         ("changed file", Package(b, f => f["Mono.Cecil.dll"] = [2])),
-                         ("cache", Package(b, extraEntry: id + "/" + dll + ".123.cache"))
-                     })
-            {
-                Expect<ModPayloadException>(() => store.Install(package.path, b, package.size, package.sha),
-                    "rejects " + name);
-                Check(Selected() == "" && !File.Exists(Path.Combine(sandbox, "Game", "Mods", "escape.txt")),
-                    "nothing changed for " + name);
-            }
-
-            var good = Package(b);
-            Expect<ModPayloadException>(() => store.Install(good.path, b, good.size, "00"), "wrong digest",
-                "Message/&UpdateVerifyHash");
-            store.MaxPath = 40;
-            Expect<ModPayloadException>(() => store.Install(good.path, b, good.size, good.sha), "path too long",
-                "Message/&UpdatePathTooLong");
-            store.MaxPath = int.MaxValue;
-            store.FreeSpace = _ => 10;
-            Expect<ModPayloadException>(() => store.Install(good.path, b, good.size, good.sha), "no space",
-                "Message/&UpdateNoSpace");
-
-            Install(Boot(), b);
-            Start();
-            Install(Boot(), b);
-            Check(Selected() == b + "-2", "the same version twice gets a new folder");
-        }
-
-        // ---------------------------------------------------------------------------------------------------------------
-        // The actual flat installer produces these journals, including native separators and additions.
-        foreach (var cut in new[] { "apply:Mono.Cecil.dll", "marker:before", "marker:flushed", "marker:after", "publish:before" })
-        {
-            NewSandbox();
-            SetUpLegacy("player preset");
-            LegacyHelperInstall("old", b);
-            var report = Start();
-            Check(report.Rollback?.Mode == Mode.LegacyBridge, "import old Apply " + cut);
-            var store = Boot();
-            store.Rollback(store.Offer().Id);
-            var choice = Start();
-            Check(choice.Pending == ModPayloadStore.Phase.AwaitFinish && choice.AwaitingChoice &&
-                  choice.SourceVersion == b && choice.TargetVersion == legacyVersion && !choice.CanUpdate &&
-                  choice.AffectedShared.Contains("Settings/empty.xml") &&
-                  !choice.AffectedShared.Contains("Portraits/p.png"), "bridge boot " + cut);
-            File.WriteAllText(RootFile(dll + ".321.cache"), "previous");
-            File.WriteAllText(RootFile("Portraits/p.png"), "player");
-            store = Boot();
-            // Bound the available suffix independently of checkout depth. The old 36-character
-            // sibling overflowed this budget while preserving an unclassified legacy language file.
-            store.MaxPath = Math.Min(store.MaxPath, Path.Combine(updates, "Recovered", "v3-" + new string('0', 32),
-                "before", "UnofficialTranslations", "old", ".fb-" + new string('0', 16)).Length);
-            store.Fault = where =>
-            {
-                if (where == cut) { throw new ModPayloadStore.SimulatedCrashException(); }
-            };
-            Expect<ModPayloadStore.SimulatedCrashException>(() => store.Rollback(store.Offer().Id), cut);
-            Check(Start().Pending == ModPayloadStore.Phase.FlatReady && Start().Rollback.Mode == Mode.LegacyFinish,
-                "Finish or Cancel remains available");
-            Boot().CancelLegacyRollback();
-            Check(Start().Pending == null && SelectedVersion() == b && Text("Portraits/p.png") == "player" &&
-                  Text("Settings/empty.xml") == "preset " + b && !File.Exists(Path.Combine(legacyTx, "old", "recovered")),
-                "cancel restores B and only own marker");
-            store = Boot();
-            store.Rollback(store.Offer().Id);
-            Check(Selected() == "" && SelectedVersion() == legacyVersion && Text("Settings/empty.xml") == "player preset" &&
-                  Text("Portraits/p.png") == "player", "Finish from isolated B");
-            File.WriteAllText(RootFile(dll + ".321.cache"), "regenerated");
-            LegacyHelperInstall("new", c);
-            if (cut == "marker:before")
-            {
-                File.Delete(Path.Combine(legacyTx, "old", "recovered"));
-            }
-            if (cut == "marker:after")
-            {
-                File.WriteAllText(Path.Combine(legacyTx, "new", "backup", "Settings", "empty.xml"), "other");
-            }
-
-            var next = Start();
-            Check(cut is "marker:before" or "marker:after" ? next.Pending == ModPayloadStore.Phase.Conflict :
-                next.Pending == null && next.Rollback?.Mode == Mode.LegacyBridge,
-                "A to C requires the exact marker and the A before-set " + cut);
-        }
-
-        {
-            NewSandbox();
-            SetUpLegacy("player");
-            LegacyHelperInstall("old", b);
-            var journal = Path.Combine(legacyTx, "old", "journal.xml");
-            var bytes = File.ReadAllBytes(journal);
-            File.WriteAllText(journal, "<files/>");
-            Check(Start().Rollback?.Mode == Mode.None && Boot().ReadInstallation().ImportClosed, "definite rejection");
-            File.WriteAllBytes(journal, bytes);
-            Check(Start().Rollback?.Mode == Mode.None, "never retry rejected import");
-        }
-
-        foreach (var scenario in new[] { "missing", "substituted", "foreign", "third" })
-        {
-            NewSandbox();
-            SetUpLegacy("original");
-            LegacyHelperInstall("original", b);
-            Start();
-            Boot().Rollback(Boot().Offer().Id);
-            Start();
-            var folder = Path.Combine(legacyTx, "original");
-            var marker = Path.Combine(folder, "recovered");
-            if (scenario == "missing")
-            {
-                Directory.Move(folder, Path.Combine(sandbox, "held"));
-                Boot().Rollback(Boot().Offer().Id);
-                Check(SelectedVersion() == legacyVersion, "absent journal and no legacy candidate");
-            }
-            else if (scenario == "third")
-            {
-                FlatInstall(d);
-                Check(Start().Pending == ModPayloadStore.Phase.Conflict, "third selector is not success");
-            }
-            else
-            {
-                if (scenario == "substituted")
-                {
-                    File.AppendAllText(Path.Combine(folder, "journal.xml"), " ");
-                }
-                else
-                {
-                    File.WriteAllText(marker, "foreign");
-                }
-
-                Expect<ModPayloadException>(() => Boot().Rollback(Boot().Offer().Id), scenario);
-                Check(SelectedVersion() == b && (scenario != "foreign" || File.ReadAllText(marker) == "foreign"),
-                    "journal and marker ownership " + scenario);
-            }
-        }
-
-        // A simulated process cut after publication must not replay the shared writes.
-        {
-            NewSandbox();
-            SetUpLegacy("old");
-            LegacyHelperInstall("old", b);
-            Start();
-            Boot().Rollback(Boot().Offer().Id);
-            Start();
-            var store = Boot();
-            store.Fault = phase =>
-            {
-                if (phase == "publish:after") { throw new ModPayloadStore.SimulatedCrashException(); }
-            };
-            Expect<ModPayloadStore.SimulatedCrashException>(() => store.Rollback(store.Offer().Id), "flat publication");
-            Check(SelectedVersion() == legacyVersion && store.ReadInstallation().Pending.State ==
-                  ModPayloadStore.Phase.FlatReady, "selector visible before state checkpoint");
-            LegacyHelperInstall("later", c);
-            Check(Start().Rollback?.Mode == Mode.LegacyBridge && Start().Pending == null,
-                "new capable boot settles FlatReady directly");
-        }
-
-        // Relocation has its own lifetime. A root lock may outlive both history slots.
-        {
-            NewSandbox();
-            FlatInstall(a);
-            Install(Boot(), b);
-            var menu = Boot();
-            simulateDeleteLock = !OperatingSystem.IsWindows();
-            using (var locked = File.Open(RootFile("Mono.Cecil.dll"), FileMode.Open, FileAccess.Read, FileShare.Read))
-            {
-                Check(menu.ConfirmStarted().Event == "updated", "lock does not veto confirmation");
-                var first = menu.ReadInstallation();
-                Check(first.Jobs.Any(j => j.Kind == "relocate" && j.Copied), "copy checkpoint before retirement");
-                menu.ConfirmStarted();
-                Check(menu.ReadInstallation().Generation == first.Generation, "no second menu attempt");
-                Install(Boot(), c);
-                Start();
-                Install(Boot(), d);
-                Start();
-                Check(Boot().ReadInstallation().Jobs.Any(j => j.Kind == "relocate"), "relocation pin beyond slots");
-            }
-
-            simulateDeleteLock = false;
-            Start();
-            Check(!File.Exists(RootFile("Mono.Cecil.dll")) && File.Exists(info) &&
-                  !Boot().ReadInstallation().Jobs.Any(j => j.Kind == "relocate"), "retirement resumes");
-        }
-
-        {
-            NewSandbox();
-            FlatInstall(a);
-            Install(Boot(), b);
-            var store = Boot();
-            store.LoadedAssemblies = () => [(id, Path.Combine(store.RunningFolder, dll + ".1.cache")),
-                ("Mono.Cecil", Path.Combine(sandbox, "external", "Mono.Cecil.dll"))];
-            Check(store.ConfirmStarted().Event == "updated", "external dependency ignored");
-            var one = store.ReadInstallation();
-            var first = one.History.Single().Payload;
-            var unknown = Path.Combine(fb2, first.Key, "companion.txt");
-            File.WriteAllText(unknown, "keep");
-            Install(Boot(), c);
-            Start();
-            Install(Boot(), d);
-            Start();
-            Check(File.ReadAllText(unknown) == "keep" && !File.Exists(Path.Combine(fb2, first.Key, "index.json")),
-                "trim leaves unknown bytes");
-        }
-
-        {
-            NewSandbox();
-            FlatInstall(a);
-            Start();
-            var store = Boot();
-            var record = store.ReadInstallation();
-            for (var i = 0; i < 64; i++)
-            {
-                record.Jobs.Add(new ModPayloadStore.Job
-                {
-                    Kind = "trim", Epoch = record.Epoch, Payload = new ModPayloadStore.PayloadRef
-                    {
-                        Key = "v3-" + Guid.NewGuid().ToString("N"), Index = new string('A', 64)
-                    }
-                });
-            }
-
-            store.WriteInstallation(record);
-            Install(store, b);
-            Check(Start().Event == "updated" && Boot().ReadInstallation().Jobs.Count == 64 &&
-                  File.Exists(RootFile(dll)), "full maintenance queue cannot prevent update or grant deletion");
-        }
-
-        {
-            NewSandbox();
-            FlatInstall(a);
-            Install(Boot(), b);
-            var menu = Boot();
-            menu.Fault = point =>
-            {
-                if (point == "relocation:copied") { throw new ModPayloadStore.SimulatedCrashException(); }
-            };
-            Expect<ModPayloadStore.SimulatedCrashException>(() => menu.ConfirmStarted(), "copied cut");
-            FlatInstall(c);
-            var current = Boot();
-            var report = current.ConfirmStarted();
-            var before = current.ReadInstallation();
-            Check(report.Pending == null && !report.CanDetach && !report.CanUpdate && before.History.Count == 1,
-                "manual selection without conflict cannot offer detach");
-            Expect<ModPayloadException>(() => current.Detach(before.Generation), "manual detach without conflict");
-            var after = current.ReadInstallation();
-            Check(after.Generation == before.Generation && after.Epoch == before.Epoch && after.History.Count == 1 &&
-                  !Start().CanDetach && Text("Mono.Cecil.dll") == "cecil " + c,
-                "refused detach retains history and protects the manually installed files");
-        }
-        // Reverting B leaves its package eligible for retirement only after another update.
-        // A companion and a loaded UMM cache keep their own lifetimes.
-        {
-            NewSandbox();
-            FlatInstall(a);
-            Install(Boot(), b);
-            Start();
-            var abandoned = Path.Combine(versions, Selected());
-            var companion = Path.Combine(abandoned, "private.note");
-            File.WriteAllText(companion, "mine");
-            Boot().Rollback(Boot().Offer().Id);
-            Start();
-            Check(File.Exists(Path.Combine(abandoned, dll)), "rollback folder protected until next update");
-            Install(Boot(), c);
-            var menu = Boot();
-            menu.LoadedAssemblies = () => [(id, Path.Combine(menu.RunningFolder, dll + ".1.cache")),
-                ("other", Path.Combine(abandoned, dll + ".2.cache"))];
-            menu.ConfirmStarted();
-            Check(File.Exists(Path.Combine(abandoned, dll)), "loaded cache protects retired DLL");
-            Start();
-            Check(!File.Exists(Path.Combine(abandoned, dll)) && File.ReadAllText(companion) == "mine",
-                "retire only certified bytes after unload");
-        }
-
-        // Count checkpoints in a real install and replay both sides of each replacement. File order
-        // does not determine success. A surviving selector plus a verified menu boot is the only proof.
-        {
-            NewSandbox();
-            FlatInstall(a);
-            Start();
-            var writes = 0;
-            var baseline = Boot();
-            baseline.Fault = point => { if (point == "record:before") { writes++; } };
-            Install(baseline, b);
-            foreach (var phase in new[] { "record:before", "record:flushed", "record:after" })
-            {
-                for (var n = 1; n <= writes; n++)
-                {
-                    NewSandbox();
-                    FlatInstall(a);
-                    Start();
-                    var store = Boot();
-                    var seen = 0;
-                    store.Fault = point =>
-                    {
-                        if (point == phase && ++seen == n) { throw new ModPayloadStore.SimulatedCrashException(); }
-                    };
-                    Expect<ModPayloadStore.SimulatedCrashException>(() => Install(store, b), phase + n);
-                    var selected = SelectedVersion();
-                    var first = Start();
-                    var second = Start();
-                    var state = Boot().ReadInstallation();
-                    Check(!first.Busy && !second.Busy && state.Pending == null && state.Active.Version == selected &&
-                          state.History.Count == (selected == b ? 1 : 0) && second.Event == null &&
-                          first.CanUpdate && second.CanUpdate && second.Rollback.Mode == (selected == b ? Mode.Payload : Mode.None) &&
-                          (selected != b || Boot().OpenIndex(state.History.Single().Payload).Files.Any(f =>
-                              f.Role == "build" && f.Path == dll && ShaFile(Path.Combine(fb2,
-                                  state.History.Single().Payload.Key, f.Storage)) == Sha(binary))) &&
-                          !File.Exists(RootFile("Settings/added.xml")) && ShaFile(info) == state.Active.Selector &&
-                          Text("Settings/empty.xml") == "preset " + selected, "reopen after " + phase + n);
-                }
-            }
-        }
-
-        // Language folders: the build's own first, then the player's.
-        {
-            NewSandbox();
-            var payload = Path.Combine(sandbox, "payload");
-            Directory.CreateDirectory(Path.Combine(payload, "UnofficialTranslations", "ja"));
-            Directory.CreateDirectory(Path.Combine(root, "UnofficialTranslations", "ja"));
-            Directory.CreateDirectory(Path.Combine(root, "UnofficialTranslations", "custom"));
-            var folders = ModPayloadStore.ResourceDirectories(payload, root, "UnofficialTranslations").ToList();
-            Check(folders.Count == 2 && folders[0].FullName.StartsWith(payload) && folders[1].Name == "custom",
-                "language folder order");
-        }
-
-        // The download copy stops at the published size.
-        {
-            using var input = new MemoryStream(new byte[100]);
-            using var output = new MemoryStream();
-            Expect<ModPayloadException>(() => ModPayloadStore.CopyDownload(input, output, 50, _ => { }),
-                "download beyond its size", "Message/&UpdateVerifySize");
-        }
-
-        Console.WriteLine($"{checks} checks passed");
+        var game = new Install().With(B);
+        game.Start();
+        game.Write("Speech/voice.onnx", "downloaded");
+        game.Write("Versions/9.9.9/foreign.txt", "not the running version");
+        game.Write($"Versions/{B}/added.txt", "added");
+        Dictionary<string, string> Files(string folder) => Directory
+            .GetFiles(folder, "*", SearchOption.AllDirectories)
+            .ToDictionary(x => Path.GetRelativePath(folder, x).Replace('\\', '/'), x => Sha(File.ReadAllBytes(x)));
+        File.Delete(game.At("Versions/.fb-update.lock"));
+        var expected = Files(game.Root).Where(x => !x.Key.StartsWith("Versions/9.9.9/")).ToDictionary();
+        game.Update(C);
+        var saved = Files(game.BackupOf(game.Linked));
+        Check(saved.Count == expected.Count && expected.All(x => saved[x.Key] == x.Value),
+            "the backup holds every file: " + string.Join(", ", expected.Keys.Except(saved.Keys)));
+        Check(saved.ContainsKey("Settings.xml") && saved.ContainsKey("Speech/voice.onnx") &&
+              saved.ContainsKey($"Versions/{B}/{Dll}.456.cache"), "settings, downloads and caches are in it");
+
+        // what the player changed since comes back as it was, but for the settings and the one-start flag
+        game.Start();
+        Check(game.Text("Versions/9.9.9/foreign.txt") != null && game.Text($"Versions/{B}/added.txt") == "added" &&
+              game.Text($"Versions/{B}/{Dll}") == null, "the clean-up only removes files an update brought");
+        game.Write("Settings.xml", "newer settings");
+        game.Write("Settings/mine.xml", "newer preset");
+        File.Delete(game.At("Settings/UseHostSettingsOnNextLaunch.flag"));
+        game.Boot().Rollback(game.Linked);
+        Check(game.Text("Settings.xml") == "newer settings" && game.Text("Settings/mine.xml") == "player preset" &&
+              game.Text("Settings/UseHostSettingsOnNextLaunch.flag") == null, "settings are left, presets come back");
     }
-    finally
+
+    #endregion
+
+    #region Failures
+
+    private static void FailedBackups()
     {
-        try
+        var game = new Install().With(B);
+        game.Start();
+        var before = game.Text("Info.json");
+        using (new FileStream(game.At("Settings/mine.xml"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
         {
-            Directory.Delete(sandboxes, true);
+            if (OperatingSystem.IsWindows())
+            {
+                Refused<ModPayloadStore.BackupFailed>(() => game.Update(C), "UpdateFilesLocked", "a locked file");
+            }
         }
-        catch (IOException)
+
+        game.Verify(B, "after a failed backup");
+        Check(game.Text("Info.json") == before && game.Backups.Length == 0, "nothing was changed");
+
+        // the staged ZIP fits, the backup doesn't
+        var store = game.Boot();
+        var asked = 0;
+        store.FreeSpace = _ => asked++ == 0 ? long.MaxValue : 0;
+        Refused<ModPayloadStore.BackupFailed>(() => game.Update(C, store: store), "UpdateNoSpace", "no space to back up");
+        store.FreeSpace = _ => 0;
+        Refused<ModPayloadException>(() => game.Update(C, store: store), "UpdateNoSpace", "no space at all");
+
+        var damaged = new Install(game);
+        File.Delete(damaged.At($"Versions/{B}/Mono.Cecil.dll"));
+        Check(damaged.Start() is { DamagedFile: "Mono.Cecil.dll", CanUpdate: true }, "a missing file is reported");
+        Refused<ModPayloadStore.BackupFailed>(() => damaged.Update(C), "UpdateBackupMissingFile", "a missing file");
+        damaged.Update(C, true);
+        damaged.Start();
+        Settle(damaged, C, "updated without a backup of a damaged version");
+        Check(damaged.Start().Backup == null && damaged.Backups.Length == 0, "without a backup there is no rollback");
+
+        // trying again works, and an interrupted update without a backup can only be started again
+        var cut = Cut(game, x => x.Update(C, true)).Last(x => x.State.Mark != null).State;
+        Check(cut.Mark == ModPayloadStore.NoBackup &&
+              cut.Boot().ConfirmStarted() is { UpdateUnfinished: true, Backup: null }, "no backup to restore");
+        Refused<ModPayloadException>(() => cut.Boot().Restore(), "UpdateRollbackGone", "nothing to restore");
+        cut.Update(C);
+        cut.Start();
+        Settle(cut, C, "started again without a backup");
+        game.Update(C);
+        game.Start();
+        Settle(game, C, "the second attempt");
+    }
+
+    private static void VersionFolders()
+    {
+        // a taken name is never cleared, whoever took it
+        var game = new Install().With(B);
+        game.Start();
+        game.Write($"Versions/{C}/mine.txt", "mine");
+        game.Update(C);
+        Check(game.Running.EndsWith(C + "-2"), "the next free name is used");
+        game.Start();
+        game.Verify(C, "in a second folder");
+        Check(game.Due == null && game.Text($"Versions/{C}/mine.txt") == "mine", "a foreign folder stays");
+        game.Boot().Rollback(game.Linked);
+        game.Start();
+        game.Verify(B, "back from a second folder");
+        Check(!File.Exists(game.At($"Versions/{C}-2/{Dll}")), "the second folder is removed");
+    }
+
+    // a release ZIP unpacked over the mod folder by the player
+    private static void ManualInstalls()
+    {
+        void Unpack(Install target, string version) =>
+            ZipFile.ExtractToDirectory(target.Zip(version), Path.Combine(target.Folder, "Mods"), true);
+
+        var game = new Install().WithOld();
+        Unpack(game, B);
+        Check(game.Start() is { Backup: null, Event: null, CanUpdate: true, DamagedFile: null }, "over 1.20.2");
+        game.Verify(B, "a ZIP over 1.20.2");
+        game.VerifyClean("a ZIP over 1.20.2");
+        game.Update(C);
+        game.Start();
+        game.Verify(C, "updated after a manual install");
+
+        Unpack(game, D);
+        Check(game.Start() is { Backup: null, Event: null, CanUpdate: true }, "over a versioned install");
+        Settle(game, D, "a ZIP over C");
+
+        var cut = Cut(game, x => x.Update(C)).Last(x => x.State.Mark != null).State;
+        Unpack(cut, B);
+        Check(cut.Start() is { Unfinished: false, CanUpdate: true, Backup: null }, "over an interrupted update");
+        Settle(cut, B, "a ZIP over an interrupted update");
+    }
+
+    // files another program holds: the clean-up is tried again at the next start
+    private static void LockedFiles()
+    {
+        if (!OperatingSystem.IsWindows())
         {
-            // a scanner may still hold a fixture file
+            return;
         }
+
+        var game = new Install().WithOld();
+        var transaction = game.UpdateFromOld(B);
+        using (new FileStream(game.At("BlenderModels/m.obj"), FileMode.Open, FileAccess.Read, FileShare.Read))
+        using (new FileStream(game.At(Dll), FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            game.Start();
+            Check(game.Due == ModPayloadStore.Told && !File.Exists(game.At("Mono.Cecil.dll")), "the rest is moved");
+        }
+
+        Settle(game, B, "once the files are free");
+        VerifyOldBackup(game, transaction);
+
+        game.Update(C);
+        using (new FileStream(game.At($"Versions/{B}/{Dll}"), FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            game.Start();
+            Check(game.Due == ModPayloadStore.Told && File.Exists(game.At($"Versions/{B}/.fb-owned")), "B is kept marked");
+        }
+
+        Settle(game, C, "once B is free");
+
+        // a surplus backup that can't be deleted
+        var oldest = game.Backups.Single(x => x.Version == Old).Id;
+        using (new FileStream(Path.Combine(game.BackupOf(oldest), "Mono.Cecil.dll"), FileMode.Open, FileAccess.Read,
+                   FileShare.Read))
+        {
+            game.Update(D);
+            game.Start();
+            game.Verify(D, "with a locked backup", false);
+        }
+
+        Settle(game, D, "once the backup is free");
+
+        // a shared file that can't be replaced: the update stops half way and can be undone
+        using (new FileStream(game.At("Documentation/Guide.md"), FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            Refused<ModPayloadException>(() => game.Update(B), "UpdateFilesLocked", "a locked guide");
+        }
+
+        Check(game.Boot().ConfirmStarted().UpdateUnfinished, "asks how to go on");
+        game.Boot().Restore();
+        Settle(game, D, "restored after a locked guide");
+    }
+
+    private static void OtherGames()
+    {
+        var game = new Install().With(B);
+        game.Start();
+        game.OtherProcess = true;
+        Refused<ModPayloadException>(() => game.Update(C), "UpdateOtherGame", "another process");
+        game.OtherProcess = false;
+
+        var second = game.Boot();
+        second.AcquireLease();
+        Refused<ModPayloadException>(() => game.Update(C), "UpdateOtherGame", "another game's lease");
+        second.ReleaseLease();
+
+        var own = game.Boot();
+        own.AcquireLease();
+        game.Update(C, store: own);
+        Refused<ModPayloadException>(() => game.Update(D, store: own), "UpdatePending", "one switch per session");
+        own.ReleaseLease();
+
+        using (new FileStream(game.At("Versions/.fb-update.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite,
+                   FileShare.None))
+        {
+            Check(game.Boot().ConfirmStarted() is { Busy: true, CanUpdate: false }, "busy while another game changes files");
+        }
+
+        game.Start();
+        Settle(game, C, "after the other games");
+    }
+
+    private static void RefusedPackages()
+    {
+        var game = new Install().With(B);
+        game.Start();
+        var prefix = $"Versions/{C}/";
+        var before = game.Text("Info.json");
+        void Bad(string message, string term, Action<Dictionary<string, byte[]>> change)
+        {
+            Refused<ModPayloadException>(() => game.Update(C, zip: game.Zip(C, change)), term, message);
+            Check(game.Text("Info.json") == before && Directory.GetDirectories(game.At("Versions")).Length == 1 &&
+                  game.Backups.Length == 0, "nothing was changed: " + message);
+        }
+
+        const string contents = "UpdateVerifyContents";
+        Bad("a changed file", contents, x => x[prefix + "Mono.Cecil.dll"] = Bytes("other"));
+        Bad("a changed shared file", contents, x => x["Settings/preset.xml"] = Bytes("other"));
+        Bad("a missing file", contents, x => x.Remove(prefix + "Mono.Cecil.dll"));
+        Bad("an unlisted file", contents, x => x[prefix + "more.dll"] = Bytes("more"));
+        Bad("a file outside", contents, x => x["more.txt"] = Bytes("more"));
+        Bad("another version's file", contents, x => x[$"Versions/{D}/more.txt"] = Bytes("more"));
+        Bad("a path that escapes", contents, x => x["../escape.txt"] = Bytes("more"));
+        Bad("a device name", contents, x => x["Settings/con.xml"] = Bytes("more"));
+        Bad("a program", contents, x => x[prefix + "setup.exe"] = Bytes("more"));
+        Bad("a cached DLL", contents, x => x[prefix + Dll + ".1.cache"] = Bytes("more"));
+        Bad("a second path in other case", contents, x => x["settings/PRESET.xml"] = Bytes("more"));
+        Bad("no root DLL", contents, x => x.Remove(Dll));
+        Bad("a root DLL with contents", contents, x => x[Dll] = Bytes("MZ"));
+        Bad("no marker", contents, x => x.Remove(prefix + ".fb-owned"));
+        Bad("another marker", contents, x => x[prefix + ".fb-owned"] = Bytes(D));
+        Bad("no inventory", contents, x => x.Remove(prefix + "FbInventory.json"));
+        Bad("no Info.json", contents, x => x.Remove("Info.json"));
+        Bad("a flat Info.json", contents, x => x["Info.json"] = Bytes(Manifest(C, Dll).ToString()));
+        Bad("another version", contents, x => x["Info.json"] = Bytes(Manifest(D, prefix + Dll).ToString()));
+        Bad("one of the updater's fields", contents, x =>
+        {
+            var info = Manifest(C, prefix + Dll);
+            info[ModPayloadStore.CleanUpField] = ModPayloadStore.Updated;
+            x["Info.json"] = Bytes(info.ToString());
+        });
+        Bad("the player's settings", "UpdateVerifySettings", x => x["Settings.xml"] = Bytes("more"));
+
+        var zip = game.Zip(C);
+        Refused<ModPayloadException>(() => game.Boot().Install(zip, C, 5, Sha(File.ReadAllBytes(zip))),
+            "UpdateVerifySize", "a wrong size");
+        Refused<ModPayloadException>(() => game.Boot().Install(zip, C, new FileInfo(zip).Length, new string('0', 64)),
+            "UpdateVerifyHash", "a wrong checksum");
+        var tight = game.Boot();
+        tight.MaxPath = game.Root.Length + 45;
+        Refused<ModPayloadException>(() => game.Update(C, store: tight), "UpdatePathTooLong", "a long path");
+
+        // a folder of the mod that is a link to another place
+        var linked = new Install(game);
+        var elsewhere = Path.Combine(linked.Folder, "elsewhere");
+        Directory.Move(linked.At("Documentation"), elsewhere);
+        if (Link(linked.At("Documentation"), elsewhere))
+        {
+            Refused<ModPayloadException>(() => linked.Update(C), "UpdateLinkedRoot", "a linked folder");
+            Check(File.ReadAllText(Path.Combine(elsewhere, "Guide.md")) == "guide " + B, "nothing behind the link changed");
+            Directory.Delete(linked.At("Documentation"));
+        }
+
+        game.Verify(B, "after every refused package");
+    }
+
+    // a directory junction on Windows, which needs no rights, and a symbolic link elsewhere
+    private static bool Link(string link, string target)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Directory.CreateSymbolicLink(link, target);
+            return true;
+        }
+
+        using var process = Process.Start(new ProcessStartInfo("cmd.exe", $"/c mklink /J \"{link}\" \"{target}\"")
+        {
+            CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true
+        })!;
+        process.WaitForExit();
+        return Directory.Exists(link);
+    }
+
+    private static void Rollbacks()
+    {
+        var game = new Install().With(B);
+        game.Start();
+        game.Update(C);
+
+        // B's folder is still there; one file of it is gone
+        var partly = new Install(game);
+        File.Delete(partly.At($"Versions/{B}/Mono.Cecil.dll"));
+        partly.Boot().Rollback(partly.Linked);
+        partly.Start();
+        Settle(partly, B, "into a partly deleted folder");
+
+        // another build took the folder's name
+        var taken = new Install(game);
+        taken.Write($"Versions/{B}/Mono.Cecil.dll", "another build");
+        var before = taken.Text("Info.json");
+        Refused<ModPayloadException>(() => taken.Boot().Rollback(taken.Linked), "UpdateRollbackFolderTaken", "taken");
+        Check(taken.Text("Info.json") == before && taken.Text($"Versions/{B}/Mono.Cecil.dll") == "another build",
+            "a taken folder isn't written into");
+
+        // the backup was deleted by hand
+        var gone = new Install(game);
+        var id = gone.Linked;
+        Directory.Delete(Path.Combine(gone.Transactions, id), true);
+        Refused<ModPayloadException>(() => gone.Boot().Rollback(id), "UpdateRollbackGone", "no backup");
+        Check(gone.Start() is { Backup: null, CanUpdate: true }, "no rollback is offered");
+
+        // a rollback that can't be finished as its backup is gone
+        var cut = Cut(game, x => x.Boot().Rollback(x.Linked)).Last(x => x.State.Mark != null).State;
+        Directory.Delete(Path.Combine(cut.Transactions, cut.Linked), true);
+        Check(cut.Start() is { Unfinished: false, CanUpdate: true, Backup: null } && cut.Mark == null, "given up");
+        cut.Update(D);
+        cut.Start();
+        Settle(cut, D, "updated after a rollback that was given up");
+
+        var full = game.Boot();
+        full.FreeSpace = _ => 0;
+        Refused<ModPayloadException>(() => full.Rollback(game.Linked), "UpdateNoSpace", "no space to roll back");
+        Refused<ModPayloadException>(() => game.Boot().Rollback("2.0.0-20260101-000000"), "UpdateManifestChanged",
+            "a backup that isn't linked");
+        Check(game.Mark == null, "refused rollbacks leave no mark");
+    }
+
+    // Info.json changes while the game runs, or its rename reports an error
+    private static void ChangedInfo()
+    {
+        var game = new Install().With(B);
+        game.Start();
+        var store = game.Boot();
+        var info = game.Info;
+        info["Version"] = D;
+        game.Write("Info.json", info.ToString());
+        Refused<ModPayloadException>(() => game.Update(C, store: store), "UpdateNotIdentified", "another version selected");
+        Check(store.ConfirmStarted() is { CanUpdate: false, Failure: not null }, "the start reports it");
+        info["Version"] = B;
+        game.Write("Info.json", info.ToString());
+
+        // a manual install in the middle of an update isn't overwritten
+        var during = new Install(game);
+        var updating = during.Boot();
+        updating.Fault = at =>
+        {
+            if (at == "promoted")
+            {
+                during.Write("Info.json", info.ToString());
+            }
+        };
+        Refused<ModPayloadException>(() => during.Update(C, store: updating), "UpdateManifestChanged", "during an update");
+        during.Start();
+        during.Verify(B, "a manual install during an update", false);
+
+        // the rename worked although it reported an error
+        var reported = game.Boot();
+        reported.Replace = (source, destination) =>
+        {
+            ModPayloadStore.AtomicReplace(source, destination);
+            if (Path.GetFileName(destination) == "Info.json")
+            {
+                throw new IOException("reported anyway");
+            }
+        };
+        game.Update(C, store: reported);
+        game.Start();
+        Settle(game, C, "after a rename that reported an error");
+    }
+
+    // the shipped list of the build files releases up to 1.20.2 have at the mod root
+    private static void OldFileList()
+    {
+        var files = ModPayloadStore.ReadRootBuildFiles();
+        Check(files.Length > 500 && files.Distinct(StringComparer.OrdinalIgnoreCase).Count() == files.Length,
+            "the list has every path once");
+        Check(files.Contains("Mono.Cecil.dll") && files.Contains(Id + ".pdb") && !files.Contains(Dll) &&
+              !files.Contains("Info.json") && !files.Contains("Settings.xml") && !files.Any(ModPayloadStore.IsShared),
+            "only build files are on it");
+    }
+
+    #endregion
+
+    // a ZIP the build workflow made
+    private static void RealPackage(string zip, string version)
+    {
+        var old = new Install().WithOld();
+        old.UpdateFromOld(version, zip);
+        Check(old.Version == version && File.Exists(Path.Combine(old.Running, Dll)), "1.20.2 installs it");
+        Check(old.Start() is { Backup.Version: Old, DamagedFile: null, CanUpdate: true }, "it starts");
+        old.VerifyClean("after its first start");
+        old.Boot().Rollback(old.Linked);
+        Check(old.Version == Old && old.Text(Dll) == "main DLL " + Old && old.Text("Mono.Cecil.dll") == "cecil " + Old,
+            "1.20.2 comes back");
+
+        var game = new Install().With(A);
+        game.Start();
+        game.Update(version, zip: zip);
+        Check(game.Start() is { Event: ModPayloadStore.Updated, DamagedFile: null, Backup.Version: A }, "an update to it");
+        game.VerifyClean("after an update to it");
     }
 }
