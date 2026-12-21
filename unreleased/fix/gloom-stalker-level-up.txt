@@ -1,0 +1,2 @@
+- Fixed: a Ranger reaching level 3 can choose Gloom Stalker again. The level-up stopped with an instability warning and could not be finished.
+- Not tested in game: Fighter 18 Mountaineer and Monk 17 Way of Light level-ups, and two computers.
