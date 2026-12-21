@@ -1,6 +1,7 @@
 ﻿using System.Diagnostics.CodeAnalysis;
 using HarmonyLib;
 using JetBrains.Annotations;
+using SolastaUnfinishedBusiness.CustomUI;
 using TMPro;
 using UnityEngine.EventSystems;
 using static SolastaUnfinishedBusiness.Models.CharacterExportContext;
@@ -10,6 +11,22 @@ namespace SolastaUnfinishedBusiness.Patches;
 [UsedImplicitly]
 public static class MessageModalPatcher
 {
+    [HarmonyPatch(typeof(MessageModal), nameof(MessageModal.Show))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class Show_Patch
+    {
+        [UsedImplicitly]
+        public static void Prefix(MessageModal __instance)
+        {
+            // a message that can't be replaced stays open, with its own button hints
+            if (!__instance.cannotBeOverriden)
+            {
+                MessageButtonHints.Clear(__instance);
+            }
+        }
+    }
+
     [HarmonyPatch(typeof(MessageModal), nameof(MessageModal.OnEndShow))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
     [UsedImplicitly]

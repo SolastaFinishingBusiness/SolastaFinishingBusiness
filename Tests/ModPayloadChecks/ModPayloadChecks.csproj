@@ -11,10 +11,8 @@
     <Compile Include="../CheckProcess.cs" Link="CheckProcess.cs" />
     <Compile Include="../../SolastaUnfinishedBusiness/Models/ModPayload/*.cs" LinkBase="ModPayload" />
     <Compile Include="../../SolastaUnfinishedBusiness/Models/ModInstallTransaction.cs" Link="ModInstallTransaction.cs" />
-    <EmbeddedResource Include="../../SolastaUnfinishedBusiness/Resources/LegacyReleaseInventories.json"
-                      LogicalName="SolastaUnfinishedBusiness.LegacyReleaseInventories.json" />
-    <None Include="../../SolastaUnfinishedBusiness/Resources/LegacyReleaseInventories.json"
-          Link="LegacyReleaseInventories.json" CopyToOutputDirectory="PreserveNewest" />
+    <EmbeddedResource Include="../../SolastaUnfinishedBusiness/Resources/RootBuildFiles.txt"
+                      LogicalName="SolastaUnfinishedBusiness.RootBuildFiles.txt" />
     <Reference Include="Newtonsoft.Json">
       <HintPath>../../SolastaFiles/Solasta_Data/Managed/Newtonsoft.Json.dll</HintPath>
     </Reference>

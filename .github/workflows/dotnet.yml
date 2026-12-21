@@ -89,80 +89,29 @@ jobs:
               exit 1
             fi
           done
-      - name: Write the package inventory
-        # FbInventory.json lists every file of the package with its SHA-256 (upper-case hex, '/' separators) and its
-        # length in bytes, all but itself. The in-game updater installs a download only when its files match this list
-        # exactly, later rolls back, relocates or prunes a build only by the files it lists, and checks the lengths at
-        # each start before it cleans anything up.
+      - name: Pack the update
+        # the build output is a flat mod folder; the package has the build files in a folder of their own (see package.py)
+        run: >-
+          python3 .github/scripts/package.py make SolastaFiles/Mods/SolastaUnfinishedBusiness
+          SolastaUnfinishedBusiness.zip
+      - name: Check the package
+        # the second package has an empty file besides the root DLL, which the check must refuse
         run: |
-          python3 - <<'PY'
-          import hashlib, json, os
-          root = "SolastaFiles/Mods/SolastaUnfinishedBusiness"
-          with open(os.path.join(root, "Info.json"), encoding="utf-8-sig") as f:
-              version = json.load(f)["Version"]
-          files = {}
-          lengths = {}
-          for folder, _, names in os.walk(root):
-              for name in names:
-                  path = os.path.join(folder, name)
-                  rel = os.path.relpath(path, root).replace(os.sep, "/")
-                  if rel == "FbInventory.json":
-                      continue
-                  with open(path, "rb") as f:
-                      data = f.read()
-                  files[rel] = hashlib.sha256(data).hexdigest().upper()
-                  lengths[rel] = len(data)
-          with open(os.path.join(root, "FbInventory.json"), "w", encoding="utf-8", newline="\n") as f:
-              json.dump({"version": version, "files": dict(sorted(files.items())),
-                         "lengths": dict(sorted(lengths.items()))}, f, indent=1)
-          print(f"{len(files)} files listed for {version}")
-          PY
-      - name: Zip Files
-        run: |
-          cd SolastaFiles/Mods
-          zip -r -q "$GITHUB_WORKSPACE/SolastaUnfinishedBusiness.zip" SolastaUnfinishedBusiness
-      - name: Verify the flat update package
-        run: |
-          # Existing installations check for the DLL at the root before accepting a ZIP.
-          archive=SolastaUnfinishedBusiness.zip
-          root=SolastaUnfinishedBusiness
-          entries=$(unzip -Z1 "$archive")
-          test "$(grep -Fxc "$root/$root.dll" <<< "$entries")" = 1
-          test "$(grep -Fxc "$root/Info.json" <<< "$entries")" = 1
-          unzip -p "$archive" "$root/Info.json" | jq -e '.AssemblyName == "SolastaUnfinishedBusiness.dll" and .FbPayloadFormat == 1'
-          if grep -Ei '\.exe$' <<< "$entries"; then
-            echo "::error::The update archive contains an executable"
+          version=$(jq -r .Version SolastaFiles/Mods/SolastaUnfinishedBusiness/Info.json)
+          python3 .github/scripts/package.py check SolastaUnfinishedBusiness.zip "$version"
+          cp -r SolastaFiles/Mods/SolastaUnfinishedBusiness "$RUNNER_TEMP/bad"
+          touch "$RUNNER_TEMP/bad/Portraits/empty.png"
+          python3 .github/scripts/package.py make "$RUNNER_TEMP/bad" "$RUNNER_TEMP/bad.zip"
+          if refused=$(python3 .github/scripts/package.py check "$RUNNER_TEMP/bad.zip" "$version" 2>&1) ||
+              [[ "$refused" != *"empty.png is empty"* ]]; then
+            echo "::error::A package with an empty file wasn't refused for it: ${refused/::error::/}"
             exit 1
           fi
-          # the zip's files are exactly the inventory's, with the same hashes and lengths
-          python3 - "$archive" <<'PY'
-          import hashlib, json, sys, zipfile
-          prefix = "SolastaUnfinishedBusiness/"
-          with zipfile.ZipFile(sys.argv[1]) as z:
-              names = [n for n in z.namelist() if not n.endswith("/")]
-              # A case collision in the flat archive would collapse two inventory entries on Windows.
-              if len({n.casefold() for n in names}) != len(names) or any(not n.startswith(prefix) for n in names):
-                  sys.exit("::error::Duplicate package path or entry outside the flat mod folder")
-              inventory = json.loads(z.read(prefix + "FbInventory.json").decode("utf-8-sig"))
-              listed = inventory["files"]
-              actual = {n[len(prefix):]: hashlib.sha256(z.read(n)).hexdigest().upper()
-                        for n in names if n != prefix + "FbInventory.json"}
-              sizes = {n[len(prefix):]: z.getinfo(n).file_size for n in names if n != prefix + "FbInventory.json"}
-          required = {"Info.json", "SolastaUnfinishedBusiness.dll", "Settings/empty.xml",
-                      "Settings/hiddenHax.xml", "Settings/zappastuff.xml",
-                      "Documentation/ChangelogHistory.md", "Documentation/DungeonMakerCommands.md"}
-          if not required.issubset(actual) or not any(n.startswith("Portraits/") for n in actual):
-              sys.exit(f"::error::Incomplete update package, missing {sorted(required - set(actual))} or portraits")
-          if inventory.get("lengths") != sizes:
-              print("::error::FbInventory.json's lengths don't match the zip")
-              sys.exit(1)
-          if actual != listed:
-              missing = sorted(set(listed) - set(actual)); extra = sorted(set(actual) - set(listed))
-              changed = sorted(k for k in set(listed) & set(actual) if listed[k] != actual[k])
-              print(f"::error::FbInventory.json doesn't match the zip: missing {missing[:5]}, extra {extra[:5]}, changed {changed[:5]}")
-              sys.exit(1)
-          print(f"inventory matches {len(actual)} files")
-          PY
+      - name: Install the package with both updaters
+        # the one in 1.20.2 and the current one, on made-up installations
+        run: >-
+          dotnet run --project Tests/ModPayloadChecks --configuration Release -- "$PWD/SolastaUnfinishedBusiness.zip"
+          "$(jq -r .Version SolastaFiles/Mods/SolastaUnfinishedBusiness/Info.json)"
       - name: Check the translations in the package's DLL
         # the texts players get are the ones compiled into the DLL, so the packed DLL is compared with the source files,
         # file by file and byte by byte: nothing missing, nothing left over from an earlier build, and the
@@ -274,10 +223,13 @@ jobs:
         # titled with the version and the Solasta version it was built for (Info.json GameVersion)
         run: |
           game_version=$(jq -r .GameVersion SolastaUnfinishedBusiness/Info.json)
+          # the Info.json beside the ZIP is the one in it
+          mkdir -p package
+          unzip -p SolastaUnfinishedBusiness.zip SolastaUnfinishedBusiness/Info.json > package/Info.json
           gh release create "$GITHUB_REF_NAME" --verify-tag --latest \
             --title "$GITHUB_REF_NAME (Solasta $game_version)" \
             --notes-file release-notes.md \
-            SolastaUnfinishedBusiness.zip SolastaFiles/Mods/SolastaUnfinishedBusiness/Info.json
+            SolastaUnfinishedBusiness.zip package/Info.json
       - name: Mark the issues fixed in this release as released
         if: github.ref_type == 'tag'
         # Here rather than in a workflow started by the release: a release created with the workflow's own token

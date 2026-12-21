@@ -327,8 +327,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- the published releases' file lists the updater checks the former updater's backups against -->
-    <EmbeddedResource Include="Resources/LegacyReleaseInventories.json" LogicalName="SolastaUnfinishedBusiness.LegacyReleaseInventories.json" />
+    <!-- the build files releases up to 1.20.2 have at the mod root (ModPayloadStore) -->
+    <EmbeddedResource Include="Resources/RootBuildFiles.txt" LogicalName="SolastaUnfinishedBusiness.RootBuildFiles.txt" />
     <EmbeddedResource Update="Properties/Resources.resx">
       <Generator>PublicResXFileCodeGenerator</Generator>
       <LastGenOutput>Resources.Designer.cs</LastGenOutput>

@@ -28,7 +28,6 @@ internal static partial class MultiplayerSessionContext
     private const float PingPublishInterval = 3f;
     private const int PingPublishThresholdMs = 5;
     private const string HostSettingsName = "Host";
-    private const string UseHostSettingsFlag = "UseHostSettingsOnNextLaunch.flag";
     private const string RequiresRestartMarker = "Requires Restart";
 
     private static readonly string[] UiStatePrefixes = ["Display", "Selected", "EnableDiagsDump"];
@@ -217,7 +216,7 @@ internal static partial class MultiplayerSessionContext
     internal static string BuildVersion => UpdateContext.RunningVersion;
 
     private static string HostSettingsFile => Path.Combine(Main.SettingsFolder, $"{HostSettingsName}.xml");
-    private static string UseHostSettingsFlagFile => Path.Combine(Main.SettingsFolder, UseHostSettingsFlag);
+    private static string UseHostSettingsFlagFile => Path.Combine(Main.UserFolder, ModPayloadStore.HostSettingsFlag);
 
     internal static bool IsOnlineRoom => PhotonNetwork.InRoom && !PhotonNetwork.OfflineMode;
 
