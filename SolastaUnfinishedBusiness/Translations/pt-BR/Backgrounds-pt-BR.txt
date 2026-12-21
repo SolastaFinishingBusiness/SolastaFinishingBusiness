@@ -28,6 +28,7 @@ Feature/&BackgroundBonusFeatTitle=Talento bônus
 Feature/&FeatureSetBackgroundASIDescription=Aumente um valor em 2 e outro em 1, ou aumente os três em 1.
 Feature/&FeatureSetBackgroundASITitle=Valores de atributo ({0} {1} {2})
 Feature/&FeatureSetBackgroundASI_111_Title=+1 {0}, +1 {1}, +1 {2}
+Feature/&FeatureSetBackgroundASI_111_Description=Aumenta {0}, {1} e {2} em 1 cada.
 Feature/&FeatureSetBackgroundASI_2Choose1_Description=+2 {0}, +1 {1}/{2}
 Feature/&FeatureSetBackgroundASI_2Choose1_Title=+2 {0}, +1 {1}/{2}
 Feature/&PointPoolSkilledDescription=Você ganha proficiência em qualquer combinação de três perícias à sua escolha.

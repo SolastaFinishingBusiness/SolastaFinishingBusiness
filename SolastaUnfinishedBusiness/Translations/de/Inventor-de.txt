@@ -54,6 +54,7 @@ Reaction/&SpendPowerSoulOfArtificeTitle=Seele der Kunstfertigkeit
 Stage/&SubclassSelectionStageInventorInnovationDescription=Wählen Sie das Studienfach aus, auf das Sie sich konzentrieren möchten.
 Stage/&SubclassSelectionStageInventorInnovationFeatures=Angaben zum Studienfach:
 Stage/&SubclassSelectionStageInventorInnovationHeader=Studienfach auswählen
+Stage/&SubclassSelectionStageInventorInnovationNoneDescription=Du musst ein Studienfach wählen.
 Stage/&SubclassSelectionStageInventorInnovationTitle=Forschungsbereich
 Subclass/&InventorInnovationDescription=Wählen Sie das Studienfach aus, auf das Sie sich konzentrieren möchten.
 Subclass/&InventorInnovationTitle=Forschungsbereich

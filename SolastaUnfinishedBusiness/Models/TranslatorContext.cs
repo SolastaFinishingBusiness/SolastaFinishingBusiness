@@ -303,7 +303,14 @@ internal static class TranslatorContext
 
     private static bool IsModTerm(string fullName, string languageCode)
     {
-        return fullName.StartsWith(languageCode) && fullName.EndsWith($"{languageCode}.txt");
+        return fullName.StartsWith(languageCode) && fullName.EndsWith($"{languageCode}.txt") &&
+               !IsFallbackTerm(fullName, languageCode);
+    }
+
+    // texts for terms the game itself asks for but has no text of its own for; see LoadFallbackTerms
+    private static bool IsFallbackTerm(string fullName, string languageCode)
+    {
+        return fullName == $"{languageCode}/Fallback-{languageCode}.txt";
     }
 
     private static bool IsFixedTerm(string fullName, string languageCode)
@@ -434,8 +441,13 @@ internal static class TranslatorContext
 
         Main.Info($"{lineCount} {languageCode} translation fixes loaded.");
 
+        var fallbackTerms = LoadFallbackTerms();
+
+        Main.Info($"{fallbackTerms.Count} {languageCode} texts supplied for terms the game has no text for.");
+
         // replaces %Category/&TermName% markers now that every mod term is in the language source
-        ResolveTermReferences(languageSourceData, languageIndex, englishTerms.Keys.Concat(fixedTerms.Keys));
+        ResolveTermReferences(languageSourceData, languageIndex,
+            englishTerms.Keys.Concat(fixedTerms.Keys).Concat(fallbackTerms));
 
         // creates a report on missing terms
         if (languageCode == English)
@@ -470,6 +482,28 @@ internal static class TranslatorContext
         }
 
         return;
+
+        // Fills in the terms the game would show as raw keys, such as "Message/&NetworkRegion_hk_Title". Runs last and
+        // only where the loaded language has no text yet, so a text of the game, of an unofficial translation or of the
+        // mod always stays. Returns the terms it supplied.
+        List<string> LoadFallbackTerms()
+        {
+            var supplied = new List<string>();
+            var currentTexts = GetTermsDict(languageCode, IsFallbackTerm);
+
+            foreach (var pair in GetTermsDict(English, IsFallbackTerm))
+            {
+                if (!string.IsNullOrEmpty(languageSourceData.GetTermData(pair.Key)?.Languages[languageIndex]))
+                {
+                    continue;
+                }
+
+                AddTerm(pair.Key, currentTexts.TryGetValue(pair.Key, out var text) ? text : pair.Value);
+                supplied.Add(pair.Key);
+            }
+
+            return supplied;
+        }
 
         void AddTerm(string term, string text)
         {

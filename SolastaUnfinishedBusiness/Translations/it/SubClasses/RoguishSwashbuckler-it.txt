@@ -16,6 +16,7 @@ Feature/&PowerRoguishSwashbucklerMasterDuelistDescription=Quando manchi un tiro 
 Feature/&PowerRoguishSwashbucklerMasterDuelistTitle=Maestro Duellante
 Feature/&PowerRoguishSwashbucklerPanacheDescription=Puoi usare la tua azione per effettuare una prova di Carisma (Persuasione) contestata dalla prova di Saggezza (Intuizione) di una creatura. Se si ha successo e il bersaglio è ostile, ha svantaggio sugli attacchi contro bersagli diversi da te e non può effettuare attacchi di opportunità contro bersagli diversi da te per 1 minuto. Questo effetto termina se un compagno lo attacca o lo influenza con un incantesimo, o se ti trovi a più di 60 piedi di distanza.
 Feature/&PowerRoguishSwashbucklerPanacheTitle=Brio
+Failure/&FailureFlagTargetDeafened=Il bersaglio è assordato.
 Feedback/&RoguishSwashbucklerMasterDuelistReroll=Lanciamo {0} e {1} con vantaggio. Usato {2}
 Feedback/&RoguishSwashbucklerPanacheBrokenByAlly=Effetto brio interrotto dall'alleato
 Feedback/&RoguishSwashbucklerPanacheCannotMakeOA=Non può effettuare attacchi di opportunità contro bersagli non fonte

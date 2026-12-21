@@ -54,6 +54,7 @@ Reaction/&SpendPowerSoulOfArtificeTitle=Душа изобретения
 Stage/&SubclassSelectionStageInventorInnovationDescription=Выберите область исследования, на которой хотите сосредоточиться.
 Stage/&SubclassSelectionStageInventorInnovationFeatures=Детали области исследования:
 Stage/&SubclassSelectionStageInventorInnovationHeader=Выберите область исследования
+Stage/&SubclassSelectionStageInventorInnovationNoneDescription=Нужно выбрать область исследования.
 Stage/&SubclassSelectionStageInventorInnovationTitle=Область исследования
 Subclass/&InventorInnovationDescription=Выберите область исследования, на которой хотите сосредоточиться.
 Subclass/&InventorInnovationTitle=Область исследования

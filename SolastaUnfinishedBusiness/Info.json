@@ -5,7 +5,6 @@
   "GameVersion": "1.5.97",
   "ManagerVersion": "0.24.0",
   "AssemblyName": "SolastaUnfinishedBusiness.dll",
-  "FbPayloadFormat": 1,
   "EntryMethod": "SolastaUnfinishedBusiness.Main.Load",
   "HomePage": "https://github.com/EnderWiggin/SolastaUnfinishedBusiness/wiki",
   "Repository": "https://github.com/SolastaFinishingBusiness/SolastaFinishingBusiness",

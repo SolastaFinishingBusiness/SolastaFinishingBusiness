@@ -28,6 +28,7 @@ Feature/&BackgroundBonusFeatTitle=Bonustalent
 Feature/&FeatureSetBackgroundASIDescription=Erhöhen Sie einen Wert um 2 und einen anderen um 1, oder alle drei um 1.
 Feature/&FeatureSetBackgroundASITitle=Attributswerte ({0} {1} {2})
 Feature/&FeatureSetBackgroundASI_111_Title=+1 {0}, +1 {1}, +1 {2}
+Feature/&FeatureSetBackgroundASI_111_Description=Erhöht {0}, {1} und {2} um jeweils 1.
 Feature/&FeatureSetBackgroundASI_2Choose1_Description=+2 {0}, +1 {1}/{2}
 Feature/&FeatureSetBackgroundASI_2Choose1_Title=+2 {0}, +1 {1}/{2}
 Feature/&PointPoolSkilledDescription=Sie erhalten Übung in einer beliebigen Kombination aus drei Fertigkeiten Ihrer Wahl.

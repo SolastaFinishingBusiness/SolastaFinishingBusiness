@@ -54,6 +54,7 @@ Reaction/&SpendPowerSoulOfArtificeTitle=Anima dell'artificio
 Stage/&SubclassSelectionStageInventorInnovationDescription=Seleziona il campo di studio su cui concentrarti.
 Stage/&SubclassSelectionStageInventorInnovationFeatures=Dettagli del campo di studio:
 Stage/&SubclassSelectionStageInventorInnovationHeader=Seleziona campo di studio
+Stage/&SubclassSelectionStageInventorInnovationNoneDescription=Devi selezionare un campo di studio.
 Stage/&SubclassSelectionStageInventorInnovationTitle=Campo di studi
 Subclass/&InventorInnovationDescription=Seleziona l'ambito di studio su cui concentrarti.
 Subclass/&InventorInnovationTitle=Campo di studi

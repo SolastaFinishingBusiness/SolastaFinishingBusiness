@@ -54,6 +54,7 @@ Reaction/&SpendPowerSoulOfArtificeTitle=Alma de artificio
 Stage/&SubclassSelectionStageInventorInnovationDescription=Seleccione el campo de estudio en el que desea centrarse.
 Stage/&SubclassSelectionStageInventorInnovationFeatures=Detalles del campo de estudio:
 Stage/&SubclassSelectionStageInventorInnovationHeader=Seleccione el campo de estudio
+Stage/&SubclassSelectionStageInventorInnovationNoneDescription=Debes seleccionar un campo de estudio.
 Stage/&SubclassSelectionStageInventorInnovationTitle=Campo de estudio
 Subclass/&InventorInnovationDescription=Seleccione el campo de estudio en el que desea centrarse.
 Subclass/&InventorInnovationTitle=Campo de estudio
