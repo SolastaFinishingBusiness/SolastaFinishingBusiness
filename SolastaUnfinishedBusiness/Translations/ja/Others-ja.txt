@@ -880,6 +880,7 @@ Message/&UpdateResourcesIncomplete=%ModName% {0} の一部のファイルが見�
 Message/&UpdateEditedKept=更新後にご自身で変更した Mod のファイルは、置き換える前に次の場所に保存されました：\n{0}
 Message/&UpdateBridgePending=古いバージョンへの切り替えが途中です。先に Mod UI > Gameplay > General の「ロールバック」で完了または中止してください
 Message/&UpdateRollbackPortraitsNote=すでにある肖像画はそのまま残り、ゲームにない肖像画だけが追加されます。
+Message/&UpdateRollbackHelperNote=バージョン {0} は、Solasta の Mods フォルダーにもう存在しない補助プログラムを使って更新します。後でバージョン {0} から更新すると、Solasta を起動したまま更新を試みます。ロックされたファイルのために失敗した場合は、Solasta を終了して、リリースの ZIP を手動でインストールしてください。
 Message/&UpdateRollbackStep1Done=ステップ1/2が完了しました。このバージョンは現在、専用のフォルダーから動作しています。
 Message/&UpdateSelectedBuildDamaged=%ModName% のバージョン {0} への更新に失敗しました。ファイルの一部が見つからないか変更されています(最初のもの: {1})。\n\nこれはゲーム内では修復できません。Solasta を閉じ、リリースページからバージョン {0} を手動でインストールし(インストールガイドを参照)、その後ご自身でゲームを再起動してください。
 Message/&UpdateRecordInvalid=%ModName% の更新に失敗しました。更新記録が見つからないか破損しているため、アップデーターは MOD のファイルを変更することも、ロールバックすることもできません。\n\nSolasta を閉じ、リリースページから MOD を手動でインストールし(インストールガイドを参照)、その後ご自身でゲームを再起動してください。

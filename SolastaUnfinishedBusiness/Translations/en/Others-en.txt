@@ -862,6 +862,7 @@ Message/&UpdateResourcesIncomplete=Some files of %ModName% {0} are missing or ch
 Message/&UpdateEditedKept=Files of the mod that you had changed since the update were saved before they were replaced, in:\n{0}
 Message/&UpdateBridgePending=switching back to an older version is halfway done; finish or stop it first with Rollback in Mod UI > Gameplay > General
 Message/&UpdateRollbackPortraitsNote=Portraits you already have are kept as they are; only portraits missing from your game are added.
+Message/&UpdateRollbackHelperNote=Version {0} updates through a helper program that is no longer in your Solasta mods folder. If you update from version {0} later, it will try to update while Solasta is running. If locked files stop it, close Solasta and install the release ZIP by hand.
 Message/&UpdateRollbackStep1Done=Step 1 of 2 is done: this version now runs from its own folder.
 Message/&UpdateSelectedBuildDamaged=The update of %ModName% to version {0} failed: some of its files are missing or changed (first: {1}).\n\nThis can't be fixed in game. Close Solasta, install version {0} manually from its release page (see the Install guide), then start the game again yourself.
 Message/&UpdateRecordInvalid=The update of %ModName% failed: its update record is missing or damaged, so the updater can't change the mod's files or roll back.\n\nClose Solasta and install the mod manually from its release page (see the Install guide), then start the game again yourself.

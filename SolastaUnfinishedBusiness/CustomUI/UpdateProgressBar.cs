@@ -9,8 +9,8 @@ namespace SolastaUnfinishedBusiness.CustomUI;
 // The update message's progress bar (UpdateContext's progress message), made only from the game's own UI elements. It
 // is a copy of the game's timer
 // bar from the multiplayer request window (MultiplayerAnswerModal: its TimeoutGroup frame and the TimeoutGauge Image in
-// it, which the game fills through Image.fillAmount), with the percentage centred on it in a copy of the message's own
-// text label, so it has the game's art and font.
+// it, which the game fills through Image.fillAmount), with the percentage (or the install's file count) centred on it
+// in a copy of the message's own text label, so it has the game's art and font.
 // It sits at the bottom of the message's text, in room the text leaves for it: the text ends with ReservedLines lines
 // holding only a no-break space, so the game's MessageModal.Show sizes the message with that room (it measures the
 // label's preferred height once, when the message is shown). The game uses one MessageModal for every message, so the
@@ -22,6 +22,9 @@ internal static class UpdateProgressBar
 
     // the bar's height, in lines of the message text, centred in the reserved lines
     private const float HeightInLines = 1.25f;
+
+    // seconds one sweep of the band takes (SetSweep)
+    private const float SweepSeconds = 1.6f;
 
     // the percentage's colour over the bar's light fill: near black, a little warm, like the game's dark panels
     private static readonly Color DarkColour = new Color32(32, 28, 22, 255);
@@ -164,8 +167,34 @@ internal static class UpdateProgressBar
             return;
         }
 
+        // a sweep (SetSweep) may have left the fill growing from the right
+        _fill.fillOrigin = (int)Image.OriginHorizontal.Left;
         _fill.fillAmount = Mathf.Clamp01(fraction);
+        SetText(text, fraction);
+    }
 
+    // For work whose amount isn't known: a band that runs across the bar from left to right, over and over, so the bar
+    // is neither empty nor full while work goes on. The fill grows from the left edge to the right one, then shrinks
+    // towards the right edge, which moves its left end across; only the fill's origin and amount change each frame,
+    // so nothing is allocated. The bar carries no text then.
+    internal static void SetSweep(float seconds)
+    {
+        if (!_bar)
+        {
+            return;
+        }
+
+        // 0..2 along one sweep: the first half grows the fill, the second half shrinks it
+        var position = Mathf.Repeat(seconds / SweepSeconds, 1f) * 2f;
+        var growing = position < 1f;
+
+        _fill.fillOrigin = (int)(growing ? Image.OriginHorizontal.Left : Image.OriginHorizontal.Right);
+        _fill.fillAmount = growing ? position : 2f - position;
+        SetText(string.Empty, 0f);
+    }
+
+    private static void SetText(string text, float fraction)
+    {
         if (_label && _label.Text != text)
         {
             _label.Text = text;

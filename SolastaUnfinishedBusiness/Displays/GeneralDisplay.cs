@@ -156,7 +156,10 @@ internal static class ToolsDisplay
         using (UI.HorizontalScope())
         {
             // Update only when a newer version is out, Rollback only while the last update's backup is complete
-            if (UpdateContext.InProgress)
+            // The percentage button is only a placeholder for the transfer. Checking and the install that follows the
+            // download show their own text in the status line below, and no Update action is offered meanwhile
+            // (IsUpdateAvailable needs the Available state).
+            if (UpdateContext.State == UpdateContext.UpdateState.Downloading)
             {
                 UI.ActionButton($"{UpdateContext.Progress}%", () => { }, width);
             }
