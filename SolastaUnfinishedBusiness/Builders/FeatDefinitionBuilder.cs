@@ -1,6 +1,7 @@
 ﻿using System;
 using JetBrains.Annotations;
 using SolastaUnfinishedBusiness.Api.LanguageExtensions;
+using SolastaUnfinishedBusiness.Models;
 
 namespace SolastaUnfinishedBusiness.Builders;
 
@@ -49,6 +50,8 @@ internal abstract class FeatDefinitionBuilder<TDefinition, TBuilder> : Definitio
 
     internal TBuilder SetMustCastSpellsPrerequisite()
     {
+        // kept, so "Disable cast spell pre-requisites on mod feats" can change the prerequisite without a restart
+        FeatsContext.FeatsWithCastSpellPrerequisite.Add(Definition);
         Definition.mustCastSpellsPrerequisite = !Main.Settings.DisableCastSpellPreRequisitesOnModFeats;
         return (TBuilder)this;
     }

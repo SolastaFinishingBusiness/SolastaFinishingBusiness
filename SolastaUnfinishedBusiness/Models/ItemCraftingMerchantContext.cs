@@ -23,8 +23,7 @@ internal static class ItemCraftingMerchantContext
     {
         CraftingContext.Load();
         PickPocketContext.Load();
-        LoadCustomIcons();
-        LoadRemoveAttunementRequirements();
+        SwitchCustomIcons();
         SwitchAttuneArcaneShieldstaff();
         SwitchSetBeltOfDwarvenKindBeardChances();
         LoadClothingGorimStock();
@@ -68,36 +67,39 @@ internal static class ItemCraftingMerchantContext
         }
     }
 
-    private static void LoadCustomIcons()
+    // The official items' own icons, kept the first time the switch sees each item (at startup, before it changes
+    // any), so turning "Add custom icons to official game items" off puts them back without a restart (issue #27).
+    private static readonly Dictionary<ItemDefinition, AssetReferenceSprite> OfficialIcons = [];
+
+    internal static void SwitchCustomIcons()
     {
-        if (!Main.Settings.AddCustomIconsToOfficialItems)
-        {
-            return;
-        }
-
-        Bolt_Alchemy_Corrosive.GuiPresentation.spriteReference =
-            Sprites.GetSprite("AcidBolt", Resources.AcidBolt, 120, 125);
-
-        Bolt_Alchemy_Flaming.GuiPresentation.spriteReference =
-            Sprites.GetSprite("FlamingBolt", Resources.FlamingBolt, 120, 125);
-
-        Bolt_Alchemy_Flash.GuiPresentation.spriteReference =
-            Sprites.GetSprite("RadiantBolt", Resources.RadiantBolt, 120, 125);
-
-        ArtisanToolSmithTools.GuiPresentation.spriteReference =
-            Sprites.GetSprite("ArtisanToolSmithTools", Resources.ArtisanToolSmithTools, 118, 120);
-
-        HerbalismKit.GuiPresentation.spriteReference =
-            Sprites.GetSprite("RecipeRadiantBolt", Resources.HerbalismKit, 120, 121);
+        SwitchCustomIcon(Bolt_Alchemy_Corrosive, "AcidBolt", Resources.AcidBolt, 120, 125);
+        SwitchCustomIcon(Bolt_Alchemy_Flaming, "FlamingBolt", Resources.FlamingBolt, 120, 125);
+        SwitchCustomIcon(Bolt_Alchemy_Flash, "RadiantBolt", Resources.RadiantBolt, 120, 125);
+        SwitchCustomIcon(ArtisanToolSmithTools, "ArtisanToolSmithTools", Resources.ArtisanToolSmithTools, 118, 120);
+        SwitchCustomIcon(HerbalismKit, "RecipeRadiantBolt", Resources.HerbalismKit, 120, 121);
     }
 
-    private static void LoadClothingGorimStock()
+    private static void SwitchCustomIcon(ItemDefinition item, string name, byte[] bitmap, int sizeX, int sizeY)
     {
-        if (!Main.Settings.StockGorimStoreWithAllNonMagicalClothing)
+        if (!OfficialIcons.ContainsKey(item))
         {
-            return;
+            OfficialIcons.Add(item, item.GuiPresentation.spriteReference);
         }
 
+        item.GuiPresentation.spriteReference = Main.Settings.AddCustomIconsToOfficialItems
+            ? Sprites.GetSprite(name, bitmap, sizeX, sizeY)
+            : OfficialIcons[item];
+    }
+
+    // The noble outfits renamed by colour while "Stock Gorim's store with all non-magical clothing" is on, with the
+    // title each has while it is off.
+    private static readonly List<(ItemDefinition Item, string Title, string ColourTitle)> NobleClothesTitles = [];
+
+    // The lines are built whether the setting is on or not, and ShopStockContext lists them while it is on, so turning
+    // it on or off needs no restart (issue #27).
+    private static void LoadClothingGorimStock()
+    {
         foreach (var item in DatabaseRepository.GetDatabase<ItemDefinition>().Where(
                      x => x.ArmorDescription?.ArmorType == "ClothesType" && !x.Magical &&
                           !x.SlotsWhereActive.Contains("TabardSlot") && x != ClothesCommon_Tattoo &&
@@ -117,42 +119,39 @@ internal static class ItemCraftingMerchantContext
                 reassortRateType = DurationType.Day
             };
 
-            Store_Merchant_Gorim_Ironsoot_Cyflen_GeneralStore.StockUnitDescriptions.Add(stockClothing);
+            ShopStockContext.AddLine(Store_Merchant_Gorim_Ironsoot_Cyflen_GeneralStore, stockClothing,
+                () => Main.Settings.StockGorimStoreWithAllNonMagicalClothing);
         }
 
         //rename valley noble's clothes by color to avoid confusion
-        var silverNoble = ClothesNoble_Valley_Silver;
-        silverNoble.GuiPresentation.title = "Item/&Armor_Noble_ClothesTitle_Silver";
+        AddNobleClothesTitle(ClothesNoble_Valley_Silver, "Item/&Armor_Noble_ClothesTitle_Silver");
+        AddNobleClothesTitle(ClothesNoble_Valley_Red, "Item/&Armor_Noble_ClothesTitle_Red");
+        AddNobleClothesTitle(ClothesNoble_Valley_Purple, "Item/&Armor_Noble_ClothesTitle_Purple");
+        AddNobleClothesTitle(ClothesNoble_Valley_Pink, "Item/&Armor_Noble_ClothesTitle_Pink");
+        AddNobleClothesTitle(ClothesNoble_Valley_Orange, "Item/&Armor_Noble_ClothesTitle_Orange");
+        AddNobleClothesTitle(ClothesNoble_Valley_Green, "Item/&Armor_Noble_ClothesTitle_Green");
+        AddNobleClothesTitle(ClothesNoble_Valley_Cherry, "Item/&Armor_Noble_ClothesTitle_Cherry");
+        AddNobleClothesTitle(ClothesNoble_Valley, "Item/&Armor_Noble_ClothesTitle_Valley");
 
-        var redNoble = ClothesNoble_Valley_Red;
-        redNoble.GuiPresentation.title = "Item/&Armor_Noble_ClothesTitle_Red";
-
-        var purpleNoble = ClothesNoble_Valley_Purple;
-        purpleNoble.GuiPresentation.title = "Item/&Armor_Noble_ClothesTitle_Purple";
-
-        var pinkNoble = ClothesNoble_Valley_Pink;
-        pinkNoble.GuiPresentation.title = "Item/&Armor_Noble_ClothesTitle_Pink";
-
-        var orangeNoble = ClothesNoble_Valley_Orange;
-        orangeNoble.GuiPresentation.title = "Item/&Armor_Noble_ClothesTitle_Orange";
-
-        var greenNoble = ClothesNoble_Valley_Green;
-        greenNoble.GuiPresentation.title = "Item/&Armor_Noble_ClothesTitle_Green";
-
-        var cherryNoble = ClothesNoble_Valley_Cherry;
-        cherryNoble.GuiPresentation.title = "Item/&Armor_Noble_ClothesTitle_Cherry";
-
-        var valleyNoble = ClothesNoble_Valley;
-        valleyNoble.GuiPresentation.title = "Item/&Armor_Noble_ClothesTitle_Valley";
+        SwitchNobleClothesTitles();
     }
 
+    private static void AddNobleClothesTitle(ItemDefinition item, string colourTitle)
+    {
+        NobleClothesTitles.Add((item, item.GuiPresentation.title, colourTitle));
+    }
+
+    internal static void SwitchNobleClothesTitles()
+    {
+        foreach (var (item, title, colourTitle) in NobleClothesTitles)
+        {
+            item.GuiPresentation.title = Main.Settings.StockGorimStoreWithAllNonMagicalClothing ? colourTitle : title;
+        }
+    }
+
+    // built and listed as the clothing above
     private static void LoadInstrumentsGorimStock()
     {
-        if (!Main.Settings.StockGorimStoreWithAllNonMagicalInstruments)
-        {
-            return;
-        }
-
         foreach (var item in DatabaseRepository.GetDatabase<ItemDefinition>().Where(
                      x => x.IsMusicalInstrument && !x.Magical))
         {
@@ -170,7 +169,8 @@ internal static class ItemCraftingMerchantContext
                 reassortRateType = DurationType.Day
             };
 
-            Store_Merchant_Gorim_Ironsoot_Cyflen_GeneralStore.StockUnitDescriptions.Add(stockInstruments);
+            ShopStockContext.AddLine(Store_Merchant_Gorim_Ironsoot_Cyflen_GeneralStore, stockInstruments,
+                () => Main.Settings.StockGorimStoreWithAllNonMagicalInstruments);
         }
     }
 
@@ -185,19 +185,15 @@ internal static class ItemCraftingMerchantContext
 
     internal static void SwitchFociItems()
     {
-        if (Main.Settings.StockHugoStoreWithAdditionalFoci)
+        // ShopStockContext lists the foci on Hugo's definition while the setting is on (each line once, however often
+        // this runs), and brings the stock of a Hugo already met in line with it
+        foreach (var stockFocus in FocusDefinitionBuilder.StockFocus)
         {
-            Store_Merchant_Hugo_Requer_Cyflen_Potions.StockUnitDescriptions.AddRange(
-                FocusDefinitionBuilder
-                    .StockFocus);
+            ShopStockContext.AddLine(Store_Merchant_Hugo_Requer_Cyflen_Potions, stockFocus,
+                () => Main.Settings.StockHugoStoreWithAdditionalFoci);
         }
-        else
-        {
-            foreach (var stockFocus in FocusDefinitionBuilder.StockFocus)
-            {
-                Store_Merchant_Hugo_Requer_Cyflen_Potions.StockUnitDescriptions.Remove(stockFocus);
-            }
-        }
+
+        ShopStockContext.Sync();
 
         FocusDefinitionBuilder.ArcaneStaff.GuiPresentation.hidden = !Main.Settings.StockHugoStoreWithAdditionalFoci;
         FocusDefinitionBuilder.DruidicAmulet.GuiPresentation.hidden = !Main.Settings
@@ -351,22 +347,64 @@ internal static class ItemCraftingMerchantContext
         }
     }
 
-    private static void LoadRemoveAttunementRequirements()
+    // The items whose attunement "Remove attunement requirements" took off, and the item properties it made active and
+    // visible, kept so turning it off puts them back without a restart (issue #27). The first run is after the mod's
+    // fixes (BootContext), so a property a fix made visible (FixesContext.FixArmorClassOnLegendaryArmors) isn't kept
+    // and stays visible when the setting is turned off. The heroes are refreshed when anything changed, so items they
+    // wear follow at once; an item that needs attunement again works once the hero attunes to it.
+    private static readonly List<ItemDefinition> ItemsWithAttunementRemoved = [];
+    private static readonly List<ItemPropertyDescription> PropertiesMadeVisible = [];
+
+    internal static void SwitchRemoveAttunementRequirements()
     {
+        var changed = false;
+
         if (!Main.Settings.RemoveAttunementRequirements)
+        {
+            foreach (var item in ItemsWithAttunementRemoved)
+            {
+                item.requiresAttunement = true;
+            }
+
+            foreach (var staticProperty in PropertiesMadeVisible)
+            {
+                staticProperty.knowledgeAffinity = KnowledgeAffinity.InactiveAndHidden;
+            }
+
+            changed = ItemsWithAttunementRemoved.Count > 0 || PropertiesMadeVisible.Count > 0;
+            ItemsWithAttunementRemoved.Clear();
+            PropertiesMadeVisible.Clear();
+        }
+        else
+        {
+            foreach (var item in DatabaseRepository.GetDatabase<ItemDefinition>())
+            {
+                if (item.requiresAttunement)
+                {
+                    item.requiresAttunement = false;
+                    ItemsWithAttunementRemoved.Add(item);
+                    changed = true;
+                }
+
+                foreach (var staticProperty in item.StaticProperties
+                             .Where(x => x.KnowledgeAffinity == KnowledgeAffinity.InactiveAndHidden))
+                {
+                    staticProperty.knowledgeAffinity = KnowledgeAffinity.ActiveAndVisible;
+                    PropertiesMadeVisible.Add(staticProperty);
+                    changed = true;
+                }
+            }
+        }
+
+        if (!changed || Gui.Game == null)
         {
             return;
         }
 
-        foreach (var item in DatabaseRepository.GetDatabase<ItemDefinition>())
+        // the features of the items the heroes wear, their armor class and their saves are worked out again
+        foreach (var hero in SpellPointsContext.EnumerateHeroesWithGuests())
         {
-            item.requiresAttunement = false;
-
-            foreach (var staticProperty in item.StaticProperties
-                         .Where(x => x.KnowledgeAffinity == KnowledgeAffinity.InactiveAndHidden))
-            {
-                staticProperty.knowledgeAffinity = KnowledgeAffinity.ActiveAndVisible;
-            }
+            hero.RefreshAll();
         }
     }
 

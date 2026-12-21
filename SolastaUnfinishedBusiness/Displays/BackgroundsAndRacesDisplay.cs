@@ -126,12 +126,14 @@ internal static class BackgroundsAndRacesDisplay
         if (UI.Toggle(Gui.Localize("ModUi/&DisableSenseDarkVisionFromAllRaces"), ref toggle, UI.AutoWidth()))
         {
             Main.Settings.DisableSenseDarkVisionFromAllRaces = toggle;
+            RacesContext.SwitchVision();
         }
 
         toggle = Main.Settings.DisableSenseSuperiorDarkVisionFromAllRaces;
         if (UI.Toggle(Gui.Localize("ModUi/&DisableSenseSuperiorDarkVisionFromAllRaces"), ref toggle, UI.AutoWidth()))
         {
             Main.Settings.DisableSenseSuperiorDarkVisionFromAllRaces = toggle;
+            RacesContext.SwitchVision();
         }
 
         UI.Label();

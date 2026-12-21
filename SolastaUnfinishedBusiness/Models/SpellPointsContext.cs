@@ -360,7 +360,7 @@ internal static class SpellPointsContext
     // so a hero travelling as a guest is added here. A shape-changed guest is listed as its form, a monster, so the
     // hero behind it (OriginalFormCharacter) is taken, as the game does for party members. No entry is null or
     // repeated.
-    private static List<RulesetCharacterHero> EnumerateHeroesWithGuests()
+    internal static List<RulesetCharacterHero> EnumerateHeroesWithGuests()
     {
         var heroes = new List<RulesetCharacterHero>();
 

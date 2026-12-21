@@ -152,7 +152,8 @@ internal static class MerchantContext
 {
     private static StockUnitDescriptionBuilder _stockBuilder;
 
-    private static readonly List<(ItemDefinition, ShopItemType)> ShopItems = [];
+    // The mod's items for shops, with the recipe book a crafting manual belongs to ("Add ... to store"), or null.
+    private static readonly List<(ItemDefinition Item, ShopItemType Type, string BookKey)> ShopItems = [];
     private static StockUnitDescriptionBuilder StockBuilder => _stockBuilder ??= BuildStockBuilder();
 
     internal static void Load()
@@ -161,17 +162,17 @@ internal static class MerchantContext
         AddToEditor();
     }
 
-    internal static void AddItem(ItemDefinition item, ShopItemType type)
+    internal static void AddItem(ItemDefinition item, ShopItemType type, string bookKey = null)
     {
-        ShopItems.Add((item, type));
+        ShopItems.Add((item, type, bookKey));
     }
 
+    // The lines are built whether "Add new weapons and recipes to shops" and the "Add ... to store" switches are on or
+    // not, and ShopStockContext lists them while they are, so changing them needs no restart (issue #27).
     private static void AddToShops()
     {
-        if (Main.Settings.AddNewWeaponsAndRecipesToShops)
-        {
-            GiveAssortment(ShopItems, MerchantTypeContext.MerchantTypes);
-        }
+        GiveAssortment(ShopItems, MerchantTypeContext.MerchantTypes);
+        ShopStockContext.Sync();
     }
 
     private static void AddToEditor()
@@ -181,21 +182,23 @@ internal static class MerchantContext
             return;
         }
 
-        foreach (var (item, _) in ShopItems)
+        foreach (var (item, _, _) in ShopItems)
         {
             item.inDungeonEditor = true;
         }
     }
 
+    // A Dungeon Maker merchant is built once per loaded campaign; later changes to the settings reach it through
+    // ShopStockContext.Sync, as they reach official merchants.
     internal static void TryAddItemsToUserMerchant(MerchantDefinition merchant)
     {
-        if (Main.Settings.AddNewWeaponsAndRecipesToShops)
-        {
-            GiveAssortment(ShopItems, merchant, MerchantTypeContext.GetMerchantType(merchant));
-        }
+        if (merchant == null) { return; }
+
+        GiveAssortment(ShopItems, merchant, MerchantTypeContext.GetMerchantType(merchant));
+        ShopStockContext.SyncMerchant(merchant);
     }
 
-    private static void GiveAssortment(List<(ItemDefinition, ShopItemType)> items,
+    private static void GiveAssortment(List<(ItemDefinition Item, ShopItemType Type, string BookKey)> items,
         [NotNull] IEnumerable<(MerchantDefinition, MerchantTypeContext.MerchantType)> merchants)
     {
         foreach (var (merchant, type) in merchants)
@@ -204,28 +207,29 @@ internal static class MerchantContext
         }
     }
 
-    private static void GiveAssortment([NotNull] List<(ItemDefinition, ShopItemType)> items,
+    private static void GiveAssortment([NotNull] List<(ItemDefinition Item, ShopItemType Type, string BookKey)> items,
         MerchantDefinition merchant,
         MerchantTypeContext.MerchantType type)
     {
-        foreach (var (item, itemType) in items)
+        foreach (var (item, itemType, bookKey) in items)
         {
             if (itemType.Filter.Matches(type))
             {
-                StockItem(merchant, item, itemType.Status);
+                StockItem(merchant, item, itemType.Status, bookKey);
             }
         }
     }
 
     private static void StockItem([NotNull] MerchantDefinition merchant, ItemDefinition item,
-        [NotNull] BaseDefinition status)
+        [NotNull] BaseDefinition status, string bookKey)
     {
-        merchant.StockUnitDescriptions.Add(
+        ShopStockContext.AddLine(merchant,
             StockBuilder
                 .SetItem(item)
                 .SetFaction(merchant.FactionAffinity, status.Name)
-                .Build()
-        );
+                .Build(),
+            () => Main.Settings.AddNewWeaponsAndRecipesToShops
+                  && (bookKey == null || Main.Settings.CraftingInStore.Contains(bookKey)));
     }
 
     private static StockUnitDescriptionBuilder BuildStockBuilder()

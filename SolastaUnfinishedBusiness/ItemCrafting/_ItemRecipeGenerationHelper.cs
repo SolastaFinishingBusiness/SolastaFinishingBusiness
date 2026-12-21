@@ -33,6 +33,52 @@ internal static class ItemRecipeGenerationHelper
         { Ingredient_Enchant_Heartstone, _300_GP_Opal },
         { Ingredient_Enchant_SpiderQueen_Venom, Ingredient_BadlandsSpiderVenomGland }
     };
+    // The recipes AddRecipesFromItemCollection builds, with every ingredient their settings can call for, so
+    // "Use base weapons and armor as ingredients instead of Primed versions" and "Use simple all-in-one recipes" take
+    // effect without a restart (issue #27).
+    private static readonly List<GeneratedRecipe> GeneratedRecipes = [];
+
+    /// <summary>
+    ///     Gives every recipe AddRecipesFromItemCollection built the ingredients the settings in use call for. A recipe's
+    ///     ingredients are taken when its crafting starts (GameCampActivityCrafting), and stopping a crafting gives
+    ///     nothing back, so a crafting already started is not affected.
+    /// </summary>
+    internal static void SwitchRecipeIngredients()
+    {
+        foreach (var generatedRecipe in GeneratedRecipes)
+        {
+            var ingredients = generatedRecipe.Recipe.Ingredients;
+
+            ingredients.Clear();
+
+            // as RecipeDefinitionBuilder.AddIngredients lists them
+            foreach (var ingredient in generatedRecipe.Ingredients().GroupBy(x => x))
+            {
+                ingredients.Add(new IngredientOccurenceDescription
+                {
+                    itemDefinition = ingredient.Key, amount = ingredient.Count()
+                });
+            }
+        }
+
+        // An open crafting panel worked out whether its selected recipe can start from the ingredients it had when the
+        // recipe was picked, so the pick is dropped and the panel redrawn: the recipe is picked again with the new
+        // ingredients. The ingredients themselves change at once on every computer, not when the panel closes, as a
+        // crafting started anywhere takes them on each computer (GameCampActivityCrafting).
+        foreach (var panel in BoundCraftingPanels)
+        {
+            if (panel.CraftingActivity == null)
+            {
+                panel.SelectedRecipe = null;
+            }
+
+            panel.Dirty = true;
+        }
+    }
+
+    // the crafting panels bound to a hero, kept by CraftingPanelPatcher
+    internal static readonly HashSet<CraftingPanel> BoundCraftingPanels = [];
+
     internal static void AddRecipesFromItemCollection(ItemCollection itemCollection, bool isArmor = false)
     {
         var baseToPrimed = new Dictionary<ItemDefinition, ItemDefinition>
@@ -95,31 +141,25 @@ internal static class ItemRecipeGenerationHelper
                     : ItemBuilder.BuildNewMagicWeapon(baseItem, presentation, itemData.Name, itemData.Item);
                 newItem.GuiPresentation.spriteReference = presentation.GuiPresentation.SpriteReference;
                 var primedItem = baseToPrimed.TryGetValue(baseItem, out var value) ? value : baseItem;
-                
-                if (Main.Settings.AddNewWeaponsAndRecipesToShops
-                     && (Main.Settings.NewWeaponsAndRecipesBaseInsteadOfPrimed || Main.Settings.NewWeaponsAndRecipesSimplified))
-                {
-                    primedItem = baseItem;
-                }
-
-                var ingredients = new List<ItemDefinition> { primedItem };
 
                 if (itemCollection.CustomSubFeatures != null)
                 {
                     newItem.AddCustomSubFeatures([.. itemCollection.CustomSubFeatures]);
                 }
 
-                foreach (var ingredient in itemData.Recipe.Ingredients)
-                {
-                    if (!ingredient.ItemDefinition.IsArmor && !ingredient.ItemDefinition.IsWeapon)
-                    {
-                        if (Main.Settings.NewWeaponsAndRecipesSimplified && enchantedToIngredient.ContainsKey(ingredient.ItemDefinition)) ingredients.Add(enchantedToIngredient[ingredient.ItemDefinition]);
-                        else ingredients.Add(ingredient.ItemDefinition);
-                    }
-                }
+                // the recipe's other ingredients as the official recipe lists them; SwitchRecipeIngredients picks the
+                // simple ones in their place while "Use simple all-in-one recipes" is on
+                var otherIngredients = itemData.Recipe.Ingredients
+                    .Select(ingredient => ingredient.ItemDefinition)
+                    .Where(item => !item.IsArmor && !item.IsWeapon)
+                    .ToList();
+                var generatedRecipe = new GeneratedRecipe(baseItem, primedItem, otherIngredients);
 
                 var craftingManual = RecipeHelper.BuildRecipeManual(newItem, itemData.Recipe.CraftingHours,
-                    itemData.Recipe.CraftingDC, [.. ingredients]);
+                    itemData.Recipe.CraftingDC, [.. generatedRecipe.Ingredients()]);
+
+                generatedRecipe.Recipe = craftingManual.DocumentDescription.RecipeDefinition;
+                GeneratedRecipes.Add(generatedRecipe);
 
                 if (!RecipeBooks.TryGetValue(baseItem.Name, out var value1))
                 {
@@ -129,12 +169,8 @@ internal static class ItemRecipeGenerationHelper
 
                 value1.Add(craftingManual);
 
-                if (!Main.Settings.CraftingInStore.Contains(baseItem.Name))
-                {
-                    continue;
-                }
-
-                MerchantContext.AddItem(craftingManual, ShopItemType.ShopCrafting);
+                // in shops while "Add new weapons and recipes to shops" and this book's "Add ... to store" are on
+                MerchantContext.AddItem(craftingManual, ShopItemType.ShopCrafting, baseItem.Name);
             }
         }
     }
@@ -165,13 +201,7 @@ internal static class ItemRecipeGenerationHelper
                          CraftingManualRemedy.GuiPresentation)))
         {
             RecipeBooks[GROUP_KEY].Add(craftingManual);
-
-            if (!Main.Settings.CraftingInStore.Contains(GROUP_KEY))
-            {
-                continue;
-            }
-
-            MerchantContext.AddItem(craftingManual, ShopItemType.ShopCrafting);
+            MerchantContext.AddItem(craftingManual, ShopItemType.ShopCrafting, GROUP_KEY);
         }
     }
 
@@ -223,13 +253,7 @@ internal static class ItemRecipeGenerationHelper
                 CraftingManual_Enchant_Longsword_Warden.GuiPresentation);
 
             RecipeBooks[GROUP_KEY].Add(craftingManual);
-
-            if (!Main.Settings.CraftingInStore.Contains(GROUP_KEY))
-            {
-                continue;
-            }
-
-            MerchantContext.AddItem(craftingManual, ShopItemType.ShopCrafting);
+            MerchantContext.AddItem(craftingManual, ShopItemType.ShopCrafting, GROUP_KEY);
         }
     }
 
@@ -283,13 +307,37 @@ internal static class ItemRecipeGenerationHelper
                      CraftingManualRemedy.GuiPresentation)))
         {
             RecipeBooks[GROUP_KEY].Add(craftingManual);
+            MerchantContext.AddItem(craftingManual, ShopItemType.ShopCrafting, GROUP_KEY);
+        }
+    }
 
-            if (!Main.Settings.CraftingInStore.Contains(GROUP_KEY))
+    private sealed class GeneratedRecipe(
+        ItemDefinition baseItem,
+        ItemDefinition primedItem,
+        List<ItemDefinition> otherIngredients)
+    {
+        internal RecipeDefinition Recipe { get; set; }
+
+        /// <summary>
+        ///     The ingredients the settings in use call for. Both options only apply while "Add new weapons and recipes
+        ///     to shops" is on, the only time the menu shows them: either takes the base weapon or armor in place of the
+        ///     Primed one, and "Use simple all-in-one recipes" also takes the simple ingredient in place of each
+        ///     enchanted one.
+        /// </summary>
+        internal IEnumerable<ItemDefinition> Ingredients()
+        {
+            var shops = Main.Settings.AddNewWeaponsAndRecipesToShops;
+            var simplified = shops && Main.Settings.NewWeaponsAndRecipesSimplified;
+            var baseInsteadOfPrimed = shops && (Main.Settings.NewWeaponsAndRecipesBaseInsteadOfPrimed || simplified);
+
+            yield return baseInsteadOfPrimed ? baseItem : primedItem;
+
+            foreach (var ingredient in otherIngredients)
             {
-                continue;
+                yield return simplified && enchantedToIngredient.TryGetValue(ingredient, out var simple)
+                    ? simple
+                    : ingredient;
             }
-
-            MerchantContext.AddItem(craftingManual, ShopItemType.ShopCrafting);
         }
     }
 }

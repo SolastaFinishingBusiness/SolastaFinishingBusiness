@@ -1,6 +1,7 @@
 ﻿using System.Diagnostics.CodeAnalysis;
 using HarmonyLib;
 using JetBrains.Annotations;
+using SolastaUnfinishedBusiness.Models;
 
 namespace SolastaUnfinishedBusiness.Patches;
 
@@ -18,8 +19,8 @@ public static class AttributeDefinitionsPatcher
         [UsedImplicitly]
         public static void Postfix(int previousValue, ref int __result)
         {
-            //PATCH: extends the cost buy table to enable `EpicPointsAndArray`
-            if (!Main.Settings.EnableEpicPointsAndArray)
+            //PATCH: extends the cost buy table to enable `EpicPointsAndArray` (the applied value, see RulesContext)
+            if (!RulesContext.IsEpicPointsAndArrayApplied)
             {
                 return;
             }

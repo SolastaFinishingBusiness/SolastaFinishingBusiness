@@ -19,6 +19,7 @@ internal static class RulesDisplay
         if (UI.Toggle(Gui.Localize("ModUi/&EnableEpicPointsAndArray"), ref toggle, UI.AutoWidth()))
         {
             Main.Settings.EnableEpicPointsAndArray = toggle;
+            RulesContext.SwitchEpicArray();
         }
 
         toggle = Main.Settings.EnableLevel20;
