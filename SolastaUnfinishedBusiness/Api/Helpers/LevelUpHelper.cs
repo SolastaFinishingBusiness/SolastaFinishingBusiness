@@ -735,12 +735,17 @@ internal static class LevelUpHelper
     }
 #endif
 
+    // Runs the custom level-up logic of the given features and of the features nested in Union feature sets, and
+    // trains the fighting styles and feats their proficiencies grant. Features the custom logic adds along the way
+    // don't get their own custom logic run here: the logic that adds a feature sets it up completely.
     internal static void RecursiveGrantCustomFeatures(
         RulesetCharacterHero hero,
         string tag,
         [NotNull] List<FeatureDefinition> features)
     {
-        foreach (var grantedFeature in features)
+        // a copy, as the list can be one of hero.ActiveFeatures, which custom logic may add to or remove from
+        // (Umbral Sight adds darkvision under the same tag), and a list can't change while it is enumerated
+        foreach (var grantedFeature in features.ToArray())
         {
             foreach (var customCode in grantedFeature.GetAllSubFeaturesOfType<ICustomLevelUpLogic>())
             {
