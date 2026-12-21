@@ -1,3 +1,0 @@
-- The in-game updater no longer uses a separate update helper or restarts the game. Update downloads and verifies the new version, installs it in a folder of its own beside the version you are playing, and asks at the main menu whether to close the game now (Close Game) or keep playing (Later). Solasta doesn't restart by itself: start it again yourself from Steam or your usual launcher, and the new version loads.
-- Update is offered once the game has checked the installed files at the main menu, and not while an earlier update or rollback is still unsettled.
-- The bundled 3D models' cache is now kept per version and per model file content, so versions installed side by side don't read each other's models.
