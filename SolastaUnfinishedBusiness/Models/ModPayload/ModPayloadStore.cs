@@ -1000,8 +1000,8 @@ internal sealed partial class ModPayloadStore
                      .Where(x => OldDownloadPattern.IsMatch(Path.GetFileName(x))))
         {
             CheckTx(folder);
-            var staged = Path.Combine(folder, "staged");
-            done &= !Directory.Exists(staged) || TryRemoveFolder(staged, CheckTx);
+            // that updater refuses a ZIP with anything beside the mod's own folder, so anything else isn't from it
+            done &= TryRemoveFolder(Path.Combine(folder, "staged", Id), CheckTx);
             done &= TryDelete(Path.Combine(folder, OldPackage), CheckTx);
             DeleteEmptyDirectories(folder, CheckTx);
         }

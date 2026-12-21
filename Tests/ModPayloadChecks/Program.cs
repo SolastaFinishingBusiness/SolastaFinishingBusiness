@@ -442,7 +442,14 @@ internal static class Checks
         var game = new Install().WithOld();
         var transaction = game.UpdateFromOld(B);
         Check(game.Text(Dll) == "" && game.Version == B, "1.20.2 installs the ZIP");
+        var download = Path.Combine(game.Updates, B);
+        var foreign = Path.Combine(download, "staged", "notes.txt");
+        File.WriteAllText(foreign, "the player's");
         var status = game.Start();
+        Check(File.Exists(foreign) && Directory.GetFileSystemEntries(download, "*", SearchOption.AllDirectories).Length == 2,
+            "only the old updater's own files are removed from its download folder");
+        Check(File.Exists(Path.Combine(game.Updates, "installer.log")), "the old updater's log stays");
+        Directory.Delete(download, true);
         Check(status.Event == null && status.Backup is { Version: Old } && status.Backup.Id == transaction &&
               status.CanUpdate && status.DamagedFile == null, "the first start links 1.20.2's backup");
         game.Verify(B, "after 1.20.2's update");

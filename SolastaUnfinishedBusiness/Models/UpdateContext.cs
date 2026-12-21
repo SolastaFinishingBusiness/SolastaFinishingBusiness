@@ -1086,7 +1086,8 @@ internal static class UpdateContext
             Main.Error($"A file of the running version is missing or incomplete: {status.DamagedFile}");
             PendingPrompts.Add(() => ShowMessage(
                 Gui.Format("Message/&UpdateResourcesIncomplete", LoadedBuildVersion, status.DamagedFile) +
-                (status.Backup == null
+                // while an interrupted update is unsettled there is no Rollback button; its own question comes next
+                (status.Backup == null || status.UpdateUnfinished
                     ? string.Empty
                     : "\n\n" + Gui.Localize("Message/&UpdateResourcesRollbackNote")),
                 "Message/&MessageOkTitle", severity: MessageModal.Severity.Serious3));
