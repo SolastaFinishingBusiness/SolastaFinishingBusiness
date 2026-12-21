@@ -295,6 +295,21 @@
     <ZipDirectory Overwrite="true" SourceDirectory="$(TranslationsStageDir)" DestinationFile="$(ProjectDir)/Resources/Translations.zip" />
   </Target>
 
+  <!-- Compiles Properties/Resources.resx anew on every build, so the DLL holds the files it links to as they are now.
+       The SDK decides whether the compiled copy in the intermediate folder is up to date by the .resx alone: the files
+       it links to as byte arrays, Translations.zip among them, are not in that check, and the DLL would silently keep
+       the older ones. With the compiled copy gone the SDK always makes a new one. Only that one generated file is
+       deleted; a locked file fails the build. -->
+  <Target Name="DropCompiledResources" BeforeTargets="CoreResGen" Condition="'$(DesignTimeBuild)' != 'true'">
+    <ItemGroup>
+      <LinkingResx Include="@(EmbeddedResource)" Condition="'%(Filename)%(Extension)' == 'Resources.resx'" />
+      <CompiledResx Include="@(LinkingResx->'$(IntermediateOutputPath)%(ManifestResourceName).resources')" />
+    </ItemGroup>
+    <Error Condition="'$(IntermediateOutputPath)' == '' or '@(CompiledResx->Count())' != '1' or '%(LinkingResx.ManifestResourceName)' == ''"
+           Text="Expected one compiled Resources.resx in the intermediate folder, got: @(CompiledResx)" />
+    <Delete Files="@(CompiledResx)" TreatErrorsAsWarnings="false" />
+  </Target>
+
   <ItemGroup Condition="('$(Configuration)' == 'Release' Or '$(Configuration)' == 'Release Install' Or '$(Configuration)' == 'Release Workflow')">
     <Compile Remove="Api/DatabaseHelper.cs" />
   </ItemGroup>

@@ -16,6 +16,7 @@ Feature/&PowerRoguishSwashbucklerMasterDuelistDescription=攻撃ロールをミ�
 Feature/&PowerRoguishSwashbucklerMasterDuelistTitle=マスターデュエリスト
 Feature/&PowerRoguishSwashbucklerPanacheDescription=あなたはあなたのアクションを使用して、クリーチャーの知恵(洞察力)チェックと競合するカリスマ(説得)チェックを作成することができます。成功するとターゲットが敵対的になると自分以外のターゲットへの攻撃が不利となり、1分間自分以外のターゲットへの機会攻撃ができなくなる。この効果は、コンパニオンが攻撃するか呪文で影響を与えるか、プレイヤーとの距離が 60 フィート以上離れた場合に終了します。
 Feature/&PowerRoguishSwashbucklerPanacheTitle=パナッシュ
+Failure/&FailureFlagTargetDeafened=対象は聴覚喪失状態です。
 Feedback/&RoguishSwashbucklerMasterDuelistReroll={0} と {1} をロールしてアドバンテージを獲得しました。使用済み{2}
 Feedback/&RoguishSwashbucklerPanacheBrokenByAlly=パナッシュ効果が味方によって破壊されました
 Feedback/&RoguishSwashbucklerPanacheCannotMakeOA=ソース以外のターゲットに対して機会攻撃を行うことはできません

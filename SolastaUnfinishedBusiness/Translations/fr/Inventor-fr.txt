@@ -54,6 +54,7 @@ Reaction/&SpendPowerSoulOfArtificeTitle=Âme d'artifice
 Stage/&SubclassSelectionStageInventorInnovationDescription=Sélectionnez le domaine d'études sur lequel vous concentrer.
 Stage/&SubclassSelectionStageInventorInnovationFeatures=Détails du domaine d'études :
 Stage/&SubclassSelectionStageInventorInnovationHeader=Sélectionnez le domaine d'études
+Stage/&SubclassSelectionStageInventorInnovationNoneDescription=Vous devez sélectionner un domaine d'études.
 Stage/&SubclassSelectionStageInventorInnovationTitle=Domaine d'études
 Subclass/&InventorInnovationDescription=Sélectionnez le domaine d'études sur lequel vous concentrer.
 Subclass/&InventorInnovationTitle=Domaine d'études

@@ -16,6 +16,7 @@ Feature/&PowerRoguishSwashbucklerMasterDuelistDescription=当你的攻击检定�
 Feature/&PowerRoguishSwashbucklerMasterDuelistTitle=决斗大师
 Feature/&PowerRoguishSwashbucklerPanacheDescription=你可以用你的行动进行魅力（说服）检定，以对抗生物的智慧（洞察）检定。如果成功且目标是敌对的，则对除你以外的目标攻击处于劣势，并且在1分钟内无法对除你以外的目标进行借机攻击。如果同伴用法术攻击或影响它，或者你们之间的距离超过 60 英尺，则该效果结束。
 Feature/&PowerRoguishSwashbucklerPanacheTitle=华丽
+Failure/&FailureFlagTargetDeafened=目标已耳聋。
 Feedback/&RoguishSwashbucklerMasterDuelistReroll=以优势掷出 {0} 和 {1}。使用过{2}
 Feedback/&RoguishSwashbucklerPanacheBrokenByAlly=华丽效果被盟友打破
 Feedback/&RoguishSwashbucklerPanacheCannotMakeOA=无法对非源目标进行借机攻击

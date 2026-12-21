@@ -238,7 +238,7 @@ ModUi/&EnableBardicInspiration2024=启用 5e 2024 版本<color=#D89555>吟游诗
 ModUi/&EnableCancelEditOnRightMouseClick=通过鼠标右键单击启用取消动作
 ModUi/&EnableCantripsTriggeringOnWarMagic=允许戏法触发<color=#D89555>战争魔法</color>的额外攻击
 ModUi/&EnableCharactersOnFireToEmitLight=<color=#D89555>着火</color>的角色应该发光<i><color=#F0DAA0>[光之立方体、火元素、火小丑、火鱼鹰、火蜘蛛和一系列的着火状态]</color></i>
-ModUi/&EnableClericBlessedStrikes2024=在第 7 级和 14 级时启用<color=#D89555>神圣打击</color>和<color=#D89555>精通神圣打击</color>{99><i><color=#F0DAA0>[仅影响亵渎、生命、诡计、自然、铁匠、太阳和风暴领域]</color></i>
+ModUi/&EnableClericBlessedStrikes2024=在第 7 级和 14 级时启用<color=#D89555>神圣打击</color>和<color=#D89555>精通神圣打击</color>\n<i><color=#F0DAA0>[仅影响亵渎、生命、诡计、自然、铁匠、太阳和风暴领域]</color></i>
 ModUi/&EnableClericChannelDivinity2024=启用 5e 2024 版本<color=#D89555>引导神力</color><i><color=#F0DAA0>[用法改变]</color></i>
 ModUi/&EnableClericDivineOrder2024=在第 1 级启用<color=#D89555>圣职</color> <i><color=#F0DAA0>[在重甲与军用武器受训或额外戏法与部分智力检定获得加值间进行选择]</color></i>
 ModUi/&EnableClericSearUndead2024=在第 5 级启用<color=#D89555>灼净亡灵</color> 来替代 <color=#D89555>摧毁亡灵</color>
