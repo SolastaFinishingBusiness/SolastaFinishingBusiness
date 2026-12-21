@@ -15,6 +15,7 @@ Feature/&FeatureSetBackgroundASIDescription=Increase one by 2 and another one by
 Feature/&FeatureSetBackgroundASI_2Choose1_Description=+2 {0}, +1 {1}/{2}
 Feature/&FeatureSetBackgroundASI_2Choose1_Title=+2 {0}, +1 {1}/{2}
 Feature/&FeatureSetBackgroundASI_111_Title=+1 {0}, +1 {1}, +1 {2}
+Feature/&FeatureSetBackgroundASI_111_Description=Increase {0}, {1} and {2} by 1 each.
 Feature/&PointPoolSkilledDescription=You gain proficiency in any combination of three skills of your choice.
 Feature/&PointPoolSkilledTitle=Skilled
 Feature/&ProficiencyBackgroundDevotedSkillsDescription=Insight, Investigation and Religion

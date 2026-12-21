@@ -38,7 +38,7 @@ public static partial class Tabletop2024Context
                             attrA.Substring(0, 3).ToUpper(),
                             attrB.Substring(0, 3).ToUpper(),
                             attrC.Substring(0, 3).ToUpper()),
-                        Gui.Format($"Feature/&FeatureSetBackgroundASI_111_Dexcription",
+                        Gui.Format($"Feature/&FeatureSetBackgroundASI_111_Description",
                             attrA.Substring(0, 3).ToUpper(),
                             attrB.Substring(0, 3).ToUpper(),
                             attrC.Substring(0, 3).ToUpper())

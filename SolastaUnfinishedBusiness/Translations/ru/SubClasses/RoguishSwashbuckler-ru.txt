@@ -16,6 +16,7 @@ Feature/&PowerRoguishSwashbucklerMasterDuelistDescription=Если вы пром
 Feature/&PowerRoguishSwashbucklerMasterDuelistTitle=Мастер-дуэлянт
 Feature/&PowerRoguishSwashbucklerPanacheDescription=Вы можете действием совершить проверку Харизмы (Убеждение), оспариваемую проверкой Мудрости (Проницательность) существа. Если вам это удалось, а цель враждебна, она имеет недостаток в атаках против других целей, кроме вас, и не может совершать провоцированные атаки против других целей, кроме вас, в течение 1 минуты. Этот эффект прекращается, если спутник атакует или воздействует на него заклинанием, или если вы находитесь на расстоянии более 60 футов друг от друга.
 Feature/&PowerRoguishSwashbucklerPanacheTitle=щегольство
+Failure/&FailureFlagTargetDeafened=Цель оглохла.
 Feedback/&RoguishSwashbucklerMasterDuelistReroll=Выпало {0} и {1} с преимуществом. Б/у {2}
 Feedback/&RoguishSwashbucklerPanacheBrokenByAlly=Эффект размаха сломан союзником
 Feedback/&RoguishSwashbucklerPanacheCannotMakeOA=Невозможно совершать атаки по возможности против целей, не являющихся источниками.

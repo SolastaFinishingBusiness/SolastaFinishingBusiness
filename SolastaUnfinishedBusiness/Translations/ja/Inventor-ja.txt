@@ -54,6 +54,7 @@ Reaction/&SpendPowerSoulOfArtificeTitle=魂の策略
 Stage/&SubclassSelectionStageInventorInnovationDescription=焦点を当てる研究分野を選択します。
 Stage/&SubclassSelectionStageInventorInnovationFeatures=研究分野の詳細:
 Stage/&SubclassSelectionStageInventorInnovationHeader=研究分野を選択してください
+Stage/&SubclassSelectionStageInventorInnovationNoneDescription=研究分野を選択する必要があります。
 Stage/&SubclassSelectionStageInventorInnovationTitle=研究分野
 Subclass/&InventorInnovationDescription=焦点を当てる研究分野を選択します。
 Subclass/&InventorInnovationTitle=研究分野

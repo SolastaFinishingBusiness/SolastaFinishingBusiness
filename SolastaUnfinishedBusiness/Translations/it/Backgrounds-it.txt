@@ -28,6 +28,7 @@ Feature/&BackgroundBonusFeatTitle=Talento bonus
 Feature/&FeatureSetBackgroundASIDescription=Aumenta un punteggio di 2 e un altro di 1, oppure aumentali tutti e tre di 1.
 Feature/&FeatureSetBackgroundASITitle=Punteggi di caratteristica ({0} {1} {2})
 Feature/&FeatureSetBackgroundASI_111_Title=+1 {0}, +1 {1}, +1 {2}
+Feature/&FeatureSetBackgroundASI_111_Description=Aumenta {0}, {1} e {2} di 1 ciascuna.
 Feature/&FeatureSetBackgroundASI_2Choose1_Description=+2 {0}, +1 {1}/{2}
 Feature/&FeatureSetBackgroundASI_2Choose1_Title=+2 {0}, +1 {1}/{2}
 Feature/&PointPoolSkilledDescription=Ottieni competenza in qualsiasi combinazione di tre abilità a tua scelta.

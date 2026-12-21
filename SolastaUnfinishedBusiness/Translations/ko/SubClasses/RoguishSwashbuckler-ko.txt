@@ -16,6 +16,7 @@ Feature/&PowerRoguishSwashbucklerMasterDuelistDescription=공격 굴림이 빗�
 Feature/&PowerRoguishSwashbucklerMasterDuelistTitle=마스터 듀얼리스트
 Feature/&PowerRoguishSwashbucklerPanacheDescription=당신은 당신의 행동을 사용하여 생물의 지혜(통찰) 체크와 경쟁하는 카리스마(설득) 체크를 할 수 있습니다. 성공하고 대상이 적대적일 경우, 자신이 아닌 대상에 대한 공격에 불이익을 받고 1분 동안 자신 이외의 대상에 대한 기회 공격을 할 수 없습니다. 이 효과는 동료가 주문으로 공격하거나 영향을 미치거나 60피트 이상 떨어져 있으면 종료됩니다.
 Feature/&PowerRoguishSwashbucklerPanacheTitle=깃털 장식
+Failure/&FailureFlagTargetDeafened=대상이 귀먹은 상태입니다.
 Feedback/&RoguishSwashbucklerMasterDuelistReroll={0}과 {1}을 굴려 유리하게 굴렸습니다. 중고 {2}
 Feedback/&RoguishSwashbucklerPanacheBrokenByAlly=아군에 의해 위풍당당 효과가 깨짐
 Feedback/&RoguishSwashbucklerPanacheCannotMakeOA=소스가 아닌 대상에 대해서는 기회 공격을 할 수 없습니다.

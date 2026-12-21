@@ -16,6 +16,7 @@ Feature/&PowerRoguishSwashbucklerMasterDuelistDescription=Cuando fallas con una 
 Feature/&PowerRoguishSwashbucklerMasterDuelistTitle=Maestro Duelista
 Feature/&PowerRoguishSwashbucklerPanacheDescription=Puedes usar tu acción para realizar una prueba de Carisma (Persuasión) impugnada por una prueba de Sabiduría (Perspicacia) de una criatura. Si tienes éxito y el objetivo es hostil, tiene desventaja en los ataques contra objetivos distintos a ti y no puede realizar ataques de oportunidad contra objetivos distintos a ti durante 1 minuto. Este efecto termina si un compañero lo ataca o lo afecta con un hechizo, o si estáis a más de 60 pies de distancia.
 Feature/&PowerRoguishSwashbucklerPanacheTitle=Estilo
+Failure/&FailureFlagTargetDeafened=El objetivo está ensordecido.
 Feedback/&RoguishSwashbucklerMasterDuelistReroll=Rodó {0} y {1} con ventaja. Usado {2}
 Feedback/&RoguishSwashbucklerPanacheBrokenByAlly=Efecto garbo roto por un aliado
 Feedback/&RoguishSwashbucklerPanacheCannotMakeOA=No se pueden realizar ataques de oportunidad contra objetivos que no sean la fuente.

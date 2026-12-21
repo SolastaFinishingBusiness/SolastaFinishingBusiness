@@ -28,6 +28,7 @@ Feature/&BackgroundBonusFeatTitle=Don bonus
 Feature/&FeatureSetBackgroundASIDescription=Augmentez une valeur de 2 et une autre de 1, ou augmentez les trois de 1.
 Feature/&FeatureSetBackgroundASITitle=Caractéristiques ({0} {1} {2})
 Feature/&FeatureSetBackgroundASI_111_Title=+1 {0}, +1 {1}, +1 {2}
+Feature/&FeatureSetBackgroundASI_111_Description=Augmente {0}, {1} et {2} de 1 chacune.
 Feature/&FeatureSetBackgroundASI_2Choose1_Description=+2 {0}, +1 {1}/{2}
 Feature/&FeatureSetBackgroundASI_2Choose1_Title=+2 {0}, +1 {1}/{2}
 Feature/&PointPoolSkilledDescription=Vous obtenez la maîtrise de trois compétences de votre choix, dans n'importe quelle combinaison.
