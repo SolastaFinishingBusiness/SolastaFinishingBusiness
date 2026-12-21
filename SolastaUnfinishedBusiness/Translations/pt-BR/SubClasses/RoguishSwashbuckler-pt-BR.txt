@@ -16,6 +16,7 @@ Feature/&PowerRoguishSwashbucklerMasterDuelistDescription=Quando você erra uma 
 Feature/&PowerRoguishSwashbucklerMasterDuelistTitle=Mestre Duelista
 Feature/&PowerRoguishSwashbucklerPanacheDescription=Você pode usar sua ação para fazer um teste de Carisma (Persuasão) contestado pelo teste de Sabedoria (Intuição) de uma criatura. Se você tiver sucesso e o alvo for hostil, ele terá desvantagem em ataques contra alvos que não sejam você e não poderá realizar ataques de oportunidade contra alvos que não sejam você por 1 minuto. Este efeito termina se um companheiro atacar ou afetá-lo com uma magia, ou se você estiver a mais de 18 metros de distância.
 Feature/&PowerRoguishSwashbucklerPanacheTitle=Panache
+Failure/&FailureFlagTargetDeafened=O alvo está surdo.
 Feedback/&RoguishSwashbucklerMasterDuelistReroll=Rolou {0} e {1} com vantagem. Usado {2}
 Feedback/&RoguishSwashbucklerPanacheBrokenByAlly=Efeito Panache quebrado por aliado
 Feedback/&RoguishSwashbucklerPanacheCannotMakeOA=Não é possível realizar ataques de oportunidade contra alvos que não sejam da fonte

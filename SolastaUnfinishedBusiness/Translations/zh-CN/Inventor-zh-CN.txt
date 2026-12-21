@@ -54,6 +54,7 @@ Reaction/&SpendPowerSoulOfArtificeTitle=奇械之魂
 Stage/&SubclassSelectionStageInventorInnovationDescription=选择你要专精的研究领域。
 Stage/&SubclassSelectionStageInventorInnovationFeatures=研究领域详情：
 Stage/&SubclassSelectionStageInventorInnovationHeader=选择研究领域
+Stage/&SubclassSelectionStageInventorInnovationNoneDescription=你必须选择一个研究领域。
 Stage/&SubclassSelectionStageInventorInnovationTitle=研究领域
 Subclass/&InventorInnovationDescription=选择你要专精的研究领域。
 Subclass/&InventorInnovationTitle=研究领域

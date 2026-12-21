@@ -16,6 +16,7 @@ Feature/&PowerRoguishSwashbucklerMasterDuelistDescription=Wenn Sie mit einem Ang
 Feature/&PowerRoguishSwashbucklerMasterDuelistTitle=Meisterduellant
 Feature/&PowerRoguishSwashbucklerPanacheDescription=Du kannst deine Aktion nutzen, um einen Wurf auf Charisma (Überzeugung) durchzuführen, der durch den Wurf auf Weisheit (Einsicht) einer Kreatur angefochten wird. Wenn du erfolgreich bist und das Ziel feindselig ist, hat es einen Nachteil bei Angriffen gegen andere Ziele als dich und kann 1 Minute lang keine Gelegenheitsangriffe gegen andere Ziele als dich durchführen. Dieser Effekt endet, wenn ein Begleiter angreift oder ihn mit einem Zauber beeinflusst, oder wenn Sie mehr als 60 Fuß voneinander entfernt sind.
 Feature/&PowerRoguishSwashbucklerPanacheTitle=Elan
+Failure/&FailureFlagTargetDeafened=Ziel ist taub.
 Feedback/&RoguishSwashbucklerMasterDuelistReroll={0} und {1} mit Vorteil gewürfelt. Gebraucht {2}
 Feedback/&RoguishSwashbucklerPanacheBrokenByAlly=Panache-Effekt durch Verbündeten gebrochen
 Feedback/&RoguishSwashbucklerPanacheCannotMakeOA=Es können keine Gelegenheitsangriffe gegen Nicht-Quellenziele durchgeführt werden

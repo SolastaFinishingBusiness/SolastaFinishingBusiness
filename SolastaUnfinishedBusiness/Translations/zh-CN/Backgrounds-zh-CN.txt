@@ -28,6 +28,7 @@ Feature/&BackgroundBonusFeatTitle=奖励专长
 Feature/&FeatureSetBackgroundASIDescription=将一项属性提高2点、另一项提高1点，或将三项各提高1点。
 Feature/&FeatureSetBackgroundASITitle=属性值（{0} {1} {2}）
 Feature/&FeatureSetBackgroundASI_111_Title=+1 {0}，+1 {1}，+1 {2}
+Feature/&FeatureSetBackgroundASI_111_Description={0}、{1}和{2}各提高 1。
 Feature/&FeatureSetBackgroundASI_2Choose1_Description=+2 {0}，+1 {1}/{2}
 Feature/&FeatureSetBackgroundASI_2Choose1_Title=+2 {0}，+1 {1}/{2}
 Feature/&PointPoolSkilledDescription=你获得任意三项自选技能的熟练。

@@ -124,7 +124,13 @@ internal static class PowerBundleContext
         formsParams.effectSourceType = EffectSourceType.Power;
 
         ruleChar.UsePower(usablePower);
-        ruleChar.LogCharacterUsedPower(power, $"Feedback/&{power.Name}UsedWhileTravellingFormat");
+
+        // a power with no text of its own for this gets the game's plain "activates the power" line, which says nothing
+        // about what the power did
+        var text = $"Feedback/&{power.Name}UsedWhileTravellingFormat";
+
+        ruleChar.LogCharacterUsedPower(
+            power, TranslatorContext.HasTranslation(text) ? text : "Feedback/&ActivatePowerLine");
 
         return true;
     }

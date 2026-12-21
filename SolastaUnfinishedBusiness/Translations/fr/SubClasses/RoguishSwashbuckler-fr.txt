@@ -16,6 +16,7 @@ Feature/&PowerRoguishSwashbucklerMasterDuelistDescription=Lorsque vous ratez un 
 Feature/&PowerRoguishSwashbucklerMasterDuelistTitle=Maître Duelliste
 Feature/&PowerRoguishSwashbucklerPanacheDescription=Vous pouvez utiliser votre action pour effectuer un test de Charisme (Persuasion) contesté par le test de Sagesse (Perspicacité) d'une créature. Si vous réussissez et que la cible est hostile, elle est désavantagée lors des attaques contre des cibles autres que vous et ne peut pas lancer d'attaques d'opportunité contre des cibles autres que vous pendant 1 minute. Cet effet prend fin si un compagnon l'attaque ou l'affecte avec un sort, ou si vous êtes à plus de 60 pieds l'un de l'autre.
 Feature/&PowerRoguishSwashbucklerPanacheTitle=Panache
+Failure/&FailureFlagTargetDeafened=La cible est assourdie.
 Feedback/&RoguishSwashbucklerMasterDuelistReroll=Vous avez obtenu {0} et {1} avec avantage. Utilisé {2}
 Feedback/&RoguishSwashbucklerPanacheBrokenByAlly=Effet panache brisé par l'allié
 Feedback/&RoguishSwashbucklerPanacheCannotMakeOA=Impossible de lancer des attaques d'opportunité contre des cibles non sources

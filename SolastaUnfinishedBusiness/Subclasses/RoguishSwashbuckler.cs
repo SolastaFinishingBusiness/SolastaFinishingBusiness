@@ -64,7 +64,8 @@ public sealed class RoguishSwashbuckler : AbstractSubclass
 
         var featureFancyFootwork = FeatureDefinitionBuilder
             .Create($"Feature{Name}FancyFootwork")
-            .SetGuiPresentation(Category.Feature)
+            // named and described like the feature set that holds it
+            .SetGuiPresentation($"FeatureSet{Name}FancyFootwork", Category.Feature)
             .AddCustomSubFeatures(new PhysicalAttackFinishedByMeFancyFootwork(
                 conditionFancyFootworkMark,
                 conditionFancyFootworkImmune))
@@ -320,7 +321,7 @@ public sealed class RoguishSwashbuckler : AbstractSubclass
 
             if (!actingCharacter.IsWithinRange(target, 12))
             {
-                __instance.actionModifier.FailureFlags.Add("Failure/&FailureFlagTargetTooFar");
+                __instance.actionModifier.FailureFlags.Add("Failure/&FailureFlagTargetOutOfRange");
                 return false;
             }
 

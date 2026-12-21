@@ -54,6 +54,7 @@ Reaction/&SpendPowerSoulOfArtificeTitle=인공의 영혼
 Stage/&SubclassSelectionStageInventorInnovationDescription=집중할 연구 분야를 선택하세요.
 Stage/&SubclassSelectionStageInventorInnovationFeatures=연구 분야 세부사항:
 Stage/&SubclassSelectionStageInventorInnovationHeader=연구 분야 선택
+Stage/&SubclassSelectionStageInventorInnovationNoneDescription=연구 분야를 선택해야 합니다.
 Stage/&SubclassSelectionStageInventorInnovationTitle=연구 분야
 Subclass/&InventorInnovationDescription=집중할 연구 분야를 선택하세요.
 Subclass/&InventorInnovationTitle=연구 분야

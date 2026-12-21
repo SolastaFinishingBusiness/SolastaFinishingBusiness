@@ -56,6 +56,7 @@ Reaction/&SpendPowerSoulOfArtificeTitle=Soul of Artifice
 Stage/&SubclassSelectionStageInventorInnovationDescription=Select Field Of Study to focus on.
 Stage/&SubclassSelectionStageInventorInnovationFeatures=Field Of Study details:
 Stage/&SubclassSelectionStageInventorInnovationHeader=Select Field Of Study
+Stage/&SubclassSelectionStageInventorInnovationNoneDescription=You must select a field of study.
 Stage/&SubclassSelectionStageInventorInnovationTitle=Field Of Study
 Subclass/&InventorInnovationDescription=Select Field Of Study to focus on.
 Subclass/&InventorInnovationTitle=Field Of Study
