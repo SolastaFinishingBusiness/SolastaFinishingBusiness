@@ -48,6 +48,8 @@ internal static class MessageButtonHints
             background.TryGetComponent<GuiTooltip>(out var tooltip))
         {
             tooltip.Content = content;
+            // below the button: the prefab's placement, to its right, covers the other button
+            tooltip.AnchorMode = TooltipDefinitions.AnchorMode.BOTTOM_CENTER;
         }
     }
 }
