@@ -385,6 +385,8 @@ internal static class UpdateContext
 #if FB_DEVELOPMENT
         _previewStart >= 0f ? PreviewStatusText :
 #endif
+        // the mod manager covers the game's messages, so it says that one is waiting for an answer
+        _actionPromptOpen ? Gui.Localize("ModUi/&UpdateStatusQuestion") :
         State switch
         {
             UpdateState.Checking => Gui.Localize("ModUi/&UpdateStatusChecking"),
@@ -1028,7 +1030,7 @@ internal static class UpdateContext
 
         if (status.Unfinished && !_restoreFailed)
         {
-            Main.Info($"An {(status.UpdateUnfinished ? "update" : "rollback")} was interrupted; its backup: " +
+            Main.Info($"{(status.UpdateUnfinished ? "An update" : "A rollback")} was interrupted; its backup: " +
                       $"{status.Backup?.Id ?? "none"}");
             PendingPrompts.Add(() => AskUnfinished(status));
         }
@@ -1083,7 +1085,10 @@ internal static class UpdateContext
         {
             Main.Error($"A file of the running version is missing or incomplete: {status.DamagedFile}");
             PendingPrompts.Add(() => ShowMessage(
-                Gui.Format("Message/&UpdateResourcesIncomplete", LoadedBuildVersion, status.DamagedFile),
+                Gui.Format("Message/&UpdateResourcesIncomplete", LoadedBuildVersion, status.DamagedFile) +
+                (status.Backup == null
+                    ? string.Empty
+                    : "\n\n" + Gui.Localize("Message/&UpdateResourcesRollbackNote")),
                 "Message/&MessageOkTitle", severity: MessageModal.Severity.Serious3));
         }
     }
@@ -1186,7 +1191,7 @@ internal static class UpdateContext
     {
         return e is ModPayloadException payload
             ? Gui.Format(payload.Term, payload.Args)
-            : e.Message;
+            : e.Message.TrimEnd('.', ' ');
     }
 
     // the player chose Rollback in the mod menu

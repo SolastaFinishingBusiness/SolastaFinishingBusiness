@@ -613,6 +613,7 @@ ModUi/&UpdatePhaseBackingUp=Haciendo una copia de seguridad de la versión actua
 ModUi/&UpdatePhaseInstalling=Instalando la versión {0}…
 ModUi/&UpdatePhaseProgress={0} ({1}%)
 ModUi/&UpdateStatusInstalled=La versión {0} está instalada; cierra el juego y vuelve a iniciarlo tú mismo para usarla
+ModUi/&UpdateStatusQuestion=Hay una pregunta pendiente sobre la actualización. Cierra esta ventana para responderla.
 ModUi/&UpdateStatusFailed=La actualización falló: {0}
 ModUi/&UseAlternateSpellPointsSystem=Los héroes usan por defecto las reglas de <color=#D89555>puntos de hechizo variantes</color> <i><color=#F0DAA0>[una reserva de puntos de hechizo que aumenta con el nivel de lanzador, en lugar de espacios de hechizo]</color></i>
 ModUi/&UseAlternateSpellPointsSystemDefaultHelp=<i><color=#F0DAA0>[Cada héroe puede cambiar entre espacios de hechizo y puntos de hechizo en la pantalla de descanso largo. Esto fija el sistema con el que empieza un héroe; cambiarlo nunca cambia a un héroe que ya ha elegido.]</color></i>

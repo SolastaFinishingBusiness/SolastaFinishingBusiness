@@ -299,8 +299,20 @@ internal static class Checks
             _clock = _clock.AddMinutes(1);
             var name = $"{version}-{_clock:yyyyMMdd-HHmmss}";
             Directory.CreateDirectory(Transactions);
+            if (Directory.Exists(Path.Combine(Updates, version)))
+            {
+                Directory.Delete(Path.Combine(Updates, version), true);
+            }
+
             ModInstallTransaction.Apply(mod, Root, Path.Combine(Transactions, name));
-            Directory.Delete(staged, true);
+            // its download and the folder its helper ran from stay beside the backups
+            Directory.CreateDirectory(Path.Combine(Updates, version));
+            Directory.Move(staged, Path.Combine(Updates, version, "staged"));
+            File.WriteAllText(Path.Combine(Updates, version, Id + ".zip"), "download");
+            Directory.CreateDirectory(Path.Combine(Updates, "installer"));
+            File.WriteAllText(Path.Combine(Updates, "installer", "FinishingBusinessInstaller.exe"), "helper");
+            File.WriteAllText(Path.Combine(Updates, "installer", "texts.txt"), "texts");
+            File.WriteAllText(Path.Combine(Updates, "installer.log"), "log");
             return name;
         }
 
@@ -397,6 +409,8 @@ internal static class Checks
             Check(Due == null, "the clean-up is done: " + where);
             Check(Directory.GetDirectories(At("Versions")).Length == 1, "one version folder: " + where);
             Check(!File.Exists(At(Dll)), "no root DLL: " + where);
+            Check(!Directory.Exists(Updates) || Directory.GetDirectories(Updates).All(x => x == Transactions),
+                "nothing of the old updater but its log: " + where);
         }
     }
 

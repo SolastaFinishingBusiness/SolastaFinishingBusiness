@@ -21,6 +21,12 @@ namespace SolastaUnfinishedBusiness.Models;
 internal sealed partial class ModPayloadStore
 {
     private const string InstallerLock = ".fb-installer.lock";
+    private const string OldPackage = "SolastaUnfinishedBusiness.zip";
+
+    private static readonly string[] OldHelperFiles =
+        ["FinishingBusinessInstaller.exe", "FinishingBusinessInstaller.exe.config", "texts.txt"];
+
+    private static readonly Regex OldDownloadPattern = new(@"^\d+\.\d+\.\d+(\.\d+)?(-[0-9A-Za-z.]+)?$");
     private const string Invalid = "Message/&UpdateVerifyContents";
     private const string BusyTerm = "Message/&UpdateBusy";
     private const string Locked = "Message/&UpdateFilesLocked";

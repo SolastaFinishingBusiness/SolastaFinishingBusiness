@@ -799,6 +799,7 @@ internal sealed partial class ModPayloadStore
             done &= RemoveStages(switchedVersion);
             done &= TrimBackups(linked);
             done &= RemoveDownloads();
+            done &= !switchedVersion || runningAtRoot || RemoveOldUpdater();
             if (done && switchedVersion)
             {
                 live.Remove(CleanUpField);
@@ -981,6 +982,39 @@ internal sealed partial class ModPayloadStore
         return Directory.GetFiles(updates, "*.zip")
             .Where(x => Guid.TryParseExact(Path.GetFileNameWithoutExtension(x), "N", out _))
             .Aggregate(true, (done, file) => TryDelete(file, CheckTx) && done);
+    }
+
+    // What the updater of 1.20.2 and earlier leaves beside the backups: per version it installed, a folder with the ZIP
+    // and its unpacked copy, and the folder its helper ran from. After a rollback that updater makes them again. Its
+    // logs stay.
+    private bool RemoveOldUpdater()
+    {
+        if (!Directory.Exists(updates))
+        {
+            return true;
+        }
+
+        CheckTx(updates);
+        var done = true;
+        foreach (var folder in Directory.GetDirectories(updates)
+                     .Where(x => OldDownloadPattern.IsMatch(Path.GetFileName(x))))
+        {
+            CheckTx(folder);
+            var staged = Path.Combine(folder, "staged");
+            done &= !Directory.Exists(staged) || TryRemoveFolder(staged, CheckTx);
+            done &= TryDelete(Path.Combine(folder, OldPackage), CheckTx);
+            DeleteEmptyDirectories(folder, CheckTx);
+        }
+
+        var helper = InTx(updates, "installer");
+        if (Directory.Exists(helper))
+        {
+            CheckTx(helper);
+            done = OldHelperFiles.Aggregate(done, (all, file) => TryDelete(InTx(helper, file), CheckTx) && all);
+            DeleteEmptyDirectories(helper, CheckTx);
+        }
+
+        return done;
     }
 
     // The first file of the running version that is missing or whose length isn't the one in its inventory, or null.
