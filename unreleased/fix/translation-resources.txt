@@ -1,0 +1,5 @@
+- Added missing texts that showed as raw names: the "+1 to three abilities" background choice, Panache on a deafened or too distant target, the subclass reminders for Bards, Warlocks and Inventors, the Continue button's tooltip in character creation, the "Outdated Campaign" message, Delayed Blast Fireball's growing damage in the log, the "key is already bound" question for editor commands, three server regions, and a few Dungeon Maker entries.
+- Corrected 47 translated texts that left out or asked for wrong values, among them Battlefield Conversion's results, Brawler's rerolls and Nature Magician's slot level, in all languages but English.
+- Corrected the "Spend" buttons in Italian, Japanese and Korean, "Force disadvantage" in six languages, stray "{0}" marks in the place of line breaks, and the Korean name of Umbral Sight.
+- Powers used from the rest screen while travelling are always logged with a readable line.
+- For builders of the mod: a build always packs the current translations, and the workflow checks the ones inside the finished DLL.
