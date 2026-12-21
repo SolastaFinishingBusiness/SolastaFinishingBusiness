@@ -3,3 +3,4 @@
 - Corrected the "Spend" buttons in Italian, Japanese and Korean, "Force disadvantage" in six languages, stray "{0}" marks in the place of line breaks, the Korean name of Umbral Sight, and the Circle of the Wildfire's Command Wildfire Spirit name in Japanese, Korean and Chinese, which ran on into another text.
 - Powers used from the rest screen while travelling are always logged with a readable line.
 - For builders of the mod: a build always packs the current translations, and the workflow checks the ones inside the finished DLL.
+- Seen in single player and in a solo online room, in English, German and Russian. Not tested in game: the combat log texts, Panache, the reminders for Bards and Inventors, the "Outdated Campaign" message, and the other languages.
