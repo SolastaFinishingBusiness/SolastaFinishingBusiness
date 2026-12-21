@@ -4,8 +4,9 @@ make <build folder> <zip>    packs the build output (a flat mod folder)
 check <zip> <version>        checks a finished ZIP and fails on anything the updater would refuse
 
 Layout, all under SolastaUnfinishedBusiness/:
-  Info.json                       AssemblyName names the DLL in the version's folder. It is the only Info.json and the
-                                  ZIP's first entry, so a mod manager looking for one can't pick another.
+  Info.json                       AssemblyName names the DLL in the version's folder. It is the only Info.json of a mod
+                                  (language folders have an info.json of their own) and the ZIP's first entry, so a mod
+                                  manager looking for one can't pick another.
   SolastaUnfinishedBusiness.dll   empty. The updater of 1.20.2 and earlier refuses a ZIP without a root DLL; nothing
                                   loads it.
   Versions/<version>/             every build file (DLLs, symbols, translations, models), the marker .fb-owned holding
@@ -74,8 +75,10 @@ def check(archive, version):
         files = {n[len(MOD) + 1:]: z.read(n) for n in names}
 
     prefix = f"Versions/{version}/"
-    if names[0] != f"{MOD}/Info.json" or sum(n.rsplit("/", 1)[-1].casefold() == "info.json" for n in names) != 1:
-        fail("Info.json must be the first entry and the only one of that name")
+    if names[0] != f"{MOD}/Info.json" or any(
+            n.rsplit("/", 1)[-1].casefold() == "info.json" and
+            not n.startswith(f"{MOD}/{prefix}UnofficialTranslations/") for n in names[1:]):
+        fail("Info.json must be the first entry and the only one outside the language folders")
     info = json.loads(files["Info.json"].decode())
     if info["Id"] != MOD or info["Version"] != version or info["AssemblyName"] != prefix + DLL:
         fail(f"Info.json doesn't select {prefix}{DLL} of {version}")

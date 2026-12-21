@@ -534,6 +534,7 @@ internal sealed partial class ModPayloadStore
         Require(mark == null || mark == wanted, "Message/&UpdateUnfinished");
         Require(mark == wanted || (string)live[BackupField] == id, "Message/&UpdateManifestChanged");
         Require(FindBackup(id) != null, "Message/&UpdateRollbackGone");
+        RemoveStages(true);
         var savedBytes = File.ReadAllBytes(InTx(BackupRoot(id), InfoName));
         var saved = Parse(savedBytes);
         var target = VersionFolder(saved);
@@ -815,7 +816,7 @@ internal sealed partial class ModPayloadStore
     // build files are still at the mod root. Each is moved to its path in that backup, which makes it complete. A file
     // the backup already has is never replaced; the one at the mod root is deleted then. Until a file is moved it is
     // where the root version needs it, so a rollback works at any point. Without the backup of a root version these
-    // files are left alone, except the empty DLL a release ZIP puts there.
+    // files are left alone, except the empty DLL a release ZIP puts there and the lock that updater leaves.
     private bool MoveRootVersion(string linked)
     {
         if (runningAtRoot)
@@ -824,6 +825,7 @@ internal sealed partial class ModPayloadStore
         }
 
         var done = !RootDllIsEmpty() || TryDelete(InRoot(Dll), CheckPath);
+        done &= TryDelete(Path.Combine(root, InstallerLock), CheckPath);
         if (FindBackup(linked) == null || VersionFolder(SavedInfo(linked)) != null)
         {
             return done;
@@ -867,7 +869,6 @@ internal sealed partial class ModPayloadStore
             DeleteEmptyDirectories(InRoot(folder), CheckPath);
         }
 
-        TryDelete(Path.Combine(root, InstallerLock), CheckPath);
         return done;
     }
 
@@ -938,9 +939,10 @@ internal sealed partial class ModPayloadStore
 
     // Staging folders of updates, and temporary files, that were cut short. Copies into the mod folder leave their
     // temporary files beside the file they were to replace, so everywhere searches all folders for them; before any
-    // copy they are only directly in the mod folder.
+    // copy they are only directly in the mod folder. Returns whether nothing is left.
     private bool RemoveStages(bool everywhere)
     {
+        var done = true;
         try
         {
             // BackupSources leaves out the ones directly in the mod folder
@@ -948,22 +950,23 @@ internal sealed partial class ModPayloadStore
                          .Concat(everywhere ? BackupSources().Select(InRoot) : [])
                          .Where(x => TemporaryPattern.IsMatch(Path.GetFileName(x))).ToArray())
             {
-                TryDelete(file, CheckPath);
+                done &= TryDelete(file, CheckPath);
             }
         }
         catch (Exception e) when (IsInvalid(e))
         {
-            // a folder of the player that can't be searched
+            // a folder that can't be searched
+            done = false;
         }
 
         if (!Directory.Exists(versions))
         {
-            return true;
+            return done;
         }
 
         CheckPath(versions);
         return Directory.GetDirectories(versions).Where(x => TemporaryPattern.IsMatch(Path.GetFileName(x)))
-            .Aggregate(true, (done, folder) => TryRemoveFolder(folder, CheckPath) && done);
+            .Aggregate(done, (all, folder) => TryRemoveFolder(folder, CheckPath) && all);
     }
 
     // downloads of updates that were cut short, which are named by a GUID (see UpdateContext)

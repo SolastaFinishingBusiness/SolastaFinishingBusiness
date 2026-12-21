@@ -10,8 +10,9 @@ using Newtonsoft.Json.Linq;
 using SolastaUnfinishedBusiness.Models;
 
 // Headless checks of the in-game updater (ModPayloadStore). Without arguments: updates, rollbacks, interruptions,
-// clean-up, backups and refused packages on small made-up installations. With "<zip> <version>": a real release ZIP is
-// installed over a made-up 1.20.2 the way that version's updater does it, and over a made-up newer version by the store.
+// clean-up, backups and refused packages on small made-up installations. With one of these checks' names: only that one,
+// so several processes can share the work. With "<zip> <version>": a real release ZIP is installed over a made-up 1.20.2
+// the way that version's updater does it, and over a made-up newer version by the store.
 //
 // This program's own DLL stands in for the mod's (same assembly name, version 2.0.0), so the versions used here are
 // development builds of 2.0.0. 1.20.2, with its build files at the mod root, is made up too.
@@ -39,7 +40,8 @@ internal static class Checks
     private const string D = "2.0.0-dev.0000000d";
 
     private static readonly byte[] Binary = File.ReadAllBytes(typeof(ModPayloadStore).Assembly.Location);
-    private static readonly string Sandboxes = Path.Combine(AppContext.BaseDirectory, "fixtures");
+    private static readonly string Sandboxes = Path.Combine(AppContext.BaseDirectory, "fixtures",
+        Environment.ProcessId.ToString());
     private static readonly string[] OldBuildFiles =
         ["Mono.Cecil.dll", "UnofficialTranslations/fr/a.txt", "BlenderModels/m.obj", "Installer/helper.exe"];
 
@@ -61,12 +63,14 @@ internal static class Checks
             }
             else
             {
-                foreach (var check in new Action[]
-                         {
-                             FromOldAndBack, RepeatedOldUpdates, ThereAndBack, EveryInterruption, FirstStarts,
-                             MovesNotDone, CompleteBackups, FailedBackups, VersionFolders, ManualInstalls, LockedFiles,
-                             OtherGames, RefusedPackages, Rollbacks, ChangedInfo, OldFileList
-                         })
+                var checks = new Action[]
+                {
+                    FromOldAndBack, RepeatedOldUpdates, ThereAndBack, EveryInterruption, FirstStarts, MovesNotDone,
+                    CompleteBackups, FailedBackups, VersionFolders, ManualInstalls, LockedFiles, OtherGames,
+                    RefusedPackages, Rollbacks, ChangedInfo, OldFileList
+                }.Where(x => args.Length == 0 || x.Method.Name == args[0]).ToArray();
+                Check(checks.Length > 0, "there is a check of that name");
+                foreach (var check in checks)
                 {
                     var before = _passed;
                     check();
@@ -307,6 +311,8 @@ internal static class Checks
             var store = new ModPayloadStore(Root, running, Version, Updates, OldBuildFiles)
             {
                 RetryDelayMs = 0,
+                // the depth of the folder these checks run in doesn't matter
+                MaxPath = int.MaxValue,
                 OtherProcessRunning = () => OtherProcess,
                 LoadedAssemblies = () => [Path.Combine(running, Dll)],
                 Now = () => _clock = _clock.AddMinutes(1)
@@ -936,6 +942,18 @@ internal static class Checks
         }
 
         Settle(game, C, "once B is free");
+
+        // a temporary file of a copy that was cut short, which can't be deleted
+        var other = new Install(game);
+        other.Update(D);
+        other.Write("Settings/.fb-0123abcd", "cut short");
+        using (new FileStream(other.At("Settings/.fb-0123abcd"), FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            other.Start();
+            Check(other.Due == ModPayloadStore.Told, "the clean-up stays due for a temporary file");
+        }
+
+        Settle(other, D, "once the temporary file is free");
 
         // a surplus backup that can't be deleted
         var oldest = game.Backups.Single(x => x.Version == Old).Id;
