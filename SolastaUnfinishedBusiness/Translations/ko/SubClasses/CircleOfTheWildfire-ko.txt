@@ -3,7 +3,7 @@ Feature/&FeatureCircleOfTheWildfireEnhancedBondTitle=강화된 유대감
 Feature/&PowerCircleOfTheWildfireBlazingRevivalDescription=체력이 0으로 감소하여 의식을 잃으면 체력의 절반을 회복하고 즉시 일어설 수 있습니다. 이 기능을 한 번 사용하면 긴 휴식을 마칠 때까지 다시 사용할 수 없습니다.
 Feature/&PowerCircleOfTheWildfireBlazingRevivalTitle=타오르는 부흥
 Feature/&PowerCircleOfTheWildfireCommandSpiritDescription=Wildfire Spirit에 명령을 내려 다음 턴이 시작될 때까지 취할 수 있는 행동 유형이 제한되지 않도록 하세요. 보너스 액션을 사용하지 않고 턴을 마치면 자동으로 명령을 내리게 됩니다.
-Feature/&PowerCircleOfTheWildfireCommandSpiritTitle=Command Wildfire SpiritFeature/&PowerCircleOfTheWildfireSpiritTeleportDescription=5피트 이내에 있는 영혼과 원하는 각 생물은 볼 수 있는 비어 있는 공간으로 최대 15피트까지 순간이동합니다. 그런 다음 영혼이 남긴 공간에서 5피트 내의 각 생물은 주문 내성 DC에 대한 민첩 내성 굴림에 성공해야 하며 그렇지 않으면 1d6 + PB 화염 피해를 입어야 합니다.
+Feature/&PowerCircleOfTheWildfireCommandSpiritTitle=산불 정령에게 명령
 Feature/&PowerCircleOfTheWildfireSpiritTeleportDamageDescription=영혼이 떠난 공간에서 5피트 내의 각 생물은 주문 내성 DC에 대한 민첩 내성 굴림에 성공해야 하며 그렇지 않으면 1d6 + PB 화염 피해를 입어야 합니다.
 Feature/&PowerCircleOfTheWildfireSpiritTeleportDamageTitle=산불 순간이동 피해
 Feature/&PowerCircleOfTheWildfireSpiritTeleportDescription=5피트 이내에 있는 영혼과 각 의지가 있는 생물은 당신이 볼 수 있는 비어 있는 공간으로 최대 15피트까지 순간이동합니다. 그런 다음 영혼이 남긴 공간에서 5피트 내의 각 생물은 주문 내성 DC에 대한 민첩 내성 굴림에 성공해야 하며 그렇지 않으면 1d6 + PB 화염 피해를 입어야 합니다.
