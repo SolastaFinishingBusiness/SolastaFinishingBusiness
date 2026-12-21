@@ -44,6 +44,7 @@ internal sealed partial class ModPayloadStore
     internal Action<string> Fault { get; set; } = _ => { };
     internal Action<string, string> Replace { get; set; } = AtomicReplace;
     internal Func<string, long> FreeSpace { get; set; } = DefaultFreeSpace;
+    internal Func<string, FileAttributes> Attributes { get; set; } = File.GetAttributes;
     internal Func<DateTime> Now { get; set; } = () => DateTime.Now;
     internal int MaxPath { get; set; } = Path.DirectorySeparatorChar == '\\' ? 259 : int.MaxValue;
     internal int RetryDelayMs { get; set; } = 300;
@@ -141,7 +142,7 @@ internal sealed partial class ModPayloadStore
         {
             try
             {
-                var attributes = File.GetAttributes(current);
+                var attributes = Attributes(current);
                 Require((attributes & FileAttributes.ReparsePoint) == 0, "Message/&UpdateLinkedRoot");
                 if (current.Length == path.Length)
                 {
@@ -228,11 +229,10 @@ internal sealed partial class ModPayloadStore
         relative.StartsWith("Documentation/", StringComparison.OrdinalIgnoreCase);
 
     // the copy of the main DLL (or its symbols) UMM loads, "<dll>.<number>.cache"
-    private static bool IsUmmCache(string name) =>
-        name.StartsWith(Dll + ".", StringComparison.OrdinalIgnoreCase) &&
-        (name.EndsWith(".cache", StringComparison.OrdinalIgnoreCase) ||
-         name.EndsWith(".cache.pdb", StringComparison.OrdinalIgnoreCase)) &&
-        name.Substring(Dll.Length + 1).Split('.')[0].All(char.IsDigit);
+    private static bool IsUmmCache(string name) => UmmCachePattern.IsMatch(name);
+
+    private static readonly Regex UmmCachePattern = new(@"\A" + Id + @"\.dll\.[0-9]+\.cache(\.pdb)?\z",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     // temporary files, and the staging folder of an update under Versions/
     private static string TemporaryName() => ".fb-" + Guid.NewGuid().ToString("N").Substring(0, 8);
@@ -262,6 +262,10 @@ internal sealed partial class ModPayloadStore
     // a file operation that can work when tried again, unlike a failed check of this store
     private static bool Transient(Exception e) =>
         e is IOException and not ModPayloadException or UnauthorizedAccessException;
+
+    // a file that exists but can't be read at the moment, unlike one that is missing
+    private static bool Unreadable(Exception e) =>
+        Transient(e) && e is not (FileNotFoundException or DirectoryNotFoundException);
 
     internal static string Hash(string path)
     {

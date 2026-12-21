@@ -377,8 +377,10 @@ internal static class Checks
                   Text($"Documentation/Only {version}.md") != null, "shared files: " + where);
             Check(backups.Length <= 2 && backups.Select(x => x.Version).Distinct().Count() == backups.Length,
                 $"at most two backups of two versions, not {string.Join(", ", backups)}: {where}");
+            // the updater of 1.20.2 leaves its lock in its own installation
             Check(!Directory.EnumerateFileSystemEntries(Root, ".fb-*", SearchOption.AllDirectories)
-                      .Select(Path.GetFileName).Any(x => x is not (".fb-owned" or ".fb-update.lock")) &&
+                      .Select(Path.GetFileName).Any(x => x is not (".fb-owned" or ".fb-update.lock") &&
+                                                         (x != ".fb-installer.lock" || version != Old)) &&
                   (!Directory.Exists(Transactions) || Directory.GetDirectories(Transactions, ".*").Length == 0),
                 "nothing temporary is left: " + where);
         }
@@ -551,7 +553,8 @@ internal static class Checks
             "the update's steps are seen");
         foreach (var (at, state) in cuts)
         {
-            AfterCutUpdate(state, "update cut at " + at);
+            // settled on a copy, as the snapshots are used again below
+            AfterCutUpdate(new Install(state), "update cut at " + at);
         }
 
         // Start again and Restore, cut themselves
@@ -731,6 +734,21 @@ internal static class Checks
         stale.Verify(B, "without a backup");
         stale.VerifyClean("without a backup");
 
+        // 1.20.2 keeps an attempt that failed and was undone, and numbers the next one, here with the same time
+        foreach (var second in new[] { "-2", "-10" })
+        {
+            stale = new Install(game);
+            var first = stale.Backups[0].Id;
+            CopyTree(Path.Combine(stale.Transactions, first), Path.Combine(stale.Transactions, first + second));
+            File.WriteAllText(Path.Combine(stale.Transactions, first, "recovered"), "restored");
+            if (second == "-10")
+            {
+                CopyTree(Path.Combine(stale.Transactions, first), Path.Combine(stale.Transactions, first + "-9"));
+            }
+
+            Check(stale.Start().Backup?.Id == first + second, "the attempt that worked is linked: " + second);
+        }
+
         // a file the backup already has is never replaced
         var saved = Path.Combine(game.BackupOf(game.Backups[0].Id), "Mono.Cecil.dll");
         File.WriteAllText(saved, "already there");
@@ -771,6 +789,8 @@ internal static class Checks
         game.Write("Speech/voice.onnx", "downloaded");
         game.Write("Versions/9.9.9/foreign.txt", "not the running version");
         game.Write($"Versions/{B}/added.txt", "added");
+        game.Write(".fb-notes", "a player's file");
+        game.Write($"Versions/{B}/{Dll}.123.personal.cache", "a player's file");
         Dictionary<string, string> Files(string folder) => Directory
             .GetFiles(folder, "*", SearchOption.AllDirectories)
             .ToDictionary(x => Path.GetRelativePath(folder, x).Replace('\\', '/'), x => Sha(File.ReadAllBytes(x)));
@@ -786,6 +806,7 @@ internal static class Checks
         // what the player changed since comes back as it was, but for the settings and the one-start flag
         game.Start();
         Check(game.Text("Versions/9.9.9/foreign.txt") != null && game.Text($"Versions/{B}/added.txt") == "added" &&
+              game.Text($"Versions/{B}/{Dll}.123.personal.cache") != null && game.Text(".fb-notes") != null &&
               game.Text($"Versions/{B}/{Dll}") == null, "the clean-up only removes files an update brought");
         game.Write("Settings.xml", "newer settings");
         game.Write("Settings/mine.xml", "newer preset");
@@ -928,6 +949,37 @@ internal static class Checks
 
         Settle(game, D, "once the backup is free");
 
+        // a backup that can't be read for a moment is not taken for a lost one
+        using (new FileStream(Path.Combine(game.BackupOf(game.Linked), "Info.json"), FileMode.Open,
+                   FileAccess.ReadWrite, FileShare.None))
+        {
+            Check(game.Boot().ConfirmStarted().Failure is ModPayloadException, "the start reports a locked backup");
+            Refused<ModPayloadException>(() => game.Boot().Rollback(game.Linked), "UpdateFilesLocked", "a locked one");
+        }
+
+        Check(game.Start().Backup?.Version == C, "still linked once it is free");
+        var rollback = Cut(game, x => x.Boot().Rollback(x.Linked)).Last(x => x.State.Mark != null).State;
+        using (new FileStream(Path.Combine(rollback.BackupOf(rollback.Linked), "Info.json"), FileMode.Open,
+                   FileAccess.ReadWrite, FileShare.None))
+        {
+            Check(!rollback.Boot().ConfirmStarted().CanUpdate && rollback.Mark != null, "the unfinished rollback stays");
+        }
+
+        Check(rollback.Boot().ConfirmStarted().RollbackUnfinished, "and can be finished once the backup is free");
+
+        var first = new Install().WithOld();
+        var made = first.UpdateFromOld(B);
+        foreach (var file in new[] { "backup", "staged" })
+        {
+            using (new FileStream(Path.Combine(first.Transactions, made, file, "Info.json"), FileMode.Open,
+                       FileAccess.ReadWrite, FileShare.None))
+            {
+                Check(first.Boot().ConfirmStarted().Failure != null && first.Text(Dll) == "", "a locked transaction");
+            }
+        }
+
+        Check(first.Start().Backup?.Id == made, "1.20.2's backup is linked once it can be read");
+
         // a shared file that can't be replaced: the update stops half way and can be undone
         using (new FileStream(game.At("Documentation/Guide.md"), FileMode.Open, FileAccess.Read, FileShare.Read))
         {
@@ -1018,35 +1070,12 @@ internal static class Checks
         tight.MaxPath = game.Root.Length + 45;
         Refused<ModPayloadException>(() => game.Update(C, store: tight), "UpdatePathTooLong", "a long path");
 
-        // a folder of the mod that is a link to another place
-        var linked = new Install(game);
-        var elsewhere = Path.Combine(linked.Folder, "elsewhere");
-        Directory.Move(linked.At("Documentation"), elsewhere);
-        if (Link(linked.At("Documentation"), elsewhere))
-        {
-            Refused<ModPayloadException>(() => linked.Update(C), "UpdateLinkedRoot", "a linked folder");
-            Check(File.ReadAllText(Path.Combine(elsewhere, "Guide.md")) == "guide " + B, "nothing behind the link changed");
-            Directory.Delete(linked.At("Documentation"));
-        }
-
+        // a folder of the mod that is a link to another place, by what the file system says about it
+        var linked = game.Boot();
+        linked.Attributes = x => File.GetAttributes(x) |
+                                 (x == game.At("Documentation") ? FileAttributes.ReparsePoint : 0);
+        Refused<ModPayloadException>(() => game.Update(C, store: linked), "UpdateLinkedRoot", "a linked folder");
         game.Verify(B, "after every refused package");
-    }
-
-    // a directory junction on Windows, which needs no rights, and a symbolic link elsewhere
-    private static bool Link(string link, string target)
-    {
-        if (!OperatingSystem.IsWindows())
-        {
-            Directory.CreateSymbolicLink(link, target);
-            return true;
-        }
-
-        using var process = Process.Start(new ProcessStartInfo("cmd.exe", $"/c mklink /J \"{link}\" \"{target}\"")
-        {
-            CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true
-        })!;
-        process.WaitForExit();
-        return Directory.Exists(link);
     }
 
     private static void Rollbacks()

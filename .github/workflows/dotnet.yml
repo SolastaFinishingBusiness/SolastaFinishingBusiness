@@ -111,9 +111,18 @@ jobs:
           python3 .github/scripts/package.py make SolastaFiles/Mods/SolastaUnfinishedBusiness
           SolastaUnfinishedBusiness.zip
       - name: Check the package
-        run: >-
-          python3 .github/scripts/package.py check SolastaUnfinishedBusiness.zip
-          "$(jq -r .Version SolastaFiles/Mods/SolastaUnfinishedBusiness/Info.json)"
+        # the second package has an empty file besides the root DLL, which the check must refuse
+        run: |
+          version=$(jq -r .Version SolastaFiles/Mods/SolastaUnfinishedBusiness/Info.json)
+          python3 .github/scripts/package.py check SolastaUnfinishedBusiness.zip "$version"
+          cp -r SolastaFiles/Mods/SolastaUnfinishedBusiness "$RUNNER_TEMP/bad"
+          touch "$RUNNER_TEMP/bad/Portraits/empty.png"
+          python3 .github/scripts/package.py make "$RUNNER_TEMP/bad" "$RUNNER_TEMP/bad.zip"
+          if refused=$(python3 .github/scripts/package.py check "$RUNNER_TEMP/bad.zip" "$version" 2>&1) ||
+              [[ "$refused" != *"empty.png is empty"* ]]; then
+            echo "::error::A package with an empty file wasn't refused for it: ${refused/::error::/}"
+            exit 1
+          fi
       - name: Install the package with both updaters
         # the one in 1.20.2 and the current one, on made-up installations
         run: >-

@@ -1108,10 +1108,10 @@ internal static class UpdateContext
         });
     }
 
-    // An interrupted update can be started again or undone from its backup; Escape, which runs the second button,
-    // undoes it. Without a backup it can only be started again, now or later. An interrupted rollback can only be
-    // finished. The running version works in every case: only presets, guides and portraits can already be the other
-    // version's.
+    // An interrupted update can be started again or undone from its backup. Undoing it asks once more, as Escape also
+    // runs the second button and the backup's files replace the current ones. Without a backup it can only be started
+    // again, now or later. An interrupted rollback can only be finished. The running version works in every case: only
+    // presets, guides and portraits can already be the other version's.
     private static void AskUnfinished(ModPayloadStore.Status status)
     {
         if (Status != status)
@@ -1130,7 +1130,8 @@ internal static class UpdateContext
         if (status.RollbackUnfinished)
         {
             ShowActionMessage(
-                Gui.Format("Message/&UpdateRollbackUnfinishedAsk", status.Backup!.Version, LoadedBuildVersion),
+                Gui.Format("Message/&UpdateRollbackUnfinishedAsk", status.Backup!.Version, LoadedBuildVersion) +
+                ModManagerNote(status.Backup),
                 "Message/&UpdateRollbackFinishTitle", () => Rollback(status.Backup), "Message/&MessageLaterTitle", null,
                 MessageModal.Severity.Attention2);
 
@@ -1148,8 +1149,26 @@ internal static class UpdateContext
         }
 
         ShowActionMessage(text + "\n\n" + Gui.Localize("Message/&UpdateUnfinishedRestoreNote"),
-            "Message/&UpdateStartAgainTitle", StartAgain, "Message/&UpdateRestoreTitle", Restore,
-            MessageModal.Severity.Attention2, RefreshStatus);
+            "Message/&UpdateStartAgainTitle", StartAgain, "Message/&UpdateRestoreTitle", () =>
+            {
+                _actionPromptOpen = true;
+                _actionPromptDismissed = RefreshStatus;
+                // the next message opens on the next frame, once the game has closed this one
+                MainThread.Enqueue(() => ShowActionMessage(Gui.Localize("Message/&UpdateRestoreAsk"),
+                    "Message/&UpdateRestoreTitle", Restore, "Message/&MessageCancelTitle", RefreshStatus,
+                    MessageModal.Severity.Attention2, RefreshStatus));
+            }, MessageModal.Severity.Attention2, RefreshStatus);
+    }
+
+    // Versions with their build files at the mod root (up to 1.20.2) aren't loaded by a Unity Mod Manager newer than
+    // 0.27.10, so a question about going back to one says which to install first. Empty in every other case.
+    private static string ModManagerNote(ModPayloadStore.Backup backup)
+    {
+        var version = UnityModManager.version;
+
+        return backup.AtRoot && new Version(version.Major, version.Minor, version.Build) > new Version(0, 27, 10)
+            ? "\n\n" + Gui.Format("Message/&UpdateRollbackModManager", backup.Version, version.ToString(3))
+            : string.Empty;
     }
 
     private static bool MainMenuVisible
@@ -1189,7 +1208,7 @@ internal static class UpdateContext
 
         ShowActionMessage(
             Gui.Format("Message/&UpdateRollbackAsk", backup.Version, LoadedBuildVersion,
-                backup.Made.ToString("yyyy-MM-dd HH:mm")),
+                backup.Made.ToString("yyyy-MM-dd HH:mm")) + ModManagerNote(backup),
             "Message/&MessageOkTitle", () => Rollback(backup), "Message/&MessageCancelTitle", null,
             MessageModal.Severity.Attention2);
     }

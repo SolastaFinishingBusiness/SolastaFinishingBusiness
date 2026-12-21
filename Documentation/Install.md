@@ -127,7 +127,7 @@ folder, `Settings.xml` included. The two latest are kept, of two different versi
 
 **If an update is interrupted** (the game crashed, or a file was in use), the version you had still works. At the main
 menu you choose between **Start Again**, which downloads and installs the latest version from the beginning, and
-**Restore Backup**, which puts the mod's files back as they were before the update.
+**Restore Backup**, which asks once more and then puts the mod's files back as they were before the update.
 
 **Upgrading from 1.20.2 or earlier** uses the updater already on your computer. On Windows it may run its installer and
 restart the game. If antivirus software blocks it, or the mod doesn't load afterwards because the installer was
@@ -140,6 +140,9 @@ restore a quarantined file.
 It copies that version's backup back over the mod folder. Presets, guides and portraits go back to how they were when the
 backup was made; your current `Settings.xml` stays. Close Solasta and start it again yourself afterwards. If a rollback is
 interrupted, the main menu offers to finish it.
+
+If you go back to 1.20.2 or earlier and your UMM is newer than 0.27.10, install UMM 0.27.10 before you start Solasta
+again: those versions don't load with a newer UMM.
 
 A version you installed by hand has no backup of the one before it, so there is nothing to roll back to until the next
 update in the game.

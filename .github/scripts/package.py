@@ -91,6 +91,8 @@ def check(archive, version):
         base = name.rsplit("/", 1)[-1].casefold()
         if base.endswith(".exe") or base == "settings.xml" or (base.startswith(".fb-") and name != prefix + ".fb-owned"):
             fail(f"{name} must not be in the package")
+        if not files[name] and name != DLL:
+            fail(f"{name} is empty")
         if name not in ("Info.json", DLL) and not name.startswith((prefix,) + SHARED):
             fail(f"{name} is outside the version folder and the shared folders")
 

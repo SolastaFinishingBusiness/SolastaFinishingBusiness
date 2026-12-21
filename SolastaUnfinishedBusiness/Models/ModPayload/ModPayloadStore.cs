@@ -99,12 +99,14 @@ internal sealed partial class ModPayloadStore
         this.rootBuildFiles = rootBuildFiles.ToArray();
     }
 
-    // a backup that can be restored, with the version it holds and when it was made
-    internal sealed class Backup(string id, string version, DateTime made)
+    // A backup that can be restored, with the version it holds, when it was made, and whether that version has its build
+    // files at the mod root.
+    internal sealed class Backup(string id, string version, DateTime made, bool atRoot)
     {
         internal string Id { get; } = id;
         internal string Version { get; } = version;
         internal DateTime Made { get; } = made;
+        internal bool AtRoot { get; } = atRoot;
     }
 
     // what a start of the game finds, for the messages at the main menu
@@ -231,7 +233,7 @@ internal sealed partial class ModPayloadStore
         var live = Live();
         var mark = (string)live[UpdatingField];
         Require(!IsRollback(mark), "Message/&UpdateUnfinished");
-        RemoveStages();
+        RemoveStages(true);
         var stage = Path.Combine(versions, TemporaryName());
         try
         {
@@ -266,7 +268,7 @@ internal sealed partial class ModPayloadStore
 
             var next = package.Info;
             next["AssemblyName"] = "Versions/" + folder + "/" + Dll;
-            if (FindBackup(mark) != null)
+            if (mark != NoBackup)
             {
                 next[BackupField] = mark;
             }
@@ -369,8 +371,7 @@ internal sealed partial class ModPayloadStore
         var files = new List<string>();
         foreach (var file in Directory.GetFiles(root))
         {
-            // this store's temporary files and the former updater's lock
-            if (!Path.GetFileName(file).StartsWith(".fb-", StringComparison.Ordinal))
+            if (!TemporaryPattern.IsMatch(Path.GetFileName(file)) && Path.GetFileName(file) != InstallerLock)
             {
                 CheckPath(file);
                 files.Add(file);
@@ -412,8 +413,9 @@ internal sealed partial class ModPayloadStore
 
     private JObject SavedInfo(string id) => Read(InTx(BackupRoot(id), InfoName));
 
-    // The backup with this ID, or null when its folder or Info.json is missing or can't be read. Its other files aren't
-    // checked: a backup was compared with its source when it was made.
+    // The backup with this ID, or null when its folder or Info.json is missing or isn't one of this mod. Its other files
+    // aren't checked: a backup was compared with its source when it was made. An Info.json that is there but can't be
+    // read at the moment (another program holds it) is an error, so no caller takes the backup for lost and forgets it.
     private Backup FindBackup(string id)
     {
         try
@@ -425,24 +427,35 @@ internal sealed partial class ModPayloadStore
                 return null;
             }
 
-            var saved = SavedInfo(id);
+            JObject saved = null;
+            Retry(() => saved = SavedInfo(id));
             RequireMod(saved);
-            return new Backup(id, (string)saved["Version"], made);
+            return new Backup(id, (string)saved["Version"], made, VersionFolder(saved) == null);
         }
-        catch (Exception e) when (IsInvalid(e))
+        catch (Exception e) when (IsInvalid(e) && !Unreadable(e))
         {
             return null;
         }
+        catch (Exception e) when (Unreadable(e))
+        {
+            throw new ModPayloadException(Locked, e, id);
+        }
     }
 
-    // every backup, the newest first
-    private List<Backup> Backups() =>
+    // The names of everything in Transactions that is named like a backup, the newest first. Names made in the same
+    // second are numbered: the updater of 1.20.2 keeps a failed attempt and numbers the next one.
+    private IEnumerable<string> BackupNames() =>
         Directory.Exists(transactions)
-            ? Directory.GetDirectories(transactions).Select(x => FindBackup(Path.GetFileName(x)))
-                .Where(x => x != null)
-                .OrderByDescending(x => x.Made).ThenByDescending(x => x.Id.Length)
-                .ThenByDescending(x => x.Id, StringComparer.Ordinal).ToList()
+            ? from name in Directory.GetDirectories(transactions).Select(Path.GetFileName)
+            let match = BackupPattern.Match(name)
+            where match.Success
+            orderby match.Groups[1].Value descending,
+                match.Groups[2].Success ? int.Parse(match.Groups[2].Value.Substring(1)) : 1 descending
+            select name
             : [];
+
+    // every backup, the newest first
+    private List<Backup> Backups() => BackupNames().Select(FindBackup).Where(x => x != null).ToList();
 
     // Keeps at most two backups, of two different versions: the linked one, then the one that backup itself would roll
     // back to, then the newest others. Deletes the rest, and what interrupted backups and deletions left. What can't be
@@ -451,12 +464,12 @@ internal sealed partial class ModPayloadStore
     {
         try
         {
+            CheckTx(transactions);
             if (!Directory.Exists(transactions))
             {
                 return true;
             }
 
-            CheckTx(transactions);
             var done = true;
             var all = Backups();
             var next = all.Any(x => x.Id == linked) ? (string)SavedInfo(linked)[BackupField] : null;
@@ -732,14 +745,12 @@ internal sealed partial class ModPayloadStore
 
     // The first start after a release ZIP was unpacked over the mod folder, by the player or by the updater of 1.20.2
     // or earlier, either of which leaves the ZIP's empty root DLL. That updater's backup is linked for Rollback when
-    // the newest transaction installed the running version. The clean-up then completes it (see MoveRootVersion).
+    // the newest transaction installed the running version. The clean-up then completes it (see MoveRootVersion). When
+    // the transaction can't be read at the moment, nothing is written and the next start does all this instead.
     private void FirstStart(JObject live)
     {
-        var newest = Directory.Exists(transactions)
-            ? Directory.GetDirectories(transactions).Select(Path.GetFileName).Where(x => BackupPattern.IsMatch(x))
-                .OrderByDescending(x => BackupPattern.Match(x).Groups[1].Value, StringComparer.Ordinal)
-                .FirstOrDefault()
-            : null;
+        CheckTx(transactions);
+        var newest = BackupNames().FirstOrDefault();
         if (newest != null && FindBackup(newest) != null)
         {
             try
@@ -751,9 +762,9 @@ internal sealed partial class ModPayloadStore
                     live[BackupField] = newest;
                 }
             }
-            catch (Exception e) when (IsInvalid(e))
+            catch (Exception e) when (IsInvalid(e) && !Unreadable(e))
             {
-                // a transaction that can't be read isn't linked
+                // a transaction that is incomplete or damaged isn't linked
             }
         }
 
@@ -770,36 +781,33 @@ internal sealed partial class ModPayloadStore
 
     // Removes what the previous version left: its build files, its folder, surplus backups and downloads. Only with no
     // other game running, which could still use them. FbCleanUp goes once everything is done; anything in use is tried
-    // again at the next start.
+    // again at the next start. A start without FbCleanUp only removes what an update that was cut short before it
+    // changed anything can leave.
     private void CleanUp(JObject live)
     {
-        if (OtherGameRunning())
+        try
         {
-            return;
-        }
-
-        var linked = (string)live[BackupField];
-        if (live[CleanUpField] == null)
-        {
-            if (Directory.Exists(transactions) &&
-                (Backups().Count > KeptBackups || Directory.GetDirectories(transactions).Any(IsLeftover)))
+            if (OtherGameRunning())
             {
-                TrimBackups(linked);
+                return;
             }
 
-            return;
+            var linked = (string)live[BackupField];
+            var switchedVersion = live[CleanUpField] != null;
+            var done = !switchedVersion || (MoveRootVersion(linked) & RemoveOtherVersions());
+            done &= RemoveStages(switchedVersion);
+            done &= TrimBackups(linked);
+            done &= RemoveDownloads();
+            if (done && switchedVersion)
+            {
+                live.Remove(CleanUpField);
+                WriteInfo(live);
+                Fault("cleaned");
+            }
         }
-
-        var done = MoveRootVersion(linked);
-        done &= RemoveStages();
-        done &= RemoveOtherVersions();
-        done &= TrimBackups(linked);
-        done &= RemoveDownloads();
-        if (done)
+        catch (Exception e) when (IsInvalid(e))
         {
-            live.Remove(CleanUpField);
-            WriteInfo(live);
-            Fault("cleaned");
+            // the running version works without the clean-up, which the next start tries again
         }
     }
 
@@ -928,13 +936,16 @@ internal sealed partial class ModPayloadStore
         return done;
     }
 
-    // staging folders of updates, and temporary files of copies, that were cut short
-    private bool RemoveStages()
+    // Staging folders of updates, and temporary files, that were cut short. Copies into the mod folder leave their
+    // temporary files beside the file they were to replace, so everywhere searches all folders for them; before any
+    // copy they are only directly in the mod folder.
+    private bool RemoveStages(bool everywhere)
     {
         try
         {
             // BackupSources leaves out the ones directly in the mod folder
-            foreach (var file in BackupSources().Select(InRoot).Concat(Directory.GetFiles(root, ".fb-*"))
+            foreach (var file in Directory.GetFiles(root, ".fb-*")
+                         .Concat(everywhere ? BackupSources().Select(InRoot) : [])
                          .Where(x => TemporaryPattern.IsMatch(Path.GetFileName(x))).ToArray())
             {
                 TryDelete(file, CheckPath);
