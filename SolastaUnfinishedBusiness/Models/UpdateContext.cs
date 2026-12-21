@@ -1139,22 +1139,21 @@ internal static class UpdateContext
                 Gui.Format("Message/&UpdateRollbackUnfinishedAsk", status.Backup!.Version, LoadedBuildVersion) +
                 ModManagerNote(status.Backup),
                 "Message/&UpdateRollbackFinishTitle", () => Rollback(status.Backup), "Message/&MessageLaterTitle", null,
-                MessageModal.Severity.Attention2);
+                MessageModal.Severity.Attention2, validateHint: "Message/&UpdateRollbackFinishHint");
 
             return;
         }
-
-        var text = Gui.Format("Message/&UpdateUnfinishedAsk", LoadedBuildVersion);
 
         if (status.Backup == null)
         {
-            ShowActionMessage(text, "Message/&UpdateStartAgainTitle", StartAgain, "Message/&MessageLaterTitle", null,
-                MessageModal.Severity.Attention2);
+            ShowActionMessage(Gui.Format("Message/&UpdateUnfinishedNoBackupAsk", LoadedBuildVersion),
+                "Message/&UpdateStartAgainTitle", StartAgain, "Message/&MessageLaterTitle", null,
+                MessageModal.Severity.Attention2, validateHint: "Message/&UpdateStartAgainHint");
 
             return;
         }
 
-        ShowActionMessage(text + "\n\n" + Gui.Localize("Message/&UpdateUnfinishedRestoreNote"),
+        ShowActionMessage(Gui.Format("Message/&UpdateUnfinishedAsk", LoadedBuildVersion),
             "Message/&UpdateStartAgainTitle", StartAgain, "Message/&UpdateRestoreTitle", () =>
             {
                 _actionPromptOpen = true;
@@ -1163,7 +1162,8 @@ internal static class UpdateContext
                 MainThread.Enqueue(() => ShowActionMessage(Gui.Localize("Message/&UpdateRestoreAsk"),
                     "Message/&UpdateRestoreTitle", Restore, "Message/&MessageCancelTitle", RefreshStatus,
                     MessageModal.Severity.Attention2, RefreshStatus));
-            }, MessageModal.Severity.Attention2, RefreshStatus);
+            }, MessageModal.Severity.Attention2, RefreshStatus,
+            "Message/&UpdateStartAgainHint", "Message/&UpdateRestoreHint");
     }
 
     // Versions with their build files at the mod root (up to 1.20.2) aren't loaded by a Unity Mod Manager newer than
@@ -1656,6 +1656,7 @@ internal static class UpdateContext
     // button or Escape (which runs the second handler) clears the flag before the button's own action runs, so the
     // action isn't refused by it. MessageModal.Show replaces the handlers of an open message without calling them, so a
     // question replaced by a message from outside the updater is caught by ClearClosedActionPrompt instead.
+    // The hints say what each button does (see MessageButtonHints).
     private static void ShowActionMessage(
         string content,
         string validateCaption,
@@ -1663,10 +1664,14 @@ internal static class UpdateContext
         string cancelCaption,
         [CanBeNull] Action onCancelled,
         MessageModal.Severity severity,
-        [CanBeNull] Action onDismissed = null)
+        [CanBeNull] Action onDismissed = null,
+        string validateHint = "",
+        string cancelHint = "")
     {
         _actionPromptOpen = true;
         _actionPromptDismissed = onDismissed;
+        content = MessageButtonHints.AddForController(content, validateCaption, validateHint);
+        content = MessageButtonHints.AddForController(content, cancelCaption, cancelHint);
         ShowModal(content, validateCaption, () =>
             {
                 _actionPromptOpen = false;
@@ -1678,6 +1683,7 @@ internal static class UpdateContext
                 _actionPromptDismissed = null;
                 onCancelled?.Invoke();
             }, severity: severity);
+        MessageButtonHints.Set(content, validateHint, cancelHint);
     }
 
     // Called every frame after the main-thread queue: once no message is on screen, no question is open, even if its
