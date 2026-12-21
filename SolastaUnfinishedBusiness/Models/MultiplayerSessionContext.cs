@@ -1057,6 +1057,12 @@ internal static partial class MultiplayerSessionContext
         // (a weapon in hand follows it from the hero's next turn, when the game rebuilds its equipment features)
         ClassesContext.SwitchRangerHumanoidFavoredEnemy();
         CustomItemsContext.SwitchAllMagicThrownReturn();
+        // the levels at which the Ranger class grants its favored enemy and terrain choices, or the 2024 Favored Enemy
+        // feature instead. The player levelling a hero up builds the list of features and choices from the class on
+        // their own computer and sends it to the others, and each computer works out by itself which class a power
+        // comes from (GrantPowers), so the class must follow the settings in use on every computer. Heroes keep what
+        // they already have
+        Tabletop2024Context.SwitchRangerFavoredEnemy();
         // Redraws the selected hero's panel: its portrait counters (Channel Divinity among them) are worked out
         // from the settings, which have just changed without the game knowing
         CampaignsContext.GameHud.RefreshCharacterControlPanel();
