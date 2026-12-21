@@ -169,6 +169,9 @@ static void RunChecks()
     // the loaded assemblies are the ones a game started from the store's running folder would have.
     ModPayloadStore Hooked(ModPayloadStore store)
     {
+        // Fault-injection cases depend on deterministic ordering. The dedicated
+        // concurrent cases below enable the production copy strategy.
+        store.ParallelCopies = false;
         store.Session = "v3-" + Guid.NewGuid().ToString("N");
         // Unix permits unlinking an open file. Model the Windows sharing violation at the
         // deletion boundary there, while Windows exercises its real sharing behavior.
@@ -262,9 +265,194 @@ static void RunChecks()
     }
 
     const string a = "2.0.0-dev.aaaaaaaa", b = "2.0.0-dev.bbbbbbbb", c = "2.0.0-dev.cccccccc", d = "2.0.0";
+    const string helper = "FinishingBusinessInstaller.exe", config = helper + ".config";
+    const string labels = "title=x\nwaiting=x\nworking=x\nstarting=x\nfailed=x\nhint=x\nnotstarted=x\nnotstartedhint=x\nclose=x\n";
+
+    ModPayloadStore LegacyUpdate()
+    {
+        NewSandbox();
+        SetUpLegacy("original");
+        LegacyHelperInstall("old", b);
+        Directory.CreateDirectory(Path.Combine(updates, "installer"));
+        File.Copy(RootFile(helper), Path.Combine(updates, "installer", helper));
+        File.WriteAllText(Path.Combine(updates, "installer", "texts.txt"), labels);
+        var store = Boot();
+        store.InstalledTransaction = Path.Combine(legacyTx, "old");
+        store.Prepare();
+        return store;
+    }
 
     try
     {
+        {
+            var store = LegacyUpdate();
+            var log = Path.Combine(updates, "installer.log");
+            File.WriteAllText(log, "keep");
+            Check(Text(helper) == "helper" && Text(config) != null, "no deletion at prepare");
+            var report = store.ConfirmStarted();
+            Check(report.CanUpdate && report.Rollback?.Mode == Mode.LegacyBridge && Text(helper) == null &&
+                  Text(config) == null && !Directory.Exists(Path.Combine(updates, "installer")) &&
+                  File.ReadAllText(log) == "keep", "confirmed legacy update removes only known helper files");
+            store.Rollback(report.Rollback.Id);
+            Check(Start().Rollback.Mode == Mode.LegacyFinish, "bridge without helper");
+            Boot().Rollback(Boot().Offer().Id);
+            Check(SelectedVersion() == legacyVersion && Text(helper) == null && Text(config) == null,
+                "legacy rollback does not resurrect helper");
+        }
+
+        foreach (var scenario in new[] { "missing result", "wrong result", "ambiguous", "locked", "unknown",
+                     "link", "changed", "crash" })
+        {
+            var store = LegacyUpdate();
+            if (scenario == "missing result") store.InstalledTransaction = null;
+            if (scenario == "wrong result") store.InstalledTransaction = Path.Combine(legacyTx, "other");
+            if (scenario == "ambiguous") LegacyHelperInstall("other", b);
+            if (scenario == "unknown") File.WriteAllText(RootFile(helper), "custom");
+            if (scenario == "link")
+            {
+                store.InspectAttributes = path => path == RootFile(helper)
+                    ? FileAttributes.ReparsePoint : File.GetAttributes(path);
+            }
+            store.Fault = point =>
+            {
+                if (point == "installer:delete:" + helper)
+                {
+                    if (scenario == "locked") throw new IOException();
+                    if (scenario == "changed") File.WriteAllText(RootFile(helper), "changed");
+                }
+                if (scenario == "crash" && point == "installer:delete:" + config)
+                    throw new ModPayloadStore.SimulatedCrashException();
+            };
+            if (scenario == "crash")
+                Expect<ModPayloadStore.SimulatedCrashException>(() => store.ConfirmStarted(), "cut between files");
+            else
+                Check(store.ConfirmStarted().CanUpdate, "cleanup does not block updates " + scenario);
+            store.Fault = _ => { };
+            store.InspectAttributes = File.GetAttributes;
+            store.ConfirmStarted();
+            Start();
+            Check((Text(helper) == null) == (scenario == "crash") && Text(config) == "helper config",
+                "never retry or remove a needed config " + scenario);
+        }
+
+        foreach (var invalid in new[] { labels + "extra=x", "\ufeff" + labels, "private", new string('x', 16385) })
+        {
+            var store = LegacyUpdate();
+            var path = Path.Combine(updates, "installer", "texts.txt");
+            File.WriteAllText(path, invalid);
+            File.WriteAllText(RootFile(config), "custom");
+            store.ConfirmStarted();
+            Check(Text(config) == "custom" && File.ReadAllText(path) == invalid.TrimStart('\ufeff'),
+                "preserve unknown config and texts");
+        }
+
+        {
+            NewSandbox();
+            FlatInstall(a);
+            File.WriteAllText(RootFile(helper), "helper");
+            Check(Start().CanUpdate && Text(helper) != null, "manual install leaves helper");
+            var store = Boot();
+            store.ParallelCopies = true;
+            var package = Package(b);
+            var phases = new List<ModPayloadStore.InstallPhase>();
+            var mailbox = new ModPayloadStore.InstallProgress();
+            var snapshots = new List<ModPayloadStore.InstallProgress.Snapshot>();
+            store.Install(package.path, b, package.size, package.sha, progress: (phase, done, total) =>
+            {
+                mailbox.Publish(phase, done, total);
+                snapshots.Add(mailbox.Latest);
+                // Observer failure inside extraction and private copy workers cannot
+                // abort the operation or prevent subsequent progress notifications.
+                if (done == 1) throw new InvalidOperationException("broken observer");
+            });
+            var previous = 0;
+            foreach (var snapshot in snapshots)
+            {
+                if (phases.Count == 0 || phases.Last() != snapshot.Phase)
+                {
+                    phases.Add(snapshot.Phase);
+                    previous = 0;
+                }
+                Check(snapshot.Operation == mailbox.Latest.Operation && snapshot.Completed >= previous &&
+                      snapshot.Completed <= snapshot.Total, "ordered progress " + snapshot.Phase);
+                previous = snapshot.Completed;
+            }
+            var next = new ModPayloadStore.InstallProgress();
+            next.Publish(ModPayloadStore.InstallPhase.VerifyingDownload, 0, 0);
+            Check(next.Latest.Operation != mailbox.Latest.Operation, "new operation owns a distinct snapshot");
+            Check(phases.SequenceEqual(Enum.GetValues<ModPayloadStore.InstallPhase>()) && Text(helper) != null,
+                "all phases before cleanup");
+            var report = Start();
+            Check(report.Event == "updated" && report.CanUpdate && report.Rollback.Mode == Mode.Payload &&
+                  Text(helper) == null, "confirmed payload update cleans helper and keeps notification");
+            File.WriteAllText(RootFile(helper), "helper");
+            Boot().Rollback(Boot().Offer().Id);
+            Check(Start().Event == "rolledback" && Text(helper) != null, "rollback leaves helper");
+        }
+
+        // Fail inside a parallel build capture. The original failure must reach the
+        // caller after the loop has joined, with no selector or live-file changes.
+        foreach (var crash in new[] { false, true })
+        {
+            NewSandbox();
+            FlatInstall(a);
+            Start();
+            var store = Boot();
+            store.ParallelCopies = true;
+            store.InspectAttributes = path =>
+            {
+                if (path.EndsWith(Path.Combine("build", "Mono.Cecil.dll"), StringComparison.Ordinal))
+                {
+                    if (crash) throw new ModPayloadStore.SimulatedCrashException();
+                    throw new InvalidOperationException("copy worker");
+                }
+                return File.GetAttributes(path);
+            };
+            if (crash)
+                Expect<ModPayloadStore.SimulatedCrashException>(() => Install(store, b), "worker crash");
+            else
+                Expect<InvalidOperationException>(() => Install(store, b), "worker exception");
+            Check(SelectedVersion() == a && Start().CanUpdate && Text("Settings/empty.xml") == "preset " + a,
+                "worker failure recovered before retry");
+        }
+
+        {
+            NewSandbox();
+            FlatInstall(a);
+            Start();
+            var listed = Package(b, listed: files => files[config] = LegacyFiles()[config]);
+            Boot().Install(listed.path, b, listed.size, listed.sha);
+            File.WriteAllText(RootFile(helper), "helper");
+            Check(Start().CanUpdate && Text(helper) != null, "target inventory requires the helper configuration");
+        }
+
+        {
+            NewSandbox();
+            FlatInstall(a);
+            Start();
+            File.WriteAllText(RootFile(helper), "helper");
+            Install(Boot(), b);
+            var store = Boot();
+            store.Prepare();
+            store.Fault = point =>
+            {
+                if (point == "record:before") throw new ModPayloadStore.SimulatedCrashException();
+            };
+            Expect<ModPayloadStore.SimulatedCrashException>(() => store.ConfirmStarted(), "confirmation write");
+            Check(Text(helper) != null && Start().Event == "updated" && Text(helper) == null,
+                "only a durable confirmation permits deletion");
+        }
+
+        if (OperatingSystem.IsWindows())
+        {
+            var store = LegacyUpdate();
+            using (File.Open(RootFile(helper), FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                Check(store.ConfirmStarted().CanUpdate && Text(config) != null, "locked exe keeps configuration");
+            }
+            Check(Start().CanUpdate && Text(helper) != null, "unlocking the executable does not schedule cleanup");
+        }
+
         // The rename took effect even though the writer reported an ordinary error.
         {
             NewSandbox();
@@ -284,6 +472,7 @@ static void RunChecks()
             NewSandbox();
             FlatInstall(a);
             File.WriteAllText(RootFile("FbInventory.json"), "{");
+            File.WriteAllText(RootFile(helper), "helper");
             File.WriteAllText(RootFile("Settings/empty.xml"), "unclassified");
             Start();
             var store = Boot();
@@ -298,7 +487,7 @@ static void RunChecks()
                 store.Install(package.path, b, package.size, package.sha, warning.Generation, warning);
             }
 
-            Check(Start().Rollback.Mode == Mode.Unavailable &&
+            Check(Start().Rollback.Mode == Mode.Unavailable && Text(helper) == null &&
                   File.ReadAllText(Path.Combine(store.LastRecoveredFolder, "Settings", "empty.xml")) == "unclassified",
                 "flat repair preserves unclassified edits");
         }

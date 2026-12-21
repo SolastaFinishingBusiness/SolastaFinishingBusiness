@@ -43,30 +43,16 @@ A runs from a new versioned folder.
 
 ## L — Legacy bridge
 
-Start separately with genuine flat 1.20.2. Keep the same PowerShell inputs,
-extract the inner ZIP to a fresh directory outside the mod, and run a copy of
-the **1.20.2** helper. This command can display the helper window. It does
-not launch Solasta.
+Start separately with genuine flat 1.20.2 and a disposable installation.
+Use its in-game updater with an approved test feed to install B. Record the
+installer result and transaction before starting B. Require an installed
+result that names that transaction and the exact version loaded by B.
 
-```powershell
-if (Get-Process Solasta -ErrorAction SilentlyContinue) { throw 'Solasta is running' }
-$updates = Join-Path $game 'FinishingBusinessUpdates'
-$work = Join-Path $PWD ([guid]::NewGuid().ToString('N'))
-New-Item -ItemType Directory -Path $work -ErrorAction Stop | Out-Null
-Expand-Archive -LiteralPath $zip -DestinationPath $work -ErrorAction Stop
-$source = Join-Path $work 'SolastaUnfinishedBusiness'
-$helper = Join-Path $work 'FinishingBusinessInstaller.exe'
-Copy-Item (Join-Path $mod 'FinishingBusinessInstaller.exe') $helper -ErrorAction Stop
-$transactions = Join-Path $updates 'Transactions'
-New-Item -ItemType Directory -Path $transactions -ErrorAction Stop | Out-Null
-$tx = Join-Path $transactions "$version-$(Get-Date -Format yyyyMMdd-HHmmss)"
-$result = Join-Path $updates 'result.txt'
-$log = Join-Path $updates 'installer.log'
-& $helper --mode install --version $version --target $mod --transaction $tx --source $source --result $result --log $log | Out-Host
-if ($LASTEXITCODE) { throw 'Helper failed' }
-Get-Content $result
-```
+At the first confirmed main menu, verify that matching legacy installer
+files are removed. A locked copy may remain. Unlocking it and relaunching
+must not repeat cleanup. Check that logs and rollback history survive.
 
-Require status=installed and exactly one transaction with journal.xml and
-complete. Launch B to import it and offer LegacyBridge. After accepting the
-bridge, relaunch and choose Finish. The last launch loads flat 1.20.2.
+Accept LegacyBridge, relaunch and choose Finish. The last launch loads
+flat 1.20.2 without restoring a removed helper. If updating from that
+version fails because a file is in use, close Solasta and install the ZIP
+manually.

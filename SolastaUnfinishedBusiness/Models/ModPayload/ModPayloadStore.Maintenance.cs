@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 
 namespace SolastaUnfinishedBusiness.Models;
 
@@ -10,6 +11,106 @@ namespace SolastaUnfinishedBusiness.Models;
 internal sealed partial class ModPayloadStore
 {
     private readonly HashSet<string> attempted = new(StringComparer.Ordinal);
+
+    internal string InstalledTransaction { private get; set; }
+
+    // This is a one-shot consequence of confirming an update, never a maintenance job.
+    // Each location is independent: a still-running installer copy must not prevent
+    // removal of the obsolete original. Never let cleanup invalidate confirmation.
+    private void RemoveObsoleteInstaller()
+    {
+        void Attempt(Action action)
+        {
+            try
+            {
+                action();
+            }
+            catch (Exception e) when (e is not SimulatedCrashException)
+            {
+                // Includes sharing violations and unsafe paths. Leave the file as found.
+            }
+        }
+
+        bool RemoveKnown(string name, Func<string, string> resolve)
+        {
+            var path = resolve(name);
+            try
+            {
+                if ((InspectAttributes(path) & (FileAttributes.Directory | FileAttributes.ReadOnly)) != 0)
+                {
+                    return false;
+                }
+            }
+            catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
+            {
+                return true;
+            }
+
+            var digest = Hash(path);
+            if (!historical.Values.Any(files => files.TryGetValue(name, out var expected) && expected == digest))
+            {
+                return false;
+            }
+
+            Fault("installer:delete:" + name);
+            if (Hash(resolve(name)) != digest)
+            {
+                return false;
+            }
+
+            File.Delete(path);
+            return true;
+        }
+
+        Attempt(() =>
+        {
+            if (RemoveKnown(HelperName, InRoot))
+            {
+                RemoveKnown(HelperName + ".config", InRoot);
+            }
+        });
+
+        Attempt(() =>
+        {
+            var folder = InTx(updates, "installer");
+            string Resolve(string name) => InTx(folder, name);
+            if (!Directory.Exists(folder) || !RemoveKnown(HelperName, Resolve))
+            {
+                return;
+            }
+
+            // The helper generated localized values, but always wrote these nine keys
+            // in order, in BOM-free UTF-8. Never recursively delete a shared directory.
+            var path = Resolve("texts.txt");
+            if (File.Exists(path))
+            {
+                const int limit = 16 * 1024;
+                var bytes = ReadBounded(path, limit);
+                using var reader = new StringReader(new UTF8Encoding(false, true).GetString(bytes));
+                foreach (var key in new[] { "title", "waiting", "working", "starting", "failed", "hint",
+                             "notstarted", "notstartedhint", "close" })
+                {
+                    if (reader.ReadLine()?.StartsWith(key + "=", StringComparison.Ordinal) != true)
+                    {
+                        return;
+                    }
+                }
+
+                if (reader.ReadLine() != null || !ReadBounded(path, limit).SequenceEqual(bytes))
+                {
+                    return;
+                }
+
+                File.Delete(path);
+            }
+
+            CheckTx(folder);
+            if (!Directory.EnumerateFileSystemEntries(folder).Any())
+            {
+                Directory.Delete(folder);
+            }
+        });
+    }
 
     private static void Enqueue(Installation record, Job job)
     {

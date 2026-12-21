@@ -879,6 +879,7 @@ Message/&UpdateResourcesIncomplete=%ModName% {0} 的部分文件缺失或已被�
 Message/&UpdateEditedKept=你在更新后改动过的模组文件已在被替换前保存到：\n{0}
 Message/&UpdateBridgePending=切换回旧版本只完成了一半；请先用 Mod UI > Gameplay > General 中的“回滚”完成或停止它
 Message/&UpdateRollbackPortraitsNote=你已有的肖像会原样保留,只会添加游戏中缺少的肖像。
+Message/&UpdateRollbackHelperNote=版本 {0} 通过一个辅助程序进行更新，而该程序已不在你的 Solasta Mods 文件夹中。之后若从版本 {0} 更新，它会在 Solasta 运行时尝试更新。如果被锁定的文件导致失败，请关闭 Solasta，并手动安装发布的 ZIP。
 Message/&UpdateRollbackStep1Done=第 1 步(共 2 步)已完成:此版本现在从自己的文件夹运行。
 Message/&UpdateSelectedBuildDamaged=%ModName% 更新到版本 {0} 失败:它的部分文件缺失或已被更改(第一个:{1})。\n\n这无法在游戏内修复。请关闭 Solasta,从发布页面手动安装版本 {0}(参见安装指南),然后自行重新启动游戏。
 Message/&UpdateRecordInvalid=%ModName% 更新失败:其更新记录缺失或已损坏,因此更新程序无法更改模组文件,也无法回滚。\n\n请关闭 Solasta,从发布页面手动安装模组(参见安装指南),然后自行重新启动游戏。

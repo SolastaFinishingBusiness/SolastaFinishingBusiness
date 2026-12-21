@@ -14,6 +14,7 @@ internal sealed partial class ModPayloadStore
     {
         internal string Event, Version, RecoveryFolder, ProblemFile, OperationId;
         internal bool RecoveryPending, ResourcesIncomplete, InvalidRecord, LegacyDevelopmentData, Busy;
+        internal bool RequiresHelper;
         internal Exception Failure, ResourceFailure;
         internal long Generation;
         internal string SourceVersion, TargetVersion;
@@ -104,6 +105,7 @@ internal sealed partial class ModPayloadStore
             Require(expected.Inventory != null && expected.Inventory == actual.Inventory);
             var path = StageFile(running, InventoryName);
             var files = ReadInventory(path, loadedVersion);
+            report.RequiresHelper = files.Keys.Any(IsHelper);
             Require(files[InfoName] == expected.Package && files[Dll] == expected.Binary);
             var lengths = Lengths(Read(path));
             Require(lengths != null && lengths.Count == files.Count);
@@ -213,6 +215,8 @@ internal sealed partial class ModPayloadStore
                 return Observe(record, report);
             }
 
+            // Never infer a fresh update from a replayed notification or an earlier boot.
+            var updated = false;
             if (op?.State == Phase.BridgeSelected)
             {
                 record.Active = op.Bridge;
@@ -225,13 +229,15 @@ internal sealed partial class ModPayloadStore
             else if (op != null)
             {
                 ConfirmSwitch(record);
+                updated = op.Kind == TxKind.Update;
             }
 
             if (record.Pending == null && report.Resources == Verdict.Passed)
             {
                 if (RunningFlat && !record.ImportClosed)
                 {
-                    ImportLegacy(record);
+                    var imported = ImportLegacy(record);
+                    updated |= imported != null && string.Equals(imported, InstalledTransaction, Paths);
                 }
 
                 if (record.Last is { Claimed: false } outcome)
@@ -242,6 +248,13 @@ internal sealed partial class ModPayloadStore
                     Fault("claim:after");
                     report.Event = outcome.Result;
                     report.Version = outcome.To;
+                }
+
+                // The running inventory matched the selected target and the confirmation and
+                // any notification claim are durable. A later menu visit cannot replay this.
+                if (updated && !report.RequiresHelper)
+                {
+                    RemoveObsoleteInstaller();
                 }
 
                 Maintain(record);
