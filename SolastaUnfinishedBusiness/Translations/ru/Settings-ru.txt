@@ -614,8 +614,7 @@ ModUi/&UpdatePhasePreparingFiles=Подготовка файлов версии 
 ModUi/&UpdatePhaseSealing=Сохранение записи об обновлении…
 ModUi/&UpdatePhaseInstalling=Установка версии {0}…
 ModUi/&UpdatePhaseFinalChecks=Заключительные проверки версии {0}…
-ModUi/&UpdateProgressCounted={0} ({1} / {2})
-ModUi/&UpdateProgressBarCount={0} / {1}
+ModUi/&UpdatePhaseProgress={0} ({1}%)
 ModUi/&UpdateStatusInstalled=Версия {0} установлена; закройте игру и сами запустите её снова, чтобы её использовать
 ModUi/&UpdateStatusFailed=Обновление не удалось: {0}
 ModUi/&UseAlternateSpellPointsSystem=Герои по умолчанию используют альтернативную систему <color=#D89555>Очков заклинаний</color> <i><color=#F0DAA0>[запас очков заклинаний, растущий с уровнем заклинателя, вместо ячеек заклинаний]</color></i>

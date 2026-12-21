@@ -9,8 +9,8 @@ namespace SolastaUnfinishedBusiness.CustomUI;
 // The update message's progress bar (UpdateContext's progress message), made only from the game's own UI elements. It
 // is a copy of the game's timer
 // bar from the multiplayer request window (MultiplayerAnswerModal: its TimeoutGroup frame and the TimeoutGauge Image in
-// it, which the game fills through Image.fillAmount), with the percentage (or the install's file count) centred on it
-// in a copy of the message's own text label, so it has the game's art and font.
+// it, which the game fills through Image.fillAmount), with the percentage centred on it in a copy of the message's own
+// text label, so it has the game's art and font.
 // It sits at the bottom of the message's text, in room the text leaves for it: the text ends with ReservedLines lines
 // holding only a no-break space, so the game's MessageModal.Show sizes the message with that room (it measures the
 // label's preferred height once, when the message is shown). The game uses one MessageModal for every message, so the

@@ -108,24 +108,22 @@ internal static class UpdateContext
     #region Install progress view
 
     // What the player sees of an install after its download has ended: the store's active phase and, where the store
-    // knows a total, how many files of it are done. The store publishes an immutable snapshot from its worker
-    // threads (InstallSnapshot); it is read here on the main thread only, once per frame (PollInstallProgress), and
-    // nothing in it runs display code. The snapshot is null before the store's first publication and after the
-    // install ends, so it is never shown on its own: the view holds the last phase of the install it belongs to.
-    // Phase and count texts are rebuilt only when the phase changes or the count moved and TextInterval has passed, so
-    // polling every frame allocates nothing while the numbers hold still; the bar reads the latest count each frame.
-    private const float TextInterval = 0.1f;
+    // knows a total, how far through it is, as a whole percentage. The store publishes an immutable snapshot from its
+    // worker threads (InstallSnapshot); it is read here on the main thread only, once per frame
+    // (PollInstallProgress), and nothing in it runs display code. The snapshot is null before the store's first
+    // publication and after the install ends, so it is never shown on its own: the view holds the last phase of the
+    // install it belongs to.
+    // Texts are rebuilt only when the phase or its whole percentage changes (at most about a hundred times a phase),
+    // so polling every frame allocates nothing while they hold still; the bar is filled from the latest count.
 
     // the latest published count (a total of 0 means the store doesn't know one)
     private static int _viewCompleted;
     private static int _viewTotal;
 
-    // the phase and count the texts below were built for
+    // the phase and percentage (-1: no total) the texts below were built for
     private static bool _viewBuilt;
     private static ModPayloadStore.InstallPhase _builtPhase;
-    private static int _builtCompleted;
-    private static int _builtTotal;
-    private static float _viewNextText;
+    private static int _builtPercent;
 
     // the install the view follows; a snapshot of another operation starts the view again
     private static bool _viewSeen;
@@ -134,10 +132,9 @@ internal static class UpdateContext
     // counts up whenever the texts are rebuilt, so the progress message knows its text is out of date
     private static int _viewRevision;
 
-    // the phase's sentence, the same with its count ("Unpacking version 1.21.1… (12 / 340)"), and the count on the bar
+    // the phase's sentence, and the same with its percentage ("Unpacking version 1.21.1… (35%)")
     private static string _viewPhaseText = string.Empty;
-    private static string _viewCountedText = string.Empty;
-    private static string _viewBarText = string.Empty;
+    private static string _viewProgressText = string.Empty;
 
     // the download's texts, kept for the percentage they were built for
     private static int _downloadTextPercent = -1;
@@ -161,8 +158,7 @@ internal static class UpdateContext
         _viewCompleted = 0;
         _viewTotal = 0;
         _viewPhaseText = string.Empty;
-        _viewCountedText = string.Empty;
-        _viewBarText = string.Empty;
+        _viewProgressText = string.Empty;
         _viewRevision++;
     }
 
@@ -210,47 +206,28 @@ internal static class UpdateContext
 
     private static void ShowInstallPhase(ModPayloadStore.InstallPhase phase, int completed, int total)
     {
-        // a total the store doesn't know is 0: then no count is shown and the bar only shows that work goes on
+        // a total the store doesn't know is 0: then no percentage is shown and the bar only shows that work goes on
         total = Math.Max(total, 0);
         completed = total == 0 ? 0 : Math.Min(Math.Max(completed, 0), total);
         _viewCompleted = completed;
         _viewTotal = total;
 
-        if (_viewBuilt && phase == _builtPhase)
+        // Rounded down, so 100 shows only once everything is done; in long, as completed * 100 can exceed an int.
+        var percent = total == 0 ? -1 : (int)(completed * 100L / total);
+
+        if (_viewBuilt && phase == _builtPhase && percent == _builtPercent)
         {
-            if (completed == _builtCompleted && total == _builtTotal)
-            {
-                return;
-            }
-
-            // a count moving quickly is shown a few times a second; its last value (all done) is shown at once
-            var now = Time.unscaledTime;
-
-            if (completed != total && now < _viewNextText)
-            {
-                return;
-            }
+            return;
         }
 
         _viewBuilt = true;
         _builtPhase = phase;
-        _builtCompleted = completed;
-        _builtTotal = total;
-        _viewNextText = Time.unscaledTime + TextInterval;
+        _builtPercent = percent;
         _viewRevision++;
         _viewPhaseText = Gui.Format(PhaseTerm(phase), ViewVersion);
-
-        if (total > 0)
-        {
-            _viewCountedText = Gui.Format("ModUi/&UpdateProgressCounted", _viewPhaseText, completed.ToString(),
-                total.ToString());
-            _viewBarText = Gui.Format("ModUi/&UpdateProgressBarCount", completed.ToString(), total.ToString());
-        }
-        else
-        {
-            _viewCountedText = _viewPhaseText;
-            _viewBarText = string.Empty;
-        }
+        _viewProgressText = percent < 0
+            ? _viewPhaseText
+            : Gui.Format("ModUi/&UpdatePhaseProgress", _viewPhaseText, percent.ToString());
     }
 
     // the text of each phase; the one after the download is the check of the downloaded file
@@ -269,9 +246,9 @@ internal static class UpdateContext
         };
     }
 
-    // The mod menu's line while the install runs after the download: the phase, with its count when it has one.
+    // The mod menu's line while the install runs after the download: the phase, with its percentage when it has one.
     private static string VerifyingStatusText =>
-        _viewCountedText.Length > 0 ? _viewCountedText : Gui.Format("ModUi/&UpdateStatusVerifying", LatestVersion);
+        _viewProgressText.Length > 0 ? _viewProgressText : Gui.Format("ModUi/&UpdateStatusVerifying", LatestVersion);
 
     // The mod menu's line during the transfer; rebuilt only when the percentage changes (the menu asks every frame).
     private static string DownloadingStatusText
@@ -289,7 +266,7 @@ internal static class UpdateContext
         }
     }
 
-    // the percentage on the bar during the transfer, rebuilt only when it changes
+    // the percentage on the bar, for the transfer or a phase, rebuilt only when it changes
     private static string PercentText(int percent)
     {
         if (_percentTextShown != percent)
@@ -422,7 +399,7 @@ internal static class UpdateContext
             UpdateState.UpToDate => Gui.Format("ModUi/&UpdateStatusUpToDate", InstalledVersion),
             UpdateState.CheckFailed => Gui.Format("ModUi/&UpdateStatusCheckFailed", StateDetail),
             UpdateState.Available => Gui.Format("ModUi/&UpdateStatusAvailable", LatestVersion),
-            // the transfer's percentage, then (after it ends) the install's phase and count
+            // the transfer's percentage, then (after it ends) the install's phase and its percentage
             UpdateState.Downloading => DownloadingStatusText,
             UpdateState.Verifying => VerifyingStatusText,
             UpdateState.Installed => Gui.Format("ModUi/&UpdateStatusInstalled", StateDetail),
@@ -1713,12 +1690,12 @@ internal static class UpdateContext
     // The message says what is happening, with the bar under it (CustomUI.UpdateProgressBar: the game's own timer bar).
     // During the transfer the bar shows the download's percentage. Once it has ended the message names the install's
     // active phase (checking the download, unpacking, backing up, preparing, recording, installing, final checks); a
-    // phase with a known total of files shows its count on the bar and the bar filled by it, and a phase without one
+    // phase with a known total shows its percentage on the bar and the bar filled by it, and a phase without one
     // shows a band sweeping across the bar, so a full bar never stands for work that is still going on. Its one button,
     // Hide, only closes it: the install goes on, and what comes next (the message offering to close Solasta, or the
     // failure) opens by itself, replacing this message if it is still open (MessageModal.Show re-shows the modal
     // with the new content). The text and the bar are updated in place (RefreshProgressMessage) while this message is
-    // the one showing. Without the game's bar (its window not loaded) the text carries the percentage or the count.
+    // the one showing. Without the game's bar (its window not loaded) the text carries the percentage.
 
     // what the progress message shows now: the version, whether the download has ended (the install's phases show
     // instead of the percentage), and the download's percentage
@@ -1761,8 +1738,8 @@ internal static class UpdateContext
 
     private static string _messageText = string.Empty;
 
-    // With the bar, the text is the step alone (the bar carries the percentage or the count); without it, the text
-    // carries them. The transfer's wording is used only until the download has ended.
+    // With the bar, the text is the step alone (the bar carries the percentage); without it, the text carries the
+    // percentage too. The transfer's wording is used only until the download has ended.
     private static string ProgressMessageText(bool withBar)
     {
         var (version, verifying, percent) = ProgressNow;
@@ -1783,7 +1760,7 @@ internal static class UpdateContext
                 ? Gui.Format("ModUi/&UpdateStatusVerifying", version)
                 : withBar
                     ? _viewPhaseText
-                    : _viewCountedText;
+                    : _viewProgressText;
         }
         else
         {
@@ -1841,7 +1818,7 @@ internal static class UpdateContext
         }
         else if (_viewTotal > 0)
         {
-            UpdateProgressBar.Set((float)_viewCompleted / _viewTotal, _viewBarText);
+            UpdateProgressBar.Set((float)_viewCompleted / _viewTotal, PercentText(_builtPercent));
         }
         else
         {
@@ -1850,7 +1827,7 @@ internal static class UpdateContext
         }
     }
 
-    // every frame: puts the current step and its percentage or count into the progress message. Only while the
+    // every frame: puts the current step and its percentage into the progress message. Only while the
     // message showing is still the progress message: its label still holds the text last put there (GuiLabel.Text
     // returns the string as set, before translation), so a message that replaced it is never written over, and the
     // bar leaves with it (in the same frame when the next message comes from the main-thread queue, which runs just
@@ -1907,7 +1884,7 @@ internal static class UpdateContext
     // A development tool (compiled only into development builds, FB_DEVELOPMENT, like the vote screen preview): shows the
     // progress message and the mod menu's status line with made-up progress, so both can be seen without a real
     // update. The bar fills over PreviewDownloadSeconds as in a transfer, then the preview walks through every phase of
-    // the install (PreviewPhases, PreviewPhaseSeconds each, with made-up counts for the phases that have one and none
+    // the install (PreviewPhases, PreviewPhaseSeconds each, with made-up totals for the phases that have one and none
     // for the others, which shows the sweeping bar), then shows the installed message with the real one's Close Game
     // and Later, where Close Game only closes it; nothing is downloaded or installed, and the game never quits.
     private const string PreviewVersion = "9.9.9";
