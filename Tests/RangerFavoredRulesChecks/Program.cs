@@ -641,6 +641,13 @@ namespace RangerFavoredRulesChecks
                         ["FT"] = "Forest", ["T0"] = "Desert" },
                     Offered, Rules2024, out _) == null, "2024: two Ranger slots can't share a pick");
             Check(RangerFavoredRules.ApplyAnswer(ambiguous, askRecord,
+                    new Dictionary<string, string>
+                    {
+                        ["FE"] = "Undead", ["E0"] = "Undead", ["E1"] = "Beast", ["FT"] = "Forest", ["T0"] = "Desert"
+                    },
+                    Offered, Rules2024, out var overlapReason) == null && overlapReason.Contains("twice"),
+                "2024: a new Ranger pick can't be the feat's");
+            Check(RangerFavoredRules.ApplyAnswer(ambiguous, askRecord,
                     new Dictionary<string, string> { ["FE"] = "Giant", ["E0"] = "Undead", ["E1"] = "Beast",
                         ["FT"] = "Forest", ["T0"] = "Desert" },
                     Offered, Rules2024, out _) != null, "2024: distinct picks accepted");
