@@ -5,6 +5,7 @@ using SolastaUnfinishedBusiness.Api.LanguageExtensions;
 using SolastaUnfinishedBusiness.Api.ModKit;
 using SolastaUnfinishedBusiness.Api.ModKit.Utility;
 using SolastaUnfinishedBusiness.CustomUI;
+using SolastaUnfinishedBusiness.ItemCrafting;
 using SolastaUnfinishedBusiness.Models;
 using UnityEngine;
 
@@ -125,6 +126,7 @@ internal static class CraftingAndItems
         if (UI.Toggle(Gui.Localize("ModUi/&RemoveAttunementRequirements"), ref toggle, UI.AutoWidth()))
         {
             Main.Settings.RemoveAttunementRequirements = toggle;
+            ItemCraftingMerchantContext.SwitchRemoveAttunementRequirements();
         }
 
         UI.Label();
@@ -235,18 +237,21 @@ internal static class CraftingAndItems
         if (UI.Toggle(Gui.Localize(Gui.Localize("ModUi/&AddNewScrollsToShops")), ref toggle, UI.AutoWidth()))
         {
             Main.Settings.AddNewScrollsToShops = toggle;
+            ShopStockContext.Sync();
         }
 
         toggle = Main.Settings.AddNewScrollsToTreasure;
         if (UI.Toggle(Gui.Localize(Gui.Localize("ModUi/&AddNewScrollsToTreasure")), ref toggle, UI.AutoWidth()))
         {
             Main.Settings.AddNewScrollsToTreasure = toggle;
+            ScrollsData.SwitchScrollsInTreasure();
         }
 
         toggle = Main.Settings.AddCustomIconsToOfficialItems;
         if (UI.Toggle(Gui.Localize(Gui.Localize("ModUi/&AddCustomIconsToOfficialItems")), ref toggle, UI.AutoWidth()))
         {
             Main.Settings.AddCustomIconsToOfficialItems = toggle;
+            ItemCraftingMerchantContext.SwitchCustomIcons();
         }
 
         toggle = Main.Settings.DisableAutoEquip;
@@ -364,6 +369,8 @@ internal static class CraftingAndItems
         if (UI.Toggle(Gui.Localize(Gui.Localize("ModUi/&AddNewWeaponsAndRecipesToShops")), ref toggle, UI.AutoWidth()))
         {
             Main.Settings.AddNewWeaponsAndRecipesToShops = toggle;
+            ShopStockContext.Sync();
+            ItemRecipeGenerationHelper.SwitchRecipeIngredients();
         }
 
         if (Main.Settings.AddNewWeaponsAndRecipesToShops)
@@ -372,12 +379,14 @@ internal static class CraftingAndItems
             if (UI.Toggle(Gui.Localize("ModUi/&NewWeaponsAndRecipesBaseInsteadOfPrimed"), ref toggle, UI.AutoWidth()))
             {
                 Main.Settings.NewWeaponsAndRecipesBaseInsteadOfPrimed = toggle;
+                ItemRecipeGenerationHelper.SwitchRecipeIngredients();
             }
 
             toggle = Main.Settings.NewWeaponsAndRecipesSimplified;
             if (UI.Toggle(Gui.Localize("ModUi/&NewWeaponsAndRecipesSimplified"), ref toggle, UI.AutoWidth()))
             {
                 Main.Settings.NewWeaponsAndRecipesSimplified = toggle;
+                ItemRecipeGenerationHelper.SwitchRecipeIngredients();
             }
         }
 
@@ -390,6 +399,8 @@ internal static class CraftingAndItems
             {
                 Main.Settings.CraftingInStore.AddRange(CraftingContext.RecipeBooks.Keys);
             }
+
+            CraftingContext.SwitchBooksInStore();
         }
 
         UI.Label();
@@ -425,7 +436,7 @@ internal static class CraftingAndItems
                             Main.Settings.CraftingInStore.Remove(key);
                         }
 
-                        CraftingContext.AddToStore(key);
+                        CraftingContext.SwitchBooksInStore();
                     }
 
                     cols++;

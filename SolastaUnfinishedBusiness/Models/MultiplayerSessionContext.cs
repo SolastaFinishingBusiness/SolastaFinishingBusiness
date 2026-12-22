@@ -33,6 +33,11 @@ internal static partial class MultiplayerSessionContext
     private static readonly string[] UiStatePrefixes = ["Display", "Selected", "EnableDiagsDump"];
 
     private static Settings _localSettings;
+
+    // A copy of the settings this launch started with: this computer's own, or the host's on a launch that uses them.
+    // Settings marked "Requires Restart" act with these values until the game restarts, whatever is in use since, so
+    // the host's restart-only values are compared with these (issue #27).
+    private static Settings _launchSettings;
     private static string _appliedSettingsHash;
     private static HashSet<string> _restartOnlySettings;
     private static float _nextPingPublishTime;
@@ -594,7 +599,8 @@ internal static partial class MultiplayerSessionContext
         nameof(Settings.SmartLastingAreasOnMover),
         nameof(Settings.HideLastingAreaPanels),
         nameof(Settings.ShowLastingAreaOutlinesOnly),
-        nameof(Settings.LastingAreaPlacement)
+        nameof(Settings.LastingAreaPlacement),
+        nameof(Settings.FixAsianLanguagesTextWrap)
     ];
 
     // One serializer for the room snapshot, made once: an XmlSerializer built with attribute overrides generates a new
@@ -697,7 +703,7 @@ internal static partial class MultiplayerSessionContext
 
         try
         {
-            var data = Serialize(Main.Settings);
+            var data = Serialize(SettingsForRoom());
 
             PublishCastingMode();
             PublishLevelOneCasting();
@@ -886,12 +892,13 @@ internal static partial class MultiplayerSessionContext
             TakeRoomRules(hostSettings);
             ReapplyDefinitionSwitches();
             MarkRoomSettingsApplied(hostSettings);
+            // a rejoin, possibly after "Not now": the restart-only values may still differ from this launch's
+            WarnAboutRestartOnlyDifferences(hostSettings);
 
             return;
         }
 
         var localSettings = _localSettings ?? Main.Settings;
-        var restartOnlyDifferences = GetRestartOnlyDifferences(localSettings, hostSettings);
 
         SaveHostSettingsFile(hostSettings);
 
@@ -903,7 +910,26 @@ internal static partial class MultiplayerSessionContext
         MarkRoomSettingsApplied(hostSettings);
         Main.Info($"using the host's settings ({hash}) while in this room");
 
-        if (restartOnlyDifferences.Count == 0 || IsUsingHostSettingsForThisLaunch)
+        WarnAboutRestartOnlyDifferences(hostSettings);
+    }
+
+    // Compares the restart-only values the host's game runs on (its snapshot carries them as its launch built them,
+    // SettingsForRoom) with the ones this launch built its game with, and asks to restart with the host's settings when
+    // they differ. Also on a launch that already uses the host's settings: they are the ones the client was last
+    // given, and the host may have restarted with other values since, or this may be another host.
+    private static void WarnAboutRestartOnlyDifferences(Settings hostSettings)
+    {
+        // Without the copy of this launch's settings the values this game was built with are unknown on a launch with
+        // the host's settings (the settings in use are a room's); otherwise they are this computer's own.
+        if (_launchSettings == null && IsUsingHostSettingsForThisLaunch)
+        {
+            return;
+        }
+
+        var restartOnlyDifferences =
+            GetRestartOnlyDifferences(_launchSettings ?? _localSettings ?? Main.Settings, hostSettings);
+
+        if (restartOnlyDifferences.Count == 0)
         {
             return;
         }
@@ -1035,9 +1061,19 @@ internal static partial class MultiplayerSessionContext
     // definition-changing settings still apply only at startup.
     internal static void ReapplyDefinitionSwitches()
     {
+        // settings no longer marked "Requires Restart" whose switch changes definitions (issue #27): the custom icons
+        // of five official items, the cast spell prerequisite of the mod's feats, and attunement
+        ItemCraftingMerchantContext.SwitchCustomIcons();
+        FeatsContext.SwitchCastSpellPrerequisiteOnModFeats();
+        ItemCraftingMerchantContext.SwitchRemoveAttunementRequirements();
         Tabletop2024Context.SwitchShineCantripDC();
         Tabletop2014Context.SwitchColdResistanceAndImmunityAlsoGrantsWeatherImmunity();
         SpellsContext.SwitchEnableUpcastConjureElementalAndFey();
+        // settings no longer marked "Requires Restart" whose switch changes definitions (issue #27): darkvision from
+        // races, the epic point buy array, and the 2024 True Strike
+        RacesContext.SwitchVision();
+        RulesContext.SwitchEpicArray();
+        Tabletop2024Context.SwitchOneDndSpellTrueStrike();
         Tabletop2024Context.SwitchPaladinRechargeLv20Power();
         Tabletop2024Context.SwitchBarbarianPrimalKnowledge();
         Tabletop2024Context.SwitchRangerSpellCastingAtOne();
@@ -1045,6 +1081,18 @@ internal static partial class MultiplayerSessionContext
         Tabletop2024Context.SwitchPaladinSpellCastingAtOne();
         // rebuilds the move modes of spectral weapons on the map if "move through walls" differs (issue #163)
         SpectralWeaponContext.SyncSetting();
+        // settings no longer marked "Requires Restart" whose switch changes definitions (issue #27): pickpocketable
+        // loot (and on non-hostile NPCs), the bug models, and the mod's scrolls in treasure
+        PickPocketContext.SwitchPickPocketableLoot();
+        CampaignsContext.SwitchRemoveBugVisualModels();
+        ItemCrafting.ScrollsData.SwitchScrollsInTreasure();
+        // the shops (issue #27): the noble outfits' colour names, Hugo's foci, and every merchant's lines for the mod's
+        // items (Gorim's clothing and instruments, Hugo's foci, the mod's weapons, recipe books and scrolls), with the
+        // stock of the merchants on the map brought in line (SwitchFociItems runs ShopStockContext.Sync)
+        ItemCraftingMerchantContext.SwitchNobleClothesTitles();
+        ItemCraftingMerchantContext.SwitchFociItems();
+        // the ingredients of the mod's magic weapon and armor recipes (issue #27): crafting takes them on each computer
+        ItemCrafting.ItemRecipeGenerationHelper.SwitchRecipeIngredients();
         // the Channel Divinity class features (number of uses, the Paladin's level 11 unlock, the Cleric's Divine
         // Spark) follow the 2024 options of the settings now in use
         Tabletop2024Context.SwitchPaladinChannelDivinity();
@@ -1087,24 +1135,63 @@ internal static partial class MultiplayerSessionContext
         }
     }
 
-    private static List<string> GetRestartOnlyDifferences(Settings local, Settings host)
+    // The settings under the Dungeon Maker tab's "Advanced: [Requires Restart]" heading: the note is on the heading,
+    // not on each of them, so they are named here.
+    private static readonly string[] DungeonMakerRestartOnlySettings =
+    [
+        nameof(Settings.EnableDungeonMakerModdedContent),
+        nameof(Settings.AddNewWeaponsAndRecipesToEditor),
+        nameof(Settings.UnleashNpcAsEnemy),
+        nameof(Settings.EnableVariablePlaceholdersOnTexts)
+    ];
+
+    // The settings marked "Requires Restart": the ones whose label carries the note, and the Dungeon Maker's.
+    private static IEnumerable<PropertyInfo> RestartOnlyProperties()
     {
         _restartOnlySettings ??=
         [
             .. TranslatorContext.GetEnglishTermsContaining(RequiresRestartMarker)
                 .Where(x => x.StartsWith("ModUi/&", StringComparison.OrdinalIgnoreCase))
                 .Select(x => x.Substring("ModUi/&".Length))
+                .Concat(DungeonMakerRestartOnlySettings)
+                .Distinct()
         ];
 
-        // compared property by property, not through XML: System.Xml.Linq needs System.Xml.DtdProcessing, which some
-        // players' System.Xml.dll lacks (TypeLoadException on joining a room, multiplayer-issue-01)
         return _restartOnlySettings
             .Where(x => !UiStatePrefixes.Any(x.StartsWith))
             .Select(x => typeof(Settings).GetProperty(x, BindingFlags.Public | BindingFlags.Instance))
-            .Where(x => x is { CanRead: true } && !SameValue(x.GetValue(local), x.GetValue(host)))
+            .Where(x => x is { CanRead: true, CanWrite: true });
+    }
+
+    private static List<string> GetRestartOnlyDifferences(Settings local, Settings host)
+    {
+        // compared property by property, not through XML: System.Xml.Linq needs System.Xml.DtdProcessing, which some
+        // players' System.Xml.dll lacks (TypeLoadException on joining a room, multiplayer-issue-01)
+        return RestartOnlyProperties()
+            .Where(x => !SameValue(x.GetValue(local), x.GetValue(host)))
             .Select(x => x.Name)
             .OrderBy(x => x)
             .ToList();
+    }
+
+    // The settings this computer's game runs on, as a room is told them: the restart-only ones as this launch built the
+    // game with them (a change made since takes effect only after a restart, here as on a client), every other one as
+    // it is now. Without the copy of this launch's settings, the settings in use.
+    private static Settings SettingsForRoom()
+    {
+        if (_launchSettings == null)
+        {
+            return Main.Settings;
+        }
+
+        var room = Deserialize(Serialize(Main.Settings));
+
+        foreach (var property in RestartOnlyProperties())
+        {
+            property.SetValue(room, property.GetValue(_launchSettings));
+        }
+
+        return room;
     }
 
     // lists compare item by item, everything else by value
@@ -1165,6 +1252,21 @@ internal static partial class MultiplayerSessionContext
         catch (Exception ex)
         {
             Main.Error($"could not load the host's settings for this launch: {ex.Message}");
+        }
+    }
+
+    // Called once the settings for this launch are chosen (UseHostSettingsForThisLaunchIfRequested), before anything
+    // is built from them. A copy, so later changes in the mod menu or a loaded settings file don't change it.
+    internal static void RememberLaunchSettings()
+    {
+        try
+        {
+            _launchSettings = Deserialize(Serialize(Main.Settings));
+        }
+        catch (Exception ex)
+        {
+            // without the copy, the host's values are compared with the settings in use, as before
+            Main.Error($"could not keep a copy of this launch's settings: {ex.Message}");
         }
     }
 

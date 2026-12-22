@@ -86,7 +86,7 @@ internal static class ClassesContext
 
     // Visible is the object's active state: true from before OnBeginShow until the hide animation has ended,
     // so a screen that is opening or closing also counts as open.
-    private static bool IsCharacterBuildingScreenOpen()
+    internal static bool IsCharacterBuildingScreenOpen()
     {
         var guiService = Gui.GuiService;
 

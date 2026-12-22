@@ -426,20 +426,46 @@ public static partial class Tabletop2024Context
         }
     }
 
-    private static void LoadOneDndSpellTrueStrike()
+    // The game's own True Strike, kept the first time the switch runs (at startup, before it changes anything), and the
+    // 2024 one, built once, so "Enable the 2024 True Strike cantrip" swaps them without a restart (issue #27).
+    private static string _trueStrikeDescription;
+    private static bool _trueStrikeRequiresConcentration;
+    private static EffectDescription _trueStrikeEffectDescription;
+    private static EffectDescription _trueStrike2024EffectDescription;
+    private static object[] _trueStrike2024SubFeatures;
+
+    internal static void SwitchOneDndSpellTrueStrike()
     {
+        if (_trueStrikeEffectDescription == null)
+        {
+            _trueStrikeDescription = TrueStrike.GuiPresentation.description;
+            _trueStrikeRequiresConcentration = TrueStrike.requiresConcentration;
+            _trueStrikeEffectDescription = TrueStrike.effectDescription;
+        }
+
+        _trueStrike2024SubFeatures ??=
+        [
+            FixesContext.NoDistanced.Mark,
+            FixesContext.NoTwinned.Mark,
+            AttackAfterMagicEffect.MarkerAnyWeaponAttack
+        ];
+
+        // removed first, so turning it on again doesn't add them twice
+        TrueStrike.RemoveCustomSubFeatures(_trueStrike2024SubFeatures);
+
         if (!Main.Settings.EnableOneDndTrueStrikeCantrip)
         {
+            TrueStrike.GuiPresentation.description = _trueStrikeDescription;
+            TrueStrike.requiresConcentration = _trueStrikeRequiresConcentration;
+            TrueStrike.effectDescription = _trueStrikeEffectDescription;
+
             return;
         }
 
-        TrueStrike.AddCustomSubFeatures(
-            FixesContext.NoDistanced.Mark,
-            FixesContext.NoTwinned.Mark,
-            AttackAfterMagicEffect.MarkerAnyWeaponAttack);
+        TrueStrike.AddCustomSubFeatures(_trueStrike2024SubFeatures);
         TrueStrike.GuiPresentation.description = "Spell/&TrueStrike2024Description";
         TrueStrike.requiresConcentration = false;
-        TrueStrike.effectDescription = EffectDescriptionBuilder
+        TrueStrike.effectDescription = _trueStrike2024EffectDescription ??= EffectDescriptionBuilder
             .Create()
             .SetDurationData(DurationType.Round)
             // 24 seems to be the max range on Solasta ranged weapons

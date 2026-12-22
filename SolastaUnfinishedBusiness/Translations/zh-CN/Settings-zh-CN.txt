@@ -114,13 +114,13 @@ ModUi/&AccountForAllDiceOnFollowUpStrike=将基础武器的所有附加效果添
 ModUi/&AccountForAllDiceOnSavageAttack=将基础武器伤害中的所有骰子添加到添加基础武器伤害的功能中，而不仅仅是 1 个骰子<i><color=#F0DAA0>[野蛮攻击、双手武器等]</color></i>
 ModUi/&AddAllToStore=添加到商店<i><color=#F0DAA0>[这些是其他武器类别上重复使用的游戏配方]</color></i>
 ModUi/&AddBleedingToLesserRestoration=将<color=#D89555>出血</color>状态添加到<color=#D89555>高等复原术</color>和<color=#D89555>次级复原术</color>可以消除的状态列表中
-ModUi/&AddCustomIconsToOfficialItems=为官方游戏物品添加自定义图标<i><color=#F0DAA0>[弹药、配方、工具包等]</color></i> <b><i><color=#C04040E0>[需要重启]</color></i></b>
+ModUi/&AddCustomIconsToOfficialItems=为官方游戏物品添加自定义图标<i><color=#F0DAA0>[弹药、配方、工具包等]</color></i>
 ModUi/&AddDarknessPerceptiveToDarkRaces=对<color=#D89555>暗精灵</color>、<color=#D89555>黑暗狗头人</color>和<color=#D89555>灰矮人</color>启用<color=#D89555>黑暗感知</color> <i><color=#F0DAA0>\n[在无光或在魔法黑暗下时在感知检查上获得优势]</color></i>
 ModUi/&AddDexModifierToEnemiesInitiativeRoll=为敌人的<color=#D89555>先攻检定</color>添加敏捷调整值
 ModUi/&AddHumanoidFavoredEnemyToRanger=启用<color=#D89555>人形</color>首选敌人
 ModUi/&AddNewScrollsToShops=将新法术的卷轴添加到适当的商店<b> <i> <color =＃c04040e0> [需要重新启动] </color> </i> </i> </b>
-ModUi/&AddNewScrollsToTreasure=添加新法术的卷轴到适当的宝藏包<b> <i> <color =＃c04040e0> [需要重新启动] </color> </i> </i> </b>
-ModUi/&AddNewWeaponsAndRecipesToShops=在商店中添加新武器和配方<i><color=#F0DAA0>[手套、戟、长矛、长锤、手弩]</color></i> <b><i><color=#C04040E0>[需要重启]</color></i></b>
+ModUi/&AddNewScrollsToTreasure=添加新法术的卷轴到适当的宝藏包
+ModUi/&AddNewWeaponsAndRecipesToShops=在商店中添加新武器和配方<i><color=#F0DAA0>[手套、戟、长矛、长锤、手弩]</color></i>
 ModUi/&AddPaladinSmiteToggle=添加一个开关以允许<color=#D89555>圣骑士</color>仅在暴击时启用至圣斩<i><color=#F0DAA0>[有助于最大限度地减少反应提示]</color></i>
 ModUi/&AddPickPocketableLoot=添加可扒窃的战利品<i><color=#F0DAA0>[建议在启用<color=#D89555>扒窃</color>功能时添加]</color></i>
 ModUi/&AddToStore=添加 {0}
@@ -179,13 +179,13 @@ ModUi/&CriticalOption2=<color=#D89555><b>2</b></color>：继续重新掷出任�
 ModUi/&CriticalOption3=<color=#D89555><b>3</b></color>：将你的攻击总伤害加倍，而不是掷额外的骰子。<i><color=#F0DAA0>[(XdY+Z)*2]</color></i>
 ModUi/&DeferFallDuringEldritchBlastMoves=仅在单个动作造成的所有强制移动都结算完毕后，才让生物坠落 <i><color=#F0DAA0>[被同一个法术、能力、攻击或推撞的推动和拉动移到悬空处的生物，会从其中最后一次移动结束的位置坠落，因此之后的拉动可以先把它拉回来；关闭时，一旦某次移动使它失去立足点，它就会立刻坠落]</color></i>
 ModUi/&DisableAutoEquip=禁用库存中的物品自动装备
-ModUi/&DisableCastSpellPreRequisitesOnModFeats=禁用 mod <color=#D89555>专长</color> 上的施法先决条件<b><i><color=#C04040E0>[需要重启]</color></i></b>
+ModUi/&DisableCastSpellPreRequisitesOnModFeats=禁用 mod <color=#D89555>专长</color> 上的施法先决条件
 ModUi/&DisableClassPrerequisitesOnModFeats=禁用<color=#D89555>功绩</color>的等级先决条件
 ModUi/&CastingPanelSlotsRowAtBottom=在施法面板底部显示共享法术位和法术点数行<i><color=#F0DAA0>[关闭：在顶部]</color></i>
 ModUi/&DisableMultilineSpellOffering=禁用动作栏上的多行法术提供<i><color=#F0DAA0>[主要针对使用非兼职施法者英雄的手柄用户]</color></i>
 ModUi/&DisableRacePrerequisitesOnModFeats=禁用<color=#D89555>专长</color>的种族先决条件
-ModUi/&DisableSenseDarkVisionFromAllRaces=禁用所有可玩种族的<color=#D89555>黑暗视觉</color><b><i><color=#C04040E0>[需要重启]</color></i></b>
-ModUi/&DisableSenseSuperiorDarkVisionFromAllRaces=禁用所有可玩种族的<color=#D89555>进阶黑暗视觉</color><b><i><color=#C04040E0>[需要重启]</color></i></b>
+ModUi/&DisableSenseDarkVisionFromAllRaces=禁用所有可玩种族的<color=#D89555>黑暗视觉</color>
+ModUi/&DisableSenseSuperiorDarkVisionFromAllRaces=禁用所有可玩种族的<color=#D89555>进阶黑暗视觉</color>
 ModUi/&DisableUnofficialTranslations=禁用非官方翻译支持以加快 mod <i><color=#F0DAA0>[除非使用中文、意大利语、日语、韩语或西班牙语(关闭后无法使用非官方中文翻译)]</color></i>
 ModUi/&DisplayAllKnownSpellsDuringLevelUp=<i>+ 升级时显示其他职业的所有已知法术</i>
 ModUi/&DisplayPactSlotsOnSpellSelectionPanel=<i>+ 在法术选择上显示<color=#D89555>邪术士</color>契约法术位，而不是在角色面板上显示</i>
@@ -255,7 +255,7 @@ ModUi/&EnableDruidWildResurgence2024=在第 5 级启用<color=#D89555>荒野复�
 ModUi/&EnableDruidWildshape2024=启用 5e 2024 版本<color=#D89555>荒野形态</color><i><color=#F0DAA0>[附赠动作、效果改变与临时生命值]</color></i>
 ModUi/&EnableDungeonMakerModdedContent=启用 地城编辑器 Pro\n<i><color=#F0DAA0>[包括平面房间、150x150 和 200x200 地牢大小，以及来自所有环境的简洁混合资产]</color></i>
 ModUi/&EnableElevationCameraToStayAtPosition=<i>+ 战斗中启用仰角相机，禁用后可保持在原位，且范围增加三倍</i>
-ModUi/&EnableEpicPointsAndArray=启用史诗 35 点购点与属性序列 <i><color=#F0DAA0>[17,15,13,12,10,8]</color></i> <b><i><color=#C04040E0>[需要重启]</color></i></b>
+ModUi/&EnableEpicPointsAndArray=启用史诗 35 点购点与属性序列 <i><color=#F0DAA0>[17,15,13,12,10,8]</color></i>
 ModUi/&EnableExtendedProficienciesPanelDisplay=启用扩展熟练面板显示<i><color=#F0DAA0>[{0}]</color></i>\n<b><i><color=#C04040E0>[角色检查时性能受到影响。使用风险自负]</color></i></b>
 ModUi/&EnableFeatsAtEvenLevels=在 2、10 和 18 级启用<color=#D89555>专长</color>选择
 ModUi/&EnableFeatsAtEvenLevelsMiddle=在 6 级和 14 级时启用<color=#D89555>专长</color>选择
@@ -310,7 +310,7 @@ ModUi/&EnableOneDndPowerWordStunSpell=启用 5e 2024 版本<color=#D89555>律令
 ModUi/&EnableOneDndSpareTheDyingSpell=启用 5e 2024 版本<color=#D89555>维生术</color>法术<i><color=#F0DAA0>[范围在 5、11 和 17 级加倍]</color></i>
 ModUi/&EnableOneDndSpiderClimbSpell=启用 5e 2024 版本<color=#D89555>蛛行术</color>法术<i><color=#F0DAA0>[升环施法 +1 目标]</color></i>
 ModUi/&EnableOneDndStoneSkinSpell=启用 5e 2024 版本<color=#D89555>石肤术</color> 5e 2024 法术版本<i><color=#F0DAA0>[同时提供对魔法钝击、穿刺、挥砍的抗性]</color></i>
-ModUi/&EnableOneDndTrueStrikeCantrip=启用 5e 2024 版本<color=#D89555>克敌先击</color>法术<b><i><color=#C04040E0>[需要重启]</color></i></b><i><color=#F0DAA0>[攻击时使用你的施法属性调整值进行攻击掷骰和伤害加值，并从 5 级开始造成额外的光耀伤害]</color></i>
+ModUi/&EnableOneDndTrueStrikeCantrip=启用 5e 2024 版本<color=#D89555>克敌先击</color>法术<i><color=#F0DAA0>[攻击时使用你的施法属性调整值进行攻击掷骰和伤害加值，并从 5 级开始造成额外的光耀伤害]</color></i>
 ModUi/&EnableOneDndWitchBoltSpell=启用<color=#D89555>女巫箭</color> 5e 2024法术版本<i><color=#F0DAA0>[重新施加伤害的奖励动作]</color></i>
 ModUi/&EnableOutOfCombatTargetingSightLines=在非战斗状态下瞄准可见敌人时启用视线
 ModUi/&EnablePaladinAbjureFoes2024=在第 9 级时启用<color=#D89555>弃绝众敌</color>
@@ -409,7 +409,7 @@ ModUi/&FeatGroups=<color=#F0DAA0>功绩团体</color>
 ModUi/&FeatGroupsHelp=• 每个组都是类似<color=#D89555>专长</color>的整合<i><color=#F0DAA0>[即：信条、格斗风格、超魔法等]</color></i>\n• 这些组中的专长将不再在熟练选择阶段直接可见\n• 选择组后，会在下拉列表中提供这些专长，以使游戏屏幕更加简洁
 ModUi/&Feats=<color=#F0DAA0>壮举</color>
 ModUi/&FightingStyles=<color=#F0DAA0>格斗风格</color>
-ModUi/&FixAsianLanguagesTextWrap=修复亚洲语言的游戏 UI 文本换行<b><i><color=#C04040E0>[需要重启]</color></i></b>
+ModUi/&FixAsianLanguagesTextWrap=修复亚洲语言的游戏 UI 文本换行
 ModUi/&FixEldritchBlastRange=使用 24 个单元格范围与 <color=#D89555>Eldritch Blast</color> <i><color=#F0DAA0>[而不是 12 个]</color></i>
 ModUi/&FixRingOfRegenerationHealRate=将<color=#D89555>再生之环</color>的治疗率设置为每 3 分钟 1 点生命值
 ModUi/&FlightSuspendWingedBoots=<i>+ 使用 Winged Boots 官方规则<color=#F0DAA0>[暂停飞行时不计算剩余时长]</color></i>
@@ -458,8 +458,8 @@ ModUi/&MulticlassKeyHelp=<color=#1E81B0>SHIFT</color> 点击以契约法术位�
 ModUi/&Multiplayer=<color=#F0DAA0>多人游戏：</color>
 ModUi/&MultiplyTheExperienceGainedBy=<color=white>将获得的经验乘以</color> <color=#C04040E0>[%]</color>
 ModUi/&NeverMoveCameraOnEnemyTurn=<i>+ 敌人回合时镜头永不移动</i>
-ModUi/&NewWeaponsAndRecipesBaseInsteadOfPrimed=<i>+ 使用基础武器和护甲作为材料，而非制备好的版本</i> <b><i><color=#C04040E0>[需要重启游戏]</color></i></b>
-ModUi/&NewWeaponsAndRecipesSimplified=<i>+ 使用简单的一体化配方 <color=#F0DAA0>[仅需基础材料，不影响战役中的自定义物品]</color></i> <b><i><color=#C04040E0>[需要重启游戏]</color></i></b>
+ModUi/&NewWeaponsAndRecipesBaseInsteadOfPrimed=<i>+ 使用基础武器和护甲作为材料，而非制备好的版本</i>
+ModUi/&NewWeaponsAndRecipesSimplified=<i>+ 使用简单的一体化配方 <color=#F0DAA0>[仅需基础材料，不影响战役中的自定义物品]</color></i>
 ModUi/&NoExperienceOnLevelUp=无需经验即可升级
 ModUi/&OfficialObscurementRulesCancelAdvDisPairs=<i>+ 取消<color=#D89555>优势/劣势</color>盲注、隐形和感知对<color=#F0DAA0>[与官方<color=#D89555>优势/劣势</color>规则结合使用时有用]</color></i>
 ModUi/&OfficialObscurementRulesHeavilyObscuredAsProjectileBlocker=<i>+ 将<color=#D89555>严重遮挡</color>的区域更改为投射物阻挡者<color=#F0DAA0>[<color=#D89555>云雾杀戮</color>、<color=#D89555>浓雾云</color>、<color=#D89555>燃烧云</color>、<color=#D89555>花瓣风暴</color>、<color=#D89555>雨夹雪风暴</color>、<color=#D89555>臭云</color>]</color></i>
@@ -495,9 +495,9 @@ ModUi/&RecipeCost=<color=white>食谱成本</color>
 ModUi/&RefreshLightingWhenObscurementChanges=当<color=#D89555>黑暗术</color>、<color=#D89555>云雾术</color>、烟雾或其他完全遮蔽生物的云出现、移动或结束时，立即更新生物的光照\n<i><color=#F0DAA0>[修复附近没有火把或灯时，游戏在生物移动前一直保留其旧光照状态及日光敏感等光敏效果的问题；默认开启]</color></i>
 ModUi/&RefreshVoice=刷新语音列表
 ModUi/&RelicForgeries=文物伪造
-ModUi/&RemoveAttunementRequirements=删除同调要求<b><i><color=#C04040E0>[需要重启]</color></i></b>
+ModUi/&RemoveAttunementRequirements=删除同调要求
 ModUi/&RemoveBardSongOfRest2024=删除 2 级的<color=#D89555>休憩曲</color>
-ModUi/&RemoveBugVisualModels=在游戏中将蜘蛛类模型替换为熊类模型<i><color=#F0DAA0>[蜘蛛恐惧症]</color></i> <b><i><color=#C04040E0>[需要重启]</color></i></b>
+ModUi/&RemoveBugVisualModels=在游戏中将蜘蛛类模型替换为熊类模型<i><color=#F0DAA0>[蜘蛛恐惧症]</color></i>
 ModUi/&RemoveHumanoidFilterOnHideousLaughter=删除<color=#D89555>Hideous Laughter</color>上的人形过滤器
 ModUi/&RemoveRangerPrimevalAwareness2024=删除 3 级的<color=#D89555>原始意识</color>
 ModUi/&RemoveRecurringEffectOnEntangle=仅在施法时应用<color=#D89555>纠缠</color>效果，并强制进行力量检查以摆脱藤蔓
@@ -561,8 +561,8 @@ ModUi/&StealthBreaksWhenCastingVerbose=施放<color=#D89555>口头</color>时启
 ModUi/&StealthBreaksWhenMoving=移动时启用隐身损失。隐形壮举将具有优势，普通敌人有劣势
 ModUi/&StealthDoesNotBreakWithSubtle=如果 <color=#D89555>Subtle Metamagic</color> 且没有 <b>Material</b> 组件，则启用隐身而不是滚动
 ModUi/&StealthRollForBreak=启用隐身滚动以进行休息（如果上方启用了隐形损失）
-ModUi/&StockGorimStoreWithAllNonMagicalClothing=将 Gorim 商店中的所有非魔法服装都存入库存<b><i><color=#C04040E0>[需要重启]</color></i></b>
-ModUi/&StockGorimStoreWithAllNonMagicalInstruments=将所有非魔法乐器存入 Gorim 商店<b><i><color=#C04040E0>[需要重启]</color></i></b>
+ModUi/&StockGorimStoreWithAllNonMagicalClothing=将 Gorim 商店中的所有非魔法服装都存入库存
+ModUi/&StockGorimStoreWithAllNonMagicalInstruments=将所有非魔法乐器存入 Gorim 商店
 ModUi/&StockHugoStoreWithAdditionalFoci=将 <color=#D89555>奥术法杖</color>、<color=#D89555>德鲁伊项链</color>、<color=#D89555>法杖</color> 和 <color=#D89555>棍棒</color> 设置为焦点物品，放入 Hugo 的商店
 ModUi/&Subclasses=<color=#F0DAA0>子类</color>
 ModUi/&Subraces=<color=#F0DAA0>亚种</color>
@@ -729,7 +729,7 @@ ModUi/&MultiplayerSecondsBeforeLowerTickBuffer=<color=white>无需等待多少�
 ModUi/&MultiplayerShowFpsOverlay=多人游戏会话期间，在左上角显示一个小叠加层，列出你能看到的帧率和延迟
 ModUi/&MultiplayerSpreadOverlappedCharacters=将共享格子的角色稍微分开绘制，以便每个都能被指向 <i><color=#F0DAA0>[仅视觉效果：两个并排，三个呈三角形，更多则围成更大的环；移动时回到中心]</color></i>
 ModUi/&MultiplayerTimeTitle=<color=#F0DAA0>时间与休息：</color>
-ModUi/&PickPocketNonHostiles=也为许多非敌对NPC添加可扒窃的战利品 <i><color=#F0DAA0>[失败会影响声望]</color></i> <b><i><color=#C04040E0>[需要重启]</color></i></b>
+ModUi/&PickPocketNonHostiles=也为许多非敌对NPC添加可扒窃的战利品 <i><color=#F0DAA0>[失败会影响声望]</color></i>
 ModUi/&SearchClear=清除
 ModUi/&SearchNoResults=没有与“{0}”匹配的设置。
 ModUi/&SearchSettings=搜索设置：

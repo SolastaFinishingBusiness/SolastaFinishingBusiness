@@ -10,6 +10,14 @@ namespace SolastaUnfinishedBusiness.Patches;
 
 public static class GameDocumentTablePatcher
 {
+    // The constructors are always patched, and "Fix Asian languages' game UI text wrap" is read each time a document
+    // table is built, so the setting applies without a restart (issue #27). With the setting off this is false and the
+    // word spacing is added as in the game's own code.
+    public static bool SkipWordSpacing(string contentValue)
+    {
+        return MultiplayerSessionContext.SettingsToSave.FixAsianLanguagesTextWrap && TranslatorContext.HasCJKCharQuick(contentValue);
+    }
+
     private static void MakeTranspiler(List<CodeInstruction> codes, int startCodeIndex, int jumpToCodeIndex,
         int localIndex, ILGenerator il)
     {
@@ -31,7 +39,7 @@ public static class GameDocumentTablePatcher
         endCode.labels.Add(endLabel);
 
         // C# Code:
-        // if (!HasCJKCharQuick(this.textBreaker.Fragments[i].contentValue))
+        // if (!SkipWordSpacing(this.textBreaker.Fragments[i].contentValue))
         //      num5 += num4;
         var newCodes = new List<CodeInstruction>
         {
@@ -47,10 +55,10 @@ public static class GameDocumentTablePatcher
             new(OpCodes.Callvirt, AccessTools.Method(typeof(List<TextBreaker.FragmentInfo>), "get_Item")),
             // this.textBreaker.Fragments[i].contentValue
             new(OpCodes.Ldfld, AccessTools.Field(typeof(TextBreaker.FragmentInfo), "contentValue")),
-            // HasCJKCharQuick(this.textBreaker.Fragments[i].contentValue)
+            // SkipWordSpacing(this.textBreaker.Fragments[i].contentValue)
             new(OpCodes.Call,
-                AccessTools.Method(typeof(TranslatorContext), nameof(TranslatorContext.HasCJKCharQuick))),
-            // if (!HasCJKCharQuick(this.textBreaker.Fragments[i].contentValue))
+                AccessTools.Method(typeof(GameDocumentTablePatcher), nameof(SkipWordSpacing))),
+            // if (!SkipWordSpacing(this.textBreaker.Fragments[i].contentValue))
             new(OpCodes.Brtrue_S, endLabel)
         };
 
@@ -69,11 +77,6 @@ public static class GameDocumentTablePatcher
             IEnumerable<CodeInstruction> instructions,
             ILGenerator il)
         {
-            if (!Main.Settings.FixAsianLanguagesTextWrap)
-            {
-                return instructions;
-            }
-
             var codes = instructions.ToList();
             var startIndex = -1;
             var endIndex = -1;
@@ -122,11 +125,6 @@ public static class GameDocumentTablePatcher
             IEnumerable<CodeInstruction> instructions,
             ILGenerator il)
         {
-            if (!Main.Settings.FixAsianLanguagesTextWrap)
-            {
-                return instructions;
-            }
-
             var codes = instructions.ToList();
             var startIndex = -1;
             var endIndex = -1;

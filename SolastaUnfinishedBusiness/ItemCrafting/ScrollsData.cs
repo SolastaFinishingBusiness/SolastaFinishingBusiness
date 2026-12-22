@@ -59,12 +59,16 @@ internal static class ScrollsData
     // Every scroll the mod builds for its own spells, whichever level.
     private static readonly HashSet<ItemDefinition> ModScrolls = [];
 
-    // Merchant definitions the mod's scrolls were added to, that is, built while the setting was on. Keyed by object
+    // Merchant definitions that list the mod's scrolls, that is, every merchant while the setting is on. Keyed by object
     // identity: the game gives a Dungeon Maker merchant its GUID only after CreateMerchantDefinition returns
     // (UserCampaign.LoadUserMerchantInventory), and BaseDefinition hashes by GUID. Held weakly, so a campaign's
     // merchants leave the table once the campaign's definitions are gone.
     private static readonly WeakKeyTable<MerchantDefinition, object> MerchantsWithModScrolls = new();
     private static readonly object ScrollsAdded = new();
+
+    // Merchant definitions whose scroll lines have been built and registered with ShopStockContext, so they are built
+    // only once per merchant. Keyed and held as above.
+    private static readonly WeakKeyTable<MerchantDefinition, object> MerchantsWithScrollLines = new();
 
     private static readonly ItemFlagDefinition ScrollSpellFlag = BuildSpellFlag();
 
@@ -76,15 +80,13 @@ internal static class ScrollsData
             BuildScroll(spell);
         }
 
-        if (Main.Settings.AddNewScrollsToShops)
-        {
-            AddScrollsToMerchants();
-        }
+        // the lines are built whether the setting is on or not, so turning it on or off needs no restart (issue #27);
+        // ShopStockContext lists them while it is on
+        AddScrollsToMerchants();
+        ShopStockContext.Synced += SwitchScrollsInShops;
+        ShopStockContext.Sync();
 
-        if (Main.Settings.AddNewScrollsToTreasure)
-        {
-            AddScrollsToTreasureTables();
-        }
+        SwitchScrollsInTreasure();
 
         foreach (var item in DatabaseRepository.GetDatabase<ItemDefinition>())
         {
@@ -99,6 +101,25 @@ internal static class ScrollsData
         foreach (var merchant in DatabaseRepository.GetDatabase<MerchantDefinition>())
         {
             AddScrollsToMerchant(merchant);
+        }
+    }
+
+    // The treasure options "Add scrolls for new spells to appropriate treasure packs" added, with their table, so turning
+    // it off takes them out again without a restart (issue #27). Treasure already found stays as it is.
+    private static readonly List<(TreasureTableDefinition Table, TreasureOption Option)> TreasureOptionsAdded = [];
+
+    internal static void SwitchScrollsInTreasure()
+    {
+        foreach (var (table, option) in TreasureOptionsAdded)
+        {
+            table.TreasureOptions.Remove(option);
+        }
+
+        TreasureOptionsAdded.Clear();
+
+        if (Main.Settings.AddNewScrollsToTreasure)
+        {
+            AddScrollsToTreasureTables();
         }
     }
 
@@ -135,28 +156,26 @@ internal static class ScrollsData
 
                 foreach (var scroll in ScrollsByLevel[level])
                 {
-                    treasure.TreasureOptions.Add(new TreasureOption
-                    {
-                        itemDefinition = scroll,
-                        amount = amount,
-                        odds = odds
-                    });
+                    AddTreasureOption(treasure, scroll, amount, odds);
                 }
 
                 if (level == 8)
                 {
                     foreach (var scroll in ScrollsByLevel[9])
                     {
-                        treasure.TreasureOptions.Add(new TreasureOption
-                        {
-                            itemDefinition = scroll,
-                            amount = amount,
-                            odds = odds
-                        });
+                        AddTreasureOption(treasure, scroll, amount, odds);
                     }
                 }
             }
         }
+    }
+
+    private static void AddTreasureOption(TreasureTableDefinition treasure, ItemDefinition scroll, int amount, int odds)
+    {
+        var option = new TreasureOption { itemDefinition = scroll, amount = amount, odds = odds };
+
+        treasure.TreasureOptions.Add(option);
+        TreasureOptionsAdded.Add((treasure, option));
     }
 
     internal static bool IsScrollItem(ItemDefinition item)
@@ -166,21 +185,47 @@ internal static class ScrollsData
                && item.UsableDeviceDescription.UsableDeviceTags.Contains(TagsDefinitions.UsableDeviceTagScroll);
     }
 
+    internal static bool IsModScroll(ItemDefinition item)
+    {
+        return item != null && ModScrolls.Contains(item);
+    }
+
     /// <summary>
-    ///     Adds the mod's scrolls to a merchant built from a Dungeon Maker campaign when "Add scrolls for new spells to
-    ///     appropriate shops" is on, and records whether it did.
+    ///     Builds the mod's scroll lines for a merchant built from a Dungeon Maker campaign, and lists them when "Add
+    ///     scrolls for new spells to appropriate shops" is on.
     /// </summary>
     /// <remarks>
-    ///     The game builds a Dungeon Maker merchant once per loaded campaign and keeps it in the database, so the
-    ///     setting is read when the campaign or a save is loaded, as official merchants read it at startup.
+    ///     The game builds a Dungeon Maker merchant once per loaded campaign and keeps it in the database while the
+    ///     campaign is loaded, so later changes to the setting reach it through <see cref="ShopStockContext.Sync" />, as
+    ///     they reach official merchants.
     /// </remarks>
     internal static void ApplyShopSettingToUserMerchant(MerchantDefinition merchant)
     {
         if (merchant == null) { return; }
 
+        AddScrollsToMerchant(merchant);
+        ShopStockContext.SyncMerchant(merchant);
+        SwitchScrollsInShops(merchant);
+    }
+
+    /// <summary>
+    ///     Records, for every merchant, whether it lists the mod's scrolls: all of them while "Add scrolls for new spells to
+    ///     appropriate shops" is on, none while it is off. ShopStockContext lists or removes the lines themselves, and
+    ///     calls this after it does (ShopStockContext.Synced).
+    /// </summary>
+    internal static void SwitchScrollsInShops()
+    {
+        foreach (var merchant in DatabaseRepository.GetDatabase<MerchantDefinition>())
+        {
+            SwitchScrollsInShops(merchant);
+        }
+    }
+
+    private static void SwitchScrollsInShops(MerchantDefinition merchant)
+    {
         if (Main.Settings.AddNewScrollsToShops)
         {
-            AddScrollsToMerchant(merchant);
+            MerchantsWithModScrolls.Add(merchant, ScrollsAdded);
         }
         else
         {
@@ -189,15 +234,17 @@ internal static class ScrollsData
     }
 
     /// <summary>
-    ///     Adds a stock line for every mod scroll of each spell level the merchant already sells a scroll of. Each new
-    ///     line copies the stock, restock, stack and faction settings of the merchant's first scroll line of that level;
-    ///     its price comes from the scroll itself and the merchant's price multiplier.
+    ///     Builds a stock line for every mod scroll of each spell level the merchant already sells a scroll of, and
+    ///     registers it with ShopStockContext, which lists it while "Add scrolls for new spells to appropriate shops" is
+    ///     on. Each new line copies the stock, restock, stack and faction settings of the merchant's first scroll line of
+    ///     that level; its price comes from the scroll itself and the merchant's price multiplier. The lines are built
+    ///     once per merchant.
     /// </summary>
     internal static void AddScrollsToMerchant(MerchantDefinition merchant)
     {
-        if (merchant == null) { return; }
+        if (merchant == null || MerchantsWithScrollLines.TryGetValue(merchant, out _)) { return; }
 
-        MerchantsWithModScrolls.Add(merchant, ScrollsAdded);
+        MerchantsWithScrollLines.Add(merchant, ScrollsAdded);
 
         // Every item the merchant already lists, so a scroll the author placed (or one added earlier) is never listed
         // a second time and keeps its own quantity. BaseDefinition compares by GUID.
@@ -229,9 +276,11 @@ internal static class ScrollsData
 
             foreach (var scroll in scrolls.Where(stocked.Add))
             {
-                merchant.StockUnitDescriptions.Add(StockUnitDescriptionBuilder.From(pair.Value)
-                    .SetItem(scroll)
-                    .Build());
+                ShopStockContext.AddLine(merchant,
+                    StockUnitDescriptionBuilder.From(pair.Value)
+                        .SetItem(scroll)
+                        .Build(),
+                    () => Main.Settings.AddNewScrollsToShops);
             }
         }
     }
@@ -239,14 +288,14 @@ internal static class ScrollsData
     /// <summary>
     ///     Brings the mod scroll rows of a merchant's live stock in line with the merchant definition's stock lines:
     ///     removes rows whose line is gone, keeps at most one row per line listing a mod scroll, and adds a row for
-    ///     each such line without one. At a merchant built with the setting off it also removes mod scrolls players sold to it.
+    ///     each such line without one. While the setting is off it also removes mod scrolls players sold to the merchant.
     ///     Other rows are left as they are.
     /// </summary>
     /// <remarks>
     ///     <para>
-    ///         The stock lines of a merchant change when "Add scrolls for new spells to appropriate shops" changes and
-    ///         the campaign (or, for official merchants, the game) is loaded again, but a merchant's live stock is
-    ///         saved row by row. Each restored row looks its line up by item
+    ///         The stock lines of a merchant change when "Add scrolls for new spells to appropriate shops" changes
+    ///         (<see cref="ShopStockContext.Sync" />), but a merchant's live stock is saved row by row. Each restored row
+    ///         looks its line up by item
     ///         (<c>GameStockUnit.ComputeStockUnitDescription</c>); a row whose line is gone keeps none but stays on
     ///         sale.
     ///     </para>
@@ -259,7 +308,7 @@ internal static class ScrollsData
     ///     </para>
     ///     <para>
     ///         Items players sold to the merchant are rows with a <c>UserItem</c> and no stock line. They stay, except
-    ///         mod scrolls at a merchant built with the setting off. Rows kept for a scroll are the first ones, with
+    ///         mod scrolls while the setting is off. Rows kept for a scroll are the first ones, with
     ///         their quantities. The result depends only on the saved rows and the merchant definition, so computers
     ///         with the same merchant definitions get the same stock.
     ///     </para>
@@ -285,10 +334,10 @@ internal static class ScrollsData
 
         var rowsByScroll = new Dictionary<ItemDefinition, int>();
 
-        // A merchant built while "Add scrolls for new spells to appropriate shops" was off sells no mod scroll a player
-        // sold to it, so only mod scrolls its author placed are on sale. This follows the merchant definition rather
-        // than the live setting, so it changes together with the stock lines and is the same on every computer that
-        // has the same definitions.
+        // While "Add scrolls for new spells to appropriate shops" is off a merchant sells no mod scroll a player sold to
+        // it, so only mod scrolls its author placed are on sale. This follows the merchant's record, which changes
+        // together with its stock lines (ShopStockContext.Sync), so it is the same on every computer that has the same
+        // definitions.
         var removeSoldScrolls = !MerchantsWithModScrolls.TryGetValue(definition, out _);
         var entities = ServiceRepository.GetService<IRulesetEntityService>()?.RulesetEntities;
 
@@ -323,7 +372,15 @@ internal static class ScrollsData
 
             linesByScroll.TryGetValue(item, out var lines);
 
-            return rows + 1 > lines;
+            if (rows + 1 <= lines) { return false; }
+
+            // a row whose line the merchant no longer lists: what was left of it comes back if the line does (#27)
+            if (!definition.StockUnitDescriptions.Contains(unit.StockUnitDescription))
+            {
+                ShopStockContext.RememberUnlistedRow(merchant, unit, unit.StockUnitDescription);
+            }
+
+            return true;
         });
 
         foreach (var stock in definition.StockUnitDescriptions)
@@ -342,7 +399,7 @@ internal static class ScrollsData
             // Purchases take the first row of an item (GameMerchant.AddPurchaseOrderItem), so a new stock row goes
             // before a row of the same scroll that a player sold, whose quantity is fixed.
             var soldIndex = stockUnits.FindIndex(unit => unit.UserItem != null && unit.ItemDefinition == item);
-            var row = new GameStockUnit(definition, stock);
+            var row = ShopStockContext.NewRow(merchant, definition, stock);
 
             if (soldIndex < 0)
             {

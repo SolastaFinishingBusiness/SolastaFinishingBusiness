@@ -1,6 +1,7 @@
 ﻿using System.Linq;
 using SolastaUnfinishedBusiness.Api.LanguageExtensions;
 using SolastaUnfinishedBusiness.Api.ModKit;
+using SolastaUnfinishedBusiness.ItemCrafting;
 using SolastaUnfinishedBusiness.Models;
 
 namespace SolastaUnfinishedBusiness.Displays;
@@ -284,6 +285,7 @@ internal static class SpellsDisplay
         if (UI.Toggle(Gui.Localize("ModUi/&EnableOneDndTrueStrikeCantrip"), ref toggle, UI.AutoWidth()))
         {
             Main.Settings.EnableOneDndTrueStrikeCantrip = toggle;
+            Tabletop2024Context.SwitchOneDndSpellTrueStrike();
         }
 
         UI.Label();
@@ -365,6 +367,7 @@ internal static class SpellsDisplay
                 UI.Width(ModUi.PixelsPerColumn)))
         {
             Main.Settings.AddNewScrollsToShops = toggle;
+            ShopStockContext.Sync();
         }
 
         toggle = Main.Settings.AddNewScrollsToTreasure;
@@ -372,6 +375,7 @@ internal static class SpellsDisplay
                 UI.Width(ModUi.PixelsPerColumn)))
         {
             Main.Settings.AddNewScrollsToTreasure = toggle;
+            ScrollsData.SwitchScrollsInTreasure();
         }
 
         UI.Label();

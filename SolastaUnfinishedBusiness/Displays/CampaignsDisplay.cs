@@ -126,10 +126,7 @@ internal static class CampaignsDisplay
         if (UI.Toggle(Gui.Localize("ModUi/&AddPickPocketableLoot"), ref toggle, UI.AutoWidth()))
         {
             Main.Settings.AddPickPocketableLoot = toggle;
-            if (toggle)
-            {
-                PickPocketContext.Load();
-            }
+            PickPocketContext.SwitchPickPocketableLoot();
         }
 
         if (Main.Settings.AddPickPocketableLoot)
@@ -138,6 +135,7 @@ internal static class CampaignsDisplay
             if (UI.Toggle(Gui.Localize("ModUi/&PickPocketNonHostiles"), ref toggle, UI.AutoWidth()))
             {
                 Main.Settings.PickPocketNonHostiles = toggle;
+                PickPocketContext.SwitchPickPocketableLoot();
             }
         }
 
@@ -350,6 +348,7 @@ internal static class CampaignsDisplay
         if (UI.Toggle(Gui.Localize("ModUi/&RemoveBugVisualModels"), ref toggle, UI.AutoWidth()))
         {
             Main.Settings.RemoveBugVisualModels = toggle;
+            CampaignsContext.SwitchRemoveBugVisualModels();
         }
 
         toggle = Main.Settings.ShowButtonWithControlledMonsterInfo;
@@ -578,6 +577,8 @@ internal static class CampaignsDisplay
                 UI.AutoWidth()))
         {
             Main.Settings.StockGorimStoreWithAllNonMagicalClothing = toggle;
+            ItemCraftingMerchantContext.SwitchNobleClothesTitles();
+            ShopStockContext.Sync();
         }
 
         toggle = Main.Settings.StockGorimStoreWithAllNonMagicalInstruments;
@@ -585,6 +586,7 @@ internal static class CampaignsDisplay
                 UI.AutoWidth()))
         {
             Main.Settings.StockGorimStoreWithAllNonMagicalInstruments = toggle;
+            ShopStockContext.Sync();
         }
 
         toggle = Main.Settings.StockHugoStoreWithAdditionalFoci;

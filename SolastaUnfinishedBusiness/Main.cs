@@ -174,6 +174,7 @@ internal static class Main
             Mod.Enable(modEntry, assembly);
             AddMissingSettingsToFile(modEntry);
             MultiplayerSessionContext.UseHostSettingsForThisLaunchIfRequested();
+            MultiplayerSessionContext.RememberLaunchSettings();
 
             modEntry.OnShowGUI = _ =>
             {

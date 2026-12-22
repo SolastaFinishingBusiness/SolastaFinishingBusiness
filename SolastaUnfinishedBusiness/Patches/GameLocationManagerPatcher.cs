@@ -138,6 +138,9 @@ public static class GameLocationManagerPatcher
             //PATCH: lasting area tooltip and fill: the location's effects can be read from here on
             LastingAreaContext.OnLocationReady();
 
+            //PATCH: the location's merchants follow the shop settings in use now, also ones that changed while it loaded
+            ShopStockContext.OnLocationReady();
+
             //PATCH: HideExitsAndTeleportersGizmosIfNotDiscovered
             if (!Main.Settings.HideExitsAndTeleportersGizmosIfNotDiscovered || Gui.GameLocation.UserLocation == null)
             {

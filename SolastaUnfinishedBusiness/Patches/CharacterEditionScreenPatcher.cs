@@ -41,8 +41,12 @@ public static class CharacterEditionScreenPatcher
         [UsedImplicitly]
         public static void Prefix()
         {
-            //PATCH: applies a "Humanoid as a preferred enemy" change made while a character-building screen was open
+            //PATCH: applies the changes made while a character-building screen was open: "Humanoid as a preferred
+            // enemy", the epic point buy and array, the races' darkvision and the mod feats' spell prerequisite
             ClassesContext.ReconcileRangerHumanoidOnScreenOpening();
+            RulesContext.ReconcileEpicArrayOnScreenOpening();
+            RacesContext.ReconcileVisionOnScreenOpening();
+            FeatsContext.ReconcileCastSpellPrerequisiteOnScreenOpening();
         }
     }
 
@@ -54,8 +58,12 @@ public static class CharacterEditionScreenPatcher
         [UsedImplicitly]
         public static void Prefix()
         {
-            //PATCH: applies a "Humanoid as a preferred enemy" change made while a character-building screen was open
+            //PATCH: applies the changes made while a character-building screen was open: "Humanoid as a preferred
+            // enemy", the epic point buy and array, the races' darkvision and the mod feats' spell prerequisite
             ClassesContext.ReconcileRangerHumanoidOnScreenOpening();
+            RulesContext.ReconcileEpicArrayOnScreenOpening();
+            RacesContext.ReconcileVisionOnScreenOpening();
+            FeatsContext.ReconcileCastSpellPrerequisiteOnScreenOpening();
         }
     }
 
