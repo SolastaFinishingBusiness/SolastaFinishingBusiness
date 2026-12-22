@@ -1,0 +1,582 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using SolastaUnfinishedBusiness.Models;
+using static SolastaUnfinishedBusiness.Models.FavoredKind;
+
+// Checks for the rules that keep a Ranger's favored enemy and terrain grants in line with the 2024 Favored Enemy
+// option (issue #261), without the game running: building the record from old heroes (history, elimination, the
+// Expand the Hunt question, two picks for one level, unclear picks), the target under each option and the decision,
+// Update Hero's rows and answer checks, the saved text, and level-up and Level Down bookkeeping.
+// Effect names are plain strings, as the rules only compare them.
+// Usage: dotnet run --project Tests/RangerFavoredRulesChecks
+
+namespace RangerFavoredRulesChecks
+{
+    internal static class Program
+    {
+        private static readonly FavoredRules Rules2024 = new(true, false, false);
+        private static readonly FavoredRules RulesGame = new(false, false, false);
+        private static readonly FavoredRules RulesPicker = new(false, true, false);
+
+        private static readonly string[] OfferedEnemies = ["Undead", "Beast", "Fey", "Giant", "Dragon"];
+        private static readonly string[] OfferedTerrains = ["Forest", "Desert", "Swamp", "Arctic"];
+
+        private static int _count;
+
+        private static void Check(bool value, string name)
+        {
+            if (!value)
+            {
+                throw new Exception("FAILED: " + name);
+            }
+
+            _count++;
+        }
+
+        private static IEnumerable<string> Offered(FavoredKind kind)
+        {
+            return kind == Enemy ? OfferedEnemies : OfferedTerrains;
+        }
+
+        private static FavoredSlot Slot(string key)
+        {
+            FavoredSlot.TryParse(key, out var slot);
+
+            return slot;
+        }
+
+        // a Ranger of this level in the game's form, one effect per earned slot
+        private static RangerFavoredState GameForm(int level, string[] enemies, string[] terrains)
+        {
+            var state = new RangerFavoredState { RangerLevel = level };
+
+            for (var i = 0; i < enemies.Length; i++)
+            {
+                state.Members.Add((RangerFavoredRules.EnemyLevels[i], Enemy, enemies[i]));
+            }
+
+            for (var i = 0; i < terrains.Length; i++)
+            {
+                state.Members.Add((RangerFavoredRules.TerrainLevels[i], Terrain, terrains[i]));
+            }
+
+            return state;
+        }
+
+        // a Ranger of this level under the 2024 option
+        private static RangerFavoredState Form2024(int level)
+        {
+            var state = new RangerFavoredState { RangerLevel = level, HasPower = true };
+
+            state.Set2024Levels.Add(1);
+
+            return state;
+        }
+
+        // a Ranger of this level in the picker form, the pool features at each earned level
+        private static RangerFavoredState PickerForm(int level, string[] enemies, string[] terrains)
+        {
+            var state = new RangerFavoredState { RangerLevel = level };
+
+            for (var i = 0; i < enemies.Length; i++)
+            {
+                state.PoolMarkers.Add((RangerFavoredRules.EnemyLevels[i], Enemy));
+                state.PoolEffects.Add((Enemy, enemies[i]));
+            }
+
+            for (var i = 0; i < terrains.Length; i++)
+            {
+                state.PoolMarkers.Add((RangerFavoredRules.TerrainLevels[i], Terrain));
+                state.PoolEffects.Add((Terrain, terrains[i]));
+            }
+
+            return state;
+        }
+
+        // applies the plan to the state the way the game side does, so a second decision can be checked
+        private static RangerFavoredState Applied(RangerFavoredState state, RangerFavoredRecord record,
+            FavoredRules rules)
+        {
+            var result = new RangerFavoredState
+            {
+                RangerLevel = state.RangerLevel, HasFeat = state.HasFeat
+            };
+
+            result.PoolEffects.AddRange(state.PoolEffects.Where(x => record.FeatEffects.Contains(x.Effect)));
+
+            foreach (var grant in RangerFavoredRules.TargetGrants(state.RangerLevel, record, rules))
+            {
+                switch (grant.Form)
+                {
+                    case 'M':
+                        result.Members.Add((grant.Level, grant.Kind, grant.Name));
+                        break;
+                    case 'P':
+                        result.PoolMarkers.Add((grant.Level, grant.Kind));
+                        break;
+                    case 'I':
+                        result.PoolEffects.Add((grant.Kind, grant.Name));
+                        break;
+                    case 'S':
+                        result.Set2024Levels.Add(grant.Level);
+                        break;
+                    case 'H':
+                        result.HasPower = true;
+                        break;
+                }
+            }
+
+            return result;
+        }
+
+        private static void Slots()
+        {
+            Check(RangerFavoredRules.EarnedSlots(0).Count() == 0, "level 0 earns nothing");
+            Check(string.Join(",", RangerFavoredRules.EarnedSlots(1).Select(x => x.Key)) == "E0,T0", "level 1");
+            Check(string.Join(",", RangerFavoredRules.EarnedSlots(10).Select(x => x.Key)) == "E0,E1,T0,T1,T2",
+                "level 10");
+            Check(RangerFavoredRules.EarnedSlots(20).Count() == 6, "level 20 earns all six");
+            Check(Slot("E2").Level == 14 && Slot("T2").Level == 10, "slot levels");
+            Check(!FavoredSlot.TryParse("E3", out _) && !FavoredSlot.TryParse("X0", out _) &&
+                  !FavoredSlot.TryParse("FE", out _), "bad slot keys");
+        }
+
+        // a 2014 Ranger in the game's form keeps its picks; switching to 2024 and back asks nothing
+        private static void GameFormBothWays()
+        {
+            var state = GameForm(6, ["Undead", "Beast"], ["Forest", "Desert"]);
+            var record = RangerFavoredRules.BuildRecord(state);
+
+            Check(!record.HasQuestions, "game form: no questions");
+            Check(record.Enemy[0] == "Undead" && record.Enemy[1] == "Beast" && record.Enemy[2] == "",
+                "game form: enemies remembered by level");
+            Check(record.Terrain[0] == "Forest" && record.Terrain[1] == "Desert", "game form: terrains remembered");
+            Check(RangerFavoredRules.Decide(state, record, RulesGame) == FavoredOutcome.InLine, "game form in line");
+
+            Check(RangerFavoredRules.Decide(state, record, Rules2024) == FavoredOutcome.Automatic,
+                "game form under 2024 is changed without asking");
+
+            var (remove, add) = RangerFavoredRules.Plan(
+                RangerFavoredRules.ActualGrants(state, record),
+                RangerFavoredRules.TargetGrants(6, record, Rules2024));
+
+            Check(remove.Count == 4 && remove.All(x => x.Form == 'M'), "to 2024: the four effects go");
+            Check(add.Count == 2 && add.Any(x => x.Form == 'S' && x.Level == 1) && add.Any(x => x.Form == 'H'),
+                "to 2024: the set at level 1 and the power come");
+
+            var as2024 = Applied(state, record, Rules2024);
+
+            Check(RangerFavoredRules.Decide(as2024, record, Rules2024) == FavoredOutcome.InLine, "2024 then in line");
+            Check(RangerFavoredRules.Decide(as2024, record, RulesGame) == FavoredOutcome.Automatic,
+                "back to 2014: remembered, so no choice is due");
+
+            var back = Applied(as2024, record, RulesGame);
+
+            Check(RangerFavoredRules.Decide(back, record, RulesGame) == FavoredOutcome.InLine, "back in line");
+            Check(back.Members.Count == 4 && back.Members.Contains((6, Enemy, "Beast")), "same picks back");
+
+            // the picker form of the same picks
+            Check(RangerFavoredRules.Decide(back, record, RulesPicker) == FavoredOutcome.Automatic,
+                "game form to picker form without asking");
+
+            var picker = Applied(back, record, RulesPicker);
+
+            Check(picker.PoolMarkers.Count == 4 && picker.PoolEffects.Contains((Enemy, "Beast")),
+                "picker form holds the markers and effects");
+            Check(RangerFavoredRules.Decide(picker, record, RulesPicker) == FavoredOutcome.InLine, "picker in line");
+        }
+
+        // a Ranger made under 2024 has no choices yet: under 2014 they are due, asked once, and remembered
+        private static void From2024()
+        {
+            var state = Form2024(6);
+            var record = RangerFavoredRules.BuildRecord(state);
+
+            Check(!record.HasQuestions && record.Enemy.All(x => x == ""), "2024 hero: empty record");
+            Check(RangerFavoredRules.Decide(state, record, Rules2024) == FavoredOutcome.InLine, "2024 in line");
+            Check(RangerFavoredRules.Decide(state, record, RulesGame) == FavoredOutcome.Due, "under 2014 it's due");
+            Check(string.Join(",", RangerFavoredRules.AskedRows(state, record)) == "E0,E1,T0,T1",
+                "asked the four earned slots");
+
+            var answer = new Dictionary<string, string>
+            {
+                ["E0"] = "Undead", ["E1"] = "Fey", ["T0"] = "Forest", ["T1"] = "Swamp"
+            };
+            var answered = RangerFavoredRules.ApplyAnswer(state, record, answer, Offered, out var reason);
+
+            Check(answered != null && reason == null, "a full answer is accepted");
+            Check(answered.Revision == record.Revision + 1, "answer bumps the revision");
+            Check(RangerFavoredRules.Decide(state, answered, RulesGame) == FavoredOutcome.Automatic,
+                "after the answer the change is automatic");
+
+            var as2014 = Applied(state, answered, RulesGame);
+
+            Check(!as2014.HasPower && as2014.Set2024Levels.Count == 0 && as2014.Members.Count == 4,
+                "2024 grants gone, the four picks held");
+
+            // back to 2024 and to 2014 again: nothing is asked the second time
+            var again = Applied(as2014, answered, Rules2024);
+
+            Check(RangerFavoredRules.Decide(again, answered, RulesGame) == FavoredOutcome.Automatic,
+                "switching back asks nothing");
+        }
+
+        private static void PickerHistory()
+        {
+            // the Level Down history shows which level-up added which pick, and the feat's own
+            var state = PickerForm(6, ["Undead", "Beast"], ["Forest"]);
+
+            state.HasFeat = true;
+            state.PoolEffects.Add((Enemy, "Giant"));
+            state.PoolEffects.Add((Terrain, "Arctic"));
+            state.History =
+            [
+                Step(1, (Enemy, "Undead"), (Terrain, "Forest")),
+                new FavoredHistoryStep { FeatAdded = true, EffectsAdded = { (Enemy, "Giant"), (Terrain, "Arctic") } },
+                Step(6, (Enemy, "Beast"))
+            ];
+
+            var record = RangerFavoredRules.BuildRecord(state);
+
+            Check(!record.HasQuestions, "history: no questions");
+            Check(record.Enemy[0] == "Undead" && record.Enemy[1] == "Beast" && record.Terrain[0] == "Forest",
+                "history: slots by level");
+            Check(record.FeatEffects.Contains("Giant") && record.FeatEffects.Contains("Arctic") &&
+                  record.FeatEffects.Count == 2, "history: the feat's picks");
+
+            // T1 (level 6) has no marker and nothing remembered: a choice is due under 2014
+            Check(RangerFavoredRules.Decide(state, record, RulesPicker) == FavoredOutcome.Due, "missing T1 due");
+            Check(string.Join(",", RangerFavoredRules.AskedRows(state, record)) == "T1", "only T1 asked");
+
+            // the feat's picks stay out of the Ranger's grants
+            var actual = RangerFavoredRules.ActualGrants(state, record);
+
+            Check(!actual.Any(x => x.Name is "Giant" or "Arctic"), "feat picks not compared");
+
+            // under 2024 the feat's picks are kept and the Ranger's go
+            var to2024 = RangerFavoredRules.Plan(actual, RangerFavoredRules.TargetGrants(6, record, Rules2024));
+
+            Check(to2024.Remove.Any(x => x.Form == 'I' && x.Name == "Undead") &&
+                  !to2024.Remove.Any(x => x.Name == "Giant"), "to 2024 keeps the feat's picks");
+        }
+
+        private static FavoredHistoryStep Step(int rangerLevel, params (FavoredKind, string)[] added)
+        {
+            var step = new FavoredHistoryStep { RangerLevel = rangerLevel };
+
+            step.EffectsAdded.AddRange(added);
+
+            return step;
+        }
+
+        private static void Elimination()
+        {
+            // one picker slot, one pick, no feat: settled
+            var single = PickerForm(1, ["Undead"], ["Forest"]);
+            var record = RangerFavoredRules.BuildRecord(single);
+
+            Check(!record.HasQuestions && record.Enemy[0] == "Undead" && record.Terrain[0] == "Forest",
+                "one slot one pick");
+
+            // the history settles the slot; the one pick left is the feat's
+            var feat = PickerForm(1, ["Undead"], []);
+
+            feat.HasFeat = true;
+            feat.PoolEffects.Add((Enemy, "Giant"));
+            feat.History = [Step(1, (Enemy, "Undead"))];
+            record = RangerFavoredRules.BuildRecord(feat);
+
+            Check(!record.AskFeat && record.FeatEffects.SequenceEqual(["Giant"]) && record.Enemy[0] == "Undead",
+                "the pick left over is the feat's");
+
+            // a Ranger in the game's form with the feat: every picker effect is the feat's
+            var game = GameForm(1, ["Undead"], ["Forest"]);
+
+            game.HasFeat = true;
+            game.PoolEffects.Add((Enemy, "Giant"));
+            game.PoolEffects.Add((Terrain, "Arctic"));
+            record = RangerFavoredRules.BuildRecord(game);
+
+            Check(!record.HasQuestions && record.FeatEffects.Count == 2, "no pool in Ranger tags: all the feat's");
+            Check(RangerFavoredRules.Decide(game, record, RulesGame) == FavoredOutcome.InLine,
+                "the feat's picks don't make it out of line");
+        }
+
+        // D1: picks that can't be told apart from the feat's ask which belong to the feat
+        private static void AskFeat()
+        {
+            var state = PickerForm(6, ["Undead", "Beast"], ["Forest", "Desert"]);
+
+            state.HasFeat = true;
+            state.PoolEffects.Add((Enemy, "Giant"));
+            state.PoolEffects.Add((Terrain, "Arctic"));
+
+            var record = RangerFavoredRules.BuildRecord(state);
+
+            Check(record.AskFeat, "no history: the feat question");
+            Check(RangerFavoredRules.Decide(state, record, Rules2024) == FavoredOutcome.Due,
+                "the question is due under 2024 too");
+            Check(string.Join(",", RangerFavoredRules.AskedRows(state, record)) == "FE,FT,E0,E1,T0,T1",
+                "feat rows then every earned slot");
+            Check(RangerFavoredRules.Prefill(record, "FE") == "", "feat rows start empty");
+
+            var allowed = RangerFavoredRules.AllowedValues(state, record, "FE", OfferedEnemies);
+
+            Check(allowed.SetEquals(["Undead", "Beast", "Giant"]), "feat row offers only held picks");
+
+            var answer = new Dictionary<string, string>
+            {
+                ["FE"] = "Giant", ["FT"] = "Arctic",
+                ["E0"] = "Undead", ["E1"] = "Beast", ["T0"] = "Forest", ["T1"] = "Desert"
+            };
+            var answered = RangerFavoredRules.ApplyAnswer(state, record, answer, Offered, out _);
+
+            Check(answered != null && !answered.HasQuestions, "feat answer accepted");
+            Check(answered.FeatEffects.SequenceEqual(["Giant", "Arctic"]), "feat picks taken from the answer");
+            Check(RangerFavoredRules.Decide(state, answered, RulesPicker) == FavoredOutcome.InLine,
+                "in line once the feat's picks are known");
+
+            answer["FE"] = "Undead";
+            Check(RangerFavoredRules.ApplyAnswer(state, record, answer, Offered, out var reason) == null &&
+                  reason.Contains("twice"), "a Ranger pick can't also be the feat's");
+        }
+
+        // D5: two picks for one level are asked again
+        private static void Doubles()
+        {
+            var state = GameForm(1, ["Undead"], ["Forest"]);
+
+            state.Members.Add((1, Enemy, "Beast"));
+
+            var record = RangerFavoredRules.BuildRecord(state);
+
+            Check(record.Doubles.Count == 1 && record.Doubles[0].Slot.Key == "E0", "a double at E0");
+            Check(record.Doubles[0].First == "Undead" && record.Doubles[0].Second == "Beast", "both picks named");
+            Check(RangerFavoredRules.Decide(state, record, RulesGame) == FavoredOutcome.Due, "a double is due");
+            Check(string.Join(",", RangerFavoredRules.AskedRows(state, record)) == "E0", "only E0 asked");
+            Check(RangerFavoredRules.Prefill(record, "E0") == "", "a double starts empty");
+
+            var answered = RangerFavoredRules.ApplyAnswer(state, record,
+                new Dictionary<string, string> { ["E0"] = "Beast" }, Offered, out _);
+
+            Check(answered != null && answered.Enemy[0] == "Beast" && answered.Doubles.Count == 0, "double answered");
+
+            var (remove, add) = RangerFavoredRules.Plan(
+                RangerFavoredRules.ActualGrants(state, answered),
+                RangerFavoredRules.TargetGrants(1, answered, RulesGame));
+
+            Check(remove.Count == 1 && remove[0].Name == "Undead" && add.Count == 0, "the other pick goes");
+        }
+
+        // D7: picks whose levels or sources can't be worked out are confirmed, pre-filled
+        private static void Unclear()
+        {
+            var state = PickerForm(6, ["Undead", "Beast"], ["Forest"]);
+            var record = RangerFavoredRules.BuildRecord(state);
+
+            Check(record.Unclear && !record.AskFeat, "two picks for two slots without history: unclear");
+            Check(RangerFavoredRules.Prefill(record, "E0") == "Undead" && RangerFavoredRules.Prefill(record, "E1") ==
+                "Beast", "guesses pre-filled");
+            Check(string.Join(",", RangerFavoredRules.AskedRows(state, record)) == "E0,E1,T0,T1",
+                "every earned slot asked");
+
+            // an effect in a tag at a level the schedule doesn't have
+            var odd = new RangerFavoredState { RangerLevel = 3 };
+
+            odd.Members.Add((2, Enemy, "Undead"));
+            Check(RangerFavoredRules.BuildRecord(odd).Unclear, "a member at level 2 is unclear");
+        }
+
+        private static void AnswerChecks()
+        {
+            var state = Form2024(1);
+            var record = RangerFavoredRules.BuildRecord(state);
+            var good = new Dictionary<string, string> { ["E0"] = "Undead", ["T0"] = "Forest" };
+
+            Check(RangerFavoredRules.ApplyAnswer(state, record, good, Offered, out _) != null, "good answer");
+            Check(RangerFavoredRules.ApplyAnswer(state, record,
+                    new Dictionary<string, string> { ["E0"] = "Undead" }, Offered, out var reason) == null &&
+                reason.Contains("T0"), "a missing row is refused");
+            Check(RangerFavoredRules.ApplyAnswer(state, record,
+                    new Dictionary<string, string> { ["E0"] = "Undead", ["T0"] = "Forest", ["E1"] = "Fey" },
+                    Offered, out _) == null, "a row not asked is refused");
+            Check(RangerFavoredRules.ApplyAnswer(state, record,
+                    new Dictionary<string, string> { ["E0"] = "Humanoid", ["T0"] = "Forest" },
+                    Offered, out _) == null, "a choice not offered is refused");
+            Check(RangerFavoredRules.ApplyAnswer(state, record,
+                    new Dictionary<string, string> { ["E0"] = "Forest", ["T0"] = "Forest" },
+                    Offered, out _) == null, "a terrain for an enemy row is refused");
+
+            // a Humanoid already held stays allowed when the option no longer offers it
+            var held = GameForm(1, ["Humanoid"], ["Forest"]);
+
+            Check(RangerFavoredRules.AllowedValues(held, RangerFavoredRules.BuildRecord(held), "E0", OfferedEnemies)
+                .Contains("Humanoid"), "a held pick stays allowed");
+
+            var text = RangerFavoredRules.AnswerText(good);
+
+            Check(text == "E0=Undead,T0=Forest", "answer text");
+            Check(RangerFavoredRules.ParseAnswer(text).Count == 2 && RangerFavoredRules.ParseAnswer(text)["T0"] ==
+                "Forest", "answer parsed");
+            Check(RangerFavoredRules.ParseAnswer("E0") == null && RangerFavoredRules.ParseAnswer("=x") == null,
+                "bad answer text");
+            Check(RangerFavoredRules.ParseAnswer("").Count == 0, "empty answer text");
+        }
+
+        private static void SavedText()
+        {
+            var record = new RangerFavoredRecord { AskFeat = true, Unclear = true, Due = true, Revision = 7 };
+
+            record.Enemy[0] = "Undead";
+            record.Terrain[2] = "Arctic";
+            record.FeatEffects.Add("Giant");
+            record.Doubles.Add(new FavoredDouble(Slot("E1"), "Beast", "Fey"));
+
+            var text = record.ToText();
+            var read = RangerFavoredRecord.FromText(text);
+
+            Check(read != null, "saved text reads back");
+            Check(read.ToText() == text, "round trip is exact");
+            Check(read.Enemy[0] == "Undead" && read.Terrain[2] == "Arctic" && read.FeatEffects[0] == "Giant",
+                "fields kept");
+            Check(read.Doubles[0].Slot.Key == "E1" && read.Doubles[0].Second == "Fey", "double kept");
+            Check(read.AskFeat && read.Unclear && read.Due && read.Revision == 7, "flags kept");
+
+            var plain = RangerFavoredRecord.FromText(new RangerFavoredRecord().ToText());
+
+            Check(plain != null && !plain.HasQuestions && !plain.Due && plain.Enemy.All(x => x == ""), "empty record");
+            Check(RangerFavoredRecord.FromText(text + ";Z=later") != null, "unknown fields ignored");
+            Check(RangerFavoredRecord.FromText("") == null, "empty text");
+            Check(RangerFavoredRecord.FromText("2" + text.Substring(1)) == null, "other version");
+            Check(RangerFavoredRecord.FromText(text.Replace("E=Undead,,", "E=Undead,")) == null, "wrong slot count");
+            Check(RangerFavoredRecord.FromText(text.Replace("R=7", "R=x")) == null, "bad revision");
+            Check(RangerFavoredRecord.FromText(text + ";junk") == null, "field without a value");
+            Check(RangerFavoredRecord.FromText(text + ";F=" + new string('a', 5000)) == null, "overlong text");
+        }
+
+        private static void LevelUp()
+        {
+            // game form: the level's effect fills its slot
+            var state = GameForm(6, ["Undead", "Beast"], ["Forest"]);
+            var record = RangerFavoredRules.BuildRecord(GameForm(1, ["Undead"], ["Forest"]));
+
+            RangerFavoredRules.RecordLevelUp(state, record, Step(6));
+            Check(record.Enemy[1] == "Beast" && record.Terrain[1] == "", "level 6: enemy from its tag");
+            Check(RangerFavoredRules.Decide(state, record, RulesGame) == FavoredOutcome.Due,
+                "a terrain not chosen at 6 is due");
+
+            // picker form: the one pick the level-up added of each kind
+            var picker = PickerForm(6, ["Undead", "Beast"], ["Forest", "Desert"]);
+            var pickerRecord = RangerFavoredRules.BuildRecord(PickerForm(1, ["Undead"], ["Forest"]));
+
+            RangerFavoredRules.RecordLevelUp(picker, pickerRecord, Step(6, (Enemy, "Beast"), (Terrain, "Desert")));
+            Check(pickerRecord.Enemy[1] == "Beast" && pickerRecord.Terrain[1] == "Desert", "picker level 6");
+            Check(RangerFavoredRules.Decide(picker, pickerRecord, RulesPicker) == FavoredOutcome.InLine,
+                "picker in line after level-up");
+
+            // the feat taken at a level that also gives Ranger picks: the Ranger's slot claims its own pick
+            var withFeat = PickerForm(6, ["Undead", "Beast"], ["Forest", "Desert"]);
+
+            withFeat.HasFeat = true;
+            withFeat.PoolEffects.Add((Enemy, "Giant"));
+            withFeat.PoolEffects.Add((Terrain, "Arctic"));
+
+            var featRecord = RangerFavoredRules.BuildRecord(PickerForm(1, ["Undead"], ["Forest"]));
+            var step = Step(6, (Enemy, "Beast"), (Terrain, "Desert"), (Enemy, "Giant"), (Terrain, "Arctic"));
+
+            step.FeatAdded = true;
+            RangerFavoredRules.RecordLevelUp(withFeat, featRecord, step);
+            Check(featRecord.Enemy[1] == "Beast" && featRecord.FeatEffects.SequenceEqual(["Giant", "Arctic"]),
+                "feat and slot picks told apart");
+
+            // the feat given up (respec of the feat choice): the feat owns nothing any more
+            RangerFavoredRules.RecordLevelUp(withFeat, featRecord, new FavoredHistoryStep { FeatRemoved = true });
+            Check(featRecord.FeatEffects.Count == 0 && featRecord.Enemy[1] == "Beast", "feat removed");
+
+            // under 2024 a level-up records no choice
+            var as2024 = Form2024(6);
+            var record2024 = RangerFavoredRules.BuildRecord(Form2024(1));
+
+            RangerFavoredRules.RecordLevelUp(as2024, record2024, Step(6));
+            Check(record2024.Enemy[1] == "" && record2024.Terrain[1] == "", "2024 level-up remembers nothing");
+            Check(RangerFavoredRules.Decide(as2024, record2024, Rules2024) == FavoredOutcome.InLine, "2024 in line");
+        }
+
+        private static void LevelDown()
+        {
+            // D4: from 14 to 13 the level 14 enemy is forgotten and its invocation goes
+            var record = new RangerFavoredRecord();
+
+            record.Enemy[0] = "Undead";
+            record.Enemy[1] = "Beast";
+            record.Enemy[2] = "Fey";
+            record.Terrain[0] = "Forest";
+
+            var state = PickerForm(13, ["Undead", "Beast", "Fey"], ["Forest"]);
+
+            state.PoolMarkers.RemoveAll(x => x == (14, Enemy));
+
+            var (result, remove, add) = RangerFavoredRules.AfterLevelDown(state, record);
+
+            Check(result != null && result.Enemy[2] == "" && result.Enemy[1] == "Beast", "level 14 pick forgotten");
+            Check(remove.SequenceEqual([(Enemy, "Fey")]) && add.Count == 0, "its invocation goes");
+            Check(result.Revision == record.Revision + 1, "level down bumps the revision");
+
+            // the same pick owned by the feat stays trained
+            var featState = PickerForm(13, ["Undead", "Beast", "Fey"], ["Forest"]);
+
+            featState.PoolMarkers.RemoveAll(x => x == (14, Enemy));
+            featState.HasFeat = true;
+
+            var featRecord = RangerFavoredRules.Copy(record);
+
+            featRecord.FeatEffects.Add("Fey");
+
+            var (_, featRemove, _) = RangerFavoredRules.AfterLevelDown(featState, featRecord);
+
+            Check(featRemove.Count == 0, "a pick the feat owns isn't removed");
+
+            // the feat undone with the level: its ownership goes too
+            featState.HasFeat = false;
+
+            var (noFeat, _, _) = RangerFavoredRules.AfterLevelDown(featState, featRecord);
+
+            Check(noFeat.FeatEffects.Count == 0, "feat ownership goes with the feat");
+
+            // the last Ranger level undone: no record is kept
+            var (gone, _, _) = RangerFavoredRules.AfterLevelDown(new RangerFavoredState(), record);
+
+            Check(gone == null, "no Ranger level, no record");
+        }
+
+        private static int Main()
+        {
+            try
+            {
+                Slots();
+                GameFormBothWays();
+                From2024();
+                PickerHistory();
+                Elimination();
+                AskFeat();
+                Doubles();
+                Unclear();
+                AnswerChecks();
+                SavedText();
+                LevelUp();
+                LevelDown();
+            }
+            catch (Exception e)
+            {
+                Console.WriteLine(e.Message);
+
+                return 1;
+            }
+
+            Console.WriteLine($"RangerFavoredRulesChecks: {_count} checks passed");
+
+            return 0;
+        }
+    }
+}

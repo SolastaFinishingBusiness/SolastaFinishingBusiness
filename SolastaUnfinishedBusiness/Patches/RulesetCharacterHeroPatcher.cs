@@ -1618,8 +1618,10 @@ public static class RulesetCharacterHeroPatcher
             PatientDefenseSaveContext.SerializeMarker(__instance, serializer);
             // after the marker: a hero's choice of casting system, always written
             SpellPointsContext.SerializeChoice(__instance, serializer);
-            // last: the spent counts of the hero's 2024 Channel Divinity pools and the rules they follow
+            // the spent counts of the hero's 2024 Channel Divinity pools and the rules they follow
             Tabletop2024Context.SerializeChannelDivinityCounts(__instance, serializer);
+            // last: a Ranger's remembered favored choices (#261)
+            RangerFavoredUpdate.Serialize(__instance, serializer);
         }
     }
 
@@ -1649,6 +1651,11 @@ public static class RulesetCharacterHeroPatcher
                 }
 
                 if (!LevelDownContext.IsRestActivityAvailable(activity, __instance))
+                {
+                    return true;
+                }
+
+                if (!HeroUpdateContext.IsRestActivityAvailable(activity, __instance))
                 {
                     return true;
                 }

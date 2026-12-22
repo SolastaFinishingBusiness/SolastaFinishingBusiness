@@ -219,6 +219,9 @@ internal sealed partial class SaveDependencyClassifier(byte[] bytes, Action<stri
             case ("RulesetCharacterHero", "E", "FbChannelDivinityRulesCleric"): return "4";
             case ("RulesetCharacterHero", "E", "FbChannelDivinityUsedPaladin"): return "4";
             case ("RulesetCharacterHero", "E", "FbChannelDivinityUsedCleric"): return "4";
+            // A Ranger's remembered favored choices (RangerFavoredUpdate): one text the game skips on load, so it is no
+            // dependency by itself; the choices it names are the hero's own features, read where they are held.
+            case ("RulesetCharacterHero", "E", "FbRangerFavoredRecord"): return "text";
             case ("$", "E", "GameLocation"): return "GameLocation";
             case ("$", "E", "Session"): case ("$", "E", "Game"): case ("$", "E", "GameSaveDescriptor"): return field;
             case ("GameLocationManager", "A", "GameLocationsData"): return "cache";

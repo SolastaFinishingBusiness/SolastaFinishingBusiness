@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- the framework the mod targets, so the rules compile against the same library -->
+    <TargetFramework>net481</TargetFramework>
+    <LangVersion>13</LangVersion>
+    <Nullable>disable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../SolastaUnfinishedBusiness/Models/RangerFavoredChoiceSchedule.cs" Link="RangerFavoredChoiceSchedule.cs" />
+    <Compile Include="../../SolastaUnfinishedBusiness/Models/RangerFavoredRules.cs" Link="RangerFavoredRules.cs" />
+  </ItemGroup>
+</Project>

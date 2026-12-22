@@ -20,9 +20,11 @@ public static class AfterRestActionItemPatcher
         [UsedImplicitly]
         public static bool Prefix(AfterRestActionItem __instance)
         {
+            //PATCH: Update Hero opens its window; Level Up and Level Down are refused while it is due
             //PATCH: the spell points choice switches its draft instead of running a functor
             //PATCH: replaces callback execution for bundled powers to show sub-power selection
-            return SpellPointsRestChoiceContext.OnAfterRestItemClicked(__instance) &&
+            return HeroUpdateContext.OnAfterRestItemClicked(__instance) &&
+                   SpellPointsRestChoiceContext.OnAfterRestItemClicked(__instance) &&
                    PowerBundle.ExecuteAfterRestCb(__instance);
         }
     }
@@ -39,6 +41,9 @@ public static class AfterRestActionItemPatcher
             LevelDownContext.DecorateAfterRestItem(__instance);
             //PATCH: the spell points choice names the system its hero will use
             SpellPointsRestChoiceContext.DecorateAfterRestItem(__instance);
+            //PATCH: Level Up and Level Down are disabled with the reason while the hero has Update Hero due; last, so
+            // it wins over Level Down's own reason
+            HeroUpdateContext.DecorateAfterRestItem(__instance);
 
             var activity = __instance.RestActivityDefinition;
             var hero = __instance.Hero;

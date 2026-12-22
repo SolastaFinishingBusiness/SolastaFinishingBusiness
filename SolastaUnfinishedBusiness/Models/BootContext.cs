@@ -56,6 +56,7 @@ internal static class BootContext
         ToolsContext.Load();
         LevelDownContext.Load();
         SpellPointsRestChoiceContext.Load();
+        HeroUpdateContext.Load();
         CharacterExportContext.Load();
         DungeonMakerContext.Load();
         CampaignsContext.Load();

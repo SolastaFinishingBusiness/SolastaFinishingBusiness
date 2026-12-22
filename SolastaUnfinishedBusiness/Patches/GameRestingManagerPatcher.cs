@@ -96,4 +96,56 @@ public static class GameRestingManagerPatcher
             __result = true;
         }
     }
+
+    //PATCH: class corrections (HeroUpdateContext) run in the rest's ApplyRest calls only while one of these runs
+    [HarmonyPatch(typeof(GameRestingManager), nameof(GameRestingManager.ExecuteLocationRest))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class ExecuteLocationRest_Patch
+    {
+        [UsedImplicitly]
+        public static void Prefix(RestType restType)
+        {
+            HeroUpdateContext.OnRestStarting(restType);
+        }
+
+        [UsedImplicitly]
+        public static void Finalizer()
+        {
+            HeroUpdateContext.OnRestCallEnded();
+        }
+    }
+
+    [HarmonyPatch(typeof(GameRestingManager), nameof(GameRestingManager.ExecuteWorldMapRest))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class ExecuteWorldMapRest_Patch
+    {
+        [UsedImplicitly]
+        public static void Prefix(RestType restType)
+        {
+            HeroUpdateContext.OnRestStarting(restType);
+        }
+
+        [UsedImplicitly]
+        public static void Finalizer()
+        {
+            HeroUpdateContext.OnRestCallEnded();
+        }
+    }
+
+    //PATCH: the rest during which Update Hero answers are accepted ends when RestInProgress turns false, the one end
+    // of a location rest (LocalCommandManager.SignalRestCompleted) and of a world map rest that travel goes on from
+    // (GameTravelScheduler.ExecuteLongRestComplete)
+    [HarmonyPatch(typeof(GameRestingManager), nameof(GameRestingManager.RestInProgress), MethodType.Setter)]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class RestInProgress_Setter_Patch
+    {
+        [UsedImplicitly]
+        public static void Prefix(GameRestingManager __instance, bool value)
+        {
+            HeroUpdateContext.OnRestInProgressSet(__instance, value);
+        }
+    }
 }
