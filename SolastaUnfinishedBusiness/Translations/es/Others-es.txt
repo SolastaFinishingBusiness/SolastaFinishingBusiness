@@ -442,6 +442,7 @@ ModUi/&HeroUpdateFavoredEnemyRow=Enemigo predilecto (nivel de explorador {0})
 ModUi/&HeroUpdateFavoredTerrainRow=Terreno predilecto (nivel de explorador {0})
 ModUi/&HeroUpdateFeatEnemyRow=Enemigo predilecto de %Feat/&FeatExpandTheHuntTitle%
 ModUi/&HeroUpdateFeatNote=Elige cuál de las elecciones de este héroe proviene de la dote %Feat/&FeatExpandTheHuntTitle%.
+ModUi/&HeroUpdateFeatOverlapNote={0} se eligió en este nivel, pero ahora lo tiene %Feat/&FeatExpandTheHuntTitle%. Elige otra opción.
 ModUi/&HeroUpdateFeatTerrainRow=Terreno predilecto de %Feat/&FeatExpandTheHuntTitle%
 ModUi/&HeroUpdateIncomplete=Elige una opción en cada fila, sin repetir ninguna.
 ModUi/&HeroUpdateIntro=La configuración de {0} no coincide con los ajustes actuales. Haz las elecciones de abajo para actualizar a {0}.

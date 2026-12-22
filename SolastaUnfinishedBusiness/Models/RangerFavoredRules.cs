@@ -542,30 +542,15 @@ internal static class RangerFavoredRules
 
     #region Target and decision
 
-    // Forgets every remembered Ranger choice that is also one of Expand the Hunt's picks (effect names belong to one
-    // kind, so the name alone decides). This happens when the feat picks an effect while the Ranger's own choice of it
-    // is dormant under 2024: the hero holds it once, for the feat, and the Ranger's slot must be chosen again under
-    // 2014. Without this, every answer for the other slots would be refused as choosing the same effect twice.
-    // Returns whether anything was forgotten.
-    internal static bool ForgetFeatOverlaps(RangerFavoredRecord record)
+    // A remembered Ranger choice that is also one of Expand the Hunt's picks (effect names belong to one kind, so the
+    // name alone decides). This happens when the feat picks an effect while the Ranger's own choice of it is dormant
+    // under 2024: the hero can hold it only once. The choice is kept, so it counts again if the feat is undone; while
+    // the feat holds it, the slot needs a new choice under 2014, and a new answer replaces it for good.
+    internal static bool IsClaimedByFeat(RangerFavoredRecord record, FavoredSlot slot)
     {
-        var forgot = false;
+        var effect = record.Get(slot);
 
-        foreach (var kind in Kinds)
-        {
-            var slots = record.Slots(kind);
-
-            for (var i = 0; i < slots.Length; i++)
-            {
-                if (slots[i].Length > 0 && record.FeatEffects.Contains(slots[i]))
-                {
-                    slots[i] = string.Empty;
-                    forgot = true;
-                }
-            }
-        }
-
-        return forgot;
+        return effect.Length > 0 && record.FeatEffects.Contains(effect);
     }
 
     // The Ranger's own favored grants as the hero holds them, sorted. Picker effects owned by Expand the Hunt are left
@@ -648,7 +633,8 @@ internal static class RangerFavoredRules
             return FavoredOutcome.Due;
         }
 
-        if (!rules.Use2024 && EarnedSlots(state.RangerLevel).Any(x => record.Get(x).Length == 0))
+        if (!rules.Use2024 &&
+            EarnedSlots(state.RangerLevel).Any(x => record.Get(x).Length == 0 || IsClaimedByFeat(record, x)))
         {
             return FavoredOutcome.Due;
         }
@@ -703,7 +689,8 @@ internal static class RangerFavoredRules
 
         foreach (var slot in EarnedSlots(state.RangerLevel))
         {
-            if (all || record.Doubles.Any(x => x.Slot.Equals(slot)) || record.Get(slot).Length == 0)
+            if (all || record.Doubles.Any(x => x.Slot.Equals(slot)) || record.Get(slot).Length == 0 ||
+                IsClaimedByFeat(record, slot))
             {
                 rows.Add(slot.Key);
             }
@@ -712,11 +699,12 @@ internal static class RangerFavoredRules
         return rows;
     }
 
-    // The value a row starts with in the window: the remembered pick or guess, nothing for a double (it must be picked
-    // again) or for the feat's rows (the player says which pick is the feat's).
+    // The value a row starts with in the window: the remembered pick or guess, nothing for a double or a choice the
+    // feat holds (they must be picked again) or for the feat's rows (the player says which pick is the feat's).
     internal static string Prefill(RangerFavoredRecord record, string row)
     {
-        if (!FavoredSlot.TryParse(row, out var slot) || record.Doubles.Any(x => x.Slot.Equals(slot)))
+        if (!FavoredSlot.TryParse(row, out var slot) || record.Doubles.Any(x => x.Slot.Equals(slot)) ||
+            IsClaimedByFeat(record, slot))
         {
             return string.Empty;
         }
@@ -811,16 +799,28 @@ internal static class RangerFavoredRules
 
         foreach (var row in rows)
         {
-            if (FavoredSlot.TryParse(row, out var slot))
+            if (!FavoredSlot.TryParse(row, out var slot))
             {
-                result.Set(slot, answer.TryGetValue(row, out var value) ? value : string.Empty);
+                continue;
+            }
+
+            answer.TryGetValue(row, out var value);
+
+            if (!string.IsNullOrEmpty(value))
+            {
+                result.Set(slot, value);
+            }
+            else if (!IsClaimedByFeat(record, slot))
+            {
+                result.Set(slot, string.Empty);
             }
         }
 
         foreach (var kind in Kinds)
         {
+            // under 2024 a kept choice the feat holds is dormant and doesn't count; under 2014 it must be replaced
             var chosen = EarnedSlots(state.RangerLevel)
-                .Where(x => x.Kind == kind)
+                .Where(x => x.Kind == kind && !(rules.Use2024 && IsClaimedByFeat(result, x)))
                 .Select(result.Get)
                 .Where(x => x.Length > 0)
                 .Concat(result.FeatEffects.Where(x =>
@@ -933,7 +933,6 @@ internal static class RangerFavoredRules
         {
             record.FeatEffects.Clear();
             record.FeatEffects.AddRange(step.EffectsAdded.Select(x => x.Effect).Where(x => !claimed.Contains(x)));
-            ForgetFeatOverlaps(record);
         }
 
         record.Revision++;

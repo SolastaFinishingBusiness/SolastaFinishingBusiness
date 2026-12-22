@@ -442,6 +442,7 @@ ModUi/&HeroUpdateFavoredEnemyRow=Избранный враг (уровень с�
 ModUi/&HeroUpdateFavoredTerrainRow=Избранная местность (уровень следопыта {0})
 ModUi/&HeroUpdateFeatEnemyRow=Избранный враг от %Feat/&FeatExpandTheHuntTitle%
 ModUi/&HeroUpdateFeatNote=Выберите, какой из выборов героя дала черта %Feat/&FeatExpandTheHuntTitle%.
+ModUi/&HeroUpdateFeatOverlapNote=На этом уровне был выбран {0}, но теперь он принадлежит %Feat/&FeatExpandTheHuntTitle%. Выберите другое.
 ModUi/&HeroUpdateFeatTerrainRow=Избранная местность от %Feat/&FeatExpandTheHuntTitle%
 ModUi/&HeroUpdateIncomplete=Выберите вариант в каждой строке, без повторов.
 ModUi/&HeroUpdateIntro=Сборка героя {0} не соответствует текущим настройкам. Сделайте выбор ниже, чтобы обновить героя {0}.

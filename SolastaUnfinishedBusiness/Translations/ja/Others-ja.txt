@@ -442,6 +442,7 @@ ModUi/&HeroUpdateFavoredEnemyRow=得意な敵（レンジャーレベル {0}）
 ModUi/&HeroUpdateFavoredTerrainRow=得意な地形（レンジャーレベル {0}）
 ModUi/&HeroUpdateFeatEnemyRow=%Feat/&FeatExpandTheHuntTitle% による得意な敵
 ModUi/&HeroUpdateFeatNote=このヒーローの選択のうち、特技「%Feat/&FeatExpandTheHuntTitle%」によるものを選んでください。
+ModUi/&HeroUpdateFeatOverlapNote=このレベルでは {0} を選んでいましたが、今は %Feat/&FeatExpandTheHuntTitle% が持っています。別のものを選んでください。
 ModUi/&HeroUpdateFeatTerrainRow=%Feat/&FeatExpandTheHuntTitle% による得意な地形
 ModUi/&HeroUpdateIncomplete=すべての行で、重複しないように選択してください。
 ModUi/&HeroUpdateIntro={0} の構成は現在の設定と一致していません。下の選択を行って {0} を更新してください。

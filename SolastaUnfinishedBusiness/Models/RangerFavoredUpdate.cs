@@ -75,11 +75,6 @@ internal sealed class RangerFavoredUpdate : IHeroCorrector
             Main.Info($"[HeroUpdate] {hero.Name}: Ranger record built: {record.ToText()}");
         }
 
-        if (RangerFavoredRules.ForgetFeatOverlaps(record))
-        {
-            Main.Info($"[HeroUpdate] {hero.Name}: choices also picked by Expand the Hunt forgotten: {record.ToText()}");
-        }
-
         var outcome = RangerFavoredRules.Decide(state, record, _rules);
 
         // every evaluation raises the revision, so an answer made in an earlier rest is refused
@@ -164,6 +159,11 @@ internal sealed class RangerFavoredUpdate : IHeroCorrector
                 {
                     row.Note = Gui.Format("ModUi/&HeroUpdateDoubleNote",
                         Definitions.Title(kind, twice.First), Definitions.Title(kind, twice.Second));
+                }
+                else if (RangerFavoredRules.IsClaimedByFeat(record, slot))
+                {
+                    row.Note = Gui.Format("ModUi/&HeroUpdateFeatOverlapNote",
+                        Definitions.Title(kind, record.Get(slot)));
                 }
                 else if (record.Unclear || record.AskFeat)
                 {

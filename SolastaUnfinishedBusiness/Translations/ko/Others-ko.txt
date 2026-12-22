@@ -442,6 +442,7 @@ ModUi/&HeroUpdateFavoredEnemyRow=선호하는 적 (레인저 레벨 {0})
 ModUi/&HeroUpdateFavoredTerrainRow=선호하는 지형 (레인저 레벨 {0})
 ModUi/&HeroUpdateFeatEnemyRow=%Feat/&FeatExpandTheHuntTitle%의 선호하는 적
 ModUi/&HeroUpdateFeatNote=이 영웅의 선택 중 %Feat/&FeatExpandTheHuntTitle% 재주에서 온 것을 고르세요.
+ModUi/&HeroUpdateFeatOverlapNote=이 레벨에서 {0}을(를) 골랐지만 지금은 %Feat/&FeatExpandTheHuntTitle%이(가) 가지고 있습니다. 다른 것을 고르세요.
 ModUi/&HeroUpdateFeatTerrainRow=%Feat/&FeatExpandTheHuntTitle%의 선호하는 지형
 ModUi/&HeroUpdateIncomplete=모든 줄에서 하나씩, 겹치지 않게 고르세요.
 ModUi/&HeroUpdateIntro={0}의 구성이 현재 설정과 맞지 않습니다. 아래에서 선택하여 {0}을(를) 업데이트하세요.

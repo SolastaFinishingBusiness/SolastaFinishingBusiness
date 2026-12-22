@@ -442,6 +442,7 @@ ModUi/&HeroUpdateFavoredEnemyRow=Inimigo favorito (nível de patrulheiro {0})
 ModUi/&HeroUpdateFavoredTerrainRow=Terreno favorito (nível de patrulheiro {0})
 ModUi/&HeroUpdateFeatEnemyRow=Inimigo favorito de %Feat/&FeatExpandTheHuntTitle%
 ModUi/&HeroUpdateFeatNote=Escolha qual das escolhas deste herói veio do talento %Feat/&FeatExpandTheHuntTitle%.
+ModUi/&HeroUpdateFeatOverlapNote={0} foi escolhido neste nível, mas agora pertence a %Feat/&FeatExpandTheHuntTitle%. Escolha outra opção.
 ModUi/&HeroUpdateFeatTerrainRow=Terreno favorito de %Feat/&FeatExpandTheHuntTitle%
 ModUi/&HeroUpdateIncomplete=Escolha uma opção em cada linha, sem repetir nenhuma.
 ModUi/&HeroUpdateIntro=A configuração de {0} não está de acordo com as opções atuais. Faça as escolhas abaixo para atualizar {0}.

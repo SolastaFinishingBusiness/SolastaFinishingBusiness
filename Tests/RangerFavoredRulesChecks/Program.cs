@@ -561,7 +561,8 @@ namespace RangerFavoredRulesChecks
         // review findings on the first build
         private static void ReviewFindings()
         {
-            // a dormant Ranger choice the feat picked again under 2024 is forgotten, so the other rows can be answered
+            // a dormant Ranger choice the feat picked again under 2024 is kept, but asked again under 2014 while the
+            // feat holds it, so the other rows can be answered
             var record = new RangerFavoredRecord();
 
             record.Enemy[0] = "Undead";
@@ -577,24 +578,50 @@ namespace RangerFavoredRulesChecks
 
             step.FeatAdded = true;
             RangerFavoredRules.RecordLevelUp(state, record, step);
-            Check(record.Enemy[0] == "" && record.Terrain[0] == "Forest" &&
-                  record.FeatEffects.SequenceEqual(["Undead", "Arctic"]), "overlap: Ranger's Undead forgotten");
+            Check(record.Enemy[0] == "Undead" && record.FeatEffects.SequenceEqual(["Undead", "Arctic"]),
+                "overlap: the Ranger's Undead is kept");
+            Check(RangerFavoredRules.IsClaimedByFeat(record, Slot("E0")) &&
+                  !RangerFavoredRules.IsClaimedByFeat(record, Slot("T0")), "overlap: only E0 is held by the feat");
+            Check(RangerFavoredRules.Decide(state, record, Rules2024) == FavoredOutcome.InLine,
+                "overlap: nothing due under 2024");
             Check(string.Join(",", RangerFavoredRules.AskedRows(state, record)) == "E0,E1,T1",
                 "overlap: level 1 enemy asked again with the missing level 6 rows");
+            Check(RangerFavoredRules.Prefill(record, "E0") == "", "overlap: it starts empty");
+            Check(RangerFavoredRules.ApplyAnswer(state, record,
+                    new Dictionary<string, string> { ["E0"] = "Undead", ["E1"] = "Fey", ["T1"] = "Swamp" },
+                    Offered, RulesGame, out _) == null, "overlap: picking the feat's effect again is refused");
 
             var answered = RangerFavoredRules.ApplyAnswer(state, record,
                 new Dictionary<string, string> { ["E0"] = "Beast", ["E1"] = "Fey", ["T1"] = "Swamp" },
                 Offered, RulesGame, out var reason);
 
-            Check(answered != null, "overlap: answer accepted (" + reason + ")");
+            Check(answered != null && answered.Enemy[0] == "Beast", "overlap: answer replaces it (" + reason + ")");
 
-            // a record loaded with the overlap already in it (the rest calls this before deciding)
-            var loaded = new RangerFavoredRecord();
+            // the feat undone with its level: the kept choice counts again and nothing is asked for it
+            var undone = Form2024(5);
+            var (afterUndo, _, _) = RangerFavoredRules.AfterLevelDown(undone, record, KindOf);
 
-            loaded.Enemy[0] = "Undead";
-            loaded.FeatEffects.Add("Undead");
-            Check(RangerFavoredRules.ForgetFeatOverlaps(loaded) && loaded.Enemy[0] == "", "overlap in a loaded record");
-            Check(!RangerFavoredRules.ForgetFeatOverlaps(loaded), "nothing more to forget");
+            Check(afterUndo.FeatEffects.Count == 0 && afterUndo.Enemy[0] == "Undead" &&
+                  !RangerFavoredRules.IsClaimedByFeat(afterUndo, Slot("E0")), "feat undone: Undead is the Ranger's");
+            Check(string.Join(",", RangerFavoredRules.AskedRows(undone, afterUndo)) == "",
+                "feat undone: nothing asked at Ranger 5");
+
+            // under 2024 with other questions open, an empty answer keeps the choice the feat holds
+            var held = Form2024(1);
+
+            held.HasFeat = true;
+            held.PoolEffects.Add((Enemy, "Undead"));
+
+            var heldRecord = new RangerFavoredRecord { Unclear = true };
+
+            heldRecord.Enemy[0] = "Undead";
+            heldRecord.FeatEffects.Add("Undead");
+
+            var keptHeld = RangerFavoredRules.ApplyAnswer(held, heldRecord,
+                new Dictionary<string, string> { ["E0"] = "", ["T0"] = "" }, Offered, Rules2024, out reason);
+
+            Check(keptHeld != null && keptHeld.Enemy[0] == "Undead" && keptHeld.Terrain[0] == "",
+                "2024: empty answer keeps the feat-held choice (" + reason + ")");
 
             // Level Down whose undone level removed a pick the feat owns: it is trained again
             var owned = new RangerFavoredRecord();

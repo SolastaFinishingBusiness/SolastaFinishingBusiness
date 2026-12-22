@@ -442,6 +442,7 @@ ModUi/&HeroUpdateFavoredEnemyRow=Bevorzugter Feind (Waldläuferstufe {0})
 ModUi/&HeroUpdateFavoredTerrainRow=Bevorzugtes Gelände (Waldläuferstufe {0})
 ModUi/&HeroUpdateFeatEnemyRow=Bevorzugter Feind durch %Feat/&FeatExpandTheHuntTitle%
 ModUi/&HeroUpdateFeatNote=Wähle, welche Wahl dieses Helden vom Talent %Feat/&FeatExpandTheHuntTitle% stammt.
+ModUi/&HeroUpdateFeatOverlapNote={0} wurde auf dieser Stufe gewählt, aber %Feat/&FeatExpandTheHuntTitle% hat es jetzt. Wähle etwas anderes.
 ModUi/&HeroUpdateFeatTerrainRow=Bevorzugtes Gelände durch %Feat/&FeatExpandTheHuntTitle%
 ModUi/&HeroUpdateIncomplete=Wähle in jeder Zeile eine Option, keine doppelt.
 ModUi/&HeroUpdateIntro=Die Einrichtung von {0} entspricht nicht den aktuellen Einstellungen. Triff die Wahlen unten, um {0} zu aktualisieren.
