@@ -818,16 +818,21 @@ internal static class RangerFavoredRules
 
         foreach (var kind in Kinds)
         {
-            // under 2024 a kept choice the feat holds is dormant and doesn't count; under 2014 it must be replaced
-            var chosen = EarnedSlots(state.RangerLevel)
-                .Where(x => x.Kind == kind && !(rules.Use2024 && IsClaimedByFeat(result, x)))
-                .Select(result.Get)
-                .Where(x => x.Length > 0)
-                .Concat(result.FeatEffects.Where(x =>
-                    state.PoolEffects.Any(held => held.Kind == kind && held.Effect == x)))
+            var slots = EarnedSlots(state.RangerLevel)
+                .Where(x => x.Kind == kind && result.Get(x).Length > 0)
+                .ToList();
+            var ranger = slots.Select(result.Get).ToList();
+            var feat = result.FeatEffects
+                .Where(x => state.PoolEffects.Any(held => held.Kind == kind && held.Effect == x))
                 .ToList();
 
-            if (chosen.Count != chosen.Distinct().Count())
+            // the Ranger's own choices always differ from each other, and from the feat's picks, except a choice
+            // that the feat already held before this answer and that is kept unchanged under 2024 (dormant there;
+            // under 2014 it must be replaced)
+            var clash = ranger.Count != ranger.Distinct().Count() ||
+                        slots.Any(x => feat.Contains(result.Get(x)) && !IsKeptDormant(record, result, x, rules));
+
+            if (clash)
             {
                 reason = $"the same {kind} chosen twice";
 
@@ -839,6 +844,13 @@ internal static class RangerFavoredRules
         result.Revision = record.Revision + 1;
 
         return result;
+    }
+
+    // A remembered choice the feat held before the answer, left as it was, while 2024 is in force.
+    private static bool IsKeptDormant(
+        RangerFavoredRecord before, RangerFavoredRecord after, FavoredSlot slot, FavoredRules rules)
+    {
+        return rules.Use2024 && IsClaimedByFeat(before, slot) && after.Get(slot) == before.Get(slot);
     }
 
     // Under 2024 the Ranger's own slots aren't used, so a slot whose pick can't be worked out may be left empty: the

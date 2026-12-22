@@ -623,6 +623,28 @@ namespace RangerFavoredRulesChecks
             Check(keptHeld != null && keptHeld.Enemy[0] == "Undead" && keptHeld.Terrain[0] == "",
                 "2024: empty answer keeps the feat-held choice (" + reason + ")");
 
+            // under 2024 a new answer can't give the feat and the Ranger's slots the same pick, nor two slots one pick
+            var ambiguous = PickerForm(6, ["Undead", "Beast"], ["Forest"]);
+
+            ambiguous.HasFeat = true;
+            ambiguous.PoolEffects.Add((Enemy, "Giant"));
+
+            var askRecord = RangerFavoredRules.BuildRecord(ambiguous);
+
+            Check(askRecord.AskFeat, "ambiguous feat ownership asks");
+            Check(RangerFavoredRules.ApplyAnswer(ambiguous, askRecord,
+                    new Dictionary<string, string> { ["FE"] = "Undead", ["E0"] = "Undead", ["E1"] = "Undead",
+                        ["FT"] = "Forest", ["T0"] = "Desert" },
+                    Offered, Rules2024, out _) == null, "2024: feat and Ranger slots can't share a new pick");
+            Check(RangerFavoredRules.ApplyAnswer(ambiguous, askRecord,
+                    new Dictionary<string, string> { ["FE"] = "Giant", ["E0"] = "Undead", ["E1"] = "Undead",
+                        ["FT"] = "Forest", ["T0"] = "Desert" },
+                    Offered, Rules2024, out _) == null, "2024: two Ranger slots can't share a pick");
+            Check(RangerFavoredRules.ApplyAnswer(ambiguous, askRecord,
+                    new Dictionary<string, string> { ["FE"] = "Giant", ["E0"] = "Undead", ["E1"] = "Beast",
+                        ["FT"] = "Forest", ["T0"] = "Desert" },
+                    Offered, Rules2024, out _) != null, "2024: distinct picks accepted");
+
             // Level Down whose undone level removed a pick the feat owns: it is trained again
             var owned = new RangerFavoredRecord();
 
