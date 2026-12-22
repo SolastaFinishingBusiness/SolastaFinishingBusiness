@@ -16,7 +16,8 @@ public static class TooltipFeatureMonsterBasicInfoPatcher
     [UsedImplicitly]
     public static class Bind_Patch
     {
-        //PATCH: the hit point box of an allied summon's map tooltip shows the summon's base hit points
+        //PATCH: the hit point box of a creature that is not an enemy shows its base hit points, without the
+        // difficulty's enemy hit point multiplier, and an allied summon's map tooltip its real base
         // (SummonHitPointsContext). Bind reads the number from the card's data, through
         // IMonsterBasicInfoProvider.get_HitPoints (or get_HitPointsUnaltered on a card made for friendly creatures),
         // only inside the branch where the party may see the hit points; each read is passed through

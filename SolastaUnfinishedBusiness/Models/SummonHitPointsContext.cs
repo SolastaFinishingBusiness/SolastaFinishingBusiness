@@ -5,13 +5,19 @@ using SolastaUnfinishedBusiness.Validators;
 namespace SolastaUnfinishedBusiness.Models;
 
 /// <summary>
-///     The base hit points shown on the map tooltip of an allied summon whose hit points depend on its summoner.
+///     The base hit points shown on the creature card of a creature that is not an enemy.
 ///     The game's creature card shows the creature definition's hit points
 ///     (<see cref="GuiMonsterDefinition.HitPoints" />: the definition's standard hit points times the difficulty's
-///     enemy hit point multiplier), which for these summons is a placeholder: their real base comes from conditions
-///     the summoning adds, worked out from the summoner when it is summoned. For the summons listed in
-///     <see cref="Families" /> the card shows instead the definition's standard hit points plus those conditions'
-///     hit point bonus, read from the creature on the map. Every other creature keeps the game's value.
+///     enemy hit point multiplier), whatever side the creature is on. The game gives that multiplier to enemies only
+///     (RulesetCharacterMonster.ComputeHitPoints), so for an allied or neutral creature the card shows the
+///     definition's standard hit points instead (#217).
+///     <para>
+///         For an allied summon whose hit points depend on its summoner, the standard hit points are a placeholder:
+///         its real base comes from conditions the summoning adds, worked out from the summoner when it is summoned.
+///         For the summons listed in <see cref="Families" /> the map tooltip adds those conditions' hit point bonus,
+///         read from the creature on the map.
+///     </para>
+///     Enemies, and cards that aren't about a creature in the location (the bestiary), keep the game's value.
 /// </summary>
 internal static class SummonHitPointsContext
 {
@@ -57,13 +63,21 @@ internal static class SummonHitPointsContext
     };
 
     /// <summary>
-    ///     The hit points the map's creature card shows. <paramref name="shown" /> is what the game read from the
+    ///     The hit points the creature card shows. <paramref name="shown" /> is what the game read from the
     ///     card's data (<see cref="IMonsterBasicInfoProvider.HitPoints" />, or its unaltered value on a card made for
-    ///     friendly creatures). Returned unchanged unless the card is a creature's tooltip on the map, its data is
-    ///     that creature's own definition, the creature is on the party's side, is not a hero in another form, and
-    ///     carries one of the family tags above; then the definition's standard hit points plus the family's
-    ///     conditions. The difficulty's enemy multiplier is not applied: these creatures are allies, and the game
-    ///     gives them their definition's standard hit points.
+    ///     friendly creatures).
+    ///     <list type="bullet">
+    ///         <item>
+    ///             A creature's tooltip on the map, when its data is that creature's own definition, the creature is
+    ///             on the party's side, is not a hero in another form, and carries one of the family tags above: the
+    ///             definition's standard hit points plus the family's conditions.
+    ///         </item>
+    ///         <item>
+    ///             Any other creature in the location that is not an enemy, on the map or on its portrait: the
+    ///             definition's standard hit points, without the difficulty's enemy multiplier.
+    ///         </item>
+    ///         <item>Everything else: <paramref name="shown" />, unchanged.</item>
+    ///     </list>
     ///     <para>
     ///         Never throws: it runs inside the game's tooltip binding. A failure keeps the game's value and is
     ///         reported once per launch.
@@ -73,8 +87,13 @@ internal static class SummonHitPointsContext
     {
         try
         {
-            return TryGetSummon(tooltip, out var monster, out var conditions)
-                ? monster.MonsterDefinition.StandardHitPoints + ConditionBonus(monster, conditions)
+            if (TryGetSummon(tooltip, out var monster, out var conditions))
+            {
+                return monster.MonsterDefinition.StandardHitPoints + ConditionBonus(monster, conditions);
+            }
+
+            return TryGetNonEnemy(tooltip, out monster)
+                ? monster.MonsterDefinition.StandardHitPoints
                 : shown;
         }
         catch (Exception exception)
@@ -82,7 +101,7 @@ internal static class SummonHitPointsContext
             if (!_failureReported)
             {
                 _failureReported = true;
-                Main.Error($"SummonHitPointsContext: working out a summon's hit points failed: {exception}");
+                Main.Error($"SummonHitPointsContext: working out a creature's hit points failed: {exception}");
             }
 
             return shown;
@@ -90,6 +109,28 @@ internal static class SummonHitPointsContext
     }
 
     private static bool _failureReported;
+
+    // The creature a card is about, when it is in the location and not an enemy. The game gives the creature as the
+    // tooltip's context both on the map (WorldLocationCharacter) and on its portrait (CharacterPlateGame); a card
+    // without one, as in the bestiary, is about the definition only. The side test is the one the game uses to decide
+    // whether the enemy multiplier applies.
+    private static bool TryGetNonEnemy(ITooltip tooltip, out RulesetCharacterMonster monster)
+    {
+        monster = null;
+
+        if (tooltip.Context is not GameLocationCharacter character ||
+            character.RulesetCharacter is not RulesetCharacterMonster rulesetMonster ||
+            rulesetMonster.Side == RuleDefinitions.Side.Enemy ||
+            tooltip.DataProvider is not GuiMonsterDefinition guiMonster ||
+            guiMonster.MonsterDefinition != rulesetMonster.MonsterDefinition)
+        {
+            return false;
+        }
+
+        monster = rulesetMonster;
+
+        return true;
+    }
 
     private static bool TryGetSummon(ITooltip tooltip, out RulesetCharacterMonster monster, out string[] conditions)
     {
