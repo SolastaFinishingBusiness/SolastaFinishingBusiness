@@ -75,6 +75,11 @@ internal sealed class RangerFavoredUpdate : IHeroCorrector
             Main.Info($"[HeroUpdate] {hero.Name}: Ranger record built: {record.ToText()}");
         }
 
+        if (RangerFavoredRules.ForgetFeatOverlaps(record))
+        {
+            Main.Info($"[HeroUpdate] {hero.Name}: choices also picked by Expand the Hunt forgotten: {record.ToText()}");
+        }
+
         var outcome = RangerFavoredRules.Decide(state, record, _rules);
 
         // every evaluation raises the revision, so an answer made in an earlier rest is refused
@@ -134,6 +139,12 @@ internal sealed class RangerFavoredUpdate : IHeroCorrector
                     .ToList()
             };
 
+            // a slot that may stay empty offers "not chosen" first
+            if (RangerFavoredRules.MayStayEmpty(record, key, _rules))
+            {
+                row.Options.Insert(0, (string.Empty, Gui.Localize("ModUi/&HeroUpdateNotChosen")));
+            }
+
             if (key is "FE" or "FT")
             {
                 row.Title = Gui.Localize(kind == FavoredKind.Enemy
@@ -170,8 +181,8 @@ internal sealed class RangerFavoredUpdate : IHeroCorrector
     public bool Check(RulesetCharacterHero hero, IReadOnlyDictionary<string, string> answer)
     {
         return Records.TryGetValue(hero, out var record) &&
-               RangerFavoredRules.ApplyAnswer(ReadState(hero), record, answer, x => Offered(x, _rules), out _) !=
-               null;
+               RangerFavoredRules.ApplyAnswer(
+                   ReadState(hero), record, answer, x => Offered(x, _rules), _rules, out _) != null;
     }
 
     // Runs on every computer at the command's tick. Refused (false) when the record has changed since the window was
@@ -189,7 +200,8 @@ internal sealed class RangerFavoredUpdate : IHeroCorrector
         }
 
         var state = ReadState(hero);
-        var result = RangerFavoredRules.ApplyAnswer(state, record, answer, x => Offered(x, _rules), out var reason);
+        var result = RangerFavoredRules.ApplyAnswer(state, record, answer, x => Offered(x, _rules), _rules,
+            out var reason);
 
         if (result == null)
         {
@@ -260,7 +272,8 @@ internal sealed class RangerFavoredUpdate : IHeroCorrector
             return;
         }
 
-        var (result, remove, add) = RangerFavoredRules.AfterLevelDown(ReadState(hero), record);
+        var (result, remove, add) =
+            RangerFavoredRules.AfterLevelDown(ReadState(hero), record, Definitions.KindOfEffect);
 
         foreach (var (kind, effect) in remove)
         {

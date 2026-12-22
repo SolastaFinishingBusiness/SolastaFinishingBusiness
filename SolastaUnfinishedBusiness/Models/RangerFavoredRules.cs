@@ -542,6 +542,32 @@ internal static class RangerFavoredRules
 
     #region Target and decision
 
+    // Forgets every remembered Ranger choice that is also one of Expand the Hunt's picks (effect names belong to one
+    // kind, so the name alone decides). This happens when the feat picks an effect while the Ranger's own choice of it
+    // is dormant under 2024: the hero holds it once, for the feat, and the Ranger's slot must be chosen again under
+    // 2014. Without this, every answer for the other slots would be refused as choosing the same effect twice.
+    // Returns whether anything was forgotten.
+    internal static bool ForgetFeatOverlaps(RangerFavoredRecord record)
+    {
+        var forgot = false;
+
+        foreach (var kind in Kinds)
+        {
+            var slots = record.Slots(kind);
+
+            for (var i = 0; i < slots.Length; i++)
+            {
+                if (slots[i].Length > 0 && record.FeatEffects.Contains(slots[i]))
+                {
+                    slots[i] = string.Empty;
+                    forgot = true;
+                }
+            }
+        }
+
+        return forgot;
+    }
+
     // The Ranger's own favored grants as the hero holds them, sorted. Picker effects owned by Expand the Hunt are left
     // out; the feat's pool features sit in its own tag and are never read.
     internal static List<FavoredGrant> ActualGrants(RangerFavoredState state, RangerFavoredRecord record)
@@ -734,6 +760,7 @@ internal static class RangerFavoredRules
         RangerFavoredRecord record,
         IReadOnlyDictionary<string, string> answer,
         Func<FavoredKind, IEnumerable<string>> offered,
+        FavoredRules rules,
         out string reason)
     {
         reason = null;
@@ -750,8 +777,15 @@ internal static class RangerFavoredRules
 
         foreach (var row in rows)
         {
-            if (!answer.TryGetValue(row, out var value) || string.IsNullOrEmpty(value))
+            answer.TryGetValue(row, out var value);
+
+            if (string.IsNullOrEmpty(value))
             {
+                if (MayStayEmpty(record, row, rules))
+                {
+                    continue;
+                }
+
                 reason = $"no value for {row}";
 
                 return null;
@@ -779,7 +813,7 @@ internal static class RangerFavoredRules
         {
             if (FavoredSlot.TryParse(row, out var slot))
             {
-                result.Set(slot, answer[row]);
+                result.Set(slot, answer.TryGetValue(row, out var value) ? value : string.Empty);
             }
         }
 
@@ -805,6 +839,15 @@ internal static class RangerFavoredRules
         result.Revision = record.Revision + 1;
 
         return result;
+    }
+
+    // Under 2024 the Ranger's own slots aren't used, so a slot whose pick can't be worked out may be left empty: the
+    // player isn't made to invent a legacy choice before getting the 2024 feature. A double must still be picked again
+    // and the feat's rows always need an answer, as they decide which trained picks are the feat's.
+    internal static bool MayStayEmpty(RangerFavoredRecord record, string row, FavoredRules rules)
+    {
+        return rules.Use2024 && FavoredSlot.TryParse(row, out var slot) &&
+               !record.Doubles.Any(x => x.Slot.Equals(slot));
     }
 
     internal static RangerFavoredRecord Copy(RangerFavoredRecord record)
@@ -890,6 +933,7 @@ internal static class RangerFavoredRules
         {
             record.FeatEffects.Clear();
             record.FeatEffects.AddRange(step.EffectsAdded.Select(x => x.Effect).Where(x => !claimed.Contains(x)));
+            ForgetFeatOverlaps(record);
         }
 
         record.Revision++;
@@ -899,8 +943,11 @@ internal static class RangerFavoredRules
     // new Ranger level are forgotten, the feat's ownership goes with the feat, and the picker invocations are fixed so
     // that each remaining picker slot and the feat's picks are trained and a forgotten slot's pick no one else needs
     // isn't. Returns the picker effects to take away and to add; a Ranger with no level left keeps no record (null).
+    // kindOf gives an effect's kind from its name: the undone level can have removed a pick the feat still owns (its
+    // level-up added it, and the record later gave it to the feat), so the feat's picks can't be read from what is
+    // still trained.
     internal static (RangerFavoredRecord Record, List<(FavoredKind, string)> Remove, List<(FavoredKind, string)> Add)
-        AfterLevelDown(RangerFavoredState state, RangerFavoredRecord record)
+        AfterLevelDown(RangerFavoredState state, RangerFavoredRecord record, Func<string, FavoredKind?> kindOf)
     {
         var forgotten = new List<(FavoredKind, string)>();
         var result = state.RangerLevel <= 0 ? null : Copy(record);
@@ -939,8 +986,14 @@ internal static class RangerFavoredRules
                 }
             }
 
-            // the feat's picks stay trained as long as it is held; their kind is read from what is held now
-            needed.AddRange(state.PoolEffects.Where(x => result.FeatEffects.Contains(x.Effect)));
+            // the feat's picks stay trained as long as it is held
+            foreach (var effect in result.FeatEffects)
+            {
+                if (kindOf(effect) is { } kind)
+                {
+                    needed.Add((kind, effect));
+                }
+            }
         }
 
         var remove = forgotten

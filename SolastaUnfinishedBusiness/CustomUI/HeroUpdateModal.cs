@@ -365,7 +365,8 @@ internal static class HeroUpdateModal
 
         var answer = Rows.ToDictionary(x => x.Key, x => x.Value);
 
-        if (answer.Values.Any(string.IsNullOrEmpty) || !_corrector.Check(_hero, answer))
+        // the corrector decides which rows may stay empty
+        if (!_corrector.Check(_hero, answer))
         {
             _status.text = Gui.Localize("ModUi/&HeroUpdateIncomplete");
 
