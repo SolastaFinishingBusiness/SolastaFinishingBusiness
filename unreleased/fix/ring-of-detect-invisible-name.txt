@@ -1,0 +1,2 @@
+- An unidentified Ring of Detect Invisible now has a name, "Unidentified Ring", and a description. Both were blank (#115).
+- Tested in game in single player, in English only.
