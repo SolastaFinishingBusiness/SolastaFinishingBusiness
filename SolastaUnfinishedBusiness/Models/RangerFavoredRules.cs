@@ -544,13 +544,29 @@ internal static class RangerFavoredRules
 
     // A remembered Ranger choice that is also one of Expand the Hunt's picks (effect names belong to one kind, so the
     // name alone decides). This happens when the feat picks an effect while the Ranger's own choice of it is dormant
-    // under 2024: the hero can hold it only once. The choice is kept, so it counts again if the feat is undone; while
-    // the feat holds it, the slot needs a new choice under 2014, and a new answer replaces it for good.
+    // under 2024: the hero can hold it only once. The Ranger keeps its choice; under 2014 the feat's pick of that kind
+    // has to be picked again (FeatRepickKinds), and until then the effect stays the feat's.
     internal static bool IsClaimedByFeat(RangerFavoredRecord record, FavoredSlot slot)
     {
         var effect = record.Get(slot);
 
         return effect.Length > 0 && record.FeatEffects.Contains(effect);
+    }
+
+    // The kinds whose Expand the Hunt pick Update Hero asks for again: under 2014, every kind where an earned Ranger
+    // choice is one the feat holds. Under 2024 the Ranger's choices are dormant, so the overlap does no harm and
+    // nothing is asked. While it isn't known which picks are the feat's (AskFeat), the feat's rows answer that instead.
+    internal static List<FavoredKind> FeatRepickKinds(
+        RangerFavoredState state, RangerFavoredRecord record, FavoredRules rules)
+    {
+        if (rules.Use2024 || record.AskFeat)
+        {
+            return [];
+        }
+
+        return Kinds
+            .Where(kind => EarnedSlots(state.RangerLevel).Any(x => x.Kind == kind && IsClaimedByFeat(record, x)))
+            .ToList();
     }
 
     // The Ranger's own favored grants as the hero holds them, sorted. Picker effects owned by Expand the Hunt are left
@@ -667,30 +683,27 @@ internal static class RangerFavoredRules
 
     #region Update Hero answers
 
-    // The rows Update Hero asks for, by key: "FE" and "FT" for the picks Expand the Hunt owns, then E0..T2 for the
-    // Ranger's slots. A double asks its slot again; an unclear or feat question asks every earned slot (pre-filled with
-    // the guesses); otherwise only the earned slots with nothing remembered.
-    internal static List<string> AskedRows(RangerFavoredState state, RangerFavoredRecord record)
+    // The rows Update Hero asks for, by key: "FE" and "FT" for Expand the Hunt's picks, then E0..T2 for the Ranger's
+    // slots. The feat's rows say which held picks are the feat's (AskFeat), or pick the feat's choice of a kind again
+    // where it holds a Ranger choice (FeatRepickKinds). A double asks its slot again; an unclear or feat question asks
+    // every earned slot (pre-filled with the guesses); otherwise only the earned slots with nothing remembered.
+    internal static List<string> AskedRows(RangerFavoredState state, RangerFavoredRecord record, FavoredRules rules)
     {
         var rows = new List<string>();
+        var featKinds = record.AskFeat
+            ? Kinds.Where(kind => state.PoolEffects.Any(x => x.Kind == kind)).ToList()
+            : FeatRepickKinds(state, record, rules);
 
-        if (record.AskFeat)
+        foreach (var kind in featKinds)
         {
-            foreach (var kind in Kinds)
-            {
-                if (state.PoolEffects.Any(x => x.Kind == kind))
-                {
-                    rows.Add(kind == FavoredKind.Enemy ? "FE" : "FT");
-                }
-            }
+            rows.Add(kind == FavoredKind.Enemy ? "FE" : "FT");
         }
 
         var all = record.Unclear || record.AskFeat;
 
         foreach (var slot in EarnedSlots(state.RangerLevel))
         {
-            if (all || record.Doubles.Any(x => x.Slot.Equals(slot)) || record.Get(slot).Length == 0 ||
-                IsClaimedByFeat(record, slot))
+            if (all || record.Doubles.Any(x => x.Slot.Equals(slot)) || record.Get(slot).Length == 0)
             {
                 rows.Add(slot.Key);
             }
@@ -699,12 +712,11 @@ internal static class RangerFavoredRules
         return rows;
     }
 
-    // The value a row starts with in the window: the remembered pick or guess, nothing for a double or a choice the
-    // feat holds (they must be picked again) or for the feat's rows (the player says which pick is the feat's).
+    // The value a row starts with in the window: the remembered pick or guess; nothing for a double (it must be picked
+    // again) or for the feat's rows (the player says which pick is the feat's, or picks the feat's choice again).
     internal static string Prefill(RangerFavoredRecord record, string row)
     {
-        if (!FavoredSlot.TryParse(row, out var slot) || record.Doubles.Any(x => x.Slot.Equals(slot)) ||
-            IsClaimedByFeat(record, slot))
+        if (!FavoredSlot.TryParse(row, out var slot) || record.Doubles.Any(x => x.Slot.Equals(slot)))
         {
             return string.Empty;
         }
@@ -717,9 +729,10 @@ internal static class RangerFavoredRules
         return row is "FE" || row.StartsWith("E") ? FavoredKind.Enemy : FavoredKind.Terrain;
     }
 
-    // The effects a row may take: the feat's rows only the picker effects the hero holds of that kind; a Ranger row
-    // the choices the rules in force offer, plus whatever that kind the hero already holds or remembers (a Humanoid
-    // already chosen stays allowed with Humanoid off).
+    // The effects a row may take: a feat row saying which pick is the feat's, only the picker effects the hero holds
+    // of that kind; a feat row picked again, the choices the rules in force offer; a Ranger row, those choices plus
+    // whatever that kind the hero already holds or remembers (a Humanoid already chosen stays allowed with Humanoid
+    // off).
     internal static HashSet<string> AllowedValues(
         RangerFavoredState state, RangerFavoredRecord record, string row, IEnumerable<string> offered)
     {
@@ -727,7 +740,9 @@ internal static class RangerFavoredRules
 
         if (row is "FE" or "FT")
         {
-            return [..state.PoolEffects.Where(x => x.Kind == kind).Select(x => x.Effect)];
+            return record.AskFeat
+                ? [..state.PoolEffects.Where(x => x.Kind == kind).Select(x => x.Effect)]
+                : [..offered];
         }
 
         var allowed = new HashSet<string>(offered);
@@ -742,7 +757,8 @@ internal static class RangerFavoredRules
 
     // Checks a whole answer against the record and the hero, and returns the record it leads to, or null with the
     // reason. Feat rows come first, then every Ranger row; rows not asked keep their remembered value. Every asked row
-    // needs a value it may take, and within a kind the Ranger's choices and the feat's pick must all differ.
+    // needs a value it may take, and within a kind the Ranger's choices and the feat's pick must all differ. A feat row
+    // picked again replaces the feat's pick that was a Ranger choice; that choice stays the Ranger's.
     internal static RangerFavoredRecord ApplyAnswer(
         RangerFavoredState state,
         RangerFavoredRecord record,
@@ -753,7 +769,7 @@ internal static class RangerFavoredRules
     {
         reason = null;
 
-        var rows = AskedRows(state, record);
+        var rows = AskedRows(state, record, rules);
         var result = Copy(record);
 
         if (answer.Keys.Any(x => !rows.Contains(x)))
@@ -787,12 +803,28 @@ internal static class RangerFavoredRules
             }
         }
 
+        var featRows = rows.Where(x => x is "FE" or "FT").ToList();
+
         if (record.AskFeat)
         {
             result.FeatEffects.Clear();
 
-            foreach (var row in rows.Where(x => x is "FE" or "FT"))
+            foreach (var row in featRows)
             {
+                result.FeatEffects.Add(answer[row]);
+            }
+        }
+        else
+        {
+            foreach (var row in featRows)
+            {
+                var kind = RowKind(row);
+                var claimed = EarnedSlots(state.RangerLevel)
+                    .Where(x => x.Kind == kind && IsClaimedByFeat(record, x))
+                    .Select(record.Get)
+                    .ToList();
+
+                result.FeatEffects.RemoveAll(claimed.Contains);
                 result.FeatEffects.Add(answer[row]);
             }
         }
@@ -822,8 +854,10 @@ internal static class RangerFavoredRules
                 .Where(x => x.Kind == kind && result.Get(x).Length > 0)
                 .ToList();
             var ranger = slots.Select(result.Get).ToList();
+            // the feat's picks of this kind: those the hero holds, and a new pick from this answer (not trained yet)
+            var picked = featRows.Where(x => RowKind(x) == kind).Select(x => answer[x]).ToList();
             var feat = result.FeatEffects
-                .Where(x => state.PoolEffects.Any(held => held.Kind == kind && held.Effect == x))
+                .Where(x => picked.Contains(x) || state.PoolEffects.Any(held => held.Kind == kind && held.Effect == x))
                 .ToList();
 
             // the Ranger's own choices always differ from each other, and from the feat's picks, except a choice

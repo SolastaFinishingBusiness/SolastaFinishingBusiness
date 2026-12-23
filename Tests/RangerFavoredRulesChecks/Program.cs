@@ -203,7 +203,7 @@ namespace RangerFavoredRulesChecks
             Check(!record.HasQuestions && record.Enemy.All(x => x == ""), "2024 hero: empty record");
             Check(RangerFavoredRules.Decide(state, record, Rules2024) == FavoredOutcome.InLine, "2024 in line");
             Check(RangerFavoredRules.Decide(state, record, RulesGame) == FavoredOutcome.Due, "under 2014 it's due");
-            Check(string.Join(",", RangerFavoredRules.AskedRows(state, record)) == "E0,E1,T0,T1",
+            Check(string.Join(",", RangerFavoredRules.AskedRows(state, record, RulesGame)) == "E0,E1,T0,T1",
                 "asked the four earned slots");
 
             var answer = new Dictionary<string, string>
@@ -254,7 +254,7 @@ namespace RangerFavoredRulesChecks
 
             // T1 (level 6) has no marker and nothing remembered: a choice is due under 2014
             Check(RangerFavoredRules.Decide(state, record, RulesPicker) == FavoredOutcome.Due, "missing T1 due");
-            Check(string.Join(",", RangerFavoredRules.AskedRows(state, record)) == "T1", "only T1 asked");
+            Check(string.Join(",", RangerFavoredRules.AskedRows(state, record, RulesGame)) == "T1", "only T1 asked");
 
             // the feat's picks stay out of the Ranger's grants
             var actual = RangerFavoredRules.ActualGrants(state, record);
@@ -324,7 +324,7 @@ namespace RangerFavoredRulesChecks
             Check(record.AskFeat, "no history: the feat question");
             Check(RangerFavoredRules.Decide(state, record, Rules2024) == FavoredOutcome.Due,
                 "the question is due under 2024 too");
-            Check(string.Join(",", RangerFavoredRules.AskedRows(state, record)) == "FE,FT,E0,E1,T0,T1",
+            Check(string.Join(",", RangerFavoredRules.AskedRows(state, record, RulesGame)) == "FE,FT,E0,E1,T0,T1",
                 "feat rows then every earned slot");
             Check(RangerFavoredRules.Prefill(record, "FE") == "", "feat rows start empty");
 
@@ -361,7 +361,7 @@ namespace RangerFavoredRulesChecks
             Check(record.Doubles.Count == 1 && record.Doubles[0].Slot.Key == "E0", "a double at E0");
             Check(record.Doubles[0].First == "Undead" && record.Doubles[0].Second == "Beast", "both picks named");
             Check(RangerFavoredRules.Decide(state, record, RulesGame) == FavoredOutcome.Due, "a double is due");
-            Check(string.Join(",", RangerFavoredRules.AskedRows(state, record)) == "E0", "only E0 asked");
+            Check(string.Join(",", RangerFavoredRules.AskedRows(state, record, RulesGame)) == "E0", "only E0 asked");
             Check(RangerFavoredRules.Prefill(record, "E0") == "", "a double starts empty");
 
             var answered = RangerFavoredRules.ApplyAnswer(state, record,
@@ -385,7 +385,7 @@ namespace RangerFavoredRulesChecks
             Check(record.Unclear && !record.AskFeat, "two picks for two slots without history: unclear");
             Check(RangerFavoredRules.Prefill(record, "E0") == "Undead" && RangerFavoredRules.Prefill(record, "E1") ==
                 "Beast", "guesses pre-filled");
-            Check(string.Join(",", RangerFavoredRules.AskedRows(state, record)) == "E0,E1,T0,T1",
+            Check(string.Join(",", RangerFavoredRules.AskedRows(state, record, RulesGame)) == "E0,E1,T0,T1",
                 "every earned slot asked");
 
             // an effect in a tag at a level the schedule doesn't have
@@ -561,8 +561,8 @@ namespace RangerFavoredRulesChecks
         // review findings on the first build
         private static void ReviewFindings()
         {
-            // a dormant Ranger choice the feat picked again under 2024 is kept, but asked again under 2014 while the
-            // feat holds it, so the other rows can be answered
+            // a dormant Ranger choice the feat picked again under 2024 stays the Ranger's; under 2014 the feat's pick
+            // of that kind is asked again
             var record = new RangerFavoredRecord();
 
             record.Enemy[0] = "Undead";
@@ -584,18 +584,35 @@ namespace RangerFavoredRulesChecks
                   !RangerFavoredRules.IsClaimedByFeat(record, Slot("T0")), "overlap: only E0 is held by the feat");
             Check(RangerFavoredRules.Decide(state, record, Rules2024) == FavoredOutcome.InLine,
                 "overlap: nothing due under 2024");
-            Check(string.Join(",", RangerFavoredRules.AskedRows(state, record)) == "E0,E1,T1",
-                "overlap: level 1 enemy asked again with the missing level 6 rows");
-            Check(RangerFavoredRules.Prefill(record, "E0") == "", "overlap: it starts empty");
+            Check(RangerFavoredRules.Decide(state, record, RulesGame) == FavoredOutcome.Due, "overlap: due under 2014");
+            Check(string.Join(",", RangerFavoredRules.AskedRows(state, record, Rules2024)) == "E1,T1",
+                "overlap: no feat row under 2024");
+            Check(string.Join(",", RangerFavoredRules.AskedRows(state, record, RulesGame)) == "FE,E1,T1",
+                "overlap: the feat's enemy asked again with the missing level 6 rows");
+            Check(RangerFavoredRules.Prefill(record, "FE") == "", "overlap: the feat row starts empty");
+            Check(RangerFavoredRules.AllowedValues(state, record, "FE", OfferedEnemies).SetEquals(OfferedEnemies),
+                "overlap: the feat row offers every enemy the rules offer");
             Check(RangerFavoredRules.ApplyAnswer(state, record,
-                    new Dictionary<string, string> { ["E0"] = "Undead", ["E1"] = "Fey", ["T1"] = "Swamp" },
-                    Offered, RulesGame, out _) == null, "overlap: picking the feat's effect again is refused");
+                    new Dictionary<string, string> { ["FE"] = "Beast", ["E0"] = "Beast", ["E1"] = "Fey",
+                        ["T1"] = "Swamp" },
+                    Offered, RulesGame, out _) == null, "overlap: the Ranger's own row isn't asked");
+            Check(RangerFavoredRules.ApplyAnswer(state, record,
+                    new Dictionary<string, string> { ["FE"] = "Undead", ["E1"] = "Fey", ["T1"] = "Swamp" },
+                    Offered, RulesGame, out _) == null, "overlap: the feat can't keep the Ranger's choice");
+            Check(RangerFavoredRules.ApplyAnswer(state, record,
+                    new Dictionary<string, string> { ["FE"] = "Fey", ["E1"] = "Fey", ["T1"] = "Swamp" },
+                    Offered, RulesGame, out _) == null, "overlap: the new feat pick can't be another Ranger choice");
 
             var answered = RangerFavoredRules.ApplyAnswer(state, record,
-                new Dictionary<string, string> { ["E0"] = "Beast", ["E1"] = "Fey", ["T1"] = "Swamp" },
+                new Dictionary<string, string> { ["FE"] = "Beast", ["E1"] = "Fey", ["T1"] = "Swamp" },
                 Offered, RulesGame, out var reason);
 
-            Check(answered != null && answered.Enemy[0] == "Beast", "overlap: answer replaces it (" + reason + ")");
+            Check(answered != null && answered.Enemy[0] == "Undead" &&
+                  answered.FeatEffects.SequenceEqual(["Arctic", "Beast"]) &&
+                  !RangerFavoredRules.IsClaimedByFeat(answered, Slot("E0")),
+                "overlap: the feat picks Beast, Undead stays the Ranger's (" + reason + ")");
+            Check(answered != null && RangerFavoredRules.Decide(state, answered, RulesGame) != FavoredOutcome.Due,
+                "overlap: nothing due once answered");
 
             // the feat undone with its level: the kept choice counts again and nothing is asked for it
             var undone = Form2024(5);
@@ -603,7 +620,7 @@ namespace RangerFavoredRulesChecks
 
             Check(afterUndo.FeatEffects.Count == 0 && afterUndo.Enemy[0] == "Undead" &&
                   !RangerFavoredRules.IsClaimedByFeat(afterUndo, Slot("E0")), "feat undone: Undead is the Ranger's");
-            Check(string.Join(",", RangerFavoredRules.AskedRows(undone, afterUndo)) == "",
+            Check(string.Join(",", RangerFavoredRules.AskedRows(undone, afterUndo, RulesGame)) == "",
                 "feat undone: nothing asked at Ranger 5");
 
             // under 2024 with other questions open, an empty answer keeps the choice the feat holds

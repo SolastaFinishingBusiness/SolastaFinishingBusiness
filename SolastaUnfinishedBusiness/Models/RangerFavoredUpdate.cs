@@ -120,7 +120,7 @@ internal sealed class RangerFavoredUpdate : IHeroCorrector
 
         var state = ReadState(hero);
 
-        foreach (var key in RangerFavoredRules.AskedRows(state, record))
+        foreach (var key in RangerFavoredRules.AskedRows(state, record, _rules))
         {
             var kind = RangerFavoredRules.RowKind(key);
             var allowed = RangerFavoredRules.AllowedValues(state, record, key, Offered(kind, _rules));
@@ -145,7 +145,9 @@ internal sealed class RangerFavoredUpdate : IHeroCorrector
                 row.Title = Gui.Localize(kind == FavoredKind.Enemy
                     ? "ModUi/&HeroUpdateFeatEnemyRow"
                     : "ModUi/&HeroUpdateFeatTerrainRow");
-                row.Note = Gui.Localize("ModUi/&HeroUpdateFeatNote");
+                row.Note = record.AskFeat
+                    ? Gui.Localize("ModUi/&HeroUpdateFeatNote")
+                    : FeatRepickNote(record, kind, state.RangerLevel);
             }
             else if (FavoredSlot.TryParse(key, out var slot))
             {
@@ -160,11 +162,6 @@ internal sealed class RangerFavoredUpdate : IHeroCorrector
                     row.Note = Gui.Format("ModUi/&HeroUpdateDoubleNote",
                         Definitions.Title(kind, twice.First), Definitions.Title(kind, twice.Second));
                 }
-                else if (RangerFavoredRules.IsClaimedByFeat(record, slot))
-                {
-                    row.Note = Gui.Format("ModUi/&HeroUpdateFeatOverlapNote",
-                        Definitions.Title(kind, record.Get(slot)));
-                }
                 else if (record.Unclear || record.AskFeat)
                 {
                     row.Note = Gui.Localize("ModUi/&HeroUpdateUnclearNote");
@@ -175,6 +172,16 @@ internal sealed class RangerFavoredUpdate : IHeroCorrector
         }
 
         return rows;
+    }
+
+    // The note on a feat row picked again: which Ranger choice the feat's pick was, and at which Ranger level.
+    private static string FeatRepickNote(RangerFavoredRecord record, FavoredKind kind, int rangerLevel)
+    {
+        var slot = RangerFavoredRules.EarnedSlots(rangerLevel)
+            .FirstOrDefault(x => x.Kind == kind && RangerFavoredRules.IsClaimedByFeat(record, x));
+
+        return Gui.Format("ModUi/&HeroUpdateFeatOverlapNote",
+            Definitions.Title(kind, record.Get(slot)), slot.Level.ToString());
     }
 
     // The same check the command makes, run before sending, so the window can say what is wrong.
@@ -215,6 +222,7 @@ internal sealed class RangerFavoredUpdate : IHeroCorrector
         result.Due = outcome == FavoredOutcome.Due;
         Records.Remove(hero);
         Records.Add(hero, result);
+        TrainNewFeatPicks(hero, record, result);
 
         if (outcome == FavoredOutcome.Automatic)
         {
@@ -225,6 +233,33 @@ internal sealed class RangerFavoredUpdate : IHeroCorrector
         Main.Info($"[HeroUpdate] {hero.Name}: answer applied ({outcome}): {result.ToText()}");
 
         return true;
+    }
+
+    // A feat pick the answer gave Expand the Hunt in place of a Ranger choice is trained as an invocation, and recorded
+    // against the level that added the feat, so a Level Down that undoes the feat takes it away again. The replaced
+    // pick stays trained where the Ranger's choice is in the picker's form, and Apply turns it into the game's form
+    // otherwise. Picks the hero already holds (an answer saying which picks are the feat's) change nothing.
+    private static void TrainNewFeatPicks(
+        RulesetCharacterHero hero, RangerFavoredRecord before, RangerFavoredRecord after)
+    {
+        var feat = hero.TrainedFeats.FirstOrDefault(x => x.Name == ExpandTheHuntName);
+
+        foreach (var effect in after.FeatEffects.Where(x => !before.FeatEffects.Contains(x)))
+        {
+            if (Definitions.KindOfEffect(effect) is not { } kind ||
+                Definitions.Invocation(kind, effect) is not { } invocation ||
+                !FeatureDefinitionGrantInvocations.AddInvocation(hero, invocation))
+            {
+                continue;
+            }
+
+            if (feat != null)
+            {
+                LevelDownContext.RecordGrantedInvocation(hero, feat, invocation);
+            }
+
+            Main.Info($"[HeroUpdate] {hero.Name}: {ExpandTheHuntName} now picks {effect}");
+        }
     }
 
     // The choices the rules offer for a new pick of this kind: every enemy family but Humanoid unless it is offered,
