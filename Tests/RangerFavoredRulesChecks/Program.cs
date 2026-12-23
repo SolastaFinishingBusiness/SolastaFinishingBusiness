@@ -623,6 +623,24 @@ namespace RangerFavoredRulesChecks
             Check(string.Join(",", RangerFavoredRules.AskedRows(undone, afterUndo, RulesGame)) == "",
                 "feat undone: nothing asked at Ranger 5");
 
+            // the same after the feat's pick was replaced: the feat's new pick goes with it, Undead stays the Ranger's
+            var (afterAnswerUndo, _, _) = RangerFavoredRules.AfterLevelDown(undone, answered, KindOf);
+
+            Check(afterAnswerUndo.FeatEffects.Count == 0 && afterAnswerUndo.Enemy[0] == "Undead",
+                "feat undone after the repick: Undead is the Ranger's");
+
+            // a Ranger level undone with the feat kept: the feat's new pick stays trained
+            var keptFeat = PickerForm(5, ["Undead"], ["Forest"]);
+
+            keptFeat.HasFeat = true;
+            keptFeat.PoolEffects.Add((Terrain, "Arctic"));
+
+            var (afterRangerUndo, undoRemove, undoAdd) = RangerFavoredRules.AfterLevelDown(keptFeat, answered, KindOf);
+
+            Check(afterRangerUndo.FeatEffects.SequenceEqual(["Arctic", "Beast"]) && afterRangerUndo.Enemy[1] == "" &&
+                  undoRemove.Count == 0 && undoAdd.SequenceEqual([(Enemy, "Beast")]),
+                "Ranger level undone after the repick: the feat keeps Beast");
+
             // under 2024 with other questions open, an empty answer keeps the choice the feat holds
             var held = Form2024(1);
 
