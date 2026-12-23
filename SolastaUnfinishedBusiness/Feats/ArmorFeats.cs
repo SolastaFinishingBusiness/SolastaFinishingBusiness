@@ -4,6 +4,7 @@ using JetBrains.Annotations;
 using SolastaUnfinishedBusiness.Api.GameExtensions;
 using SolastaUnfinishedBusiness.Api.LanguageExtensions;
 using SolastaUnfinishedBusiness.Behaviors;
+using SolastaUnfinishedBusiness.Behaviors.Specific;
 using SolastaUnfinishedBusiness.Builders;
 using SolastaUnfinishedBusiness.Builders.Features;
 using SolastaUnfinishedBusiness.Interfaces;
@@ -78,6 +79,7 @@ internal static class ArmorFeats
                     .SetGuiPresentation("FeatHeavyArmorMaster", Category.Feat)
                     .SetAlwaysActiveReducedDamage((_, _) => 3,
                         DamageTypeBludgeoning, DamageTypePiercing, DamageTypeSlashing)
+                    .SetOnlyFromAttacks()
                     .AddCustomSubFeatures(ValidatorsCharacter.HasHeavyArmor)
                     .AddToDB())
             .SetArmorProficiencyPrerequisite(HeavyArmorCategory)
@@ -115,7 +117,6 @@ internal static class ArmorFeats
             .Create($"Condition{Name}Mark")
             .SetGuiPresentationNoContent(true)
             .SetSilent(Silent.WhenAddedOrRemoved)
-            .SetSpecialInterruptions(ExtraConditionInterruption.AfterWasAttacked)
             .AddToDB();
 
         var actionAffinityShieldTechniques = FeatureDefinitionActionAffinityBuilder
@@ -191,25 +192,45 @@ internal static class ArmorFeats
             {
                 defender.SpendActionType(ActionType.Reaction);
 
-                actionModifier.DefenderDamageMultiplier *= 0.5f;
-                Models.DamageBreakdownContext.Ledger(actionModifier).Defense.Add(Models.DamageOrigins.Title(powerShieldTechniques));
+                // the mark alone halves the damage (RulesetActorPatcher.InflictDamage_Patch). DefenderDamageMultiplier
+                // can't: a successful save overwrites it, and on a failed save it would halve the damage again (#230)
                 rulesetDefender.DamageHalved(rulesetDefender, powerShieldTechniques);
 
-                var rulesetAttacker = attacker.RulesetCharacter;
-
-                rulesetDefender.InflictCondition(
+                var activeCondition = rulesetDefender.InflictCondition(
                     conditionMark.Name,
                     DurationType.Round,
                     0,
-                    TurnOccurenceType.EndOfSourceTurn,
+                    TurnOccurenceType.StartOfTurn,
                     AttributeDefinitions.TagEffect,
-                    rulesetAttacker.guid,
-                    rulesetAttacker.CurrentFaction.Name,
+                    rulesetDefender.guid,
+                    rulesetDefender.CurrentFaction.Name,
                     1,
                     conditionMark.Name,
                     0,
                     0,
                     0);
+
+                if (activeCondition == null)
+                {
+                    return;
+                }
+
+                // the mark lasts as long as the effect it was used against: an attack roll in that effect must not end
+                // it before the damage, and a legendary action has no end of turn to end it after. If the caster dies
+                // before the effect finishes, it ends at the start of the hero's turn. Matched by its id, as the game
+                // pools condition objects
+                var markGuid = activeCondition.Guid;
+
+                EffectFinishedCleanup.Add(rulesetEffect, () =>
+                {
+                    var mark = rulesetDefender.AllConditions.Find(x =>
+                        x.Guid == markGuid && x.ConditionDefinition == conditionMark);
+
+                    if (mark != null)
+                    {
+                        rulesetDefender.RemoveCondition(mark);
+                    }
+                });
             }
         }
 
