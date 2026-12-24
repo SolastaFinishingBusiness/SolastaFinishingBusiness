@@ -162,7 +162,8 @@ internal sealed class RangerFavoredUpdate : IHeroCorrector
                     row.Note = Gui.Format("ModUi/&HeroUpdateDoubleNote",
                         Definitions.Title(kind, twice.First), Definitions.Title(kind, twice.Second));
                 }
-                else if (record.Unclear || record.AskFeat)
+                // the note asks the player to check a guess, so a row that starts empty has nothing to check
+                else if ((record.Unclear || record.AskFeat) && row.Value.Length > 0)
                 {
                     row.Note = Gui.Localize("ModUi/&HeroUpdateUnclearNote");
                 }

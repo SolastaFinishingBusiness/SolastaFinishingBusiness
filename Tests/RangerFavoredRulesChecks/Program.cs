@@ -349,6 +349,44 @@ namespace RangerFavoredRulesChecks
                   reason.Contains("twice"), "a Ranger pick can't also be the feat's");
         }
 
+        // D1 with one kind already settled: a Ranger built under 2024 that later took two choices at Ranger 14 (the
+        // game's and the picker's) and Expand the Hunt, without history. The enemy picks can't be told apart from
+        // the feat's; the terrain pick can, as no Ranger tag holds a terrain pool, so only the enemy feat row is asked.
+        private static void AskFeatOneKindKnown()
+        {
+            var state = new RangerFavoredState { RangerLevel = 16, HasFeat = true, HasPower = true };
+
+            state.Set2024Levels.Add(1);
+            state.Members.Add((14, Enemy, "Fey"));
+            state.PoolMarkers.Add((14, Enemy));
+            state.PoolEffects.Add((Enemy, "Giant"));
+            state.PoolEffects.Add((Enemy, "Dragon"));
+            state.PoolEffects.Add((Terrain, "Swamp"));
+
+            var record = RangerFavoredRules.BuildRecord(state);
+
+            Check(record.AskFeat && record.FeatEffects.SequenceEqual(["Swamp"]), "terrain settled, enemy asked");
+            Check(string.Join(",", RangerFavoredRules.AskedRows(state, record, RulesGame)) == "FE,E0,E1,E2,T0,T1,T2",
+                "no feat terrain row when the feat's terrain is known");
+            Check(RangerFavoredRules.Prefill(record, "E0") == "" && RangerFavoredRules.Prefill(record, "E2") == "",
+                "empty slots and the double start empty");
+
+            var answer = new Dictionary<string, string>
+            {
+                ["FE"] = "Dragon", ["E0"] = "Undead", ["E1"] = "Beast", ["E2"] = "Giant",
+                ["T0"] = "Forest", ["T1"] = "Desert", ["T2"] = "Arctic"
+            };
+            var answered = RangerFavoredRules.ApplyAnswer(state, record, answer, Offered, RulesGame, out var why);
+
+            Check(answered != null && !answered.HasQuestions, $"answer accepted ({why})");
+            Check(answered.FeatEffects.OrderBy(x => x).SequenceEqual(["Dragon", "Swamp"]),
+                "the known terrain pick kept, the enemy pick taken from the answer");
+
+            answer["T0"] = "Swamp";
+            Check(RangerFavoredRules.ApplyAnswer(state, record, answer, Offered, RulesGame, out var twice) == null &&
+                  twice.Contains("twice"), "the feat's known terrain can't also be a Ranger choice");
+        }
+
         // D5: two picks for one level are asked again
         private static void Doubles()
         {
@@ -743,6 +781,7 @@ namespace RangerFavoredRulesChecks
                 PickerHistory();
                 Elimination();
                 AskFeat();
+                AskFeatOneKindKnown();
                 Doubles();
                 Unclear();
                 AnswerChecks();

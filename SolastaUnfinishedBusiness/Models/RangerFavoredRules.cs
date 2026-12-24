@@ -684,14 +684,14 @@ internal static class RangerFavoredRules
     #region Update Hero answers
 
     // The rows Update Hero asks for, by key: "FE" and "FT" for Expand the Hunt's picks, then E0..T2 for the Ranger's
-    // slots. The feat's rows say which held picks are the feat's (AskFeat), or pick the feat's choice of a kind again
-    // where it holds a Ranger choice (FeatRepickKinds). A double asks its slot again; an unclear or feat question asks
-    // every earned slot (pre-filled with the guesses); otherwise only the earned slots with nothing remembered.
+    // slots. The feat's rows say which held picks are the feat's (AskFeatKinds), or pick the feat's choice of a kind
+    // again where it holds a Ranger choice (FeatRepickKinds). A double asks its slot again; an unclear or feat question
+    // asks every earned slot (pre-filled with the guesses); otherwise only the earned slots with nothing remembered.
     internal static List<string> AskedRows(RangerFavoredState state, RangerFavoredRecord record, FavoredRules rules)
     {
         var rows = new List<string>();
         var featKinds = record.AskFeat
-            ? Kinds.Where(kind => state.PoolEffects.Any(x => x.Kind == kind)).ToList()
+            ? AskFeatKinds(state, record)
             : FeatRepickKinds(state, record, rules);
 
         foreach (var kind in featKinds)
@@ -710,6 +710,17 @@ internal static class RangerFavoredRules
         }
 
         return rows;
+    }
+
+    // The kinds the "which picks are the feat's" question asks about: those whose picker effects the hero holds, and
+    // whose feat pick the record doesn't already know. AskFeat is one flag for the hero, but BuildRecord settles each
+    // kind on its own: a kind with no Ranger pool feature, for one, has all its picker effects in FeatEffects already.
+    internal static List<FavoredKind> AskFeatKinds(RangerFavoredState state, RangerFavoredRecord record)
+    {
+        return Kinds
+            .Where(kind => state.PoolEffects.Any(x => x.Kind == kind) &&
+                           !state.PoolEffects.Any(x => x.Kind == kind && record.FeatEffects.Contains(x.Effect)))
+            .ToList();
     }
 
     // The value a row starts with in the window: the remembered pick or guess; nothing for a double (it must be picked
@@ -807,7 +818,11 @@ internal static class RangerFavoredRules
 
         if (record.AskFeat)
         {
-            result.FeatEffects.Clear();
+            // only the kinds asked are replaced; a kind whose feat pick was already known keeps it
+            var askedKinds = featRows.Select(RowKind).ToList();
+
+            result.FeatEffects.RemoveAll(effect =>
+                state.PoolEffects.Any(x => x.Effect == effect && askedKinds.Contains(x.Kind)));
 
             foreach (var row in featRows)
             {
