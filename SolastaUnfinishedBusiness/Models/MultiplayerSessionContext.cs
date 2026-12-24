@@ -42,11 +42,6 @@ internal static partial class MultiplayerSessionContext
     private static HashSet<string> _restartOnlySettings;
     private static float _nextPingPublishTime;
     private static int _publishedPing = -1;
-    private const string SlotsCommand = "FbCastingMode:Slots";
-    private const string PointsCommand = "FbCastingMode:Points";
-    private static bool? _roomCastingMode;
-    private static bool? _publishedCastingMode;
-
     // Set on a client once the current room's settings snapshot is applied and the definition switches have run
     // again (ApplyHostSettingsIfChanged), cleared on joining or leaving a room.
     private static bool _roomSettingsApplied;
@@ -57,157 +52,9 @@ internal static partial class MultiplayerSessionContext
     internal static bool HostSettingsApplied => !IsOnlineRoom || PhotonNetwork.IsMasterClient || (_roomSettingsApplied && !_awaitingDivinitySeed);
 
     // The default casting system a hero with no choice of its own takes: the host's in a multiplayer room.
-    internal static bool WantedSpellPoints => IsOnlineRoom
-        ? _roomCastingMode ?? Main.Settings.UseAlternateSpellPointsSystem
-        : Main.Settings.UseAlternateSpellPointsSystem;
-
-    // The lobby settings snapshot initializes joining players. Once playing, changes enter the same
-    // ordered command queue as rests, including on the host, so an asynchronous settings notification
-    // cannot switch a hero on a different rest from the other peers.
-    private static void PublishCastingMode()
-    {
-        var points = Main.Settings.UseAlternateSpellPointsSystem;
-        if (_publishedCastingMode == points)
-        {
-            return;
-        }
-
-        if (Gui.Game != null &&
-            ServiceRepository.GetService<INetworkingService>() is NetworkingManager { view: not null } networking)
-        {
-            networking.view.RPC(nameof(NetworkingManager.AssignClassLevelRPC), RpcTarget.AllViaServer,
-                networking.CommandTick, 0L, points ? PointsCommand : SlotsCommand, false);
-        }
-        else
-        {
-            _roomCastingMode = points;
-        }
-
-        _publishedCastingMode = points;
-    }
-
-    // The Paladin's and Ranger's "spellcasting at level 1" options decide those classes' spell slot tables and
-    // whether their level 1 heroes give spell points. In an online room the values in force are the room's: taken from
-    // the host's snapshot outside a game, and during a game changed only by an ordered command that every computer,
-    // the host included, runs at the same tick (the host's menu changes the setting, which is sent when saved). So a
-    // change never applies to heroes on one computer before the others.
-    private const string LevelOneCastingCommand = "FbLevelOneCasting:";
-    private static bool? _roomPaladinLevelOne;
-    private static bool? _roomRangerLevelOne;
-    private static (bool Paladin, bool Ranger)? _publishedLevelOne;
-
-    internal static bool PaladinCastsAtLevelOne => IsOnlineRoom
-        ? _roomPaladinLevelOne ?? Main.Settings.EnablePaladinSpellCastingAtLevel1
-        : Main.Settings.EnablePaladinSpellCastingAtLevel1;
-
-    internal static bool RangerCastsAtLevelOne => IsOnlineRoom
-        ? _roomRangerLevelOne ?? Main.Settings.EnableRangerSpellCastingAtLevel1
-        : Main.Settings.EnableRangerSpellCastingAtLevel1;
-
-    // the host's: outside a game the room takes the values at once, during a game they go out as an ordered command
-    private static void PublishLevelOneCasting()
-    {
-        var values = (Main.Settings.EnablePaladinSpellCastingAtLevel1, Main.Settings.EnableRangerSpellCastingAtLevel1);
-
-        if (_publishedLevelOne == values)
-        {
-            return;
-        }
-
-        if (Gui.Game != null &&
-            ServiceRepository.GetService<INetworkingService>() is NetworkingManager { view: not null } networking)
-        {
-            networking.view.RPC(nameof(NetworkingManager.AssignClassLevelRPC), RpcTarget.AllViaServer,
-                networking.CommandTick, 0L,
-                $"{LevelOneCastingCommand}{(values.Item1 ? 1 : 0)}{(values.Item2 ? 1 : 0)}", false);
-        }
-        else
-        {
-            // no game to keep in step: the host's definitions switch to them now
-            ApplyLevelOneCasting(values.Item1, values.Item2);
-        }
-
-        _publishedLevelOne = values;
-    }
-
-    internal static bool TryHandleLevelOneCasting(string name, ref IEnumerator result)
-    {
-        if (name == null || !name.StartsWith(LevelOneCastingCommand) ||
-            name.Length != LevelOneCastingCommand.Length + 2)
-        {
-            return false;
-        }
-
-        var paladin = name[name.Length - 2] == '1';
-        var ranger = name[name.Length - 1] == '1';
-
-        result = Apply();
-        return true;
-
-        IEnumerator Apply()
-        {
-            ApplyLevelOneCasting(paladin, ranger);
-            yield break;
-        }
-    }
-
-    // Puts the room's values in force. When they change, the class definitions are switched and every hero's spell
-    // lists and casting mode are worked out again; run from the ordered command, every computer does this at the same
-    // tick with the same values.
-    private static void ApplyLevelOneCasting(bool paladin, bool ranger)
-    {
-        var unchanged = PaladinCastsAtLevelOne == paladin && RangerCastsAtLevelOne == ranger;
-
-        _roomPaladinLevelOne = paladin;
-        _roomRangerLevelOne = ranger;
-
-        if (unchanged)
-        {
-            return;
-        }
-
-        Main.Info($"[HostSettings] spellcasting at level 1: Paladin {paladin}, Ranger {ranger}");
-        Tabletop2024Context.SwitchPaladinSpellCastingAtOne();
-        Tabletop2024Context.SwitchRangerSpellCastingAtOne();
-        Tabletop2024Context.SwitchOneDndPreparedSpellsTables();
-        SpellPointsContext.RefreshAfterRuleChange();
-    }
-
-    // Outside a game a client takes the room's values from the host's snapshot; during a game only the ordered
-    // command changes them (the snapshot can arrive before or after that command).
-    private static void TakeRoomRules(Settings hostSettings)
-    {
-        // Once play starts, snapshots may arrive on either side of the matching command.
-        SeedCeilingSlide(hostSettings);
-        SeedSpectralMovementRule(hostSettings);
-        SeedAirTeleportRule(hostSettings);
-
-        if (Gui.Game != null && _roomPaladinLevelOne.HasValue && _roomRangerLevelOne.HasValue)
-        {
-            return;
-        }
-
-        _roomPaladinLevelOne = hostSettings.EnablePaladinSpellCastingAtLevel1;
-        _roomRangerLevelOne = hostSettings.EnableRangerSpellCastingAtLevel1;
-    }
-
-    internal static bool TryHandleCastingMode(string name, ref IEnumerator result)
-    {
-        if (name != SlotsCommand && name != PointsCommand)
-        {
-            return false;
-        }
-
-        result = ApplyMode();
-        return true;
-
-        IEnumerator ApplyMode()
-        {
-            _roomCastingMode = name == PointsCommand;
-            SpellPointsContext.ResolvePending();
-            yield break;
-        }
-    }
+    internal static bool WantedSpellPoints => Main.Settings.UseAlternateSpellPointsSystem;
+    internal static bool PaladinCastsAtLevelOne => Main.Settings.EnablePaladinSpellCastingAtLevel1;
+    internal static bool RangerCastsAtLevelOne => Main.Settings.EnableRangerSpellCastingAtLevel1;
 
     internal static bool IsUsingHostSettings => _localSettings != null;
     internal static bool IsUsingHostSettingsForThisLaunch { get; private set; }
@@ -245,7 +92,7 @@ internal static partial class MultiplayerSessionContext
         {
             PublishVersion();
             _roomDivinity = (Main.Settings.EnablePaladinChannelDivinity2024, Main.Settings.EnableClericChannelDivinity2024);
-            PublishSettings(PublishKind.Join);
+            BeginHostSettings();
 
             return;
         }
@@ -261,32 +108,13 @@ internal static partial class MultiplayerSessionContext
             return;
         }
 
-        if (changed.ContainsKey(SpectralMovementRuleKey))
-        {
-            SeedSpectralMovementRule(Main.Settings);
-        }
-
-        if (_awaitingDivinitySeed && changed.ContainsKey(DivinityAppliedKey))
-        {
-            ApplyHostSettingsIfChanged();
-        }
-
-        if (changed.ContainsKey(AirTeleportRuleKey))
-        {
-            SeedAirTeleportRule(Main.Settings);
-        }
-
-        if (changed.ContainsKey(CeilingSlideKey))
-        {
-            SeedCeilingSlide(Main.Settings);
-        }
-
         if (changed.ContainsKey(VersionKey))
         {
             RefreshHostVersion();
         }
 
-        if (changed.ContainsKey(SettingsHashKey) || changed.ContainsKey(SettingsKey))
+        if (changed.ContainsKey(SettingsHashKey) || changed.ContainsKey(SettingsKey) ||
+            changed.ContainsKey(RevisionKey))
         {
             ApplyHostSettingsIfChanged();
         }
@@ -295,7 +123,7 @@ internal static partial class MultiplayerSessionContext
     internal static void OnMasterClientSwitched(Player newMasterClient)
     {
         // Authority changes in the simulation only when the new host's takeover command executes.
-        IssuedDivinity.Clear();
+        ClearPublishedSnapshots();
         DivinityPublisher.SetAuthorityChange(newMasterClient is { IsLocal: true });
         if (newMasterClient is not { IsLocal: true })
         {
@@ -309,10 +137,9 @@ internal static partial class MultiplayerSessionContext
         }
 
         // Keep the last effective pair until this host's first ordered change takes effect.
-        ClearPublishedSnapshots();
         RestoreLocalSettings();
         PublishVersion();
-        PublishSettings(PublishKind.Promotion);
+        BeginHostSettings();
         HostVersion = BuildVersion;
         // as host its own settings count, so heroes that waited for the old host's are worked out with them
         SpellPointsContext.ResolvePending();
@@ -321,18 +148,12 @@ internal static partial class MultiplayerSessionContext
     internal static void OnLeftRoom()
     {
         ResetDivinitySession(true);
-        _publishedCastingMode = null;
-        _roomCastingMode = null;
         _roomSettingsApplied = false;
-        _publishedSpectralMovementRule = null;
-        _roomSpectralMovementRule = null;
-        _publishedAirTeleportRule = null;
-        _roomAirTeleportRule = null;
-        _publishedCeilingSlide = null;
-        _roomCeilingSlide = null;
-        _publishedLevelOne = null;
-        _roomPaladinLevelOne = null;
-        _roomRangerLevelOne = null;
+        if (_hostSaved != null)
+        {
+            Main.UseSettings(_hostSaved);
+        }
+
         _publishedPing = -1;
         _nextPingPublishTime = 0;
         MultiplayerFpsContext.Reset();
@@ -348,14 +169,9 @@ internal static partial class MultiplayerSessionContext
         HostVersion = null;
     }
 
-    // the host shares its settings again whenever they are saved from the mod menu
-    internal static void SettingsSaved()
-    {
-        if (IsOnlineRoom && PhotonNetwork.IsMasterClient)
-        {
-            PublishSettings(PublishKind.Save);
-        }
-    }
+    // Incidental file writes and closing the menu never authorize a room change.
+    internal static void SettingsSaved() { }
+    internal static void ModMenuHidden() { }
 
     #endregion
 
@@ -600,7 +416,8 @@ internal static partial class MultiplayerSessionContext
         nameof(Settings.HideLastingAreaPanels),
         nameof(Settings.ShowLastingAreaOutlinesOnly),
         nameof(Settings.LastingAreaPlacement),
-        nameof(Settings.FixAsianLanguagesTextWrap)
+        nameof(Settings.FixAsianLanguagesTextWrap),
+        .. LocalProperties()
     ];
 
     // One serializer for the room snapshot, made once: an XmlSerializer built with attribute overrides generates a new
@@ -654,28 +471,6 @@ internal static partial class MultiplayerSessionContext
         return BitConverter.ToString(sha.ComputeHash(data), 0, 8).Replace("-", string.Empty);
     }
 
-    // What starts a settings publish; written to the host's log with each attempt.
-    private enum PublishKind
-    {
-        Save,
-        Close,
-        Join,
-        Promotion
-    }
-
-    // The host's record of what it sent in this room, cleared on joining or leaving a room and on becoming host.
-    // - The last queued snapshot: the bytes (and their hash, and their two Channel Divinity options) of the last
-    //   settings snapshot Photon accepted for sending. Compared with what is about to be sent, never with the room
-    //   property that comes back, so the same snapshot is not sent twice and a refused one is sent again later.
-    // - The pending full snapshot: the bytes of the latest full publish (a save, joining, becoming host) that Photon
-    //   refused. A full publish puts the host's casting-mode and level 1 spellcasting values in force before the
-    //   snapshot is queued, so while one is pending the host already plays with values the clients were never sent;
-    //   the next publish on hiding the menu then starts from it rather than from the older queued snapshot.
-    private static byte[] _queuedSnapshot;
-    private static string _queuedSnapshotHash;
-    private static (bool Paladin, bool Cleric)? _queuedChannelDivinity;
-    private static byte[] _pendingFullSnapshot;
-
     // The restart-only differences the client was last asked about in this room, so a new snapshot with the same
     // list (for example one that only changes a Channel Divinity option) doesn't ask again.
     private static string _promptedRestartDifferences;
@@ -684,234 +479,6 @@ internal static partial class MultiplayerSessionContext
     // Development tool: makes the host's next settings publish count as refused by Photon, without sending it.
     internal static bool FailNextSettingsPublish { get; set; }
 #endif
-
-    private static void ClearPublishedSnapshots()
-    {
-        _queuedSnapshot = null;
-        _queuedSnapshotHash = null;
-        _queuedChannelDivinity = null;
-        _pendingFullSnapshot = null;
-    }
-
-    // A full publish of the host's settings: when they are saved, on joining a room as its host and on becoming host.
-    private static void PublishSettings(PublishKind kind)
-    {
-        if (PhotonNetwork.CurrentRoom == null)
-        {
-            return;
-        }
-
-        try
-        {
-            var data = Serialize(SettingsForRoom());
-
-            PublishCastingMode();
-            PublishLevelOneCasting();
-            PublishSpectralMovementRule();
-            PublishAirTeleportRule();
-            PublishCeilingSlide();
-            PublishSettingsSnapshot(data, kind, true,
-                (Main.Settings.EnablePaladinChannelDivinity2024, Main.Settings.EnableClericChannelDivinity2024));
-        }
-        catch (Exception ex)
-        {
-            Main.Error($"could not share settings with the room: {ex.Message}");
-        }
-    }
-
-    // The mod menu was hidden (its Close button or the keyboard shortcut). Unity Mod Manager saves the settings only
-    // from its Save button and when the game exits, not when the window is hidden, so a host's change would otherwise
-    // reach the clients much later than the host's own game shows it. For a host in an online room this publishes
-    // the two Channel Divinity options, and only those: the snapshot sent is the last one sent in this room with
-    // those two options set from the current settings. Every other setting stays as last published, because clients
-    // in the lobby take the casting system and level 1 spellcasting values from the snapshot while the host's own
-    // room values only change on a save; sending unsaved changes of those here would split the two. Nothing is
-    // written to disk. A snapshot equal to the last one sent is not sent again.
-    internal static void ModMenuHidden()
-    {
-        if (!IsOnlineRoom || !PhotonNetwork.IsMasterClient || PhotonNetwork.CurrentRoom == null)
-        {
-            return;
-        }
-
-        var channelDivinity =
-            (Main.Settings.EnablePaladinChannelDivinity2024, Main.Settings.EnableClericChannelDivinity2024);
-        // a refused full publish is retried from here in full, with the current Channel Divinity options
-        var fromPending = _pendingFullSnapshot != null;
-        var baseline = _pendingFullSnapshot ?? _queuedSnapshot;
-
-        if (baseline == null || (!fromPending && _queuedChannelDivinity == channelDivinity && !DivinityPublisher.NeedsTakeover))
-        {
-            return;
-        }
-
-        try
-        {
-            var snapshot = Deserialize(baseline);
-
-            snapshot.EnablePaladinChannelDivinity2024 = channelDivinity.Item1;
-            snapshot.EnableClericChannelDivinity2024 = channelDivinity.Item2;
-            PublishSettingsSnapshot(Serialize(snapshot), PublishKind.Close, fromPending, channelDivinity);
-        }
-        catch (Exception ex)
-        {
-            Main.Error($"could not share the Channel Divinity options with the room: {ex.Message}");
-        }
-    }
-
-    // An accepted snapshot gives joining clients the identifier of the conversion they must wait for.
-    // During play only the ordered command commits that conversion. A refused publish sends no command.
-    //
-    // `full` says the bytes are a full publish (or a retry of one from the pending snapshot): a refused one is kept
-    // as pending, and one equal to the last queued snapshot drops a pending one, since the host has then put the
-    // queued settings' casting values back in force and the pending bytes no longer describe what it plays with.
-    private static void PublishSettingsSnapshot(
-        byte[] data, PublishKind kind, bool full, (bool Paladin, bool Cleric) channelDivinity)
-    {
-        var hash = Hash(data);
-
-        if (hash == _queuedSnapshotHash && !DivinityPublisher.NeedsTakeover)
-        {
-            if (full)
-            {
-                _pendingFullSnapshot = null;
-            }
-
-            return;
-        }
-
-        var changedPair = _queuedChannelDivinity != channelDivinity || DivinityPublisher.NeedsTakeover;
-        var token = changedPair ? DivinityPublisher.Candidate(PhotonNetwork.LocalPlayer.ActorNumber, channelDivinity) : null;
-        var inGame = Gui.Game != null;
-        var network = ServiceRepository.GetService<INetworkingService>() as NetworkingManager;
-        if (changedPair && inGame && network?.view == null)
-        {
-            if (full)
-            {
-                _pendingFullSnapshot = data;
-            }
-            return;
-        }
-
-        var accepted = QueueSettingsSnapshot(data, hash, token, inGame);
-
-        Main.Info(
-            $"[HostSettings] publish attempt: {kind.ToString().ToLowerInvariant()}, {hash}, " +
-            (accepted ? "accepted" : "not accepted"));
-
-        if (!accepted)
-        {
-            // hiding the menu never creates a pending snapshot: without one, its next attempt starts again from the
-            // queued snapshot; with one, that stays the baseline
-            if (full && kind != PublishKind.Close)
-            {
-                _pendingFullSnapshot = data;
-            }
-
-            return;
-        }
-
-        _queuedSnapshot = data;
-        _queuedSnapshotHash = hash;
-        _queuedChannelDivinity = channelDivinity;
-        _pendingFullSnapshot = null;
-        if (changedPair)
-        {
-            if (inGame)
-            {
-                network.view.RPC(nameof(NetworkingManager.AssignClassLevelRPC), RpcTarget.AllViaServer,
-                    network.CommandTick, 0L, token, false);
-                IssuedDivinity.Enqueue(token);
-            }
-            else
-            {
-                ApplyDivinityToken(token);
-            }
-
-            DivinityPublisher.Sent();
-        }
-    }
-
-    // Room.SetCustomProperties returns whether the change was queued for sending.
-    private static bool QueueSettingsSnapshot(byte[] data, string hash, string token, bool inGame)
-    {
-#if FB_DEVELOPMENT
-        if (FailNextSettingsPublish)
-        {
-            FailNextSettingsPublish = false;
-
-            return false;
-        }
-#endif
-
-        var properties = new Hashtable { { SettingsKey, data }, { SettingsHashKey, hash } };
-        if (token != null)
-        {
-            properties[DivinityRequestedKey] = token;
-            if (!inGame)
-            {
-                properties[DivinityAppliedKey] = token;
-            }
-        }
-
-        return PhotonNetwork.CurrentRoom.SetCustomProperties(properties);
-    }
-
-    private static void ApplyHostSettingsIfChanged()
-    {
-        var properties = PhotonNetwork.CurrentRoom?.CustomProperties;
-
-        if (properties == null ||
-            !properties.TryGetValue(SettingsKey, out var value) ||
-            value is not byte[] data)
-        {
-            return;
-        }
-
-        var hash = Hash(data);
-
-        Settings hostSettings;
-
-        try
-        {
-            hostSettings = Deserialize(data);
-        }
-        catch (Exception ex)
-        {
-            Main.Error($"could not read the host's settings: {ex.Message}");
-
-            return;
-        }
-
-        SeedDivinityRules(hostSettings);
-
-        // A rejoin with the same settings: they are already in use here (and the definitions built from them), so
-        // only the room's default casting system is taken again and the room counts as applied.
-        if (hash == _appliedSettingsHash)
-        {
-            TakeRoomRules(hostSettings);
-            ReapplyDefinitionSwitches();
-            MarkRoomSettingsApplied(hostSettings);
-            // a rejoin, possibly after "Not now": the restart-only values may still differ from this launch's
-            WarnAboutRestartOnlyDifferences(hostSettings);
-
-            return;
-        }
-
-        var localSettings = _localSettings ?? Main.Settings;
-
-        SaveHostSettingsFile(hostSettings);
-
-        _localSettings = localSettings;
-        _appliedSettingsHash = hash;
-        Main.UseSettings(hostSettings);
-        TakeRoomRules(hostSettings);
-        ReapplyDefinitionSwitches();
-        MarkRoomSettingsApplied(hostSettings);
-        Main.Info($"using the host's settings ({hash}) while in this room");
-
-        WarnAboutRestartOnlyDifferences(hostSettings);
-    }
 
     // Compares the restart-only values the host's game runs on (its snapshot carries them as its launch built them,
     // SettingsForRoom) with the ones this launch built its game with, and asks to restart with the host's settings when
@@ -969,7 +536,7 @@ internal static partial class MultiplayerSessionContext
     internal static IEnumerator WaitForHostSettingsBeforeFilesReceived(
         IEnumerator original, NetworkSessionFileSyncHandler handler)
     {
-        if (!HostSettingsApplied)
+        if (!LoadSettingsReady)
         {
             Main.Info("[HostSettings] waiting for the host's settings before reading the game");
 
@@ -980,7 +547,7 @@ internal static partial class MultiplayerSessionContext
             {
                 var roomLeft = !IsOnlineRoom;
 
-                if (!roomLeft && HostSettingsApplied)
+                if (!roomLeft && LoadSettingsReady)
                 {
                     break;
                 }
@@ -1021,15 +588,9 @@ internal static partial class MultiplayerSessionContext
         }
     }
 
-    // The room's settings are in use on this client: the default casting system comes from them unless the ordered
-    // casting-mode command already set it during a game, and heroes that waited for them are worked out.
+    // Resolve heroes that loaded before the committed room rules arrived.
     private static void MarkRoomSettingsApplied(Settings hostSettings)
     {
-        if (!_roomCastingMode.HasValue || Gui.Game == null)
-        {
-            _roomCastingMode = hostSettings.UseAlternateSpellPointsSystem;
-        }
-
         _roomSettingsApplied = true;
         SpellPointsContext.ResolvePending();
         if (_resolveDivinityHeroes && !_awaitingDivinitySeed)
@@ -1117,7 +678,7 @@ internal static partial class MultiplayerSessionContext
     }
 
     // what to save when the mod menu closes: never the host's copy
-    internal static Settings SettingsToSave => _localSettings ?? Main.Settings;
+    internal static Settings SettingsToSave => _localSettings ?? _hostSaved ?? Main.Settings;
 
     private static void SaveHostSettingsFile(Settings hostSettings)
     {
@@ -1177,14 +738,14 @@ internal static partial class MultiplayerSessionContext
     // The settings this computer's game runs on, as a room is told them: the restart-only ones as this launch built the
     // game with them (a change made since takes effect only after a restart, here as on a client), every other one as
     // it is now. Without the copy of this launch's settings, the settings in use.
-    private static Settings SettingsForRoom()
+    private static Settings SettingsForRoom(Settings candidate)
     {
         if (_launchSettings == null)
         {
-            return Main.Settings;
+            return candidate;
         }
 
-        var room = Deserialize(Serialize(Main.Settings));
+        var room = Deserialize(Serialize(candidate));
 
         foreach (var property in RestartOnlyProperties())
         {

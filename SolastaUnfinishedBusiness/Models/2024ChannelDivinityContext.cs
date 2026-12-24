@@ -403,12 +403,7 @@ public static partial class Tabletop2024Context
     /// </summary>
     internal static void ApplyChannelDivinityRuleChange()
     {
-        if (MultiplayerSessionContext.IsOnlineRoom)
-        {
-            // The publication helper ignores clients, including local settings deserialization.
-            MultiplayerSessionContext.ModMenuHidden();
-        }
-        else
+        if (!MultiplayerSessionContext.IsOnlineRoom)
         {
             CommitChannelDivinityRulesForAllHeroes();
         }

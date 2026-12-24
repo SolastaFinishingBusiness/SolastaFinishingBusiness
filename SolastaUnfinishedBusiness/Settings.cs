@@ -165,17 +165,7 @@ public class Settings : UnityModManager.ModSettings
     // limit, the top of the map) carries on level for the rest of its distance instead of stopping there. Read for
     // every push as it is worked out (MotionContext), so it needs no restart. On by default, also for a settings
     // file saved before it existed.
-    public bool PushSlidesAlongCeiling
-    {
-        get => _pushSlidesAlongCeiling;
-        set
-        {
-            _pushSlidesAlongCeiling = value;
-            MultiplayerSessionContext.CeilingSlideChanged(this);
-        }
-    }
-
-    private bool _pushSlidesAlongCeiling = true;
+    public bool PushSlidesAlongCeiling { get; set; } = true;
 
     // Issue #33: a creature pushed or pulled more than once in a cast is moved each time (Repelling Blast once per
     // Eldritch Blast beam). Off: as the game does it, where only the first push of a cast moves the creature. On by
@@ -185,17 +175,7 @@ public class Settings : UnityModManager.ModSettings
     // Issue #163: Spiritual Weapon, Arcane Sword and Soul Blade's pact weapon move through walls and solid
     // obstacles, and may stop inside them (SpectralWeaponContext). Off: the game's own movement, except that a weapon
     // already inside solid may still move out. On by default.
-    public bool SpectralWeaponsMoveThroughWalls
-    {
-        get => _spectralWeaponsMoveThroughWalls;
-        set
-        {
-            _spectralWeaponsMoveThroughWalls = value;
-            MultiplayerSessionContext.SpectralMovementRuleChanged(this);
-        }
-    }
-
-    private bool _spectralWeaponsMoveThroughWalls = true;
+    public bool SpectralWeaponsMoveThroughWalls { get; set; } = true;
     public bool CombineConcentrationChecks { get; set; } = true;
     public bool NoConcentrationChecksFromWildShapeDamage { get; set; }
     public bool NoConcentrationChecksFromTemporaryHitPoints { get; set; }
@@ -211,17 +191,7 @@ public class Settings : UnityModManager.ModSettings
     // height targeting). A creature that arrives there and can't fly or levitate falls once the cast has finished, by
     // the game's own footing check and fall. Off: both spells only reach ground cells, as the game has it. On by
     // default. Each multiplayer cast captures the room rule when its action starts.
-    public bool AllowMistyStepAndDimensionDoorIntoAir
-    {
-        get => _allowMistyStepAndDimensionDoorIntoAir;
-        set
-        {
-            _allowMistyStepAndDimensionDoorIntoAir = value;
-            MultiplayerSessionContext.AirTeleportRuleChanged(this);
-        }
-    }
-
-    private bool _allowMistyStepAndDimensionDoorIntoAir = true;
+    public bool AllowMistyStepAndDimensionDoorIntoAir { get; set; } = true;
     [Tag(Type = TagType.T2014)] public bool FullyControlConjurations { get; set; }
     public bool EnableHigherGroundRules { get; set; }
     [Tag(Type = TagType.T2024)] public bool EnableSurprisedToEnforceDisadvantage { get; set; }

@@ -73,12 +73,20 @@ public static class MultiplayerPatcher
         }
     }
 
+    // From StartGame onward a missing game object means loading, not a lobby Save.
+    [HarmonyPatch(typeof(NetworkingManager), nameof(NetworkingManager.StartGame))]
+    [UsedImplicitly]
+    public static class SettingsStartGame_Patch
+    {
+        public static void Prefix() => MultiplayerSessionContext.SettingsGameStarting();
+    }
+
     [HarmonyPatch(typeof(NetworkingManager), nameof(NetworkingManager.ResetTick))]
     [UsedImplicitly]
     public static class ResetDivinityTick_Patch
     {
         [UsedImplicitly]
-        public static void Postfix(NetworkingManager __instance) => MultiplayerSessionContext.DivinityTickReset(__instance);
+        public static void Postfix(NetworkingManager __instance) => MultiplayerSessionContext.SettingsTickReset();
     }
 
     //PATCH: sends the SHIFT key state with cast commands (MULTIPLAYER)
@@ -200,12 +208,7 @@ public static class MultiplayerPatcher
         public static bool Prefix(
             NetworkingManager __instance, long heroGuid, string classDefinitionName, ref IEnumerator __result)
         {
-            return !MultiplayerSessionContext.TryHandleCastingMode(classDefinitionName, ref __result) &&
-                   !MultiplayerSessionContext.TryHandleSpectralMovementRule(classDefinitionName, ref __result) &&
-                   !MultiplayerSessionContext.TryHandleDivinityCommand(classDefinitionName, ref __result) &&
-                   !MultiplayerSessionContext.TryHandleAirTeleportRule(classDefinitionName, ref __result) &&
-                   !MultiplayerSessionContext.TryHandleCeilingSlide(classDefinitionName, ref __result) &&
-                   !MultiplayerSessionContext.TryHandleLevelOneCasting(classDefinitionName, ref __result) &&
+            return !MultiplayerSessionContext.TryHandleSettingsCommand(classDefinitionName, ref __result) &&
                    !LevelDownContext.TryHandleLevelDownCommand(__instance, heroGuid, classDefinitionName, ref __result) &&
                    !InfusionTrackingContext.TryHandleEndInfusionCommand(
                        __instance, heroGuid, classDefinitionName, ref __result) &&
@@ -293,6 +296,7 @@ public static class MultiplayerPatcher
             MultiplayerPerfContext.Lap(MultiplayerPerfContext.Hook.DesyncCheck, ref start);
             MultiplayerDesyncContext.SendFingerprintIfNeeded(__instance);
             MultiplayerPerfContext.Lap(MultiplayerPerfContext.Hook.Fingerprint, ref start);
+            MultiplayerSessionContext.ProcessSettings(__instance);
             MultiplayerSessionContext.PublishPingIfNeeded();
             MultiplayerFpsContext.MeasureAndPublishIfNeeded();
             MultiplayerApprovalContext.Update();
