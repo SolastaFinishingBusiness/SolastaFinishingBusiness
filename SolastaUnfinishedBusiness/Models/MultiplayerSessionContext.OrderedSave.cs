@@ -32,10 +32,18 @@ internal static partial class MultiplayerSessionContext
     private static bool _loadingSettings;
     private static bool _waitingForGame;
     private static byte[] _activeBytes;
+    // A switch can throw after changing some definitions. No subsequent comparison of
+    // Settings objects can prove those definitions complete. Only a fresh process rebuilds them.
+    private static bool _activationFailed;
+    private const string FailureKey = "FbSettingsFailed";
+    private static bool _failureSent;
     private static bool _blocked;
     private static bool _restaging;
 
-    private static bool LoadSettingsReady => !_loadingSettings && HostSettingsApplied &&
+    internal static bool SettingsRestartRequired => IsOnlineRoom &&
+        (_activationFailed || PhotonNetwork.CurrentRoom?.CustomProperties[FailureKey] is true);
+
+    private static bool LoadSettingsReady => !SettingsRestartRequired && !_loadingSettings && HostSettingsApplied &&
         (!IsOnlineRoom || PhotonNetwork.IsMasterClient ||
          _revision != null && _revision == PhotonNetwork.CurrentRoom.CustomProperties[RevisionKey] as string);
 
@@ -45,6 +53,9 @@ internal static partial class MultiplayerSessionContext
         _activeBytes = _preparedBytes = null;
         _waitingForGame = _loadingSettings = false;
         _loadNumber = 0;
+        // A failed process must restart before joining another room. Never poison a
+        // subsequent healthy room with the previous session's failure notification.
+        _failureSent = _activationFailed;
         _hostSaved = _hostDraft = _preparedSettings = null;
         _pending = _prepared = _revision = _issued = null;
         _started = _playing = _blocked = _restaging = false;
@@ -64,7 +75,7 @@ internal static partial class MultiplayerSessionContext
     // A Save that the host never executed stays queued and gets a fresh challenge after loading.
     internal static void BeginSettingsLoad()
     {
-        if (!IsOnlineRoom)
+        if (!IsOnlineRoom || SettingsRestartRequired)
         {
             return;
         }
@@ -108,7 +119,7 @@ internal static partial class MultiplayerSessionContext
     private static void SynchronizeLoad()
     {
         var room = PhotonNetwork.CurrentRoom;
-        if (room == null)
+        if (room == null || SettingsRestartRequired)
         {
             return;
         }
@@ -130,7 +141,7 @@ internal static partial class MultiplayerSessionContext
             }
 
             ApplyHostSettingsIfChanged();
-            if (_revision == null || _revision != room.CustomProperties[RevisionKey] as string)
+            if (SettingsRestartRequired || _revision == null || _revision != room.CustomProperties[RevisionKey] as string)
             {
                 return;
             }
@@ -210,8 +221,24 @@ internal static partial class MultiplayerSessionContext
         MultiplayerDesyncContext.OfferResyncForIdGap();
     }
 
+    // A room property reaches the host even when a failed peer never acknowledges the
+    // ordered command. It also survives tick resets and attempts to reload the same room.
+    private static void ReportActivationFailure()
+    {
+        if (_activationFailed && !_failureSent && IsOnlineRoom && PhotonNetwork.CurrentRoom != null)
+        {
+            _failureSent = SendProperties(new Hashtable { { FailureKey, true } });
+        }
+    }
+
     internal static void ProcessSettings(NetworkingManager network)
     {
+        if (SettingsRestartRequired)
+        {
+            ReportActivationFailure();
+            return;
+        }
+
         if (!IsOnlineRoom || (_blocked && !_loadingSettings) || PhotonNetwork.CurrentRoom == null ||
             Time.realtimeSinceStartup < _nextCheck)
         {
@@ -381,19 +408,12 @@ internal static partial class MultiplayerSessionContext
             // AssignClassLevelRPC constructs this iterator before the scheduled tick.
             // Reading or applying the candidate outside MoveNext would race player actions.
             var stage = name.Substring(CommitPrefix.Length);
-            if (IsOnlineRoom && stage == _prepared && _preparedSettings != null)
+            if (IsOnlineRoom && !SettingsRestartRequired && stage == _prepared && _preparedSettings != null)
             {
                 var parts = stage.Split(':');
                 if (_revision != parts[0])
                 {
-                    try
-                    {
-                        Activate(_preparedSettings, parts[0], _preparedBytes);
-                    }
-                    catch (Exception ex)
-                    {
-                        StopSettings(ex.ToString());
-                    }
+                    Activate(_preparedSettings, parts[0], _preparedBytes);
                 }
             }
             yield break;
@@ -420,6 +440,25 @@ internal static partial class MultiplayerSessionContext
     }
 
     private static void Activate(Settings settings, string revision, byte[] data)
+    {
+        if (SettingsRestartRequired)
+        {
+            return;
+        }
+
+        try
+        {
+            ApplyRevision(settings, revision, data);
+        }
+        catch (Exception ex)
+        {
+            _activationFailed = true;
+            Main.Error($"[HostSettings] failed to apply {revision}, restart required: {ex}");
+            ReportActivationFailure();
+        }
+    }
+
+    private static void ApplyRevision(Settings settings, string revision, byte[] data)
     {
         var previous = Main.Settings;
         var host = PhotonNetwork.IsMasterClient;
