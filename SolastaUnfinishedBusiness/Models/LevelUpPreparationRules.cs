@@ -5,8 +5,8 @@ using System.Text;
 
 namespace SolastaUnfinishedBusiness.Models;
 
-// The arithmetic of the Prepare Spells step of a level-up, with no game types so it can be checked headless
-// (Tests/LevelUpPreparationChecks). Spells and spell lists are named by their definition names.
+// Equipment and spell preparation during level-up, independent of game types for headless checks
+// (Tests/LevelUpPreparationChecks). Classes, items, spells and lists use their definition names.
 //
 // Terms: a list's "limit" is how many spells its owner may prepare by choice; "mandatory" spells are always prepared
 // and never count against it (a domain's spells); "ordinary" spells are the ones prepared by choice.
@@ -65,6 +65,82 @@ internal static class LevelUpPreparationRules
     internal static bool HasStep(int limitBefore, int limitAfter, int kept, int eligible, int occupied = 0)
     {
         return RequiredCount(limitBefore, limitAfter, kept, eligible, occupied) > kept;
+    }
+
+    // The final entry is the class being added. Only the first level in a new class grants gear.
+    // The preview and the shared grant use the same order because a pouch takes a bag slot.
+    internal static IEnumerable<string> Equipment(IReadOnlyList<string> history)
+    {
+        if (history.Count < 2)
+        {
+            yield break;
+        }
+
+        var selected = history[history.Count - 1];
+        var hasSymbol = false;
+        var hasPouch = false;
+
+        for (var i = 0; i < history.Count - 1; i++)
+        {
+            var prior = history[i];
+
+            if (prior == selected)
+            {
+                yield break;
+            }
+
+            hasSymbol |= prior is "Cleric" or "Paladin";
+            hasPouch |= UsesPouch(prior);
+        }
+
+        if (UsesPouch(selected) && !hasPouch)
+        {
+            yield return "ComponentPouch";
+        }
+
+        switch (selected)
+        {
+            case "Cleric" or "Paladin" when !hasSymbol:
+                yield return "HolySymbolAmulet";
+                break;
+            case "Bard":
+                yield return "Flute";
+                break;
+            case "Druid":
+                yield return "DruidicFocus";
+                break;
+            case "Wizard":
+                yield return "Spellbook";
+                yield return "ClothesWizard";
+                break;
+        }
+
+        static bool UsesPouch(string name) => name is "Ranger" or "Sorcerer" or "Warlock" or "Wizard" or "Inventor";
+    }
+
+    // StoreItem fills bag holes in order, then extends the bag. Books in equipped slots
+    // precede the bag, so use the next actual bag book as the insertion point.
+    internal static int IncomingBookIndex<TItem, TBook>(
+        IEnumerable<TItem> slots, IList<TBook> books, int precedingItems) where TItem : class
+    {
+        foreach (var item in slots)
+        {
+            if (item == null)
+            {
+                precedingItems--;
+            }
+            else if (precedingItems < 0 && item is TBook book)
+            {
+                var index = books.IndexOf(book);
+
+                if (index >= 0)
+                {
+                    return index;
+                }
+            }
+        }
+
+        return books.Count;
     }
 
     // Which of a spellbook caster's pending spells the game will scribe when the level-up is finalized, in the

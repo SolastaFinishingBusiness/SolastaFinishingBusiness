@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.Linq;
 using System.Reflection.Emit;
 using HarmonyLib;
 using JetBrains.Annotations;
@@ -14,6 +15,93 @@ namespace SolastaUnfinishedBusiness.Patches;
 [UsedImplicitly]
 public static class CharacterStageSpellSelectionPanelPatcher
 {
+    /// <summary>
+    ///     Counts the pages of the spellbook a hero receives with their first Wizard level.
+    /// </summary>
+    /// <remarks>
+    ///     The game lets the player continue only if the carried spellbooks have room for the chosen spells
+    ///     (IL_0020-0220). The new Wizard's book is granted when the level-up is finalized, so it isn't carried yet.
+    ///     When one is due, this repeats the game's page check with that book at the place it will take in the bag.
+    ///     In every other case the game's answer stands.
+    /// </remarks>
+    [HarmonyPatch(typeof(CharacterStageSpellSelectionPanel),
+        nameof(CharacterStageSpellSelectionPanel.CanProceedToNextStage))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class CanProceedToNextStage_Patch
+    {
+        [UsedImplicitly]
+        public static void Postfix(
+            CharacterStageSpellSelectionPanel __instance, ref bool __result, ref string failureString)
+        {
+            var hero = __instance.currentHero;
+
+            // The conditions the game checks before it counts pages. A spell still to be chosen keeps blocking Next.
+            if (!__instance.IsFinalStep ||
+                !ServiceRepository.GetService<IGameSettingsService>().SpellbookPagesConstraint ||
+                hero.GetAttribute(AttributeDefinitions.CharacterLevel).CurrentValue <= 1 ||
+                __instance.spellTags is not { Count: > 0 })
+            {
+                return;
+            }
+
+            var items = new List<RulesetItem>();
+
+            hero.CharacterInventory.EnumerateAllItems(items, true, true);
+
+            var books = items.OfType<RulesetItemSpellbook>().ToList();
+            var pendingPages = LevelUpHelper.PendingSpellbookPages(hero, books, out var index);
+
+            if (pendingPages <= 0)
+            {
+                return;
+            }
+
+            var capacities = books.Select(x => x.RemainingPages).ToList();
+
+            capacities.Insert(index, pendingPages);
+
+            __result = HasRoomForSpells(__instance, hero, capacities);
+            failureString = __result
+                ? string.Empty
+                : Gui.Localize("Stage/&SpellSelectionStageFailNotEnoughPagesDescription");
+        }
+
+        // Each spell takes as many pages as its level from the first book with room. As in the game, every tag of a
+        // spellbook caster is checked against the full capacities, without the pages the other tags need.
+        private static bool HasRoomForSpells(
+            CharacterStageSpellSelectionPanel panel, RulesetCharacterHero hero, List<int> capacities)
+        {
+            var buildingData = hero.GetHeroBuildingData();
+
+            foreach (var tag in panel.spellTags)
+            {
+                var feature = panel.CharacterBuildingService.GetSpellFeature(buildingData, tag);
+
+                if (!feature || feature.SpellKnowledge != RuleDefinitions.SpellKnowledge.Spellbook)
+                {
+                    continue;
+                }
+
+                var pages = new List<int>(capacities);
+
+                foreach (var spell in buildingData.AcquiredSpells[tag])
+                {
+                    var book = pages.FindIndex(x => spell.SpellLevel <= x);
+
+                    if (book < 0)
+                    {
+                        return false;
+                    }
+
+                    pages[book] -= spell.SpellLevel;
+                }
+            }
+
+            return true;
+        }
+    }
+
     [HarmonyPatch(typeof(CharacterStageSpellSelectionPanel), nameof(CharacterStageSpellSelectionPanel.Refresh))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
     [UsedImplicitly]

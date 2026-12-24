@@ -1,6 +1,10 @@
-﻿using System.Diagnostics.CodeAnalysis;
+﻿using System;
+using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
+using System.Reflection.Emit;
 using HarmonyLib;
 using JetBrains.Annotations;
+using SolastaUnfinishedBusiness.Api.Helpers;
 
 namespace SolastaUnfinishedBusiness.Patches;
 
@@ -29,6 +33,17 @@ public static class CharacterLevelUpScreenPatcher
     internal static bool InConnectionLossDrain { get; private set; }
 
     /// <summary>
+    ///     True while the level-up open on this computer has sent an AssignClassLevel command that no
+    ///     UnassignLastClassLevel command has undone. It follows the order the commands are sent in, not when they
+    ///     run, so it is also right while a command is on its way to the other computers.
+    /// </summary>
+    /// <remarks>
+    ///     CharacterStageLevelGainsPanel.EnterStage assigns the level and its CancelStage (Back) undoes it. That
+    ///     panel's RefreshCharacter sends an undo and a new assignment together, which changes nothing here.
+    /// </remarks>
+    internal static bool HasPendingClassLevel { get; set; }
+
+    /// <summary>
     ///     Removes the hero from this computer's list of heroes currently leveling up (CharacterBuildingManager), for
     ///     a Next Level that ends without its next level. Uses the service from the repository rather than the
     ///     screen's cached one, which CharacterEditionScreen.Unload clears (IL_0008). Removing a hero not in the list
@@ -42,6 +57,60 @@ public static class CharacterLevelUpScreenPatcher
         }
 
         ServiceRepository.GetService<ICharacterBuildingService>()?.RemoveHeroFromCurrentlyLevelingUp(hero);
+    }
+
+    /// <summary>
+    ///     Cancel only undoes a class level, and its subclass, if this level-up has assigned one.
+    /// </summary>
+    /// <remarks>
+    ///     The game sends both undo commands (IL_001a, IL_0026) every time, as its own level-up starts by assigning
+    ///     the level. With the multiclass class panel first, no level is assigned until the player goes past it, and
+    ///     the undo commands would remove the hero's last finished level. The computer that is leveling the hero
+    ///     ignores them on that panel (IsClassSelectionStage), but that flag isn't set on the other computers.
+    ///     The rest of the method is unchanged, including the acknowledgement that closes the screen, which belongs
+    ///     to the CleanHeroBuildingData command sent last.
+    /// </remarks>
+    [HarmonyPatch(typeof(CharacterLevelUpScreen), nameof(CharacterLevelUpScreen.DoAbort))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class DoAbort_Patch
+    {
+        private static void UnassignLastSubclass(
+            IHeroBuildingCommandService service, RulesetCharacterHero hero, bool onlyIfCurrentLevel)
+        {
+            if (HasPendingClassLevel)
+            {
+                service.UnassignLastSubclass(hero, onlyIfCurrentLevel);
+            }
+        }
+
+        private static void UnassignLastClassLevel(IHeroBuildingCommandService service, RulesetCharacterHero hero)
+        {
+            if (HasPendingClassLevel)
+            {
+                service.UnassignLastClassLevel(hero);
+            }
+        }
+
+        [NotNull]
+        [UsedImplicitly]
+        public static IEnumerable<CodeInstruction> Transpiler([NotNull] IEnumerable<CodeInstruction> instructions)
+        {
+            var unassignSubclass = AccessTools.Method(
+                typeof(IHeroBuildingCommandService), nameof(IHeroBuildingCommandService.UnassignLastSubclass));
+            var unassignClassLevel = AccessTools.Method(
+                typeof(IHeroBuildingCommandService), nameof(IHeroBuildingCommandService.UnassignLastClassLevel));
+
+            return instructions
+                .ReplaceCalls(unassignSubclass, "CharacterLevelUpScreen.DoAbort.UnassignLastSubclass",
+                    new CodeInstruction(OpCodes.Call,
+                        new Action<IHeroBuildingCommandService, RulesetCharacterHero, bool>(UnassignLastSubclass)
+                            .Method))
+                .ReplaceCalls(unassignClassLevel, "CharacterLevelUpScreen.DoAbort.UnassignLastClassLevel",
+                    new CodeInstruction(OpCodes.Call,
+                        new Action<IHeroBuildingCommandService, RulesetCharacterHero>(UnassignLastClassLevel)
+                            .Method));
+        }
     }
 
     [HarmonyPatch(typeof(CharacterLevelUpScreen), nameof(CharacterLevelUpScreen.OnInitiateLevelUpInGameDone))]

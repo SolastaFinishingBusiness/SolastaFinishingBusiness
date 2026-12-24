@@ -311,6 +311,9 @@ public static class CharacterBuildingManagerPatcher
             //spells chosen at level-up (applied in the postfix)
             LevelUpPreparationContext.OnFinalizeStarting(hero);
 
+            // Install the shared class equipment before the first spell grant.
+            LevelUpHelper.GrantLevelUpEquipment(hero);
+
             //PATCH: grants race features
             LevelUpHelper.GrantRaceFeatures(__instance, hero);
 
@@ -477,15 +480,7 @@ public static class CharacterBuildingManagerPatcher
             //PATCH: ensures this doesn't get executed in the class panel level up screen
             var isLevelingUp = LevelUpHelper.IsLevelingUp(hero);
             var isClassSelectionStage = LevelUpHelper.IsClassSelectionStage(hero);
-            var result = isLevelingUp && isClassSelectionStage;
-
-            if (result)
-            {
-                //PATCH: grants items for new class if required
-                LevelUpHelper.GrantItemsIfRequired(hero);
-            }
-
-            return !result;
+            return !(isLevelingUp && isClassSelectionStage);
         }
     }
 
@@ -622,15 +617,7 @@ public static class CharacterBuildingManagerPatcher
             //PATCH: ensures this doesn't get executed in the class panel level up screen
             var isLevelingUp = LevelUpHelper.IsLevelingUp(hero);
             var isClassSelectionStage = LevelUpHelper.IsClassSelectionStage(hero);
-            var result = isLevelingUp && isClassSelectionStage;
-
-            if (result)
-            {
-                //PATCH: removes items from new class if required
-                LevelUpHelper.RemoveItemsIfRequired(hero);
-            }
-
-            return !result;
+            return !(isLevelingUp && isClassSelectionStage);
         }
     }
 
