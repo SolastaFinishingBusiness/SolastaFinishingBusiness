@@ -84,6 +84,9 @@ internal static partial class MultiplayerSessionContext
         PhotonNetwork.LocalPlayer.SetCustomProperties(new Hashtable { { VersionKey, BuildVersion } });
         _roomSettingsApplied = false;
         ClearPublishedSnapshots();
+        // Never forward a previous room's failure to a new room. A change of host
+        // inside this room, however, must keep retrying an unsent notification.
+        _failureSent = _activationFailed;
         ResetDivinitySession(true);
         _promptedRestartDifferences = null;
 
@@ -142,18 +145,31 @@ internal static partial class MultiplayerSessionContext
         }
 
         // Keep the last effective pair until this host's first ordered change takes effect.
-        var previous = Main.Settings;
-        RestoreLocalSettings();
-        ApplySharedChanges(previous);
-        ReapplyDefinitionSwitches();
+        if (SettingsRestartRequired || !TryApplyRules("host takeover", () =>
+            {
+                var previous = Main.Settings;
+                RestoreLocalSettings();
+                ApplySharedChanges(previous);
+                ReapplyDefinitionSwitches();
+                SpellPointsContext.ResolvePending();
+            }))
+        {
+            return;
+        }
+
         PublishVersion();
         BeginHostSettings();
         HostVersion = BuildVersion;
-        // as host its own settings count, so heroes that waited for the old host's are worked out with them
-        SpellPointsContext.ResolvePending();
     }
 
     internal static void OnLeftRoom()
+    {
+        TryApplyRules("restoring local rules", RestoreRoomRules);
+        _failureSent = _activationFailed;
+        HostVersion = null;
+    }
+
+    private static void RestoreRoomRules()
     {
         var previous = Main.Settings;
         ResetDivinitySession(true);
@@ -179,7 +195,6 @@ internal static partial class MultiplayerSessionContext
         // and not in RestoreLocalSettings, which does nothing when there are no saved local settings (a host) or the
         // launch uses a host's: a host leaving after a refused publish still gets its stored counts converted.
         Tabletop2024Context.CommitChannelDivinityRulesForAllHeroes();
-        HostVersion = null;
     }
 
     #endregion
@@ -559,6 +574,14 @@ internal static partial class MultiplayerSessionContext
             {
                 var roomLeft = !IsOnlineRoom;
 
+                // File transfer cannot repair partially changed definitions. Abort without
+                // waiting for a snapshot that this process cannot safely accept.
+                if (SettingsRestartRequired)
+                {
+                    handler.ErrorThrownDuringSync = true;
+                    yield break;
+                }
+
                 if (!roomLeft && _loadingSettings)
                 {
                     SynchronizeLoad();
@@ -689,7 +712,7 @@ internal static partial class MultiplayerSessionContext
         Tabletop2024Context.SwitchRangerFavoredEnemy();
         // Redraws the selected hero's panel: its portrait counters (Channel Divinity among them) are worked out
         // from the settings, which have just changed without the game knowing
-        CampaignsContext.GameHud.RefreshCharacterControlPanel();
+        MultiplayerContext.Guarded("refreshing the character panel", CampaignsContext.GameHud.RefreshCharacterControlPanel);
     }
 
     // what to save when the mod menu closes: never the host's copy

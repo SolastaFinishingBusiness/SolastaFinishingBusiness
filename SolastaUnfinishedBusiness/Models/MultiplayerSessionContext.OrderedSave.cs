@@ -53,9 +53,6 @@ internal static partial class MultiplayerSessionContext
         _activeBytes = _preparedBytes = null;
         _waitingForGame = _loadingSettings = false;
         _loadNumber = 0;
-        // A failed process must restart before joining another room. Never poison a
-        // subsequent healthy room with the previous session's failure notification.
-        _failureSent = _activationFailed;
         _hostSaved = _hostDraft = _preparedSettings = null;
         _pending = _prepared = _revision = _issued = null;
         _started = _playing = _blocked = _restaging = false;
@@ -93,10 +90,13 @@ internal static partial class MultiplayerSessionContext
         var waitingForConversion = !DivinityChangesSettled;
         DivinityChanges.Reset(true);
         _roomDivinity = (Main.Settings.EnablePaladinChannelDivinity2024, Main.Settings.EnableClericChannelDivinity2024);
-        if (waitingForConversion)
+        if (waitingForConversion && !TryApplyRules("loading Channel Divinity", () =>
+            {
+                Tabletop2024Context.SwitchPaladinChannelDivinity();
+                Tabletop2024Context.SwitchClericChannelDivinity();
+            }))
         {
-            Tabletop2024Context.SwitchPaladinChannelDivinity();
-            Tabletop2024Context.SwitchClericChannelDivinity();
+            return;
         }
 
         if (PhotonNetwork.IsMasterClient)
@@ -227,7 +227,8 @@ internal static partial class MultiplayerSessionContext
     {
         if (_activationFailed && !_failureSent && IsOnlineRoom && PhotonNetwork.CurrentRoom != null)
         {
-            _failureSent = SendProperties(new Hashtable { { FailureKey, true } });
+            MultiplayerContext.Guarded("reporting incomplete settings", () =>
+                _failureSent = SendProperties(new Hashtable { { FailureKey, true } }));
         }
     }
 
@@ -317,6 +318,11 @@ internal static partial class MultiplayerSessionContext
         }
 
         ResumeDivinityChanges();
+        if (_activationFailed)
+        {
+            return;
+        }
+
         if (_revision == parts[0])
         {
             if (DivinityChangesSettled)
@@ -408,7 +414,9 @@ internal static partial class MultiplayerSessionContext
             // AssignClassLevelRPC constructs this iterator before the scheduled tick.
             // Reading or applying the candidate outside MoveNext would race player actions.
             var stage = name.Substring(CommitPrefix.Length);
-            if (IsOnlineRoom && !SettingsRestartRequired && stage == _prepared && _preparedSettings != null)
+            // The room failure flag travels outside the command stream. A healthy peer must
+            // still run an already scheduled Save at its tick, regardless of message timing.
+            if (IsOnlineRoom && !_activationFailed && stage == _prepared && _preparedSettings != null)
             {
                 var parts = stage.Split(':');
                 if (_revision != parts[0])
@@ -423,7 +431,7 @@ internal static partial class MultiplayerSessionContext
     private static void ApplyHostSettingsIfChanged()
     {
         var properties = PhotonNetwork.CurrentRoom.CustomProperties;
-        if (properties[RevisionKey] is not string revision || revision == _revision ||
+        if (SettingsRestartRequired || properties[RevisionKey] is not string revision || revision == _revision ||
             properties[SettingsKey] is not byte[] data || properties[SettingsHashKey] is not string hash ||
             Hash(data) != hash)
         {
@@ -441,20 +449,27 @@ internal static partial class MultiplayerSessionContext
 
     private static void Activate(Settings settings, string revision, byte[] data)
     {
-        if (SettingsRestartRequired)
+        if (!_activationFailed)
         {
-            return;
+            TryApplyRules(revision, () => ApplyRevision(settings, revision, data));
         }
+    }
 
+    // Definitions can also change outside a Save, including when a deferred conversion
+    // finishes. An exception at any such boundary invalidates the process's rule state.
+    private static bool TryApplyRules(string operation, Action apply)
+    {
         try
         {
-            ApplyRevision(settings, revision, data);
+            apply();
+            return !_activationFailed;
         }
         catch (Exception ex)
         {
             _activationFailed = true;
-            Main.Error($"[HostSettings] failed to apply {revision}, restart required: {ex}");
+            Main.Error($"[HostSettings] failed to apply {operation}, restart required: {ex}");
             ReportActivationFailure();
+            return false;
         }
     }
 
@@ -483,6 +498,11 @@ internal static partial class MultiplayerSessionContext
         {
             DivinityChanges.Enqueue(DivinityPublisher.Candidate(PhotonNetwork.CurrentRoom.MasterClientId, pair),
                 ApplyDivinityToken);
+            if (_activationFailed)
+            {
+                return;
+            }
+
             DivinityPublisher.Sent();
         }
 
@@ -503,7 +523,7 @@ internal static partial class MultiplayerSessionContext
         Main.Info($"[HostSettings] applied {revision} ({Hash(data)})");
         if (!host)
         {
-            WarnAboutRestartOnlyDifferences(settings);
+            MultiplayerContext.Guarded("checking startup settings", () => WarnAboutRestartOnlyDifferences(settings));
         }
     }
 }

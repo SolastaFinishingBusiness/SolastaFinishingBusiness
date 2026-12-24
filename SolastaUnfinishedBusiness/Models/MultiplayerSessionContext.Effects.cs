@@ -416,6 +416,12 @@ internal static partial class MultiplayerSessionContext
         WizardAbjuration.RefreshSavantSpells();
         WizardEvocation.RefreshSavantSpells();
 
+        // Local display failures must not prevent the remaining shared rule switches.
+        MultiplayerContext.Guarded("refreshing room displays", () => RefreshRoomDisplays(before, after));
+    }
+
+    private static void RefreshRoomDisplays(Settings before, Settings after)
+    {
         // The texts of the weapon mastery choices and relearn powers name the customized mastery.
         Tabletop2024Context.RefreshWeaponMasteryDescriptions();
 

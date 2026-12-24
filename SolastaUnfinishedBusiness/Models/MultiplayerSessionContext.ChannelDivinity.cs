@@ -19,7 +19,7 @@ internal static partial class MultiplayerSessionContext
         ? _roomDivinity.Value
         : (Main.Settings.EnablePaladinChannelDivinity2024, Main.Settings.EnableClericChannelDivinity2024);
 
-    private static bool DivinityChangesSettled => !DivinityChanges.Pending;
+    private static bool DivinityChangesSettled => !_activationFailed && !DivinityChanges.Pending;
 
     internal static bool DivinityActionsInProgress => DivinityChanges.HasActions;
 
@@ -77,9 +77,14 @@ internal static partial class MultiplayerSessionContext
             return;
         }
 
-        _divinityAuthority = authority;
-        _lastDivinitySerial = serial;
-        ApplyDivinityPair(pair);
+        // The action may finish after the settings command. Only record a successful
+        // conversion, and never acknowledge a dequeued token if its conversion failed.
+        if (!_activationFailed && TryApplyRules("Channel Divinity", () => ApplyDivinityPair(pair)))
+        {
+            _divinityAuthority = authority;
+            _lastDivinitySerial = serial;
+            MultiplayerContext.Guarded("refreshing Channel Divinity", CampaignsContext.GameHud.RefreshCharacterControlPanel);
+        }
     }
 
     private static void ApplyDivinityPair((bool Paladin, bool Cleric) pair)
@@ -88,7 +93,6 @@ internal static partial class MultiplayerSessionContext
         Tabletop2024Context.SwitchPaladinChannelDivinity();
         Tabletop2024Context.SwitchClericChannelDivinity();
         Tabletop2024Context.CommitChannelDivinityRulesForAllHeroes();
-        CampaignsContext.GameHud.RefreshCharacterControlPanel();
     }
 
     private static void ResetDivinitySession(bool endActions)
