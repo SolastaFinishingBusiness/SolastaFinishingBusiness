@@ -83,10 +83,10 @@ public static class MultiplayerPatcher
 
     [HarmonyPatch(typeof(NetworkingManager), nameof(NetworkingManager.ResetTick))]
     [UsedImplicitly]
-    public static class ResetDivinityTick_Patch
+    public static class ResetSettingsTick_Patch
     {
         [UsedImplicitly]
-        public static void Postfix(NetworkingManager __instance) => MultiplayerSessionContext.SettingsTickReset();
+        public static void Postfix() => MultiplayerSessionContext.SettingsTickReset();
     }
 
     //PATCH: sends the SHIFT key state with cast commands (MULTIPLAYER)

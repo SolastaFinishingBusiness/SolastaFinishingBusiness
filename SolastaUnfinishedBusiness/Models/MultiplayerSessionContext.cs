@@ -38,7 +38,6 @@ internal static partial class MultiplayerSessionContext
     // Settings marked "Requires Restart" act with these values until the game restarts, whatever is in use since, so
     // the host's restart-only values are compared with these (issue #27).
     private static Settings _launchSettings;
-    private static string _appliedSettingsHash;
     private static HashSet<string> _restartOnlySettings;
     private static float _nextPingPublishTime;
     private static int _publishedPing = -1;
@@ -137,7 +136,10 @@ internal static partial class MultiplayerSessionContext
         }
 
         // Keep the last effective pair until this host's first ordered change takes effect.
+        var previous = Main.Settings;
         RestoreLocalSettings();
+        ApplySharedChanges(previous);
+        ReapplyDefinitionSwitches();
         PublishVersion();
         BeginHostSettings();
         HostVersion = BuildVersion;
@@ -147,6 +149,7 @@ internal static partial class MultiplayerSessionContext
 
     internal static void OnLeftRoom()
     {
+        var previous = Main.Settings;
         ResetDivinitySession(true);
         _roomSettingsApplied = false;
         if (_hostSaved != null)
@@ -160,6 +163,10 @@ internal static partial class MultiplayerSessionContext
         ClearPublishedSnapshots();
         _promptedRestartDifferences = null;
         RestoreLocalSettings();
+        if (previous != Main.Settings)
+        {
+            ApplySharedChanges(previous);
+        }
         // the level 1 spellcasting values in force are this computer's own again
         ReapplyDefinitionSwitches();
         // Out of the room, the heroes' Channel Divinity counts follow whatever settings are now in force. Done here
@@ -417,6 +424,7 @@ internal static partial class MultiplayerSessionContext
         nameof(Settings.ShowLastingAreaOutlinesOnly),
         nameof(Settings.LastingAreaPlacement),
         nameof(Settings.FixAsianLanguagesTextWrap),
+        nameof(Settings.DefaultPartyHeroes),
         .. LocalProperties()
     ];
 
@@ -610,8 +618,6 @@ internal static partial class MultiplayerSessionContext
 
         Main.UseSettings(_localSettings);
         _localSettings = null;
-        _appliedSettingsHash = null;
-        ReapplyDefinitionSwitches();
         Main.Info("using this computer's own settings again");
     }
 

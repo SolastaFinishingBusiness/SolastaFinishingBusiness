@@ -41,13 +41,20 @@ internal static partial class MultiplayerSessionContext
                        name is nameof(Settings.SelectedTab) or nameof(Settings.EnableHeroCardOnMapHover) or
                            nameof(Settings.DungeonMakerListSort) or nameof(Settings.DungeonMakerListSortDescending) or
                            nameof(Settings.DungeonMakerHideCommandsPopup) or nameof(Settings.DungeonMakerCategorySorts) or
-                           nameof(Settings.DungeonMakerCategoriesAlphabetical) or nameof(Settings.DefaultPartyHeroes))
+                           nameof(Settings.DungeonMakerCategoriesAlphabetical))
         .ToArray();
 
     private static void CopyLocalProperties(Settings source, Settings target)
     {
         foreach (var name in LocalOnlySettings)
         {
+            if (name == nameof(Settings.DefaultPartyHeroes))
+            {
+                target.DefaultPartyHeroes.Clear();
+                target.DefaultPartyHeroes.AddRange(source.DefaultPartyHeroes);
+                continue;
+            }
+
             var property = typeof(Settings).GetProperty(name);
             property.SetValue(target, property.GetValue(source));
         }

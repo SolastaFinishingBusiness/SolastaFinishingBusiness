@@ -1,0 +1,42 @@
+using System;
+using SolastaUnfinishedBusiness.Models;
+using static SolastaUnfinishedBusiness.Models.RoomSaveQueue.Decision;
+
+static void Check(bool ok, string name)
+{
+    if (!ok)
+    {
+        throw new InvalidOperationException(name);
+    }
+}
+
+var queue = new RoomSaveQueue();
+byte[] draft = [1];
+Check(queue.Enqueue(draft, "A"), "first Save");
+draft[0] = 2;
+Check(queue.Peek()[0] == 1, "refusal retains immutable payload");
+Check(!queue.Enqueue([1], "A"), "duplicate before delivery");
+Check(queue.Enqueue(draft, "B") && queue.Enqueue([1], "A"), "rapid changes including reversal");
+queue.Confirm();
+Check(queue.Peek()[0] == 2, "second Save waits");
+queue.Confirm();
+Check(queue.Peek()[0] == 1, "reversal follows second Save");
+queue.Confirm();
+Check(!queue.Enqueue([1], "A"), "unchanged Save after delivery");
+queue.Clear();
+Check(queue.Enqueue([1], "A"), "new room seeds even when settings match");
+
+const string stage = "A:new:hash";
+const string ready = "ready:" + stage;
+const string done = "done:A";
+Check(RoomSaveQueue.Evaluate(stage, [], false) == Wait, "no participants");
+Check(RoomSaveQueue.Evaluate(stage, [ready, null], false) == Wait, "missing acknowledgement");
+Check(RoomSaveQueue.Evaluate(stage, [ready, "busy:" + stage], false) == Wait, "remote level-up");
+Check(RoomSaveQueue.Evaluate(stage, [ready, "ready:A:old:hash"], false) == Wait, "stale load");
+Check(RoomSaveQueue.Evaluate(stage, [ready, ready], false) == Issue, "all ready after reset");
+Check(RoomSaveQueue.Evaluate(stage, [ready, ready], true) == Wait, "never issue twice");
+Check(RoomSaveQueue.Evaluate(stage, [ready, done], true) == Wait, "confirmation in flight");
+Check(RoomSaveQueue.Evaluate(stage, [ready, done], false) == Disagreement, "partial application before reset");
+Check(RoomSaveQueue.Evaluate(stage, [done, done], false) == Confirm, "all applied before reset");
+Check(RoomSaveQueue.Evaluate(stage, [done], true) == Confirm, "departed participant");
+Console.WriteLine("Room Save checks passed.");

@@ -1,6 +1,5 @@
 using System;
 using System.Collections;
-using System.Collections.Generic;
 using System.Linq;
 using Photon.Pun;
 using UnityEngine;
@@ -17,14 +16,14 @@ internal static partial class MultiplayerSessionContext
     private const string PayloadKey = "FbPayload";
     private const string ReceiptKey = "FbReceipt";
     private const string CommitPrefix = "FbCommit:";
-    private static readonly Queue<byte[]> Saves = new();
-    private static string _lastSavedHash;
+    private static readonly RoomSaveQueue Saves = new();
     private static string _revision;
     private static string _pending;
     private static string _prepared;
     private static Settings _preparedSettings;
     private static string _issued;
     private static bool _started;
+    private static bool _playing;
     private static float _nextCheck;
     private static float _issuedAt;
     private static bool _blocked;
@@ -38,8 +37,8 @@ internal static partial class MultiplayerSessionContext
     {
         Saves.Clear();
         _hostSaved = _hostDraft = _preparedSettings = null;
-        _pending = _prepared = _revision = _issued = _lastSavedHash = _appliedSettingsHash = null;
-        _started = _blocked = _restaging = false;
+        _pending = _prepared = _revision = _issued = null;
+        _started = _playing = _blocked = _restaging = false;
         _nextCheck = 0;
     }
 
@@ -63,14 +62,11 @@ internal static partial class MultiplayerSessionContext
 
     private static void QueueSavedSettings(byte[] bytes)
     {
-        var hash = Hash(bytes);
-        if (hash == _lastSavedHash)
+        if (!Saves.Enqueue(bytes, Hash(bytes)))
         {
             return;
         }
 
-        _lastSavedHash = hash;
-        Saves.Enqueue(bytes);
         _nextCheck = 0;
         ProcessSettings(ServiceRepository.GetService<INetworkingService>() as NetworkingManager);
     }
@@ -118,10 +114,6 @@ internal static partial class MultiplayerSessionContext
         }
     }
 
-    private static bool Everyone(string receipt) => PhotonNetwork.CurrentRoom.Players.Values
-        .Where(player => !player.IsInactive)
-        .All(player => player.CustomProperties[ReceiptKey] as string == receipt);
-
     private static void StopSettings(string reason)
     {
         _blocked = true;
@@ -156,6 +148,7 @@ internal static partial class MultiplayerSessionContext
         var safe = !lobby && network?.view != null && network.ValidGameplayContext() &&
                    network.tick.LocalTick > 12 && !network.frozenGameplay;
 
+        _playing |= safe;
         if (host && Saves.Count > 0 && (_pending == null || _restaging))
         {
             var data = Saves.Peek();
@@ -164,7 +157,7 @@ internal static partial class MultiplayerSessionContext
                 var revision = Guid.NewGuid().ToString("N");
                 if (SendProperties(Committed(data, revision)))
                 {
-                    Saves.Dequeue();
+                    Saves.Confirm();
                     Activate(Deserialize(data), revision, Hash(data));
                 }
                 return;
@@ -198,9 +191,10 @@ internal static partial class MultiplayerSessionContext
             return;
         }
 
+        ResumeDivinityChanges();
         if (_revision == parts[0])
         {
-            if (!DivinityActionsInProgress)
+            if (DivinityChangesSettled)
             {
                 Acknowledge("done:" + _revision);
             }
@@ -226,11 +220,21 @@ internal static partial class MultiplayerSessionContext
             return;
         }
 
-        if (Everyone("done:" + parts[0]))
+        var receipts = PhotonNetwork.CurrentRoom.Players.Values
+            .Where(player => !player.IsInactive)
+            .Select(player => player.CustomProperties[ReceiptKey] as string);
+        var decision = RoomSaveQueue.Evaluate(stage, receipts, _issued != null);
+        if (decision == RoomSaveQueue.Decision.Disagreement)
+        {
+            StopSettings("A load interrupted the settings change after only some players applied it.");
+            return;
+        }
+
+        if (decision == RoomSaveQueue.Decision.Confirm)
         {
             if (SendProperties(Committed(Saves.Peek(), parts[0])))
             {
-                Saves.Dequeue();
+                Saves.Confirm();
                 _pending = _issued = null;
             }
             return;
@@ -238,14 +242,14 @@ internal static partial class MultiplayerSessionContext
 
         if (_issued != null)
         {
-            if (Time.realtimeSinceStartup - _issuedAt > 30 && !DivinityActionsInProgress)
+            if (Time.realtimeSinceStartup - _issuedAt > 30 && DivinityChangesSettled)
             {
                 StopSettings("Not all players confirmed the ordered settings change.");
             }
             return;
         }
 
-        if (Everyone("ready:" + stage))
+        if (decision == RoomSaveQueue.Decision.Issue && !ClassesContext.IsCharacterBuildingScreenOpen())
         {
             network.view.RPC(nameof(NetworkingManager.AssignClassLevelRPC), RpcTarget.AllViaServer,
                 network.CommandTick, 0L, CommitPrefix + stage, false);
@@ -305,7 +309,7 @@ internal static partial class MultiplayerSessionContext
         }
 
         // In play the property is only a receipt. It cannot bypass the ordered command.
-        if (_roomSettingsApplied && _started && Gui.Game != null)
+        if (_roomSettingsApplied && _playing)
         {
             return;
         }
@@ -341,16 +345,19 @@ internal static partial class MultiplayerSessionContext
             DivinityPublisher.Sent();
         }
 
+        ApplySharedChanges(previous);
         ReapplyDefinitionSwitches();
         if (levelOneChanged)
         {
-            Tabletop2024Context.SwitchOneDndPreparedSpellsTables();
+            if (previous.EnablePreparedSpellsTables2024 == settings.EnablePreparedSpellsTables2024)
+            {
+                Tabletop2024Context.SwitchOneDndPreparedSpellsTables();
+            }
             SpellPointsContext.RefreshAfterRuleChange();
         }
 
         MarkRoomSettingsApplied(settings);
         _revision = revision;
-        _appliedSettingsHash = hash;
         Main.Info($"[HostSettings] applied {revision} ({hash})");
         if (!host)
         {

@@ -1,9 +1,6 @@
 using System;
-using System.Collections;
-using System.Collections.Generic;
 using System.Globalization;
 using Photon.Pun;
-using Hashtable = ExitGames.Client.Photon.Hashtable;
 
 namespace SolastaUnfinishedBusiness.Models;
 
@@ -21,6 +18,8 @@ internal static partial class MultiplayerSessionContext
     internal static (bool Paladin, bool Cleric) DivinityRules => IsOnlineRoom && _roomDivinity.HasValue
         ? _roomDivinity.Value
         : (Main.Settings.EnablePaladinChannelDivinity2024, Main.Settings.EnableClericChannelDivinity2024);
+
+    private static bool DivinityChangesSettled => !DivinityChanges.Pending;
 
     internal static bool DivinityActionsInProgress => DivinityChanges.HasActions;
 
@@ -81,7 +80,6 @@ internal static partial class MultiplayerSessionContext
         _divinityAuthority = authority;
         _lastDivinitySerial = serial;
         ApplyDivinityPair(pair);
-
     }
 
     private static void ApplyDivinityPair((bool Paladin, bool Cleric) pair)
