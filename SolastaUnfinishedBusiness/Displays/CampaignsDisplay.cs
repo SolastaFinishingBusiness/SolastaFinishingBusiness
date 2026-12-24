@@ -23,94 +23,101 @@ internal static class CampaignsDisplay
         UI.Label();
         UI.Label();
 
-        var toggle = Main.Settings.NoExperienceOnLevelUp;
+        var toggle = MenuDraft.Shared.NoExperienceOnLevelUp;
         if (UI.Toggle(Gui.Localize("ModUi/&NoExperienceOnLevelUp"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.NoExperienceOnLevelUp = toggle;
+            MenuDraft.Shared.NoExperienceOnLevelUp = toggle;
         }
 
-        toggle = Main.Settings.OverrideMinMaxLevel;
+        toggle = MenuDraft.Shared.OverrideMinMaxLevel;
         if (UI.Toggle(Gui.Localize("ModUi/&OverrideMinMaxLevel"), ref toggle))
         {
-            Main.Settings.OverrideMinMaxLevel = toggle;
+            MenuDraft.Shared.OverrideMinMaxLevel = toggle;
         }
 
         // the same setting is also under Multiplayer
-        toggle = Main.Settings.AllowShortRestWithPartySpreadOut;
+        toggle = MenuDraft.Shared.AllowShortRestWithPartySpreadOut;
         if (UI.Toggle(Gui.Localize("ModUi/&AllowShortRestWithPartySpreadOut"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.AllowShortRestWithPartySpreadOut = toggle;
+            MenuDraft.Shared.AllowShortRestWithPartySpreadOut = toggle;
         }
 
-        toggle = Main.Settings.CombineWaitWithLongRest;
+        toggle = MenuDraft.Shared.CombineWaitWithLongRest;
         if (UI.Toggle(Gui.Localize("ModUi/&CombineWaitWithLongRest"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.CombineWaitWithLongRest = toggle;
+            MenuDraft.Shared.CombineWaitWithLongRest = toggle;
         }
 
         // the same setting is also under Multiplayer
-        toggle = Main.Settings.GatherPartyForCampfireRest;
+        toggle = MenuDraft.Shared.GatherPartyForCampfireRest;
         if (UI.Toggle(Gui.Localize("ModUi/&GatherPartyForCampfireRest"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.GatherPartyForCampfireRest = toggle;
+            MenuDraft.Shared.GatherPartyForCampfireRest = toggle;
         }
 
         UI.Label();
 
-        toggle = Main.Settings.FasterTimeEnemyTurnButton;
+        toggle = MenuDraft.Shared.FasterTimeEnemyTurnButton;
         if (UI.Toggle(Gui.Localize("ModUi/&FasterTimeEnemyTurnButton"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.FasterTimeEnemyTurnButton = toggle;
+            MenuDraft.Shared.FasterTimeEnemyTurnButton = toggle;
         }
 
-        toggle = Main.Settings.EnemyTurnSpeedUpByDefault;
+        toggle = MenuDraft.Shared.EnemyTurnSpeedUpByDefault;
         if (UI.Toggle(Gui.Localize("ModUi/&EnemyTurnSpeedUpByDefault"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.EnemyTurnSpeedUpByDefault = toggle;
+            MenuDraft.Shared.EnemyTurnSpeedUpByDefault = toggle;
         }
 
-        var floatValue = Main.Settings.FasterTimeModifier;
+        var floatValue = MenuDraft.Shared.FasterTimeModifier;
         if (UI.Slider(Gui.Localize("ModUi/&FasterTimeModifier"), ref floatValue,
                 DefaultFastTimeModifier, 10f, DefaultFastTimeModifier, 1, string.Empty, UI.AutoWidth()))
         {
-            Main.Settings.FasterTimeModifier = floatValue;
+            MenuDraft.Shared.FasterTimeModifier = floatValue;
         }
 
-        var intValue = Main.Settings.MultiplyTheExperienceGainedBy;
+        var intValue = MenuDraft.Shared.MultiplyTheExperienceGainedBy;
         if (UI.Slider(Gui.Localize("ModUi/&MultiplyTheExperienceGainedBy"), ref intValue, 0, 200, 100, string.Empty,
                 UI.Width(100f)))
         {
-            Main.Settings.MultiplyTheExperienceGainedBy = intValue;
+            MenuDraft.Shared.MultiplyTheExperienceGainedBy = intValue;
         }
 
-        intValue = Main.Settings.OverridePartySize;
+        intValue = MenuDraft.Shared.OverridePartySize;
         if (UI.Slider(Gui.Localize("ModUi/&OverridePartySize"), ref intValue,
                 ToolsContext.MinPartySize, ToolsContext.MaxPartySize,
                 ToolsContext.GamePartySize, string.Empty, UI.AutoWidth()))
         {
-            Main.Settings.OverridePartySize = intValue;
+            MenuDraft.Shared.OverridePartySize = intValue;
 
-            while (Main.Settings.DefaultPartyHeroes.Count > intValue)
+            // The default party is this computer's own list, so a host's party size that isn't saved yet doesn't
+            // shorten it. The character pool screen trims it to the party size in force when it is shown.
+            MenuDraft.Run(() =>
             {
-                Main.Settings.DefaultPartyHeroes.RemoveAt(Main.Settings.DefaultPartyHeroes.Count - 1);
-            }
+                var heroes = MenuDraft.Local.DefaultPartyHeroes;
+
+                while (heroes.Count > intValue)
+                {
+                    heroes.RemoveAt(heroes.Count - 1);
+                }
+            });
         }
 
-        if (Main.Settings.OverridePartySize > ToolsContext.GamePartySize)
+        if (MenuDraft.Shared.OverridePartySize > ToolsContext.GamePartySize)
         {
-            toggle = Main.Settings.AllowAllPlayersOnNarrativeSequences;
+            toggle = MenuDraft.Shared.AllowAllPlayersOnNarrativeSequences;
             if (UI.Toggle(Gui.Localize("ModUi/&AllowAllPlayersOnNarrativeSequences"), ref toggle))
             {
-                Main.Settings.AllowAllPlayersOnNarrativeSequences = toggle;
+                MenuDraft.Shared.AllowAllPlayersOnNarrativeSequences = toggle;
             }
         }
 
         // Cutscenes put every party in height order (MultiplayerContext.PlaceExtraHeroes); this keeps the game's own order for
         // parties of up to 4. Off by default, so the sort is on wherever the mod is installed.
-        toggle = Main.Settings.DisableCutsceneHeightOrderSmallParties;
+        toggle = MenuDraft.Shared.DisableCutsceneHeightOrderSmallParties;
         if (UI.Toggle(Gui.Localize("ModUi/&DisableCutsceneHeightOrderSmallParties"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.DisableCutsceneHeightOrderSmallParties = toggle;
+            MenuDraft.Shared.DisableCutsceneHeightOrderSmallParties = toggle;
         }
 
 #if FB_DEVELOPMENT
@@ -122,84 +129,84 @@ internal static class CampaignsDisplay
 
         UI.Label();
 
-        toggle = Main.Settings.AddPickPocketableLoot;
+        toggle = MenuDraft.Shared.AddPickPocketableLoot;
         if (UI.Toggle(Gui.Localize("ModUi/&AddPickPocketableLoot"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.AddPickPocketableLoot = toggle;
-            PickPocketContext.SwitchPickPocketableLoot();
+            MenuDraft.Shared.AddPickPocketableLoot = toggle;
+            MenuDraft.Run(() => PickPocketContext.SwitchPickPocketableLoot());
         }
 
-        if (Main.Settings.AddPickPocketableLoot)
+        if (MenuDraft.Shared.AddPickPocketableLoot)
         {
-            toggle = Main.Settings.PickPocketNonHostiles;
+            toggle = MenuDraft.Shared.PickPocketNonHostiles;
             if (UI.Toggle(Gui.Localize("ModUi/&PickPocketNonHostiles"), ref toggle, UI.AutoWidth()))
             {
-                Main.Settings.PickPocketNonHostiles = toggle;
-                PickPocketContext.SwitchPickPocketableLoot();
+                MenuDraft.Shared.PickPocketNonHostiles = toggle;
+                MenuDraft.Run(() => PickPocketContext.SwitchPickPocketableLoot());
             }
         }
 
-        toggle = Main.Settings.EnemySpellcastersDropScribedSpellbooks;
+        toggle = MenuDraft.Shared.EnemySpellcastersDropScribedSpellbooks;
         if (UI.Toggle(Gui.Localize("ModUi/&EnemySpellcastersDropScribedSpellbooks"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.EnemySpellcastersDropScribedSpellbooks = toggle;
+            MenuDraft.Shared.EnemySpellcastersDropScribedSpellbooks = toggle;
         }
 
         UI.Label();
 
-        toggle = Main.Settings.AltOnlyHighlightItemsInPartyFieldOfView;
+        toggle = MenuDraft.Shared.AltOnlyHighlightItemsInPartyFieldOfView;
         if (UI.Toggle(Gui.Localize("ModUi/&AltOnlyHighlightItemsInPartyFieldOfView"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.AltOnlyHighlightItemsInPartyFieldOfView = toggle;
+            MenuDraft.Shared.AltOnlyHighlightItemsInPartyFieldOfView = toggle;
         }
 
-        toggle = Main.Settings.EnableAdditionalIconsOnLevelMap;
+        toggle = MenuDraft.Shared.EnableAdditionalIconsOnLevelMap;
         if (UI.Toggle(Gui.Localize("ModUi/&EnableAdditionalIconsOnLevelMap"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.EnableAdditionalIconsOnLevelMap = toggle;
+            MenuDraft.Shared.EnableAdditionalIconsOnLevelMap = toggle;
 
             if (toggle)
             {
-                Main.Settings.MarkInvisibleTeleportersOnLevelMap = false;
+                MenuDraft.Shared.MarkInvisibleTeleportersOnLevelMap = false;
             }
         }
 
-        if (Main.Settings.EnableAdditionalIconsOnLevelMap)
+        if (MenuDraft.Shared.EnableAdditionalIconsOnLevelMap)
         {
-            toggle = Main.Settings.MarkInvisibleTeleportersOnLevelMap;
+            toggle = MenuDraft.Shared.MarkInvisibleTeleportersOnLevelMap;
             if (UI.Toggle(Gui.Localize("ModUi/&MarkInvisibleTeleportersOnLevelMap"), ref toggle, UI.AutoWidth()))
             {
-                Main.Settings.MarkInvisibleTeleportersOnLevelMap = toggle;
+                MenuDraft.Shared.MarkInvisibleTeleportersOnLevelMap = toggle;
             }
         }
 
-        toggle = Main.Settings.HideExitsAndTeleportersGizmosIfNotDiscovered;
+        toggle = MenuDraft.Shared.HideExitsAndTeleportersGizmosIfNotDiscovered;
         if (UI.Toggle(Gui.Localize("ModUi/&HideExitAndTeleporterGizmosIfNotDiscovered"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.HideExitsAndTeleportersGizmosIfNotDiscovered = toggle;
+            MenuDraft.Shared.HideExitsAndTeleportersGizmosIfNotDiscovered = toggle;
         }
 
-        toggle = Main.Settings.EnableOutOfCombatTargetingSightLines;
+        toggle = MenuDraft.Shared.EnableOutOfCombatTargetingSightLines;
         if (UI.Toggle(Gui.Localize("ModUi/&EnableOutOfCombatTargetingSightLines"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.EnableOutOfCombatTargetingSightLines = toggle;
+            MenuDraft.Shared.EnableOutOfCombatTargetingSightLines = toggle;
         }
 
         UI.Label();
 
-        toggle = Main.Settings.EnableLogDialoguesToConsole;
+        toggle = MenuDraft.Shared.EnableLogDialoguesToConsole;
         if (UI.Toggle(Gui.Localize("ModUi/&EnableLogDialoguesToConsole"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.EnableLogDialoguesToConsole = toggle;
+            MenuDraft.Shared.EnableLogDialoguesToConsole = toggle;
         }
 
-        toggle = Main.Settings.EnableSpeech;
+        toggle = MenuDraft.Shared.EnableSpeech;
         if (UI.Toggle(Gui.Localize("ModUi/&EnableSpeech"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.EnableSpeech = toggle;
+            MenuDraft.Shared.EnableSpeech = toggle;
         }
 
-        if (Main.Settings.EnableSpeech)
+        if (MenuDraft.Shared.EnableSpeech)
         {
             UI.Label();
 
@@ -215,35 +222,35 @@ internal static class CampaignsDisplay
 
             UI.Label();
 
-            toggle = Main.Settings.EnableSpeechOnNpcs;
+            toggle = MenuDraft.Shared.EnableSpeechOnNpcs;
             if (UI.Toggle(Gui.Localize("ModUi/&EnableSpeechOnNpcs"), ref toggle, UI.AutoWidth()))
             {
-                Main.Settings.EnableSpeechOnNpcs = toggle;
+                MenuDraft.Shared.EnableSpeechOnNpcs = toggle;
             }
 
-            toggle = Main.Settings.ForceModSpeechOnNpcs;
+            toggle = MenuDraft.Shared.ForceModSpeechOnNpcs;
             if (UI.Toggle(Gui.Localize("ModUi/&ForceModSpeechOnNpcs"), ref toggle, UI.AutoWidth()))
             {
-                Main.Settings.ForceModSpeechOnNpcs = toggle;
+                MenuDraft.Shared.ForceModSpeechOnNpcs = toggle;
             }
 
             UI.Label();
             UI.Label(Gui.Localize("ModUi/&EnableSpeechActorHelp"));
             UI.Label();
 
-            intValue = Main.Settings.SpeechChoice;
+            intValue = MenuDraft.Shared.SpeechChoice;
             if (UI.SelectionGrid(
                     ref intValue, SpeechContext.Choices, SpeechContext.Choices.Length, SpeechContext.MaxHeroes + 1,
                     UI.Width(800f)))
             {
-                Main.Settings.SpeechChoice = intValue;
+                MenuDraft.Shared.SpeechChoice = intValue;
             }
 
             UI.Label();
             UI.Label(Gui.Localize("ModUi/&EnableSpeechVoiceHelp"));
             UI.Label();
 
-            var (voice, speed) = Main.Settings.SpeechVoices[Main.Settings.SpeechChoice];
+            var (voice, speed) = MenuDraft.Shared.SpeechVoices[MenuDraft.Shared.SpeechChoice];
 
             intValue = Array.IndexOf(SpeechContext.VoiceNames, voice);
 
@@ -251,14 +258,14 @@ internal static class CampaignsDisplay
                     0.5f, 2f, 0.8f, 1, string.Empty, UI.AutoWidth()))
             {
                 voice = SpeechContext.VoiceNames[intValue];
-                Main.Settings.SpeechVoices[Main.Settings.SpeechChoice] = (voice, speed);
+                MenuDraft.Shared.SpeechVoices[MenuDraft.Shared.SpeechChoice] = (voice, speed);
             }
 
-            var volume = Main.Settings.SpeechVolume;
+            var volume = MenuDraft.Shared.SpeechVolume;
             if (UI.Slider(Gui.Localize("ModUi/&SpeechVolume"), ref volume,
                     0.0f, 1f, 0.8f, 1, string.Empty, UI.AutoWidth()))
             {
-                Main.Settings.SpeechVolume = volume;
+                MenuDraft.Shared.SpeechVolume = volume;
             }
 
             UI.Label();
@@ -267,97 +274,97 @@ internal static class CampaignsDisplay
                     ref intValue, SpeechContext.VoiceNames, SpeechContext.VoiceNames.Length, 3, UI.Width(800f)))
             {
                 voice = SpeechContext.VoiceNames[intValue];
-                Main.Settings.SpeechVoices[Main.Settings.SpeechChoice] = (voice, speed);
+                MenuDraft.Shared.SpeechVoices[MenuDraft.Shared.SpeechChoice] = (voice, speed);
                 SpeechContext.SpeakQuote();
-                SpeechContext.UpdateAvailableVoices();
+                MenuDraft.Run(() => SpeechContext.UpdateAvailableVoices());
             }
 
             UI.Label();
         }
 
-        toggle = Main.Settings.EnableHeroWithBestProficiencyToRollChoice;
+        toggle = MenuDraft.Shared.EnableHeroWithBestProficiencyToRollChoice;
         if (UI.Toggle(Gui.Localize("ModUi/&EnableHeroWithBestProficiencyToRollChoice"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.EnableHeroWithBestProficiencyToRollChoice = toggle;
+            MenuDraft.Shared.EnableHeroWithBestProficiencyToRollChoice = toggle;
         }
 
-        toggle = Main.Settings.EnableAlternateVotingSystem;
+        toggle = MenuDraft.Shared.EnableAlternateVotingSystem;
         if (UI.Toggle(Gui.Localize("ModUi/&EnableAlternateVotingSystem"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.EnableAlternateVotingSystem = toggle;
+            MenuDraft.Shared.EnableAlternateVotingSystem = toggle;
 
             if (!toggle)
             {
-                Main.Settings.EnableSumD20OnAlternateVotingSystem = false;
+                MenuDraft.Shared.EnableSumD20OnAlternateVotingSystem = false;
             }
         }
 
-        if (Main.Settings.EnableAlternateVotingSystem)
+        if (MenuDraft.Shared.EnableAlternateVotingSystem)
         {
-            toggle = Main.Settings.EnableSumD20OnAlternateVotingSystem;
+            toggle = MenuDraft.Shared.EnableSumD20OnAlternateVotingSystem;
             if (UI.Toggle(Gui.Localize("ModUi/&EnableSumD20OnAlternateVotingSystem"), ref toggle, UI.AutoWidth()))
             {
-                Main.Settings.EnableSumD20OnAlternateVotingSystem = toggle;
+                MenuDraft.Shared.EnableSumD20OnAlternateVotingSystem = toggle;
             }
         }
 
         UI.Label();
 
-        toggle = Main.Settings.AllowMoreRealStateOnRestPanel;
+        toggle = MenuDraft.Shared.AllowMoreRealStateOnRestPanel;
         if (UI.Toggle(Gui.Localize("ModUi/&AllowMoreRealStateOnRestPanel"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.AllowMoreRealStateOnRestPanel = toggle;
+            MenuDraft.Shared.AllowMoreRealStateOnRestPanel = toggle;
         }
 
-        toggle = Main.Settings.EnableStatsOnHeroTooltip;
+        toggle = MenuDraft.Shared.EnableStatsOnHeroTooltip;
         if (UI.Toggle(Gui.Localize("ModUi/&EnableStatsOnHeroTooltip"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.EnableStatsOnHeroTooltip = toggle;
+            MenuDraft.Shared.EnableStatsOnHeroTooltip = toggle;
             // the hero card's statistics rows follow this setting
-            HeroMapCard.Refresh();
+            MenuDraft.Run(() => HeroMapCard.Refresh());
         }
 
         DisplayHeroCardOnMapHover();
 
-        toggle = Main.Settings.EnableAdditionalBackstoryDisplay;
+        toggle = MenuDraft.Shared.EnableAdditionalBackstoryDisplay;
         if (UI.Toggle(Gui.Localize("ModUi/&EnableAdditionalBackstoryDisplay"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.EnableAdditionalBackstoryDisplay = toggle;
+            MenuDraft.Shared.EnableAdditionalBackstoryDisplay = toggle;
         }
 
-        toggle = Main.Settings.EnableExtendedProficienciesPanelDisplay;
+        toggle = MenuDraft.Shared.EnableExtendedProficienciesPanelDisplay;
         var pools = InvocationPoolTypeCustom.Pools.All.Where(p => !p.Hidden)
             .Select(p => Gui.Localize(p.PanelTitle))
             .OrderBy(p => p)
             .Join(delimiter: Gui.ListSeparator());
         if (UI.Toggle(Gui.Format("ModUi/&EnableExtendedProficienciesPanelDisplay", pools), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.EnableExtendedProficienciesPanelDisplay = toggle;
+            MenuDraft.Shared.EnableExtendedProficienciesPanelDisplay = toggle;
         }
 
         UI.Label();
         UI.Label();
 
-        toggle = Main.Settings.HideMonsterHitPoints;
+        toggle = MenuDraft.Shared.HideMonsterHitPoints;
         if (UI.Toggle(Gui.Localize("ModUi/&HideMonsterHitPoints"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.HideMonsterHitPoints = toggle;
+            MenuDraft.Shared.HideMonsterHitPoints = toggle;
         }
 
-        toggle = Main.Settings.RemoveBugVisualModels;
+        toggle = MenuDraft.Shared.RemoveBugVisualModels;
         if (UI.Toggle(Gui.Localize("ModUi/&RemoveBugVisualModels"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.RemoveBugVisualModels = toggle;
-            CampaignsContext.SwitchRemoveBugVisualModels();
+            MenuDraft.Shared.RemoveBugVisualModels = toggle;
+            MenuDraft.Run(() => CampaignsContext.SwitchRemoveBugVisualModels());
         }
 
-        toggle = Main.Settings.ShowButtonWithControlledMonsterInfo;
+        toggle = MenuDraft.Shared.ShowButtonWithControlledMonsterInfo;
         if (UI.Toggle(Gui.Localize("ModUi/&ShowButtonWithControlledMonsterInfo"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.ShowButtonWithControlledMonsterInfo = toggle;
+            MenuDraft.Shared.ShowButtonWithControlledMonsterInfo = toggle;
             if (!toggle)
             {
-                CustomCharacterStatsPanel.MaybeInstance?.Unbind();
+                MenuDraft.Run(() => CustomCharacterStatsPanel.MaybeInstance?.Unbind());
             }
         }
 
@@ -369,131 +376,131 @@ internal static class CampaignsDisplay
         UI.Label(Gui.Localize("ModUi/&Combat"));
         UI.Label();
 
-        toggle = Main.Settings.DontFollowCharacterInBattle;
+        toggle = MenuDraft.Shared.DontFollowCharacterInBattle;
         if (UI.Toggle(Gui.Localize("ModUi/&DontFollowCharacterInBattle"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.DontFollowCharacterInBattle = toggle;
+            MenuDraft.Shared.DontFollowCharacterInBattle = toggle;
         }
 
-        if (Main.Settings.DontFollowCharacterInBattle)
+        if (MenuDraft.Shared.DontFollowCharacterInBattle)
         {
-            intValue = Main.Settings.DontFollowMargin;
+            intValue = MenuDraft.Shared.DontFollowMargin;
             if (UI.Slider(Gui.Localize("ModUi/&DontFollowMargin"), ref intValue, 0, 20,
                     1, "%", UI.AutoWidth()))
             {
-                Main.Settings.DontFollowMargin = intValue;
+                MenuDraft.Shared.DontFollowMargin = intValue;
             }
 
-            toggle = Main.Settings.EnableElevationCameraToStayAtPosition;
+            toggle = MenuDraft.Shared.EnableElevationCameraToStayAtPosition;
             if (UI.Toggle(Gui.Localize("ModUi/&EnableElevationCameraToStayAtPosition"), ref toggle, UI.AutoWidth()))
             {
-                Main.Settings.EnableElevationCameraToStayAtPosition = toggle;
+                MenuDraft.Shared.EnableElevationCameraToStayAtPosition = toggle;
             }
 
-            toggle = Main.Settings.NeverMoveCameraOnEnemyTurn;
+            toggle = MenuDraft.Shared.NeverMoveCameraOnEnemyTurn;
             if (UI.Toggle(Gui.Localize("ModUi/&NeverMoveCameraOnEnemyTurn"), ref toggle, UI.AutoWidth()))
             {
-                Main.Settings.NeverMoveCameraOnEnemyTurn = toggle;
+                MenuDraft.Shared.NeverMoveCameraOnEnemyTurn = toggle;
             }
 
             UI.Label();
         }
 
         // outside the camera block above, so it shows whatever "Battle camera doesn't follow" is set to (#66)
-        toggle = Main.Settings.EnableAllyMovementToWalls;
+        toggle = MenuDraft.Shared.EnableAllyMovementToWalls;
         if (UI.Toggle(Gui.Localize("ModUi/&EnableAllyMovementToWalls"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.EnableAllyMovementToWalls = toggle;
+            MenuDraft.Shared.EnableAllyMovementToWalls = toggle;
         }
 
-        toggle = Main.Settings.EnableCancelEditOnRightMouseClick;
+        toggle = MenuDraft.Shared.EnableCancelEditOnRightMouseClick;
         if (UI.Toggle(Gui.Localize("ModUi/&EnableCancelEditOnRightMouseClick"), ref toggle))
         {
-            Main.Settings.EnableCancelEditOnRightMouseClick = toggle;
+            MenuDraft.Shared.EnableCancelEditOnRightMouseClick = toggle;
         }
 
-        toggle = Main.Settings.EnableDistanceOnTooltip;
+        toggle = MenuDraft.Shared.EnableDistanceOnTooltip;
         if (UI.Toggle(Gui.Localize("ModUi/&EnableTooltipDistance"), ref toggle))
         {
-            Main.Settings.EnableDistanceOnTooltip = toggle;
+            MenuDraft.Shared.EnableDistanceOnTooltip = toggle;
         }
 
-        toggle = Main.Settings.ShowMotionFormPreview;
+        toggle = MenuDraft.Shared.ShowMotionFormPreview;
         if (UI.Toggle(Gui.Localize("ModUi/&ShowMotionFormPreview"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.ShowMotionFormPreview = toggle;
+            MenuDraft.Shared.ShowMotionFormPreview = toggle;
         }
 
-        toggle = Main.Settings.ShowLastingAreaNotice;
+        toggle = MenuDraft.Shared.ShowLastingAreaNotice;
         if (UI.Toggle(Gui.Localize("ModUi/&ShowLastingAreaNotice"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.ShowLastingAreaNotice = toggle;
+            MenuDraft.Shared.ShowLastingAreaNotice = toggle;
         }
 
-        if (Main.Settings.ShowLastingAreaNotice)
+        if (MenuDraft.Shared.ShowLastingAreaNotice)
         {
             DisplaySmartLastingAreaContext();
         }
 
-        toggle = Main.Settings.ScaleLastingAreaVisuals;
+        toggle = MenuDraft.Shared.ScaleLastingAreaVisuals;
         if (UI.Toggle(Gui.Localize("ModUi/&ScaleLastingAreaVisuals"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.ScaleLastingAreaVisuals = toggle;
+            MenuDraft.Shared.ScaleLastingAreaVisuals = toggle;
         }
 
         UI.Label();
 
-        var color = CampaignsContext.HighContrastColorStrings[Main.Settings.HighContrastTargetingAoeSelectedColor];
+        var color = CampaignsContext.HighContrastColorStrings[MenuDraft.Shared.HighContrastTargetingAoeSelectedColor];
         var title = Gui.Localize("ModUi/&HighContrastTargetingAoeColor").Replace("$$$$$$", color);
 
         UI.ActionButton(title, () =>
         {
-            Main.Settings.HighContrastTargetingAoeSelectedColor =
-                (Main.Settings.HighContrastTargetingAoeSelectedColor + 1) % CampaignsContext.HighContrastColors.Length;
+            MenuDraft.Shared.HighContrastTargetingAoeSelectedColor =
+                (MenuDraft.Shared.HighContrastTargetingAoeSelectedColor + 1) % CampaignsContext.HighContrastColors.Length;
         }, UI.Width(300f));
 
-        color = CampaignsContext.HighContrastColorStrings[Main.Settings.HighContrastTargetingSingleSelectedColor];
+        color = CampaignsContext.HighContrastColorStrings[MenuDraft.Shared.HighContrastTargetingSingleSelectedColor];
         title = Gui.Localize("ModUi/&HighContrastTargetingSingleColor").Replace("$$$$$$", color);
 
         UI.ActionButton(title, () =>
         {
-            Main.Settings.HighContrastTargetingSingleSelectedColor =
-                (Main.Settings.HighContrastTargetingSingleSelectedColor + 1) %
+            MenuDraft.Shared.HighContrastTargetingSingleSelectedColor =
+                (MenuDraft.Shared.HighContrastTargetingSingleSelectedColor + 1) %
                 CampaignsContext.HighContrastColors.Length;
         }, UI.Width(300f));
 
-        color = CampaignsContext.GridColorStrings[Main.Settings.GridSelectedColor];
+        color = CampaignsContext.GridColorStrings[MenuDraft.Shared.GridSelectedColor];
         title = Gui.Localize("ModUi/&GridSelectedColor").Replace("$$$$$$", color);
 
         UI.ActionButton(title, () =>
         {
-            Main.Settings.GridSelectedColor =
-                (Main.Settings.GridSelectedColor + 1) % CampaignsContext.GridColors.Length;
-            CampaignsContext.UpdateMovementGrid();
+            MenuDraft.Shared.GridSelectedColor =
+                (MenuDraft.Shared.GridSelectedColor + 1) % CampaignsContext.GridColors.Length;
+            MenuDraft.Run(() => CampaignsContext.UpdateMovementGrid());
         }, UI.Width(300f));
 
-        intValue = Main.Settings.MovementGridWidthModifier;
+        intValue = MenuDraft.Shared.MovementGridWidthModifier;
         if (UI.Slider(Gui.Localize("ModUi/&MovementGridWidthModifier"), ref intValue, 0, 200, 100, string.Empty,
                 UI.Width(100f)))
         {
-            Main.Settings.MovementGridWidthModifier = intValue;
-            CampaignsContext.UpdateMovementGrid();
+            MenuDraft.Shared.MovementGridWidthModifier = intValue;
+            MenuDraft.Run(() => CampaignsContext.UpdateMovementGrid());
         }
 
-        intValue = Main.Settings.OutlineGridWidthModifier;
+        intValue = MenuDraft.Shared.OutlineGridWidthModifier;
         if (UI.Slider(Gui.Localize("ModUi/&OutlineGridWidthModifier"), ref intValue, 0, 200, 100, string.Empty,
                 UI.Width(100f)))
         {
-            Main.Settings.OutlineGridWidthModifier = intValue;
-            CampaignsContext.UpdateMovementGrid();
+            MenuDraft.Shared.OutlineGridWidthModifier = intValue;
+            MenuDraft.Run(() => CampaignsContext.UpdateMovementGrid());
         }
 
-        intValue = Main.Settings.OutlineGridWidthSpeed;
+        intValue = MenuDraft.Shared.OutlineGridWidthSpeed;
         if (UI.Slider(Gui.Localize("ModUi/&OutlineGridWidthSpeed"), ref intValue, 0, 200, 100, string.Empty,
                 UI.Width(100f)))
         {
-            Main.Settings.OutlineGridWidthSpeed = intValue;
-            CampaignsContext.UpdateMovementGrid();
+            MenuDraft.Shared.OutlineGridWidthSpeed = intValue;
+            MenuDraft.Run(() => CampaignsContext.UpdateMovementGrid());
         }
 
         #endregion
@@ -549,7 +556,8 @@ internal static class CampaignsDisplay
         UI.Label(Gui.Localize("ModUi/&Formation"));
         UI.Label();
 
-        if (Global.IsMultiplayer)
+        // the grid's buttons change the formation at once, from the active settings, so it isn't offered to a host
+        if (Global.IsMultiplayer || MenuDraft.IsPending)
         {
             UI.Label(Gui.Localize("ModUi/&FormationError"));
         }
@@ -566,44 +574,44 @@ internal static class CampaignsDisplay
         UI.Label(Gui.Localize("ModUi/&Merchants"));
         UI.Label();
 
-        toggle = Main.Settings.ScaleMerchantPricesCorrectly;
+        toggle = MenuDraft.Shared.ScaleMerchantPricesCorrectly;
         if (UI.Toggle(Gui.Localize("ModUi/&ScaleMerchantPricesCorrectly"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.ScaleMerchantPricesCorrectly = toggle;
+            MenuDraft.Shared.ScaleMerchantPricesCorrectly = toggle;
         }
 
-        toggle = Main.Settings.StockGorimStoreWithAllNonMagicalClothing;
+        toggle = MenuDraft.Shared.StockGorimStoreWithAllNonMagicalClothing;
         if (UI.Toggle(Gui.Localize("ModUi/&StockGorimStoreWithAllNonMagicalClothing"), ref toggle,
                 UI.AutoWidth()))
         {
-            Main.Settings.StockGorimStoreWithAllNonMagicalClothing = toggle;
-            ItemCraftingMerchantContext.SwitchNobleClothesTitles();
-            ShopStockContext.Sync();
+            MenuDraft.Shared.StockGorimStoreWithAllNonMagicalClothing = toggle;
+            MenuDraft.Run(() => ItemCraftingMerchantContext.SwitchNobleClothesTitles());
+            MenuDraft.Run(() => ShopStockContext.Sync());
         }
 
-        toggle = Main.Settings.StockGorimStoreWithAllNonMagicalInstruments;
+        toggle = MenuDraft.Shared.StockGorimStoreWithAllNonMagicalInstruments;
         if (UI.Toggle(Gui.Localize("ModUi/&StockGorimStoreWithAllNonMagicalInstruments"), ref toggle,
                 UI.AutoWidth()))
         {
-            Main.Settings.StockGorimStoreWithAllNonMagicalInstruments = toggle;
-            ShopStockContext.Sync();
+            MenuDraft.Shared.StockGorimStoreWithAllNonMagicalInstruments = toggle;
+            MenuDraft.Run(() => ShopStockContext.Sync());
         }
 
-        toggle = Main.Settings.StockHugoStoreWithAdditionalFoci;
+        toggle = MenuDraft.Shared.StockHugoStoreWithAdditionalFoci;
         if (UI.Toggle(Gui.Localize("ModUi/&StockHugoStoreWithAdditionalFoci"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.StockHugoStoreWithAdditionalFoci = toggle;
-            Main.Settings.EnableAdditionalFociInDungeonMaker = toggle;
-            ItemCraftingMerchantContext.SwitchFociItems();
+            MenuDraft.Shared.StockHugoStoreWithAdditionalFoci = toggle;
+            MenuDraft.Shared.EnableAdditionalFociInDungeonMaker = toggle;
+            MenuDraft.Run(() => ItemCraftingMerchantContext.SwitchFociItems());
         }
 
-        if (Main.Settings.StockHugoStoreWithAdditionalFoci)
+        if (MenuDraft.Shared.StockHugoStoreWithAdditionalFoci)
         {
-            toggle = Main.Settings.EnableAdditionalFociInDungeonMaker;
+            toggle = MenuDraft.Shared.EnableAdditionalFociInDungeonMaker;
             if (UI.Toggle(Gui.Localize("ModUi/&EnableAdditionalItemsInDungeonMaker"), ref toggle, UI.AutoWidth()))
             {
-                Main.Settings.EnableAdditionalFociInDungeonMaker = toggle;
-                ItemCraftingMerchantContext.SwitchFociItemsDungeonMaker();
+                MenuDraft.Shared.EnableAdditionalFociInDungeonMaker = toggle;
+                MenuDraft.Run(() => ItemCraftingMerchantContext.SwitchFociItemsDungeonMaker());
             }
         }
 
@@ -611,33 +619,33 @@ internal static class CampaignsDisplay
         UI.Label(Gui.Localize("ModUi/&RestockHelp"));
         UI.Label();
 
-        toggle = Main.Settings.RestockAntiquarians;
+        toggle = MenuDraft.Shared.RestockAntiquarians;
         if (UI.Toggle(Gui.Localize("ModUi/&RestockAntiquarians"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.RestockAntiquarians = toggle;
-            ItemCraftingMerchantContext.SwitchRestockAntiquarian();
+            MenuDraft.Shared.RestockAntiquarians = toggle;
+            MenuDraft.Run(() => ItemCraftingMerchantContext.SwitchRestockAntiquarian());
         }
 
-        toggle = Main.Settings.RestockArcaneum;
+        toggle = MenuDraft.Shared.RestockArcaneum;
         if (UI.Toggle(Gui.Localize("ModUi/&RestockArcaneum"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.RestockArcaneum = toggle;
-            ItemCraftingMerchantContext.SwitchRestockArcaneum();
+            MenuDraft.Shared.RestockArcaneum = toggle;
+            MenuDraft.Run(() => ItemCraftingMerchantContext.SwitchRestockArcaneum());
         }
 
-        toggle = Main.Settings.RestockCircleOfDanantar;
+        toggle = MenuDraft.Shared.RestockCircleOfDanantar;
         if (UI.Toggle(Gui.Localize("ModUi/&RestockCircleOfDanantar"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.RestockCircleOfDanantar = toggle;
-            ItemCraftingMerchantContext.SwitchRestockCircleOfDanantar();
+            MenuDraft.Shared.RestockCircleOfDanantar = toggle;
+            MenuDraft.Run(() => ItemCraftingMerchantContext.SwitchRestockCircleOfDanantar());
         }
 
-        toggle = Main.Settings.RestockTowerOfKnowledge;
+        toggle = MenuDraft.Shared.RestockTowerOfKnowledge;
         // ReSharper disable once InvertIf
         if (UI.Toggle(Gui.Localize("ModUi/&RestockTowerOfKnowledge"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.RestockTowerOfKnowledge = toggle;
-            ItemCraftingMerchantContext.SwitchRestockTowerOfKnowledge();
+            MenuDraft.Shared.RestockTowerOfKnowledge = toggle;
+            MenuDraft.Run(() => ItemCraftingMerchantContext.SwitchRestockTowerOfKnowledge());
         }
 
         #endregion
@@ -656,7 +664,7 @@ internal static class CampaignsDisplay
 
     private static void DisplayFormationGrid()
     {
-        var selectedSet = Main.Settings.FormationGridSelectedSet;
+        var selectedSet = MenuDraft.Shared.FormationGridSelectedSet;
 
         using (UI.HorizontalScope())
         {
@@ -670,7 +678,7 @@ internal static class CampaignsDisplay
             if (UI.SelectionGrid(ref selectedSet, SetNames, SetNames.Length, SetNames.Length, UI.Width(165f)))
             {
                 _selectedForSwap = false;
-                Main.Settings.FormationGridSelectedSet = selectedSet;
+                MenuDraft.Shared.FormationGridSelectedSet = selectedSet;
                 CampaignsContext.FillDefinitionFromFormationGrid();
             }
 
@@ -689,7 +697,7 @@ internal static class CampaignsDisplay
                     UI.ActionButton(Gui.Localize("ModUi/&FormationResetThisSet"), () =>
                         {
                             _selectedForSwap = false;
-                            CampaignsContext.ResetFormationGrid(Main.Settings.FormationGridSelectedSet);
+                            CampaignsContext.ResetFormationGrid(MenuDraft.Shared.FormationGridSelectedSet);
                         },
                         UI.Width(110f));
                 }
@@ -703,7 +711,7 @@ internal static class CampaignsDisplay
                     var saveColor = GUI.color;
                     string label;
 
-                    if (Main.Settings.FormationGridSets[selectedSet][y][x] == 1)
+                    if (MenuDraft.Shared.FormationGridSets[selectedSet][y][x] == 1)
                     {
                         // yep 256 not 255 for a light contrast
                         GUI.color = new Color(0x1E / 256f, 0x81 / 256f, 0xB0 / 256f);
@@ -730,10 +738,10 @@ internal static class CampaignsDisplay
 
                         if (_selectedForSwap)
                         {
-                            (Main.Settings.FormationGridSets[selectedSet][localY][localX],
-                                Main.Settings.FormationGridSets[selectedSet][_selectedY][_selectedX]) = (
-                                Main.Settings.FormationGridSets[selectedSet][_selectedY][_selectedX],
-                                Main.Settings.FormationGridSets[selectedSet][localY][localX]);
+                            (MenuDraft.Shared.FormationGridSets[selectedSet][localY][localX],
+                                MenuDraft.Shared.FormationGridSets[selectedSet][_selectedY][_selectedX]) = (
+                                MenuDraft.Shared.FormationGridSets[selectedSet][_selectedY][_selectedX],
+                                MenuDraft.Shared.FormationGridSets[selectedSet][localY][localX]);
 
                             CampaignsContext.FillDefinitionFromFormationGrid();
 

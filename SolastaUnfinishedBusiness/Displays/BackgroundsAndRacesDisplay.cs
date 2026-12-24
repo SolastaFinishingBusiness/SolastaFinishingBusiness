@@ -11,146 +11,146 @@ internal static class BackgroundsAndRacesDisplay
 
     private static void DisplayBackgroundsAndRacesGeneral()
     {
-        var toggle = Main.Settings.DisplayBackgroundsAndRacesGeneralToggle;
+        var toggle = MenuDraft.Local.DisplayBackgroundsAndRacesGeneralToggle;
         if (UI.DisclosureToggle(Gui.Localize("ModUi/&General"), ref toggle, 200))
         {
-            Main.Settings.DisplayBackgroundsAndRacesGeneralToggle = toggle;
+            MenuDraft.Local.DisplayBackgroundsAndRacesGeneralToggle = toggle;
         }
 
-        if (!Main.Settings.DisplayBackgroundsAndRacesGeneralToggle)
+        if (!MenuDraft.Local.DisplayBackgroundsAndRacesGeneralToggle)
         {
             return;
         }
 
         UI.Label();
 
-        toggle = Main.Settings.EnableFlexibleBackgrounds;
+        toggle = MenuDraft.Shared.EnableFlexibleBackgrounds;
         if (UI.Toggle(Gui.Localize("ModUi/&EnableFlexibleBackgrounds"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.EnableFlexibleBackgrounds = toggle;
+            MenuDraft.Shared.EnableFlexibleBackgrounds = toggle;
 
             if (toggle)
             {
                 // Turning Flexible Backgrounds ON disables Background Bonus Feats
-                Main.Settings.EnableBackgroundBonusFeats = false;
+                MenuDraft.Shared.EnableBackgroundBonusFeats = false;
             }
 
-            FlexibleBackgroundsContext.SwitchFlexibleBackgrounds();
-            Tabletop2024Context.SwitchBackgroundBonusFeats(); // update bonus-feat state if needed
+            MenuDraft.Run(() => FlexibleBackgroundsContext.SwitchFlexibleBackgrounds());
+            MenuDraft.Run(() => Tabletop2024Context.SwitchBackgroundBonusFeats()); // update bonus-feat state if needed
         }
 
-        toggle = Main.Settings.EnableFlexibleRaces;
+        toggle = MenuDraft.Shared.EnableFlexibleRaces;
         if (UI.Toggle(Gui.Localize("ModUi/&EnableFlexibleRaces"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.EnableFlexibleRaces = toggle;
+            MenuDraft.Shared.EnableFlexibleRaces = toggle;
 
             if (toggle)
             {
                 // Turning Flexible Races ON disables Background ASI
-                Main.Settings.EnableBackgroundASI = false;
+                MenuDraft.Shared.EnableBackgroundASI = false;
             }
 
-            FlexibleRacesContext.SwitchFlexibleRaces();
-            Tabletop2024Context.SwitchBackgroundASI(); // update ASI state if needed
+            MenuDraft.Run(() => FlexibleRacesContext.SwitchFlexibleRaces());
+            MenuDraft.Run(() => Tabletop2024Context.SwitchBackgroundASI()); // update ASI state if needed
         }
 
-        toggle = Main.Settings.EnableBackgroundASI;
+        toggle = MenuDraft.Shared.EnableBackgroundASI;
         if (UI.Toggle(Gui.Localize("ModUi/&EnableBackgroundAbilityScoreIncreases"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.EnableBackgroundASI = toggle;
+            MenuDraft.Shared.EnableBackgroundASI = toggle;
 
             if (toggle)
             {
                 // Turning Background ASI ON disables Flexible Races
-                Main.Settings.EnableFlexibleRaces = false;
+                MenuDraft.Shared.EnableFlexibleRaces = false;
             }
 
-            FlexibleRacesContext.SwitchFlexibleRaces(); // update flexible races state if needed
-            Tabletop2024Context.SwitchBackgroundASI();
+            MenuDraft.Run(() => FlexibleRacesContext.SwitchFlexibleRaces()); // update flexible races state if needed
+            MenuDraft.Run(() => Tabletop2024Context.SwitchBackgroundASI());
 
         }
 
-        toggle = Main.Settings.EnableBackgroundBonusFeats;
+        toggle = MenuDraft.Shared.EnableBackgroundBonusFeats;
         if (UI.Toggle(Gui.Localize("ModUi/&EnableBackgroundBonusFeats"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.EnableBackgroundBonusFeats = toggle;
+            MenuDraft.Shared.EnableBackgroundBonusFeats = toggle;
 
             if (toggle)
             {
                 // Turning Bonus Feats ON disables Flexible Backgrounds
-                Main.Settings.EnableFlexibleBackgrounds = false;
-                FeatsContext.SwitchFeatGroup(GroupFeats.FeatGroupOrigin, true);
+                MenuDraft.Shared.EnableFlexibleBackgrounds = false;
+                MenuDraft.SwitchFeatGroup(GroupFeats.FeatGroupOrigin, true);
             }
 
-            Tabletop2024Context.SwitchBackgroundBonusFeats();
-            FlexibleBackgroundsContext.SwitchFlexibleBackgrounds(); // update flexible-backgrounds state if needed
+            MenuDraft.Run(() => Tabletop2024Context.SwitchBackgroundBonusFeats());
+            MenuDraft.Run(() => FlexibleBackgroundsContext.SwitchFlexibleBackgrounds()); // update flexible-backgrounds state if needed
         }
 
-        if (Main.Settings.EnableBackgroundBonusFeats)
+        if (MenuDraft.Shared.EnableBackgroundBonusFeats)
         {
-            toggle = Main.Settings.AddOriginFeatsToAutoLearn;
+            toggle = MenuDraft.Shared.AddOriginFeatsToAutoLearn;
             if (UI.Toggle(Gui.Localize("ModUi/&AddOriginFeatsToAutoLearn"), ref toggle, UI.AutoWidth()))
             {
-                Main.Settings.AddOriginFeatsToAutoLearn = toggle;
-                Tabletop2024Context.SwitchAddOriginFeatsToAutoLearn();
+                MenuDraft.Shared.AddOriginFeatsToAutoLearn = toggle;
+                MenuDraft.Run(() => Tabletop2024Context.SwitchAddOriginFeatsToAutoLearn());
             }
         }
 
         UI.Label();
 
-        toggle = Main.Settings.ChangeDragonbornElementalBreathUsages;
+        toggle = MenuDraft.Shared.ChangeDragonbornElementalBreathUsages;
         if (UI.Toggle(Gui.Localize("ModUi/&ChangeDragonbornElementalBreathUsages"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.ChangeDragonbornElementalBreathUsages = toggle;
-            RacesContext.SwitchDragonbornElementalBreathUsages();
+            MenuDraft.Shared.ChangeDragonbornElementalBreathUsages = toggle;
+            MenuDraft.Run(() => RacesContext.SwitchDragonbornElementalBreathUsages());
         }
 
-        toggle = Main.Settings.EnableAlternateHuman;
+        toggle = MenuDraft.Shared.EnableAlternateHuman;
         if (UI.Toggle(Gui.Localize("ModUi/&EnableAlternateHuman"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.EnableAlternateHuman = toggle;
-            FeatsContext.SwitchFirstLevelTotalFeats();
-            Tabletop2024Context.SwitchBackgroundBonusFeats();
-            Tabletop2024Context.SwitchBackgroundASI();
+            MenuDraft.Shared.EnableAlternateHuman = toggle;
+            MenuDraft.Run(() => FeatsContext.SwitchFirstLevelTotalFeats());
+            MenuDraft.Run(() => Tabletop2024Context.SwitchBackgroundBonusFeats());
+            MenuDraft.Run(() => Tabletop2024Context.SwitchBackgroundASI());
         }
 
-        toggle = Main.Settings.UseOfficialSmallRacesDisWithHeavyWeapons;
+        toggle = MenuDraft.Shared.UseOfficialSmallRacesDisWithHeavyWeapons;
         if (UI.Toggle(Gui.Localize("ModUi/&UseOfficialSmallRacesDisWithHeavyWeapons"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.UseOfficialSmallRacesDisWithHeavyWeapons = toggle;
+            MenuDraft.Shared.UseOfficialSmallRacesDisWithHeavyWeapons = toggle;
         }
 
         UI.Label();
 
-        toggle = Main.Settings.DisableSenseDarkVisionFromAllRaces;
+        toggle = MenuDraft.Shared.DisableSenseDarkVisionFromAllRaces;
         if (UI.Toggle(Gui.Localize("ModUi/&DisableSenseDarkVisionFromAllRaces"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.DisableSenseDarkVisionFromAllRaces = toggle;
-            RacesContext.SwitchVision();
+            MenuDraft.Shared.DisableSenseDarkVisionFromAllRaces = toggle;
+            MenuDraft.Run(() => RacesContext.SwitchVision());
         }
 
-        toggle = Main.Settings.DisableSenseSuperiorDarkVisionFromAllRaces;
+        toggle = MenuDraft.Shared.DisableSenseSuperiorDarkVisionFromAllRaces;
         if (UI.Toggle(Gui.Localize("ModUi/&DisableSenseSuperiorDarkVisionFromAllRaces"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.DisableSenseSuperiorDarkVisionFromAllRaces = toggle;
-            RacesContext.SwitchVision();
+            MenuDraft.Shared.DisableSenseSuperiorDarkVisionFromAllRaces = toggle;
+            MenuDraft.Run(() => RacesContext.SwitchVision());
         }
 
         UI.Label();
 
-        toggle = Main.Settings.AddDarknessPerceptiveToDarkRaces;
+        toggle = MenuDraft.Shared.AddDarknessPerceptiveToDarkRaces;
         if (UI.Toggle(Gui.Localize("ModUi/&AddDarknessPerceptiveToDarkRaces"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.AddDarknessPerceptiveToDarkRaces = toggle;
-            RacesContext.SwitchDarknessPerceptive();
+            MenuDraft.Shared.AddDarknessPerceptiveToDarkRaces = toggle;
+            MenuDraft.Run(() => RacesContext.SwitchDarknessPerceptive());
         }
 
         UI.Label();
 
-        toggle = Main.Settings.RaceLightSensitivityApplyOutdoorsOnly;
+        toggle = MenuDraft.Shared.RaceLightSensitivityApplyOutdoorsOnly;
         if (UI.Toggle(Gui.Localize("ModUi/&RaceLightSensitivityApplyOutdoorsOnly"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.RaceLightSensitivityApplyOutdoorsOnly = toggle;
+            MenuDraft.Shared.RaceLightSensitivityApplyOutdoorsOnly = toggle;
         }
 
         UI.Label();
@@ -177,37 +177,37 @@ internal static class BackgroundsAndRacesDisplay
         using (UI.HorizontalScope())
         {
             var toggle =
-                Main.Settings.DisplayBackgroundsToggle &&
-                Main.Settings.DisplayRacesToggle &&
-                Main.Settings.DisplaySubracesToggle;
+                MenuDraft.Local.DisplayBackgroundsToggle &&
+                MenuDraft.Local.DisplayRacesToggle &&
+                MenuDraft.Local.DisplaySubracesToggle;
 
             if (UI.Toggle(Gui.Localize("ModUi/&ExpandAll"), ref toggle, UI.Width(ModUi.PixelsPerColumn)))
             {
-                Main.Settings.DisplayBackgroundsToggle = toggle;
-                Main.Settings.DisplayRacesToggle = toggle;
-                Main.Settings.DisplaySubracesToggle = toggle;
+                MenuDraft.Local.DisplayBackgroundsToggle = toggle;
+                MenuDraft.Local.DisplayRacesToggle = toggle;
+                MenuDraft.Local.DisplaySubracesToggle = toggle;
             }
 
             toggle =
-                BackgroundsContext.Backgrounds.Count == Main.Settings.BackgroundEnabled.Count &&
-                RacesContext.Races.Count == Main.Settings.RaceEnabled.Count &&
-                RacesContext.Subraces.Count == Main.Settings.SubraceEnabled.Count;
+                BackgroundsContext.Backgrounds.Count == MenuDraft.Shared.BackgroundEnabled.Count &&
+                RacesContext.Races.Count == MenuDraft.Shared.RaceEnabled.Count &&
+                RacesContext.Subraces.Count == MenuDraft.Shared.SubraceEnabled.Count;
 
             if (UI.Toggle(Gui.Localize("ModUi/&SelectAll"), ref toggle, UI.Width(ModUi.PixelsPerColumn)))
             {
                 foreach (var background in BackgroundsContext.Backgrounds)
                 {
-                    BackgroundsContext.Switch(background, toggle);
+                    MenuDraft.SwitchBackground(background, toggle);
                 }
 
                 foreach (var race in RacesContext.Races)
                 {
-                    RacesContext.Switch(race, toggle);
+                    MenuDraft.SwitchRace(race, toggle);
                 }
 
                 foreach (var subrace in RacesContext.Subraces)
                 {
-                    RacesContext.SwitchSubrace(subrace, toggle);
+                    MenuDraft.SwitchSubrace(subrace, toggle);
                 }
             }
 
@@ -216,58 +216,58 @@ internal static class BackgroundsAndRacesDisplay
             {
                 foreach (var background in BackgroundsContext.Backgrounds)
                 {
-                    BackgroundsContext.Switch(background, toggle && ModUi.TabletopDefinitions.Contains(background));
+                    MenuDraft.SwitchBackground(background, toggle && ModUi.TabletopDefinitions.Contains(background));
                 }
 
                 foreach (var race in RacesContext.Races)
                 {
-                    RacesContext.Switch(race, toggle && ModUi.TabletopDefinitions.Contains(race));
+                    MenuDraft.SwitchRace(race, toggle && ModUi.TabletopDefinitions.Contains(race));
                 }
 
                 foreach (var subrace in RacesContext.Subraces)
                 {
-                    RacesContext.SwitchSubrace(subrace, toggle && ModUi.TabletopDefinitions.Contains(subrace));
+                    MenuDraft.SwitchSubrace(subrace, toggle && ModUi.TabletopDefinitions.Contains(subrace));
                 }
             }
         }
 
         UI.Div();
 
-        var displayToggle = Main.Settings.DisplayBackgroundsToggle;
-        var sliderPos = Main.Settings.BackgroundSliderPosition;
+        var displayToggle = MenuDraft.Local.DisplayBackgroundsToggle;
+        var sliderPos = MenuDraft.Local.BackgroundSliderPosition;
         var isBackgroundTabletop = ModUi.DisplayDefinitions(
             Gui.Localize("ModUi/&Backgrounds"),
-            BackgroundsContext.Switch,
+            MenuDraft.SwitchBackground,
             BackgroundsContext.Backgrounds,
-            Main.Settings.BackgroundEnabled,
+            MenuDraft.Shared.BackgroundEnabled,
             ref displayToggle,
             ref sliderPos);
-        Main.Settings.DisplayBackgroundsToggle = displayToggle;
-        Main.Settings.BackgroundSliderPosition = sliderPos;
+        MenuDraft.Local.DisplayBackgroundsToggle = displayToggle;
+        MenuDraft.Local.BackgroundSliderPosition = sliderPos;
 
-        displayToggle = Main.Settings.DisplayRacesToggle;
-        sliderPos = Main.Settings.RaceSliderPosition;
+        displayToggle = MenuDraft.Local.DisplayRacesToggle;
+        sliderPos = MenuDraft.Local.RaceSliderPosition;
         var isRaceTabletop = ModUi.DisplayDefinitions(
             Gui.Localize("ModUi/&Races"),
-            RacesContext.Switch,
+            MenuDraft.SwitchRace,
             RacesContext.Races,
-            Main.Settings.RaceEnabled,
+            MenuDraft.Shared.RaceEnabled,
             ref displayToggle,
             ref sliderPos);
-        Main.Settings.DisplayRacesToggle = displayToggle;
-        Main.Settings.RaceSliderPosition = sliderPos;
+        MenuDraft.Local.DisplayRacesToggle = displayToggle;
+        MenuDraft.Local.RaceSliderPosition = sliderPos;
 
-        displayToggle = Main.Settings.DisplaySubracesToggle;
-        sliderPos = Main.Settings.SubraceSliderPosition;
+        displayToggle = MenuDraft.Local.DisplaySubracesToggle;
+        sliderPos = MenuDraft.Local.SubraceSliderPosition;
         var isSubraceTabletop = ModUi.DisplayDefinitions(
             Gui.Localize("ModUi/&Subraces"),
-            RacesContext.SwitchSubrace,
+            MenuDraft.SwitchSubrace,
             RacesContext.Subraces,
-            Main.Settings.SubraceEnabled,
+            MenuDraft.Shared.SubraceEnabled,
             ref displayToggle,
             ref sliderPos);
-        Main.Settings.DisplaySubracesToggle = displayToggle;
-        Main.Settings.SubraceSliderPosition = sliderPos;
+        MenuDraft.Local.DisplaySubracesToggle = displayToggle;
+        MenuDraft.Local.SubraceSliderPosition = sliderPos;
 
         _displayTabletop = isBackgroundTabletop && isRaceTabletop && isSubraceTabletop;
 

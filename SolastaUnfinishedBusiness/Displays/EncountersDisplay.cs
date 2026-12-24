@@ -252,11 +252,11 @@ internal static class EncountersDisplay
 
         if (ServiceRepository.GetService<INetworkingService>().IsMasterClient)
         {
-            var toggle = Main.Settings.EnableEnemiesControlledByPlayer;
+            var toggle = MenuDraft.Shared.EnableEnemiesControlledByPlayer;
 
             if (UI.Toggle("Enable enemies controlled by players", ref toggle))
             {
-                Main.Settings.EnableEnemiesControlledByPlayer = toggle;
+                MenuDraft.Shared.EnableEnemiesControlledByPlayer = toggle;
             }
         }
 
@@ -271,19 +271,19 @@ internal static class EncountersDisplay
             return;
         }
 
-        var toggle = Main.Settings.EnableHeroesControlledByComputer;
+        var toggle = MenuDraft.Shared.EnableHeroesControlledByComputer;
 
         if (UI.Toggle("Enable heroes controlled by computer", ref toggle))
         {
-            Main.Settings.EnableHeroesControlledByComputer = toggle;
+            MenuDraft.Shared.EnableHeroesControlledByComputer = toggle;
 
             if (toggle)
             {
-                PlayerControllerContext.RefreshGuiState();
+                MenuDraft.Run(() => PlayerControllerContext.RefreshGuiState());
             }
         }
 
-        if (!Main.Settings.EnableHeroesControlledByComputer)
+        if (!MenuDraft.Shared.EnableHeroesControlledByComputer)
         {
             return;
         }

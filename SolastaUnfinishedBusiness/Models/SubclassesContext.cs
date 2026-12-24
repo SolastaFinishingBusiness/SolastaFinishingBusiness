@@ -178,7 +178,8 @@ internal static class SubclassesContext
             AllSubClasses = [];
         }
 
-        private List<string> SelectedSubclasses => Main.Settings.KlassListSubclassEnabled[Klass.Name];
+        // what the menu shows as selected: a host's draft, or the active settings
+        private List<string> SelectedSubclasses => MenuDraft.Shared.KlassListSubclassEnabled[Klass.Name];
         private CharacterClassDefinition Klass { get; }
         internal HashSet<CharacterSubclassDefinition> AllSubClasses { get; }
 
@@ -194,7 +195,7 @@ internal static class SubclassesContext
         {
             foreach (var subclass in AllSubClasses)
             {
-                Switch(subclass, toggle);
+                SwitchFromMenu(subclass, toggle);
             }
         }
 
@@ -202,7 +203,7 @@ internal static class SubclassesContext
         {
             foreach (var subclass in AllSubClasses)
             {
-                Switch(subclass, toggle && ModUi.TabletopDefinitions.Contains(subclass));
+                SwitchFromMenu(subclass, toggle && ModUi.TabletopDefinitions.Contains(subclass));
             }
         }
 
@@ -212,6 +213,21 @@ internal static class SubclassesContext
             UpdateSubclassVisibility(characterSubclassDefinition);
         }
 
+        // A selection made in the mod menu. While it waits for the host's Save only the draft's list changes; the
+        // subclass choices and the Inventor's visibility then follow when Switch runs for the saved settings.
+        internal void SwitchFromMenu(CharacterSubclassDefinition characterSubclassDefinition, bool active)
+        {
+            if (MenuDraft.IsPending)
+            {
+                MenuDraft.SetSelected(SelectedSubclasses, characterSubclassDefinition.Name, active);
+            }
+            else
+            {
+                Switch(characterSubclassDefinition, active);
+            }
+        }
+
+        // Changes the active settings and the definitions built from them
         internal void Switch(CharacterSubclassDefinition characterSubclassDefinition, bool active)
         {
             var klass = Klass.Name;

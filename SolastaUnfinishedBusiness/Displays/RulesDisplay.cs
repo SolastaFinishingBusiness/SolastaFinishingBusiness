@@ -15,41 +15,41 @@ internal static class RulesDisplay
         UI.Label();
         UI.Label();
 
-        var toggle = Main.Settings.EnableEpicPointsAndArray;
+        var toggle = MenuDraft.Shared.EnableEpicPointsAndArray;
         if (UI.Toggle(Gui.Localize("ModUi/&EnableEpicPointsAndArray"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.EnableEpicPointsAndArray = toggle;
-            RulesContext.SwitchEpicArray();
+            MenuDraft.Shared.EnableEpicPointsAndArray = toggle;
+            MenuDraft.Run(() => RulesContext.SwitchEpicArray());
         }
 
-        toggle = Main.Settings.EnableLevel20;
+        toggle = MenuDraft.Shared.EnableLevel20;
         if (UI.Toggle(Gui.Localize("ModUi/&EnableLevel20"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.EnableLevel20 = toggle;
+            MenuDraft.Shared.EnableLevel20 = toggle;
         }
 
-        toggle = Main.Settings.EnableMulticlass;
+        toggle = MenuDraft.Shared.EnableMulticlass;
         if (UI.Toggle(Gui.Localize("ModUi/&EnableMulticlass"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.EnableMulticlass = toggle;
-            Main.Settings.MaxAllowedClasses = MulticlassContext.DefaultClasses;
-            Main.Settings.EnableMinInOutAttributes = true;
-            Main.Settings.DisplayAllKnownSpellsDuringLevelUp = true;
-            Main.Settings.DisplayPactSlotsOnSpellSelectionPanel = true;
-            Main.Settings.AlwaysSpendPactSlotsFirst = true;
+            MenuDraft.Shared.EnableMulticlass = toggle;
+            MenuDraft.Shared.MaxAllowedClasses = MulticlassContext.DefaultClasses;
+            MenuDraft.Shared.EnableMinInOutAttributes = true;
+            MenuDraft.Shared.DisplayAllKnownSpellsDuringLevelUp = true;
+            MenuDraft.Shared.DisplayPactSlotsOnSpellSelectionPanel = true;
+            MenuDraft.Shared.AlwaysSpendPactSlotsFirst = true;
         }
 
-        if (Main.Settings.EnableMulticlass)
+        if (MenuDraft.Shared.EnableMulticlass)
         {
             UI.Label();
 
-            intValue = Main.Settings.MaxAllowedClasses;
+            intValue = MenuDraft.Shared.MaxAllowedClasses;
             if (UI.Slider(Gui.Localize("ModUi/&MaxAllowedClasses"), ref intValue,
                     MulticlassContext.MinClasses, MulticlassContext.MaxClasses, MulticlassContext.DefaultClasses,
                     "", UI.AutoWidth()))
             {
                 //For some reason Math.Clamp is not available
-                Main.Settings.MaxAllowedClasses = intValue switch
+                MenuDraft.Shared.MaxAllowedClasses = intValue switch
                 {
                     < MulticlassContext.MinClasses => MulticlassContext.MinClasses,
                     > MulticlassContext.MaxClasses => MulticlassContext.MaxClasses,
@@ -59,31 +59,31 @@ internal static class RulesDisplay
 
             UI.Label();
 
-            toggle = Main.Settings.DisplayAllKnownSpellsDuringLevelUp;
+            toggle = MenuDraft.Shared.DisplayAllKnownSpellsDuringLevelUp;
             if (UI.Toggle(Gui.Localize("ModUi/&DisplayAllKnownSpellsDuringLevelUp"), ref toggle, UI.AutoWidth()))
             {
-                Main.Settings.DisplayAllKnownSpellsDuringLevelUp = toggle;
+                MenuDraft.Shared.DisplayAllKnownSpellsDuringLevelUp = toggle;
             }
 
-            toggle = Main.Settings.DisplayPactSlotsOnSpellSelectionPanel;
+            toggle = MenuDraft.Shared.DisplayPactSlotsOnSpellSelectionPanel;
             if (UI.Toggle(Gui.Localize("ModUi/&DisplayPactSlotsOnSpellSelectionPanel"), ref toggle, UI.AutoWidth()))
             {
-                Main.Settings.DisplayPactSlotsOnSpellSelectionPanel = toggle;
+                MenuDraft.Shared.DisplayPactSlotsOnSpellSelectionPanel = toggle;
             }
 
-            toggle = Main.Settings.EnableMinInOutAttributes;
+            toggle = MenuDraft.Shared.EnableMinInOutAttributes;
             if (UI.Toggle(Gui.Localize("ModUi/&EnableMinInOutAttributes"), ref toggle, UI.AutoWidth()))
             {
-                Main.Settings.EnableMinInOutAttributes = toggle;
+                MenuDraft.Shared.EnableMinInOutAttributes = toggle;
             }
 
-            toggle = Main.Settings.AlwaysSpendPactSlotsFirst;
+            toggle = MenuDraft.Shared.AlwaysSpendPactSlotsFirst;
             if (UI.Toggle(Gui.Localize("ModUi/&AlwaysSpendPactSlotsFirst"), ref toggle, UI.AutoWidth()))
             {
-                Main.Settings.AlwaysSpendPactSlotsFirst = toggle;
+                MenuDraft.Shared.AlwaysSpendPactSlotsFirst = toggle;
             }
 
-            if (!Main.Settings.AlwaysSpendPactSlotsFirst)
+            if (!MenuDraft.Shared.AlwaysSpendPactSlotsFirst)
             {
                 UI.Label();
                 UI.Label(Gui.Localize("ModUi/&MulticlassKeyHelp"));    
@@ -92,98 +92,98 @@ internal static class RulesDisplay
 
         UI.Label();
 
-        toggle = Main.Settings.EnableActionSwitching;
+        toggle = MenuDraft.Shared.EnableActionSwitching;
         if (UI.Toggle(Gui.Localize("ModUi/&EnableActionSwitching"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.EnableActionSwitching = toggle;
+            MenuDraft.Shared.EnableActionSwitching = toggle;
         }
 
-        toggle = Main.Settings.DontEndTurnAfterReady;
+        toggle = MenuDraft.Shared.DontEndTurnAfterReady;
         if (UI.Toggle(Gui.Localize("ModUi/&DontEndTurnAfterReady"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.DontEndTurnAfterReady = toggle;
+            MenuDraft.Shared.DontEndTurnAfterReady = toggle;
         }
 
-        toggle = Main.Settings.EnableUnlimitedInventoryActions;
+        toggle = MenuDraft.Shared.EnableUnlimitedInventoryActions;
         if (UI.Toggle(Gui.Localize("ModUi/&EnableUnlimitedInventoryActions"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.EnableUnlimitedInventoryActions = toggle;
+            MenuDraft.Shared.EnableUnlimitedInventoryActions = toggle;
         }
 
         UI.Label();
 
-        toggle = Main.Settings.EnableProneAction;
+        toggle = MenuDraft.Shared.EnableProneAction;
         if (UI.Toggle(Gui.Localize("ModUi/&EnableProneAction"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.EnableProneAction = toggle;
-            Tabletop2014Context.SwitchProneAction();
+            MenuDraft.Shared.EnableProneAction = toggle;
+            MenuDraft.Run(() => Tabletop2014Context.SwitchProneAction());
         }
 
-        toggle = Main.Settings.EnableGrappleAction;
+        toggle = MenuDraft.Shared.EnableGrappleAction;
         if (UI.Toggle(Gui.Localize("ModUi/&EnableGrappleAction"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.EnableGrappleAction = toggle;
-            Tabletop2014Context.SwitchGrappleAction();
+            MenuDraft.Shared.EnableGrappleAction = toggle;
+            MenuDraft.Run(() => Tabletop2014Context.SwitchGrappleAction());
         }
 
-        toggle = Main.Settings.EnableHelpAction;
+        toggle = MenuDraft.Shared.EnableHelpAction;
         if (UI.Toggle(Gui.Localize("ModUi/&EnableHelpAction"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.EnableHelpAction = toggle;
-            Tabletop2014Context.SwitchHelpPower();
+            MenuDraft.Shared.EnableHelpAction = toggle;
+            MenuDraft.Run(() => Tabletop2014Context.SwitchHelpPower());
         }
 
-        toggle = Main.Settings.EnableRespecAction;
+        toggle = MenuDraft.Shared.EnableRespecAction;
         if (UI.Toggle(Gui.Localize("ModUi/&EnableRespecAction"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.EnableRespecAction = toggle;
-            ToolsContext.SwitchRespec();
+            MenuDraft.Shared.EnableRespecAction = toggle;
+            MenuDraft.Run(() => ToolsContext.SwitchRespec());
         }
 
-        toggle = Main.Settings.EnableLevelDownAction;
+        toggle = MenuDraft.Shared.EnableLevelDownAction;
         if (UI.Toggle(Gui.Localize("ModUi/&EnableLevelDownAction"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.EnableLevelDownAction = toggle;
-            LevelDownContext.SwitchLevelDown();
+            MenuDraft.Shared.EnableLevelDownAction = toggle;
+            MenuDraft.Run(() => LevelDownContext.SwitchLevelDown());
         }
 
-        toggle = Main.Settings.EnableUnarmedMainAttackAction;
+        toggle = MenuDraft.Shared.EnableUnarmedMainAttackAction;
         if (UI.Toggle(Gui.Localize(Gui.Localize("ModUi/&EnableUnarmedMainAttackAction")), ref toggle,
                 UI.AutoWidth()))
         {
-            Main.Settings.EnableUnarmedMainAttackAction = toggle;
+            MenuDraft.Shared.EnableUnarmedMainAttackAction = toggle;
         }
 
         UI.Label();
 
-        toggle = Main.Settings.UseOfficialAdvantageDisadvantageRules;
+        toggle = MenuDraft.Shared.UseOfficialAdvantageDisadvantageRules;
         if (UI.Toggle(Gui.Localize("ModUi/&UseOfficialAdvantageDisadvantageRules"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.UseOfficialAdvantageDisadvantageRules = toggle;
-            Main.Settings.UseOfficialFlankingRulesAlsoForRanged = false;
+            MenuDraft.Shared.UseOfficialAdvantageDisadvantageRules = toggle;
+            MenuDraft.Shared.UseOfficialFlankingRulesAlsoForRanged = false;
         }
 
-        toggle = Main.Settings.EnableSmiteSpells2024;
+        toggle = MenuDraft.Shared.EnableSmiteSpells2024;
         if (UI.Toggle(Gui.Localize("ModUi/&EnableSmiteSpells2024"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.EnableSmiteSpells2024 = toggle;
-            SmiteSpells2024Context.SwitchSmiteSpells();
+            MenuDraft.Shared.EnableSmiteSpells2024 = toggle;
+            MenuDraft.Run(() => SmiteSpells2024Context.SwitchSmiteSpells());
         }
 
-        if (Main.Settings.EnableSmiteSpells2024)
+        if (MenuDraft.Shared.EnableSmiteSpells2024)
         {
-            toggle = Main.Settings.AddPaladinSmiteToggle;
+            toggle = MenuDraft.Shared.AddPaladinSmiteToggle;
             if (UI.Toggle(" + " + Gui.Localize("ModUi/&AddPaladinSmiteToggle"), ref toggle, UI.AutoWidth()))
             {
-                Main.Settings.AddPaladinSmiteToggle = toggle;
-                Global.RefreshControlledCharacter();
+                MenuDraft.Shared.AddPaladinSmiteToggle = toggle;
+                MenuDraft.Run(() => Global.RefreshControlledCharacter());
             }
         }
 
-        toggle = Main.Settings.UseAlternateSpellPointsSystem;
+        toggle = MenuDraft.Shared.UseAlternateSpellPointsSystem;
         if (UI.Toggle(Gui.Localize("ModUi/&UseAlternateSpellPointsSystem"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.UseAlternateSpellPointsSystem = toggle;
+            MenuDraft.Shared.UseAlternateSpellPointsSystem = toggle;
         }
 
         // the default applies whether it is on or off, so its explanation and the points table always show
@@ -202,204 +202,204 @@ internal static class RulesDisplay
         }
 #endif
 
-        toggle = Main.Settings.UseWeaponMasterySystem;
+        toggle = MenuDraft.Shared.UseWeaponMasterySystem;
         if (UI.Toggle(Gui.Localize("ModUi/&UseWeaponMasterySystem"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.UseWeaponMasterySystem = toggle;
-            Tabletop2024Context.SwitchWeaponMastery();
+            MenuDraft.Shared.UseWeaponMasterySystem = toggle;
+            MenuDraft.Run(() => Tabletop2024Context.SwitchWeaponMastery());
         }
 
-        if (Main.Settings.UseWeaponMasterySystem)
+        if (MenuDraft.Shared.UseWeaponMasterySystem)
         {
-            toggle = Main.Settings.UseWeaponMasteryMonkWayOfBlade;
+            toggle = MenuDraft.Shared.UseWeaponMasteryMonkWayOfBlade;
             if (UI.Toggle(Gui.Localize("ModUi/&UseWeaponMasteryMonkWayOfBlade"), ref toggle, UI.AutoWidth()))
             {
-                Main.Settings.UseWeaponMasteryMonkWayOfBlade = toggle;
-                Tabletop2024Context.SwitchWayOfBladeWeaponMastery();
+                MenuDraft.Shared.UseWeaponMasteryMonkWayOfBlade = toggle;
+                MenuDraft.Run(() => Tabletop2024Context.SwitchWayOfBladeWeaponMastery());
             }
 
-            toggle = Main.Settings.UseWeaponMasterySystemAddWeaponTag;
+            toggle = MenuDraft.Shared.UseWeaponMasterySystemAddWeaponTag;
             if (UI.Toggle(Gui.Localize("ModUi/&UseWeaponMasterySystemAddWeaponTag"), ref toggle, UI.AutoWidth()))
             {
-                Main.Settings.UseWeaponMasterySystemAddWeaponTag = toggle;
+                MenuDraft.Shared.UseWeaponMasterySystemAddWeaponTag = toggle;
             }
 
-            toggle = Main.Settings.UseWeaponMasterySystemAddCleaveDamage;
+            toggle = MenuDraft.Shared.UseWeaponMasterySystemAddCleaveDamage;
             if (UI.Toggle(Gui.Localize("ModUi/&UseWeaponMasterySystemAddCleaveDamage"), ref toggle, UI.AutoWidth()))
             {
-                Main.Settings.UseWeaponMasterySystemAddCleaveDamage = toggle;
+                MenuDraft.Shared.UseWeaponMasterySystemAddCleaveDamage = toggle;
             }
 
-            toggle = Main.Settings.UseWeaponMasterySystemFlurryTriggersMastery;
+            toggle = MenuDraft.Shared.UseWeaponMasterySystemFlurryTriggersMastery;
             if (UI.Toggle(Gui.Localize("ModUi/&UseWeaponMasterySystemFlurryTriggersMastery"), ref toggle,
                     UI.AutoWidth()))
             {
-                Main.Settings.UseWeaponMasterySystemFlurryTriggersMastery = toggle;
+                MenuDraft.Shared.UseWeaponMasterySystemFlurryTriggersMastery = toggle;
             }
 
-            toggle = Main.Settings.UseWeaponMasterySystemNickExtraAttackTriggersMastery;
+            toggle = MenuDraft.Shared.UseWeaponMasterySystemNickExtraAttackTriggersMastery;
             if (UI.Toggle(Gui.Localize("ModUi/&UseWeaponMasterySystemNickExtraAttackTriggersMastery"), ref toggle,
                     UI.AutoWidth()))
             {
-                Main.Settings.UseWeaponMasterySystemNickExtraAttackTriggersMastery = toggle;
+                MenuDraft.Shared.UseWeaponMasterySystemNickExtraAttackTriggersMastery = toggle;
             }
 
-            toggle = Main.Settings.UseWeaponMasterySystemNickDualFlurry;
+            toggle = MenuDraft.Shared.UseWeaponMasterySystemNickDualFlurry;
             if (UI.Toggle(Gui.Localize("ModUi/&UseWeaponMasterySystemNickDualFlurry"), ref toggle,
                     UI.AutoWidth()))
             {
-                Main.Settings.UseWeaponMasterySystemNickDualFlurry = toggle;
+                MenuDraft.Shared.UseWeaponMasterySystemNickDualFlurry = toggle;
             }
 
-            toggle = Main.Settings.UseWeaponMasterySystemPushSave;
+            toggle = MenuDraft.Shared.UseWeaponMasterySystemPushSave;
             if (UI.Toggle(Gui.Localize("ModUi/&UseWeaponMasterySystemPushSave"), ref toggle, UI.AutoWidth()))
             {
-                Main.Settings.UseWeaponMasterySystemPushSave = toggle;
+                MenuDraft.Shared.UseWeaponMasterySystemPushSave = toggle;
             }
 
             Tabletop2024Context.DisplayWeaponMasteryCustomization();
         }
 
-        toggle = Main.Settings.UseOfficialFlankingRules;
+        toggle = MenuDraft.Shared.UseOfficialFlankingRules;
         if (UI.Toggle(Gui.Localize("ModUi/&UseOfficialFlankingRules"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.UseOfficialFlankingRules = toggle;
+            MenuDraft.Shared.UseOfficialFlankingRules = toggle;
         }
 
-        if (Main.Settings.UseOfficialFlankingRules)
+        if (MenuDraft.Shared.UseOfficialFlankingRules)
         {
-            toggle = Main.Settings.UseMathFlankingRules;
+            toggle = MenuDraft.Shared.UseMathFlankingRules;
             if (UI.Toggle(Gui.Localize("ModUi/&UseMathFlankingRules"), ref toggle, UI.AutoWidth()))
             {
-                Main.Settings.UseMathFlankingRules = toggle;
+                MenuDraft.Shared.UseMathFlankingRules = toggle;
             }
 
-            if (Main.Settings.UseMathFlankingRules)
+            if (MenuDraft.Shared.UseMathFlankingRules)
             {
-                Main.Settings.UseOfficialFlankingRulesAlsoForReach = false;
-                Main.Settings.UseOfficialFlankingRulesAlsoForRanged = false;
+                MenuDraft.Shared.UseOfficialFlankingRulesAlsoForReach = false;
+                MenuDraft.Shared.UseOfficialFlankingRulesAlsoForRanged = false;
             }
 
-            toggle = Main.Settings.UseOfficialFlankingRulesAlsoForReach;
+            toggle = MenuDraft.Shared.UseOfficialFlankingRulesAlsoForReach;
             if (UI.Toggle(Gui.Localize("ModUi/&UseOfficialFlankingRulesAlsoForReach"), ref toggle, UI.AutoWidth()))
             {
-                Main.Settings.UseOfficialFlankingRulesAlsoForReach = toggle;
+                MenuDraft.Shared.UseOfficialFlankingRulesAlsoForReach = toggle;
             }
 
-            if (Main.Settings.UseOfficialFlankingRulesAlsoForReach)
+            if (MenuDraft.Shared.UseOfficialFlankingRulesAlsoForReach)
             {
-                Main.Settings.UseMathFlankingRules = false;
+                MenuDraft.Shared.UseMathFlankingRules = false;
             }
 
-            toggle = Main.Settings.UseOfficialFlankingRulesAlsoForRanged;
+            toggle = MenuDraft.Shared.UseOfficialFlankingRulesAlsoForRanged;
             if (UI.Toggle(Gui.Localize("ModUi/&UseOfficialFlankingRulesAlsoForRanged"), ref toggle, UI.AutoWidth()))
             {
-                Main.Settings.UseOfficialFlankingRulesAlsoForRanged = toggle;
+                MenuDraft.Shared.UseOfficialFlankingRulesAlsoForRanged = toggle;
             }
 
-            if (Main.Settings.UseOfficialFlankingRulesAlsoForRanged)
+            if (MenuDraft.Shared.UseOfficialFlankingRulesAlsoForRanged)
             {
-                Main.Settings.UseMathFlankingRules = false;
+                MenuDraft.Shared.UseMathFlankingRules = false;
             }
 
-            toggle = Main.Settings.UseOfficialFlankingRulesButAddAttackModifier;
+            toggle = MenuDraft.Shared.UseOfficialFlankingRulesButAddAttackModifier;
             if (UI.Toggle(Gui.Localize("ModUi/&UseOfficialFlankingRulesButAddAttackModifier"), ref toggle,
                     UI.AutoWidth()))
             {
-                Main.Settings.UseOfficialFlankingRulesButAddAttackModifier = toggle;
+                MenuDraft.Shared.UseOfficialFlankingRulesButAddAttackModifier = toggle;
             }
 
-            toggle = Main.Settings.UseOldOfficialFlankingRules;
+            toggle = MenuDraft.Shared.UseOldOfficialFlankingRules;
             if (UI.Toggle(Gui.Localize("ModUi/&UseOldOfficialFlankingRules"), ref toggle,
                     UI.AutoWidth()))
             {
-                Main.Settings.UseOldOfficialFlankingRules = toggle;
+                MenuDraft.Shared.UseOldOfficialFlankingRules = toggle;
             }
         }
 
-        toggle = Main.Settings.EnableInitiativeRollOnEveryRoundStart;
+        toggle = MenuDraft.Shared.EnableInitiativeRollOnEveryRoundStart;
         if (UI.Toggle(Gui.Localize("ModUi/&EnableInitiativeRollOnEveryRoundStart"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.EnableInitiativeRollOnEveryRoundStart = toggle;
+            MenuDraft.Shared.EnableInitiativeRollOnEveryRoundStart = toggle;
         }
 
         UI.Label();
 
-        toggle = Main.Settings.BlindedConditionDontAllowAttackOfOpportunity;
+        toggle = MenuDraft.Shared.BlindedConditionDontAllowAttackOfOpportunity;
         if (UI.Toggle(Gui.Localize("ModUi/&BlindedConditionDontAllowAttackOfOpportunity"), ref toggle,
                 UI.AutoWidth()))
         {
-            Main.Settings.BlindedConditionDontAllowAttackOfOpportunity = toggle;
+            MenuDraft.Shared.BlindedConditionDontAllowAttackOfOpportunity = toggle;
         }
 
         // takes effect at the next cloud change; nothing to rebuild
-        toggle = Main.Settings.RefreshLightingWhenObscurementChanges;
+        toggle = MenuDraft.Shared.RefreshLightingWhenObscurementChanges;
         if (UI.Toggle(Gui.Localize("ModUi/&RefreshLightingWhenObscurementChanges"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.RefreshLightingWhenObscurementChanges = toggle;
+            MenuDraft.Shared.RefreshLightingWhenObscurementChanges = toggle;
         }
 
-        toggle = Main.Settings.UseOfficialLightingObscurementAndVisionRules;
+        toggle = MenuDraft.Shared.UseOfficialLightingObscurementAndVisionRules;
         if (UI.Toggle(Gui.Localize("ModUi/&UseOfficialObscurementRules"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.UseOfficialLightingObscurementAndVisionRules = toggle;
-            Main.Settings.OfficialObscurementRulesInvisibleCreaturesCanBeTarget = toggle;
-            Main.Settings.OfficialObscurementRulesCancelAdvDisPairs = toggle;
-            Main.Settings.OfficialObscurementRulesHeavilyObscuredAsProjectileBlocker = false;
-            Main.Settings.OfficialObscurementRulesMagicalDarknessAsProjectileBlocker = false;
-            Main.Settings.EnableChanceToPerceiveCloseRange = false;
-            Main.Settings.OfficialObscurementRulesTweakMonsters = toggle;
-            LightingAndObscurementContext.SwitchOfficialObscurementRules();
+            MenuDraft.Shared.UseOfficialLightingObscurementAndVisionRules = toggle;
+            MenuDraft.Shared.OfficialObscurementRulesInvisibleCreaturesCanBeTarget = toggle;
+            MenuDraft.Shared.OfficialObscurementRulesCancelAdvDisPairs = toggle;
+            MenuDraft.Shared.OfficialObscurementRulesHeavilyObscuredAsProjectileBlocker = false;
+            MenuDraft.Shared.OfficialObscurementRulesMagicalDarknessAsProjectileBlocker = false;
+            MenuDraft.Shared.EnableChanceToPerceiveCloseRange = false;
+            MenuDraft.Shared.OfficialObscurementRulesTweakMonsters = toggle;
+            MenuDraft.Run(() => LightingAndObscurementContext.SwitchOfficialObscurementRules());
         }
 
-        if (Main.Settings.UseOfficialLightingObscurementAndVisionRules)
+        if (MenuDraft.Shared.UseOfficialLightingObscurementAndVisionRules)
         {
             UI.Label(Gui.Localize("ModUi/&UseOfficialObscurementRulesHelp"));
 
-            toggle = Main.Settings.OfficialObscurementRulesInvisibleCreaturesCanBeTarget;
+            toggle = MenuDraft.Shared.OfficialObscurementRulesInvisibleCreaturesCanBeTarget;
             if (UI.Toggle(Gui.Localize("ModUi/&OfficialObscurementRulesInvisibleCreaturesCanBeTarget"), ref toggle,
                     UI.AutoWidth()))
             {
-                Main.Settings.OfficialObscurementRulesInvisibleCreaturesCanBeTarget = toggle;
+                MenuDraft.Shared.OfficialObscurementRulesInvisibleCreaturesCanBeTarget = toggle;
             }
 
-            toggle = Main.Settings.OfficialObscurementRulesCancelAdvDisPairs;
+            toggle = MenuDraft.Shared.OfficialObscurementRulesCancelAdvDisPairs;
             if (UI.Toggle(Gui.Localize("ModUi/&OfficialObscurementRulesCancelAdvDisPairs"), ref toggle,
                     UI.AutoWidth()))
             {
-                Main.Settings.OfficialObscurementRulesCancelAdvDisPairs = toggle;
+                MenuDraft.Shared.OfficialObscurementRulesCancelAdvDisPairs = toggle;
             }
 
-            toggle = Main.Settings.OfficialObscurementRulesHeavilyObscuredAsProjectileBlocker;
+            toggle = MenuDraft.Shared.OfficialObscurementRulesHeavilyObscuredAsProjectileBlocker;
             if (UI.Toggle(Gui.Localize("ModUi/&OfficialObscurementRulesHeavilyObscuredAsProjectileBlocker"), ref toggle,
                     UI.AutoWidth()))
             {
-                Main.Settings.OfficialObscurementRulesHeavilyObscuredAsProjectileBlocker = toggle;
-                LightingAndObscurementContext.SwitchHeavilyObscuredOnObscurementRules();
+                MenuDraft.Shared.OfficialObscurementRulesHeavilyObscuredAsProjectileBlocker = toggle;
+                MenuDraft.Run(() => LightingAndObscurementContext.SwitchHeavilyObscuredOnObscurementRules());
             }
 
-            toggle = Main.Settings.OfficialObscurementRulesMagicalDarknessAsProjectileBlocker;
+            toggle = MenuDraft.Shared.OfficialObscurementRulesMagicalDarknessAsProjectileBlocker;
             if (UI.Toggle(Gui.Localize("ModUi/&OfficialObscurementRulesMagicalDarknessAsProjectileBlocker"), ref toggle,
                     UI.AutoWidth()))
             {
-                Main.Settings.OfficialObscurementRulesMagicalDarknessAsProjectileBlocker = toggle;
-                LightingAndObscurementContext.SwitchMagicalDarknessOnObscurementRules();
+                MenuDraft.Shared.OfficialObscurementRulesMagicalDarknessAsProjectileBlocker = toggle;
+                MenuDraft.Run(() => LightingAndObscurementContext.SwitchMagicalDarknessOnObscurementRules());
             }
 
-            toggle = Main.Settings.OfficialObscurementRulesTweakMonsters;
+            toggle = MenuDraft.Shared.OfficialObscurementRulesTweakMonsters;
             if (UI.Toggle(Gui.Localize("ModUi/&OfficialObscurementRulesTweakMonsters"), ref toggle, UI.AutoWidth()))
             {
-                Main.Settings.OfficialObscurementRulesTweakMonsters = toggle;
-                LightingAndObscurementContext.SwitchMonstersOnObscurementRules();
+                MenuDraft.Shared.OfficialObscurementRulesTweakMonsters = toggle;
+                MenuDraft.Run(() => LightingAndObscurementContext.SwitchMonstersOnObscurementRules());
             }
 
-            toggle = Main.Settings.EnableChanceToPerceiveCloseRange;
+            toggle = MenuDraft.Shared.EnableChanceToPerceiveCloseRange;
             if (UI.Toggle(Gui.Localize("ModUI/&EnableChanceToPerceiveCloseRange"), ref toggle, UI.AutoWidth()))
             {
-                Main.Settings.EnableChanceToPerceiveCloseRange = toggle;
+                MenuDraft.Shared.EnableChanceToPerceiveCloseRange = toggle;
             }
 
-            if (Main.Settings.OfficialObscurementRulesTweakMonsters)
+            if (MenuDraft.Shared.OfficialObscurementRulesTweakMonsters)
             {
                 UI.Label(Gui.Localize("ModUi/&OfficialObscurementRulesTweakMonstersHelp"));
             }
@@ -407,187 +407,187 @@ internal static class RulesDisplay
 
         UI.Label();
 
-        toggle = Main.Settings.StealthDoesNotBreakWithSubtle;
+        toggle = MenuDraft.Shared.StealthDoesNotBreakWithSubtle;
         if (UI.Toggle(Gui.Localize("ModUi/&StealthDoesNotBreakWithSubtle"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.StealthDoesNotBreakWithSubtle = toggle;
+            MenuDraft.Shared.StealthDoesNotBreakWithSubtle = toggle;
         }
 
         UI.Label();
 
-        toggle = Main.Settings.StealthBreaksWhenAttackHits;
+        toggle = MenuDraft.Shared.StealthBreaksWhenAttackHits;
         if (UI.Toggle(Gui.Localize("ModUi/&StealthBreaksWhenAttackHits"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.StealthBreaksWhenAttackHits = toggle;
+            MenuDraft.Shared.StealthBreaksWhenAttackHits = toggle;
         }
 
-        toggle = Main.Settings.StealthBreaksWhenAttackMisses;
+        toggle = MenuDraft.Shared.StealthBreaksWhenAttackMisses;
         if (UI.Toggle(Gui.Localize("ModUi/&StealthBreaksWhenAttackMisses"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.StealthBreaksWhenAttackMisses = toggle;
+            MenuDraft.Shared.StealthBreaksWhenAttackMisses = toggle;
         }
 
         UI.Label();
 
-        toggle = Main.Settings.StealthBreaksWhenCastingMaterial;
+        toggle = MenuDraft.Shared.StealthBreaksWhenCastingMaterial;
         if (UI.Toggle(Gui.Localize("ModUi/&StealthBreaksWhenCastingMaterial"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.StealthBreaksWhenCastingMaterial = toggle;
+            MenuDraft.Shared.StealthBreaksWhenCastingMaterial = toggle;
         }
 
-        toggle = Main.Settings.StealthBreaksWhenCastingVerbose;
+        toggle = MenuDraft.Shared.StealthBreaksWhenCastingVerbose;
         if (UI.Toggle(Gui.Localize("ModUi/&StealthBreaksWhenCastingVerbose"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.StealthBreaksWhenCastingVerbose = toggle;
+            MenuDraft.Shared.StealthBreaksWhenCastingVerbose = toggle;
         }
 
-        toggle = Main.Settings.StealthBreaksWhenCastingSomatic;
+        toggle = MenuDraft.Shared.StealthBreaksWhenCastingSomatic;
         if (UI.Toggle(Gui.Localize("ModUi/&StealthBreaksWhenCastingSomatic"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.StealthBreaksWhenCastingSomatic = toggle;
+            MenuDraft.Shared.StealthBreaksWhenCastingSomatic = toggle;
         }
 
-        toggle = Main.Settings.StealthBreaksWhenMoving;
+        toggle = MenuDraft.Shared.StealthBreaksWhenMoving;
         if (UI.Toggle(Gui.Localize("ModUi/&StealthBreaksWhenMoving"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.StealthBreaksWhenMoving = toggle;
+            MenuDraft.Shared.StealthBreaksWhenMoving = toggle;
         }
 
         UI.Label();
 
-        toggle = Main.Settings.StealthRollForBreak;
+        toggle = MenuDraft.Shared.StealthRollForBreak;
         if (UI.Toggle(Gui.Localize("ModUi/&StealthRollForBreak"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.StealthRollForBreak = toggle;
+            MenuDraft.Shared.StealthRollForBreak = toggle;
         }
 
         UI.Label();
 
-        toggle = Main.Settings.AccountForAllDiceOnSavageAttack;
+        toggle = MenuDraft.Shared.AccountForAllDiceOnSavageAttack;
         if (UI.Toggle(Gui.Localize("ModUi/&AccountForAllDiceOnSavageAttack"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.AccountForAllDiceOnSavageAttack = toggle;
+            MenuDraft.Shared.AccountForAllDiceOnSavageAttack = toggle;
         }
 
-        toggle = Main.Settings.AddDexModifierToEnemiesInitiativeRoll;
+        toggle = MenuDraft.Shared.AddDexModifierToEnemiesInitiativeRoll;
         if (UI.Toggle(Gui.Localize("ModUi/&AddDexModifierToEnemiesInitiativeRoll"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.AddDexModifierToEnemiesInitiativeRoll = toggle;
-            Main.Settings.EnemiesAlwaysRollInitiative = toggle;
+            MenuDraft.Shared.AddDexModifierToEnemiesInitiativeRoll = toggle;
+            MenuDraft.Shared.EnemiesAlwaysRollInitiative = toggle;
         }
 
-        if (Main.Settings.AddDexModifierToEnemiesInitiativeRoll)
+        if (MenuDraft.Shared.AddDexModifierToEnemiesInitiativeRoll)
         {
-            toggle = Main.Settings.EnemiesAlwaysRollInitiative;
+            toggle = MenuDraft.Shared.EnemiesAlwaysRollInitiative;
             if (UI.Toggle(Gui.Localize("ModUi/&EnemiesAlwaysRollInitiative"), ref toggle, UI.AutoWidth()))
             {
-                Main.Settings.EnemiesAlwaysRollInitiative = toggle;
+                MenuDraft.Shared.EnemiesAlwaysRollInitiative = toggle;
             }
         }
 
         UI.Label();
 
-        toggle = Main.Settings.AllowFlightSuspend;
+        toggle = MenuDraft.Shared.AllowFlightSuspend;
         if (UI.Toggle(Gui.Localize("ModUi/&AllowFlightSuspend"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.AllowFlightSuspend = toggle;
+            MenuDraft.Shared.AllowFlightSuspend = toggle;
         }
 
-        if (Main.Settings.AllowFlightSuspend)
+        if (MenuDraft.Shared.AllowFlightSuspend)
         {
-            toggle = Main.Settings.FlightSuspendWingedBoots;
+            toggle = MenuDraft.Shared.FlightSuspendWingedBoots;
             if (UI.Toggle(Gui.Localize("ModUi/&FlightSuspendWingedBoots"), ref toggle, UI.AutoWidth()))
             {
-                Main.Settings.FlightSuspendWingedBoots = toggle;
+                MenuDraft.Shared.FlightSuspendWingedBoots = toggle;
             }
         }
 
-        toggle = Main.Settings.EnablePullPushOnVerticalDirection;
+        toggle = MenuDraft.Shared.EnablePullPushOnVerticalDirection;
         if (UI.Toggle(Gui.Localize("ModUi/&EnablePullPushOnVerticalDirection"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.EnablePullPushOnVerticalDirection = toggle;
+            MenuDraft.Shared.EnablePullPushOnVerticalDirection = toggle;
             if (!toggle)
             {
-                Main.Settings.ModifyGravitySlam = false;
-                Tabletop2014Context.SwitchGravitySlam();
+                MenuDraft.Shared.ModifyGravitySlam = false;
+                MenuDraft.Run(() => Tabletop2014Context.SwitchGravitySlam());
             }
         }
 
         // Only matters with vertical pushes on, so it is shown under that option while it is on. Read each time a
         // push is worked out (MotionContext), so it needs no restart and no switch function.
-        if (Main.Settings.EnablePullPushOnVerticalDirection)
+        if (MenuDraft.Shared.EnablePullPushOnVerticalDirection)
         {
             using (UI.HorizontalScope())
             {
                 // indents the option under the one it belongs to
                 UI.Space(20f);
 
-                toggle = Main.Settings.PushSlidesAlongCeiling;
+                toggle = MenuDraft.Shared.PushSlidesAlongCeiling;
                 if (UI.Toggle(Gui.Localize("ModUi/&PushSlidesAlongCeiling"), ref toggle, UI.AutoWidth()))
                 {
-                    Main.Settings.PushSlidesAlongCeiling = toggle;
+                    MenuDraft.Shared.PushSlidesAlongCeiling = toggle;
                 }
             }
         }
 
         // one push or pull for each hit of a cast, e.g. Repelling Blast per Eldritch Blast beam (issue #33). Read when
         // a push starts (ForcedMovementContext.PushStarting), so it needs no restart and no switch function.
-        toggle = Main.Settings.PushOrPullOncePerHit;
+        toggle = MenuDraft.Shared.PushOrPullOncePerHit;
         if (UI.Toggle(Gui.Localize("ModUi/&PushOrPullOncePerHit"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.PushOrPullOncePerHit = toggle;
+            MenuDraft.Shared.PushOrPullOncePerHit = toggle;
         }
 
         // spectral weapons through walls (issue #163): applies at once, to the weapons already on the map too
-        toggle = Main.Settings.SpectralWeaponsMoveThroughWalls;
+        toggle = MenuDraft.Shared.SpectralWeaponsMoveThroughWalls;
         if (UI.Toggle(Gui.Localize("ModUi/&SpectralWeaponsMoveThroughWalls"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.SpectralWeaponsMoveThroughWalls = toggle;
-            SpectralWeaponContext.SyncSetting();
+            MenuDraft.Shared.SpectralWeaponsMoveThroughWalls = toggle;
+            MenuDraft.Run(() => SpectralWeaponContext.SyncSetting());
         }
 
         // read while damage is applied (ConcentrationDamageContext): no restart, no switch function
-        toggle = Main.Settings.CombineConcentrationChecks;
+        toggle = MenuDraft.Shared.CombineConcentrationChecks;
         if (UI.Toggle(Gui.Localize("ModUi/&CombineConcentrationChecks"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.CombineConcentrationChecks = toggle;
+            MenuDraft.Shared.CombineConcentrationChecks = toggle;
         }
 
         // read while damage is applied (ConcentrationDamageContext): no restart, no switch function
-        toggle = Main.Settings.NoConcentrationChecksFromWildShapeDamage;
+        toggle = MenuDraft.Shared.NoConcentrationChecksFromWildShapeDamage;
         if (UI.Toggle(Gui.Localize("ModUi/&NoConcentrationChecksFromWildShapeDamage"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.NoConcentrationChecksFromWildShapeDamage = toggle;
+            MenuDraft.Shared.NoConcentrationChecksFromWildShapeDamage = toggle;
         }
 
         // read while damage is applied (ConcentrationDamageContext): no restart, no switch function
-        toggle = Main.Settings.NoConcentrationChecksFromTemporaryHitPoints;
+        toggle = MenuDraft.Shared.NoConcentrationChecksFromTemporaryHitPoints;
         if (UI.Toggle(Gui.Localize("ModUi/&NoConcentrationChecksFromTemporaryHitPoints"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.NoConcentrationChecksFromTemporaryHitPoints = toggle;
+            MenuDraft.Shared.NoConcentrationChecksFromTemporaryHitPoints = toggle;
         }
 
         // read when a concentration save is rolled: no restart, no switch function
-        toggle = Main.Settings.CapConcentrationSaveDc30;
+        toggle = MenuDraft.Shared.CapConcentrationSaveDc30;
         if (UI.Toggle(Gui.Localize("ModUi/&CapConcentrationSaveDc30"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.CapConcentrationSaveDc30 = toggle;
+            MenuDraft.Shared.CapConcentrationSaveDc30 = toggle;
         }
 
         // a creature moved over a drop by an action's pushes and pulls falls after that action's last move (issues
         // #37 and #39). Read as actions start and moves are queued (ForcedMovementFallContext): no restart, no switch
         // function. Turning it off lets holds already made run to their end.
-        toggle = Main.Settings.DeferFallDuringEldritchBlastMoves;
+        toggle = MenuDraft.Shared.DeferFallDuringEldritchBlastMoves;
         if (UI.Toggle(Gui.Localize("ModUi/&DeferFallDuringEldritchBlastMoves"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.DeferFallDuringEldritchBlastMoves = toggle;
+            MenuDraft.Shared.DeferFallDuringEldritchBlastMoves = toggle;
         }
         // Misty Step and Dimension Door may pick cells in the air (issue #159). Read live by the aiming cursors and
         // by the cast (AirTeleportContext): no restart, no switch function.
-        toggle = Main.Settings.AllowMistyStepAndDimensionDoorIntoAir;
+        toggle = MenuDraft.Shared.AllowMistyStepAndDimensionDoorIntoAir;
         if (UI.Toggle(Gui.Localize("ModUi/&AllowMistyStepAndDimensionDoorIntoAir"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.AllowMistyStepAndDimensionDoorIntoAir = toggle;
+            MenuDraft.Shared.AllowMistyStepAndDimensionDoorIntoAir = toggle;
         }
 
 #if FB_DEVELOPMENT
@@ -601,61 +601,61 @@ internal static class RulesDisplay
         }
 #endif
 
-        toggle = Main.Settings.FullyControlConjurations;
+        toggle = MenuDraft.Shared.FullyControlConjurations;
         if (UI.Toggle(Gui.Localize("ModUi/&FullyControlConjurations"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.FullyControlConjurations = toggle;
-            Tabletop2014Context.SwitchFullyControlConjurations();
+            MenuDraft.Shared.FullyControlConjurations = toggle;
+            MenuDraft.Run(() => Tabletop2014Context.SwitchFullyControlConjurations());
         }
 
         UI.Label();
 
-        toggle = Main.Settings.EnableHigherGroundRules;
+        toggle = MenuDraft.Shared.EnableHigherGroundRules;
         if (UI.Toggle(Gui.Localize("ModUi/&EnableHigherGroundRules"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.EnableHigherGroundRules = toggle;
+            MenuDraft.Shared.EnableHigherGroundRules = toggle;
         }
 
-        toggle = Main.Settings.EnableSurprisedToEnforceDisadvantage;
+        toggle = MenuDraft.Shared.EnableSurprisedToEnforceDisadvantage;
         if (UI.Toggle(Gui.Localize("ModUi/&EnableSurprisedToEnforceDisadvantage"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.EnableSurprisedToEnforceDisadvantage = toggle;
-            Tabletop2024Context.SwitchSurprisedEnforceDisadvantage();
+            MenuDraft.Shared.EnableSurprisedToEnforceDisadvantage = toggle;
+            MenuDraft.Run(() => Tabletop2024Context.SwitchSurprisedEnforceDisadvantage());
         }
 
-        toggle = Main.Settings.EnableTeleportToRemoveRestrained;
+        toggle = MenuDraft.Shared.EnableTeleportToRemoveRestrained;
         if (UI.Toggle(Gui.Localize("ModUi/&EnableTeleportToRemoveRestrained"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.EnableTeleportToRemoveRestrained = toggle;
+            MenuDraft.Shared.EnableTeleportToRemoveRestrained = toggle;
         }
 
         UI.Label();
 
-        toggle = Main.Settings.EnableCharactersOnFireToEmitLight;
+        toggle = MenuDraft.Shared.EnableCharactersOnFireToEmitLight;
         if (UI.Toggle(Gui.Localize("ModUi/&EnableCharactersOnFireToEmitLight"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.EnableCharactersOnFireToEmitLight = toggle;
+            MenuDraft.Shared.EnableCharactersOnFireToEmitLight = toggle;
         }
 
-        toggle = Main.Settings.ColdResistanceAlsoGrantsImmunityToChilledCondition;
+        toggle = MenuDraft.Shared.ColdResistanceAlsoGrantsImmunityToChilledCondition;
         if (UI.Toggle(Gui.Localize("ModUi/&ColdResistanceAlsoGrantsImmunityToChilledCondition"), ref toggle,
                 UI.AutoWidth()))
         {
-            Main.Settings.ColdResistanceAlsoGrantsImmunityToChilledCondition = toggle;
-            Tabletop2014Context.SwitchColdResistanceAndImmunityAlsoGrantsWeatherImmunity();
+            MenuDraft.Shared.ColdResistanceAlsoGrantsImmunityToChilledCondition = toggle;
+            MenuDraft.Run(() => Tabletop2014Context.SwitchColdResistanceAndImmunityAlsoGrantsWeatherImmunity());
         }
 
-        toggle = Main.Settings.ColdImmunityAlsoGrantsImmunityToChilledAndFrozenCondition;
+        toggle = MenuDraft.Shared.ColdImmunityAlsoGrantsImmunityToChilledAndFrozenCondition;
         if (UI.Toggle(Gui.Localize("ModUi/&ColdImmunityAlsoGrantsImmunityToChilledAndFrozenCondition"), ref toggle,
                 UI.AutoWidth()))
         {
-            Main.Settings.ColdImmunityAlsoGrantsImmunityToChilledAndFrozenCondition = toggle;
-            Tabletop2014Context.SwitchColdResistanceAndImmunityAlsoGrantsWeatherImmunity();
+            MenuDraft.Shared.ColdImmunityAlsoGrantsImmunityToChilledAndFrozenCondition = toggle;
+            MenuDraft.Run(() => Tabletop2014Context.SwitchColdResistanceAndImmunityAlsoGrantsWeatherImmunity());
         }
 
         UI.Label();
 
-        intValue = Main.Settings.SenseNormalVisionRangeMultiplier;
+        intValue = MenuDraft.Shared.SenseNormalVisionRangeMultiplier;
 
         using (UI.HorizontalScope())
         {
@@ -664,7 +664,7 @@ internal static class RulesDisplay
             if (UI.SelectionGrid(ref intValue, SenseNormalVisionOptions, SenseNormalVisionOptions.Length, 3,
                     UI.Width(165f)))
             {
-                Main.Settings.SenseNormalVisionRangeMultiplier = intValue;
+                MenuDraft.Shared.SenseNormalVisionRangeMultiplier = intValue;
             }
         }
 
@@ -682,10 +682,10 @@ internal static class RulesDisplay
         {
             UI.Label(Gui.Localize("Caption/&TargetFilteringAllyCreature"), UI.Width(100f));
 
-            intValue = Main.Settings.CriticalHitModeAllies;
+            intValue = MenuDraft.Shared.CriticalHitModeAllies;
             if (UI.SelectionGrid(ref intValue, CriticalHitOptions, CriticalHitOptions.Length, 4, UI.Width(220f)))
             {
-                Main.Settings.CriticalHitModeAllies = intValue;
+                MenuDraft.Shared.CriticalHitModeAllies = intValue;
             }
         }
 
@@ -693,10 +693,10 @@ internal static class RulesDisplay
         {
             UI.Label(Gui.Localize("Caption/&TargetFilteringEnemyCreature"), UI.Width(100f));
 
-            intValue = Main.Settings.CriticalHitModeEnemies;
+            intValue = MenuDraft.Shared.CriticalHitModeEnemies;
             if (UI.SelectionGrid(ref intValue, CriticalHitOptions, CriticalHitOptions.Length, 4, UI.Width(220f)))
             {
-                Main.Settings.CriticalHitModeEnemies = intValue;
+                MenuDraft.Shared.CriticalHitModeEnemies = intValue;
             }
         }
 
@@ -704,10 +704,10 @@ internal static class RulesDisplay
         {
             UI.Label(Gui.Localize("Action/&NeutralCreatureTitle"), UI.Width(100f));
 
-            intValue = Main.Settings.CriticalHitModeNeutral;
+            intValue = MenuDraft.Shared.CriticalHitModeNeutral;
             if (UI.SelectionGrid(ref intValue, CriticalHitOptions, CriticalHitOptions.Length, 4, UI.Width(220f)))
             {
-                Main.Settings.CriticalHitModeNeutral = intValue;
+                MenuDraft.Shared.CriticalHitModeNeutral = intValue;
             }
         }
 

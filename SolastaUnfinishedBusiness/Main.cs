@@ -99,18 +99,10 @@ internal static class Main
         ModEntry.Logger.Log(msg);
     }
 
-    // Writes the settings now, through the same handler as the mod manager window's Save button and the game's exit
-    // (ModManager's HandleSaveGUI, which in multiplayer saves this computer's own settings, not the host's; hiding
-    // the window doesn't save). For a choice made on a game screen rather than in the mod menu, so it isn't lost if
-    // the game ends without saving them.
-    internal static void SaveSettingsNow()
-    {
-        ModEntry?.OnSaveGUI?.Invoke(ModEntry);
-    }
-
     // Writes this computer's own settings file only (MultiplayerSessionContext.SettingsToSave: in a multiplayer room
-    // Main.Settings is the host's copy). Unlike SaveSettingsNow it doesn't go through the mod manager's save handler,
-    // which also has a host publish all its settings to the room, so it suits a choice that is this player's alone.
+    // Main.Settings is the host's copy, and a host's unsaved menu changes are in its draft). For a choice made on a game
+    // screen rather than in the mod menu, so it isn't lost if the game ends without saving it. Nothing is sent to the
+    // room.
     internal static void SaveLocalSettingsNow()
     {
         if (ModEntry == null)
@@ -379,7 +371,7 @@ internal static class Main
         }
 
         SettingsFilename = Path.Combine(SettingsFolder, filename);
-        UnityModManager.ModSettings.Save(Settings, ModEntry);
+        UnityModManager.ModSettings.Save(MenuDraft.ForExport(), ModEntry);
         SettingsFilename = string.Empty;
 
         LoadSettingFilenames();
@@ -388,7 +380,8 @@ internal static class Main
     internal static void LoadSettings(string filename)
     {
         SettingsFilename = Path.Combine(SettingsFolder, $"{filename}.xml");
-        Mod.Settings = UnityModManager.ModSettings.Load<Settings>(ModEntry);
+
+        var loaded = UnityModManager.ModSettings.Load<Settings>(ModEntry);
 
         // a settings file saved by an older version may still hold a removed setting; the file itself is left as it
         // is, and the settings loaded from it are saved without that setting
@@ -399,7 +392,7 @@ internal static class Main
                 var document = new XmlDocument();
 
                 document.Load(SettingsFilename);
-                CarryOverRemovedSettings(document, Mod.Settings);
+                CarryOverRemovedSettings(document, loaded);
             }
         }
         catch (Exception ex) when (ex is IOException or XmlException or UnauthorizedAccessException)
@@ -409,10 +402,21 @@ internal static class Main
 
         SettingsFilename = string.Empty;
 
+        // An online host loads the file into its draft: like any change in the menu it takes effect, for every player,
+        // at the next Save. Only the menu's own spell lists follow the loaded display filters now.
+        if (MenuDraft.IsPending)
+        {
+            MenuDraft.Import(loaded);
+            SpellsContext.RecalculateDisplayedSpells();
+
+            return;
+        }
+
+        Mod.Settings = loaded;
+
         // The settings object was replaced without running any setting's switch function: the definitions built
         // from settings are rebuilt from the loaded ones (the same switches a client runs for a host's settings),
-        // and the heroes' Channel Divinity counts are converted to the loaded options (in an online room that waits
-        // for the host's next publish).
+        // and the heroes' Channel Divinity counts are converted to the loaded options.
         MultiplayerSessionContext.ReapplyDefinitionSwitches();
         Tabletop2024Context.ApplyChannelDivinityRuleChange();
     }

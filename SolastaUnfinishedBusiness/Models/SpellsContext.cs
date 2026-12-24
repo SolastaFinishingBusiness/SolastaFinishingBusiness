@@ -230,7 +230,7 @@ internal static class SpellsContext
     {
         foreach (var spellListContext in SpellListContextTab.Values)
         {
-            spellListContext.CalculateDisplayedSpellsInternal();
+            spellListContext.CalculateDisplayedSpellsInternal(MenuDraft.Shared);
         }
     }
 
@@ -434,7 +434,7 @@ internal static class SpellsContext
             var spellListContext = kvp.Value;
 
             spellListContext.CalculateAllSpells();
-            spellListContext.CalculateDisplayedSpellsInternal();
+            spellListContext.CalculateDisplayedSpellsInternal(Main.Settings);
 
             // settings paring
             var spellListName = kvp.Key.Name;
@@ -840,7 +840,8 @@ internal static class SpellsContext
             TabletopSpells = [];
         }
 
-        private List<string> SelectedSpells => Main.Settings.SpellListSpellEnabled[SpellList.Name];
+        // what the menu shows as selected: a host's draft, or the active settings
+        private List<string> SelectedSpells => MenuDraft.Shared.SpellListSpellEnabled[SpellList.Name];
         private SpellListDefinition SpellList { get; }
         private HashSet<SpellDefinition> AllSpells { get; }
         internal HashSet<SpellDefinition> DisplayedSpells { get; }
@@ -886,7 +887,8 @@ internal static class SpellsContext
             }
         }
 
-        internal void CalculateDisplayedSpellsInternal()
+        // Works out which spells the menu lists, from the display filters of the given settings
+        internal void CalculateDisplayedSpellsInternal(Settings settings)
         {
             DisplayedSpells.Clear();
             DisplayedSuggestedSpells.Clear();
@@ -903,13 +905,13 @@ internal static class SpellsContext
                     continue;
                 }
 
-                if (!Main.Settings.AllowDisplayingOfficialSpells &&
+                if (!settings.AllowDisplayingOfficialSpells &&
                     spell.ContentPack != CeContentPackContext.CeContentPack)
                 {
                     continue;
                 }
 
-                if (!Main.Settings.AllowDisplayingNonSuggestedSpells &&
+                if (!settings.AllowDisplayingNonSuggestedSpells &&
                     spell.ContentPack == CeContentPackContext.CeContentPack &&
                     !SuggestedSpells.Contains(spell))
                 {
@@ -942,7 +944,7 @@ internal static class SpellsContext
         {
             foreach (var spell in DisplayedSpells)
             {
-                Switch(spell, toggle);
+                SwitchFromMenu(spell, toggle);
             }
         }
 
@@ -955,7 +957,7 @@ internal static class SpellsContext
 
             foreach (var spell in DisplayedSpells.Intersect(SuggestedSpells))
             {
-                Switch(spell, toggle);
+                SwitchFromMenu(spell, toggle);
             }
         }
 
@@ -968,10 +970,32 @@ internal static class SpellsContext
 
             foreach (var spell in DisplayedSpells.Intersect(TabletopSpells))
             {
-                Switch(spell, toggle);
+                SwitchFromMenu(spell, toggle);
             }
         }
 
+        // A selection made in the mod menu. While it waits for the host's Save only the draft's list changes, for the
+        // spells Switch would accept; the spell lists then follow when Switch runs for the saved settings.
+        internal void SwitchFromMenu([NotNull] SpellDefinition spellDefinition, bool active)
+        {
+            if (!MenuDraft.IsPending)
+            {
+                Switch(spellDefinition, active);
+
+                return;
+            }
+
+            if ((!SpellList.HasCantrips && spellDefinition.SpellLevel == 0) ||
+                (!MenuDraft.Shared.AllowDisplayingOfficialSpells &&
+                 spellDefinition.ContentPack != CeContentPackContext.CeContentPack))
+            {
+                return;
+            }
+
+            MenuDraft.SetSelected(SelectedSpells, spellDefinition.Name, active);
+        }
+
+        // Changes the active settings and the definitions built from them
         internal void Switch([NotNull] SpellDefinition spellDefinition, bool active)
         {
             var spellListName = SpellList.Name;

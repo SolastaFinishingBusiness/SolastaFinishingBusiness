@@ -90,205 +90,205 @@ internal static class CraftingAndItems
 
     private static void DisplayGeneral()
     {
-        var toggle = Main.Settings.DisplayItemsGeneralToggle;
+        var toggle = MenuDraft.Local.DisplayItemsGeneralToggle;
         if (UI.DisclosureToggle(Gui.Localize("ModUi/&General"), ref toggle, 200))
         {
-            Main.Settings.DisplayItemsGeneralToggle = toggle;
+            MenuDraft.Local.DisplayItemsGeneralToggle = toggle;
         }
 
-        if (!Main.Settings.DisplayItemsGeneralToggle)
+        if (!MenuDraft.Local.DisplayItemsGeneralToggle)
         {
             return;
         }
 
         UI.Label();
 
-        toggle = Main.Settings.AllowAnyClassToUseArcaneShieldstaff;
+        toggle = MenuDraft.Shared.AllowAnyClassToUseArcaneShieldstaff;
         if (UI.Toggle(Gui.Localize("ModUi/&ArcaneShieldstaffOptions"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.AllowAnyClassToUseArcaneShieldstaff = toggle;
-            ItemCraftingMerchantContext.SwitchAttuneArcaneShieldstaff();
+            MenuDraft.Shared.AllowAnyClassToUseArcaneShieldstaff = toggle;
+            MenuDraft.Run(() => ItemCraftingMerchantContext.SwitchAttuneArcaneShieldstaff());
         }
 
-        toggle = Main.Settings.IdentifyAfterRest;
+        toggle = MenuDraft.Shared.IdentifyAfterRest;
         if (UI.Toggle(Gui.Localize("ModUi/&IdentifyAfterRest"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.IdentifyAfterRest = toggle;
+            MenuDraft.Shared.IdentifyAfterRest = toggle;
         }
 
-        toggle = Main.Settings.IncreaseMaxAttunedItems;
+        toggle = MenuDraft.Shared.IncreaseMaxAttunedItems;
         if (UI.Toggle(Gui.Localize("ModUi/&IncreaseMaxAttunedItems"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.IncreaseMaxAttunedItems = toggle;
+            MenuDraft.Shared.IncreaseMaxAttunedItems = toggle;
         }
 
-        toggle = Main.Settings.RemoveAttunementRequirements;
+        toggle = MenuDraft.Shared.RemoveAttunementRequirements;
         if (UI.Toggle(Gui.Localize("ModUi/&RemoveAttunementRequirements"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.RemoveAttunementRequirements = toggle;
-            ItemCraftingMerchantContext.SwitchRemoveAttunementRequirements();
+            MenuDraft.Shared.RemoveAttunementRequirements = toggle;
+            MenuDraft.Run(() => ItemCraftingMerchantContext.SwitchRemoveAttunementRequirements());
         }
 
         UI.Label();
 
-        toggle = Main.Settings.AllowAnyClassToWearSylvanArmor;
+        toggle = MenuDraft.Shared.AllowAnyClassToWearSylvanArmor;
         if (UI.Toggle(Gui.Localize("ModUi/&AllowAnyClassToWearSylvanArmor"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.AllowAnyClassToWearSylvanArmor = toggle;
-            CustomItemsContext.SwitchUniversalSylvanArmorAndLightbringer();
+            MenuDraft.Shared.AllowAnyClassToWearSylvanArmor = toggle;
+            MenuDraft.Run(() => CustomItemsContext.SwitchUniversalSylvanArmorAndLightbringer());
         }
 
-        toggle = Main.Settings.AllowClubsToBeThrown;
+        toggle = MenuDraft.Shared.AllowClubsToBeThrown;
         if (UI.Toggle(Gui.Localize("ModUi/&AllowClubsToBeThrown"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.AllowClubsToBeThrown = toggle;
-            CustomItemsContext.SwitchAllowClubsToBeThrown();
+            MenuDraft.Shared.AllowClubsToBeThrown = toggle;
+            MenuDraft.Run(() => CustomItemsContext.SwitchAllowClubsToBeThrown());
         }
 
-        toggle = Main.Settings.AllMagicThrownReturn;
+        toggle = MenuDraft.Shared.AllMagicThrownReturn;
         if (UI.Toggle(Gui.Localize("ModUi/&AllMagicThrownReturn"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.AllMagicThrownReturn = toggle;
-            CustomItemsContext.SwitchAllMagicThrownReturn();
+            MenuDraft.Shared.AllMagicThrownReturn = toggle;
+            MenuDraft.Run(() => CustomItemsContext.SwitchAllMagicThrownReturn());
         }
 
-        toggle = Main.Settings.UseOfficialFoodRationsWeight;
+        toggle = MenuDraft.Shared.UseOfficialFoodRationsWeight;
         if (UI.Toggle(Gui.Localize("ModUi/&UseOfficialFoodRationsWeight"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.UseOfficialFoodRationsWeight = toggle;
-            Tabletop2014Context.SwitchOfficialFoodRationsWeight();
+            MenuDraft.Shared.UseOfficialFoodRationsWeight = toggle;
+            MenuDraft.Run(() => Tabletop2014Context.SwitchOfficialFoodRationsWeight());
         }
 
-        toggle = Main.Settings.MakeAllMagicStaveArcaneFoci;
+        toggle = MenuDraft.Shared.MakeAllMagicStaveArcaneFoci;
         if (UI.Toggle(Gui.Localize("ModUi/&MakeAllMagicStaveArcaneFoci"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.MakeAllMagicStaveArcaneFoci = toggle;
-            CustomItemsContext.SwitchMagicStaffFoci();
+            MenuDraft.Shared.MakeAllMagicStaveArcaneFoci = toggle;
+            MenuDraft.Run(() => CustomItemsContext.SwitchMagicStaffFoci());
         }
 
-        toggle = Main.Settings.FixRingOfRegenerationHealRate;
+        toggle = MenuDraft.Shared.FixRingOfRegenerationHealRate;
         if (UI.Toggle(Gui.Localize("ModUi/&FixRingOfRegenerationHealRate"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.FixRingOfRegenerationHealRate = toggle;
-            Tabletop2014Context.SwitchRingOfRegenerationHealRate();
+            MenuDraft.Shared.FixRingOfRegenerationHealRate = toggle;
+            MenuDraft.Run(() => Tabletop2014Context.SwitchRingOfRegenerationHealRate());
         }
 
         UI.Label();
 
-        toggle = Main.Settings.EnablePoisonsBonusAction2024;
+        toggle = MenuDraft.Shared.EnablePoisonsBonusAction2024;
         if (UI.Toggle(Gui.Localize("ModUi/&EnablePoisonsBonusAction2024"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.EnablePoisonsBonusAction2024 = toggle;
-            Tabletop2024Context.SwitchPoisonsBonusAction();
+            MenuDraft.Shared.EnablePoisonsBonusAction2024 = toggle;
+            MenuDraft.Run(() => Tabletop2024Context.SwitchPoisonsBonusAction());
         }
 
-        toggle = Main.Settings.EnablePotionsBonusAction2024;
+        toggle = MenuDraft.Shared.EnablePotionsBonusAction2024;
         if (UI.Toggle(Gui.Localize("ModUi/&EnablePotionsBonusAction2024"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.EnablePotionsBonusAction2024 = toggle;
-            Tabletop2024Context.SwitchPotionsBonusAction();
+            MenuDraft.Shared.EnablePotionsBonusAction2024 = toggle;
+            MenuDraft.Run(() => Tabletop2024Context.SwitchPotionsBonusAction());
         }
 
-        toggle = Main.Settings.KeepInvisibilityWhenUsingItems;
+        toggle = MenuDraft.Shared.KeepInvisibilityWhenUsingItems;
         if (UI.Toggle(Gui.Localize("ModUi/&KeepInvisibilityWhenUsingItems"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.KeepInvisibilityWhenUsingItems = toggle;
+            MenuDraft.Shared.KeepInvisibilityWhenUsingItems = toggle;
         }
 
-        toggle = Main.Settings.IgnoreHandXbowFreeHandRequirements;
+        toggle = MenuDraft.Shared.IgnoreHandXbowFreeHandRequirements;
         if (UI.Toggle(Gui.Localize("ModUi/&IgnoreHandXbowFreeHandRequirements"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.IgnoreHandXbowFreeHandRequirements = toggle;
+            MenuDraft.Shared.IgnoreHandXbowFreeHandRequirements = toggle;
         }
 
         UI.Label();
 
-        toggle = Main.Settings.EnableStackableAxesAndDaggers;
+        toggle = MenuDraft.Shared.EnableStackableAxesAndDaggers;
         if (UI.Toggle(Gui.Localize("ModUi/&EnableStackableAxesAndDaggers"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.EnableStackableAxesAndDaggers = toggle;
-            ItemCraftingMerchantContext.SwitchStackableAxesAndDaggers();
+            MenuDraft.Shared.EnableStackableAxesAndDaggers = toggle;
+            MenuDraft.Run(() => ItemCraftingMerchantContext.SwitchStackableAxesAndDaggers());
         }
 
-        toggle = Main.Settings.EnableStackableArtItems;
+        toggle = MenuDraft.Shared.EnableStackableArtItems;
         if (UI.Toggle(Gui.Localize("ModUi/&EnableStackableArtItems"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.EnableStackableArtItems = toggle;
-            ItemCraftingMerchantContext.SwitchStackableArtItems();
+            MenuDraft.Shared.EnableStackableArtItems = toggle;
+            MenuDraft.Run(() => ItemCraftingMerchantContext.SwitchStackableArtItems());
         }
 
-        toggle = Main.Settings.EnableVersatileAmmunitionSlots;
+        toggle = MenuDraft.Shared.EnableVersatileAmmunitionSlots;
         if (UI.Toggle(Gui.Localize("ModUi/&EnableVersatileAmmunitionSlots"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.EnableVersatileAmmunitionSlots = toggle;
-            ItemCraftingMerchantContext.SwitchVersatileInventorySlots();
+            MenuDraft.Shared.EnableVersatileAmmunitionSlots = toggle;
+            MenuDraft.Run(() => ItemCraftingMerchantContext.SwitchVersatileInventorySlots());
         }
 
-        toggle = Main.Settings.EnableVersatileOffHandSlot;
+        toggle = MenuDraft.Shared.EnableVersatileOffHandSlot;
         if (UI.Toggle(Gui.Localize("ModUi/&EnableVersatileOffHandSlot"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.EnableVersatileOffHandSlot = toggle;
-            ItemCraftingMerchantContext.SwitchVersatileInventorySlots();
+            MenuDraft.Shared.EnableVersatileOffHandSlot = toggle;
+            MenuDraft.Run(() => ItemCraftingMerchantContext.SwitchVersatileInventorySlots());
         }
 
         UI.Label();
 
-        toggle = Main.Settings.AddNewScrollsToShops;
+        toggle = MenuDraft.Shared.AddNewScrollsToShops;
         if (UI.Toggle(Gui.Localize(Gui.Localize("ModUi/&AddNewScrollsToShops")), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.AddNewScrollsToShops = toggle;
-            ShopStockContext.Sync();
+            MenuDraft.Shared.AddNewScrollsToShops = toggle;
+            MenuDraft.Run(() => ShopStockContext.Sync());
         }
 
-        toggle = Main.Settings.AddNewScrollsToTreasure;
+        toggle = MenuDraft.Shared.AddNewScrollsToTreasure;
         if (UI.Toggle(Gui.Localize(Gui.Localize("ModUi/&AddNewScrollsToTreasure")), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.AddNewScrollsToTreasure = toggle;
-            ScrollsData.SwitchScrollsInTreasure();
+            MenuDraft.Shared.AddNewScrollsToTreasure = toggle;
+            MenuDraft.Run(() => ScrollsData.SwitchScrollsInTreasure());
         }
 
-        toggle = Main.Settings.AddCustomIconsToOfficialItems;
+        toggle = MenuDraft.Shared.AddCustomIconsToOfficialItems;
         if (UI.Toggle(Gui.Localize(Gui.Localize("ModUi/&AddCustomIconsToOfficialItems")), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.AddCustomIconsToOfficialItems = toggle;
-            ItemCraftingMerchantContext.SwitchCustomIcons();
+            MenuDraft.Shared.AddCustomIconsToOfficialItems = toggle;
+            MenuDraft.Run(() => ItemCraftingMerchantContext.SwitchCustomIcons());
         }
 
-        toggle = Main.Settings.DisableAutoEquip;
+        toggle = MenuDraft.Shared.DisableAutoEquip;
         if (UI.Toggle(Gui.Localize("ModUi/&DisableAutoEquip"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.DisableAutoEquip = toggle;
+            MenuDraft.Shared.DisableAutoEquip = toggle;
         }
 
-        toggle = Main.Settings.EnableInventoryFilteringAndSorting;
+        toggle = MenuDraft.Shared.EnableInventoryFilteringAndSorting;
         if (UI.Toggle(Gui.Localize("ModUi/&EnableInventoryFilteringAndSorting"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.EnableInventoryFilteringAndSorting = toggle;
-            InventoryManagementContext.RefreshControlsVisibility();
+            MenuDraft.Shared.EnableInventoryFilteringAndSorting = toggle;
+            MenuDraft.Run(() => InventoryManagementContext.RefreshControlsVisibility());
         }
 
         UI.Label();
 
-        toggle = Main.Settings.EnableInventoryTaintNonProficientItemsRed;
+        toggle = MenuDraft.Shared.EnableInventoryTaintNonProficientItemsRed;
         if (UI.Toggle(Gui.Localize("ModUi/&EnableInventoryTaintNonProficientItemsRed"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.EnableInventoryTaintNonProficientItemsRed = toggle;
+            MenuDraft.Shared.EnableInventoryTaintNonProficientItemsRed = toggle;
         }
 
-        toggle = Main.Settings.EnableInventoryTintKnownRecipesRed;
+        toggle = MenuDraft.Shared.EnableInventoryTintKnownRecipesRed;
         if (UI.Toggle(Gui.Localize("ModUi/&EnableInventoryTintKnownRecipesRed"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.EnableInventoryTintKnownRecipesRed = toggle;
+            MenuDraft.Shared.EnableInventoryTintKnownRecipesRed = toggle;
         }
 
         UI.Label();
 
-        var intValue = Main.Settings.SetBeltOfDwarvenKindBeardChances;
+        var intValue = MenuDraft.Shared.SetBeltOfDwarvenKindBeardChances;
         if (UI.Slider(Gui.Localize("ModUi/&SetBeltOfDwarvenKindBeardChances"), ref intValue,
                 0, 100, 50, "%", UI.Width(500f)))
         {
-            Main.Settings.SetBeltOfDwarvenKindBeardChances = intValue;
-            ItemCraftingMerchantContext.SwitchSetBeltOfDwarvenKindBeardChances();
+            MenuDraft.Shared.SetBeltOfDwarvenKindBeardChances = intValue;
+            MenuDraft.Run(() => ItemCraftingMerchantContext.SwitchSetBeltOfDwarvenKindBeardChances());
         }
     }
 
@@ -296,111 +296,111 @@ internal static class CraftingAndItems
     {
         UI.Label();
 
-        var toggle = Main.Settings.DisplayCraftingToggle;
+        var toggle = MenuDraft.Local.DisplayCraftingToggle;
         if (UI.DisclosureToggle(Gui.Localize("ModUi/&Crafting"), ref toggle, 200))
         {
-            Main.Settings.DisplayCraftingToggle = toggle;
+            MenuDraft.Local.DisplayCraftingToggle = toggle;
         }
 
-        if (!Main.Settings.DisplayCraftingToggle)
+        if (!MenuDraft.Local.DisplayCraftingToggle)
         {
             return;
         }
 
         UI.Label();
 
-        toggle = Main.Settings.ShowCraftingRecipeInDetailedTooltips;
+        toggle = MenuDraft.Shared.ShowCraftingRecipeInDetailedTooltips;
         if (UI.Toggle(Gui.Localize("ModUi/&ShowCraftingRecipeInDetailedTooltips"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.ShowCraftingRecipeInDetailedTooltips = toggle;
+            MenuDraft.Shared.ShowCraftingRecipeInDetailedTooltips = toggle;
         }
 
-        toggle = Main.Settings.ShowCraftedItemOnRecipeIcon;
+        toggle = MenuDraft.Shared.ShowCraftedItemOnRecipeIcon;
         if (UI.Toggle(Gui.Localize("ModUi/&ShowCraftedItemOnRecipeIcon"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.ShowCraftedItemOnRecipeIcon = toggle;
+            MenuDraft.Shared.ShowCraftedItemOnRecipeIcon = toggle;
         }
 
-        if (Main.Settings.ShowCraftedItemOnRecipeIcon)
+        if (MenuDraft.Shared.ShowCraftedItemOnRecipeIcon)
         {
-            toggle = Main.Settings.SwapCraftedItemAndRecipeIcons;
+            toggle = MenuDraft.Shared.SwapCraftedItemAndRecipeIcons;
             if (UI.Toggle(Gui.Localize("ModUi/&SwapCraftedItemAndRecipeIcons"), ref toggle, UI.AutoWidth()))
             {
-                Main.Settings.SwapCraftedItemAndRecipeIcons = toggle;
+                MenuDraft.Shared.SwapCraftedItemAndRecipeIcons = toggle;
             }
         }
 
-        toggle = Main.Settings.LearnAllScrollRecipes;
+        toggle = MenuDraft.Shared.LearnAllScrollRecipes;
         if (UI.Toggle(Gui.Localize("ModUi/&LearnAllScrollRecipes"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.LearnAllScrollRecipes = toggle;
+            MenuDraft.Shared.LearnAllScrollRecipes = toggle;
         }
 
         UI.Label();
 
-        var intValue = Main.Settings.RecipeCost;
+        var intValue = MenuDraft.Shared.RecipeCost;
         if (UI.Slider(Gui.Localize("ModUi/&RecipeCost"), ref intValue, 1, 500, 200, "G", UI.AutoWidth()))
         {
-            Main.Settings.RecipeCost = intValue;
-            CraftingContext.UpdateRecipeCost();
+            MenuDraft.Shared.RecipeCost = intValue;
+            MenuDraft.Run(() => CraftingContext.UpdateRecipeCost());
         }
 
-        intValue = Main.Settings.TotalCraftingTimeModifier;
+        intValue = MenuDraft.Shared.TotalCraftingTimeModifier;
         if (UI.Slider(Gui.Localize("ModUi/&TotalCraftingTimeModifier"), ref intValue, 0, 100, 0, "%", UI.AutoWidth()))
         {
-            Main.Settings.TotalCraftingTimeModifier = intValue;
+            MenuDraft.Shared.TotalCraftingTimeModifier = intValue;
         }
 
-        toggle = Main.Settings.CraftWithBaseInsteadOfPrimed;
+        toggle = MenuDraft.Shared.CraftWithBaseInsteadOfPrimed;
         if (UI.Toggle(Gui.Localize("ModUi/&CraftWithBaseInsteadOfPrimed"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.CraftWithBaseInsteadOfPrimed = toggle;
+            MenuDraft.Shared.CraftWithBaseInsteadOfPrimed = toggle;
         }
 
-        toggle = Main.Settings.WarnBeforeCrafting;
+        toggle = MenuDraft.Shared.WarnBeforeCrafting;
         if (UI.Toggle(Gui.Localize("ModUi/&WarnBeforeCrafting"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.WarnBeforeCrafting = toggle;
+            MenuDraft.Shared.WarnBeforeCrafting = toggle;
         }
 
         UI.Label();
 
-        toggle = Main.Settings.AddNewWeaponsAndRecipesToShops;
+        toggle = MenuDraft.Shared.AddNewWeaponsAndRecipesToShops;
         if (UI.Toggle(Gui.Localize(Gui.Localize("ModUi/&AddNewWeaponsAndRecipesToShops")), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.AddNewWeaponsAndRecipesToShops = toggle;
-            ShopStockContext.Sync();
-            ItemRecipeGenerationHelper.SwitchRecipeIngredients();
+            MenuDraft.Shared.AddNewWeaponsAndRecipesToShops = toggle;
+            MenuDraft.Run(() => ShopStockContext.Sync());
+            MenuDraft.Run(() => ItemRecipeGenerationHelper.SwitchRecipeIngredients());
         }
 
-        if (Main.Settings.AddNewWeaponsAndRecipesToShops)
+        if (MenuDraft.Shared.AddNewWeaponsAndRecipesToShops)
         {
-            toggle = Main.Settings.NewWeaponsAndRecipesBaseInsteadOfPrimed;
+            toggle = MenuDraft.Shared.NewWeaponsAndRecipesBaseInsteadOfPrimed;
             if (UI.Toggle(Gui.Localize("ModUi/&NewWeaponsAndRecipesBaseInsteadOfPrimed"), ref toggle, UI.AutoWidth()))
             {
-                Main.Settings.NewWeaponsAndRecipesBaseInsteadOfPrimed = toggle;
-                ItemRecipeGenerationHelper.SwitchRecipeIngredients();
+                MenuDraft.Shared.NewWeaponsAndRecipesBaseInsteadOfPrimed = toggle;
+                MenuDraft.Run(() => ItemRecipeGenerationHelper.SwitchRecipeIngredients());
             }
 
-            toggle = Main.Settings.NewWeaponsAndRecipesSimplified;
+            toggle = MenuDraft.Shared.NewWeaponsAndRecipesSimplified;
             if (UI.Toggle(Gui.Localize("ModUi/&NewWeaponsAndRecipesSimplified"), ref toggle, UI.AutoWidth()))
             {
-                Main.Settings.NewWeaponsAndRecipesSimplified = toggle;
-                ItemRecipeGenerationHelper.SwitchRecipeIngredients();
+                MenuDraft.Shared.NewWeaponsAndRecipesSimplified = toggle;
+                MenuDraft.Run(() => ItemRecipeGenerationHelper.SwitchRecipeIngredients());
             }
         }
 
-        toggle = CraftingContext.RecipeBooks.Keys.Count == Main.Settings.CraftingInStore.Count;
+        toggle = CraftingContext.RecipeBooks.Keys.Count == MenuDraft.Shared.CraftingInStore.Count;
         if (UI.Toggle(Gui.Localize("ModUi/&AddAllToStore"), ref toggle, UI.Width(125f)))
         {
-            Main.Settings.CraftingInStore.Clear();
+            MenuDraft.Shared.CraftingInStore.Clear();
 
             if (toggle)
             {
-                Main.Settings.CraftingInStore.AddRange(CraftingContext.RecipeBooks.Keys);
+                MenuDraft.Shared.CraftingInStore.AddRange(CraftingContext.RecipeBooks.Keys);
             }
 
-            CraftingContext.SwitchBooksInStore();
+            MenuDraft.Run(() => CraftingContext.SwitchBooksInStore());
         }
 
         UI.Label();
@@ -423,20 +423,20 @@ internal static class CraftingAndItems
                     var key = keys.ElementAt(current);
                     var category = CraftingContext.RecipeTitles[key];
 
-                    toggle = Main.Settings.CraftingInStore.Contains(key);
+                    toggle = MenuDraft.Shared.CraftingInStore.Contains(key);
                     // ReSharper disable once InvertIf
                     if (UI.Toggle(Gui.Format("ModUi/&AddToStore", category), ref toggle, UI.Width(WIDTH)))
                     {
                         if (toggle)
                         {
-                            Main.Settings.CraftingInStore.Add(key);
+                            MenuDraft.Shared.CraftingInStore.Add(key);
                         }
                         else
                         {
-                            Main.Settings.CraftingInStore.Remove(key);
+                            MenuDraft.Shared.CraftingInStore.Remove(key);
                         }
 
-                        CraftingContext.SwitchBooksInStore();
+                        MenuDraft.Run(() => CraftingContext.SwitchBooksInStore());
                     }
 
                     cols++;
@@ -461,13 +461,13 @@ internal static class CraftingAndItems
     private static void DisplayLegendaryTweaks()
     {
         UI.Label();
-        var toggle = Main.Settings.LegendaryTweaksToggle;
+        var toggle = MenuDraft.Shared.LegendaryTweaksToggle;
         if (UI.DisclosureToggle(Gui.Localize("ModUi/&LegendaryTweaksTitle"), ref toggle, 200))
         {
-            Main.Settings.LegendaryTweaksToggle = toggle;
+            MenuDraft.Shared.LegendaryTweaksToggle = toggle;
         }
 
-        if (!Main.Settings.LegendaryTweaksToggle)
+        if (!MenuDraft.Shared.LegendaryTweaksToggle)
         {
             return;
         }
@@ -478,7 +478,7 @@ internal static class CraftingAndItems
         foreach (var pair in CustomizedWeaponTypesContext.AvailableTransforms)
         {
             var item = pair.Key;
-            var sel = Main.Settings.WeaponTweakedTypes.GetValueOrDefault(item.name);
+            var sel = MenuDraft.Shared.WeaponTweakedTypes.GetValueOrDefault(item.name);
             var name = GuiItemTweaks.FormatTitle(item).Khaki().Bold();
             var baseType = pair.Value[0];
             UI.Label($"{name} ({baseType})");
@@ -490,7 +490,7 @@ internal static class CraftingAndItems
                     if (sel == index) { form = form.Orange().Bold(); }
 
                     var idx = index;
-                    UI.ActionButton(form, () => { CustomizedWeaponTypesContext.SetTransform(item, idx); });
+                    UI.ActionButton(form, () => { CustomizedWeaponTypesContext.SelectTransform(item, idx); });
                 }
             }
 
@@ -500,16 +500,16 @@ internal static class CraftingAndItems
 
     private static void DisplayItems()
     {
-        var toggle = Main.Settings.DisplayItemsToggle;
+        var toggle = MenuDraft.Local.DisplayItemsToggle;
 
         UI.Label();
 
         if (UI.DisclosureToggle(Gui.Localize("ModUi/&Items"), ref toggle))
         {
-            Main.Settings.DisplayItemsToggle = toggle;
+            MenuDraft.Local.DisplayItemsToggle = toggle;
         }
 
-        if (!Main.Settings.DisplayItemsToggle)
+        if (!MenuDraft.Local.DisplayItemsToggle)
         {
             return;
         }

@@ -28,11 +28,11 @@ internal static class DungeonMakerDisplay
 
         foreach (var page in DungeonMakerListTools.FeatureSettings.Keys)
         {
-            var pageOn = DungeonMakerListTools.PageOn(page);
+            var pageOn = DungeonMakerListTools.PageOn(page, MenuDraft.Shared);
 
             if (UI.Toggle(Gui.Localize($"ModUi/&DungeonMakerListTools{page}"), ref pageOn))
             {
-                DungeonMakerListTools.SetPage(page, pageOn);
+                DungeonMakerListTools.SetPage(page, pageOn, MenuDraft.Shared);
             }
 
             if (!pageOn)
@@ -46,11 +46,11 @@ internal static class DungeonMakerDisplay
                 {
                     UI.Space(30f);
 
-                    var featureOn = get();
+                    var featureOn = get(MenuDraft.Shared);
 
                     if (UI.Toggle(Gui.Localize($"ModUi/&DungeonMakerListTools{feature}"), ref featureOn))
                     {
-                        set(featureOn);
+                        set(MenuDraft.Shared, featureOn);
                     }
                 }
             }
@@ -111,22 +111,22 @@ internal static class DungeonMakerDisplay
         UI.Label(Gui.Localize("ModUi/&DungeonMakerBasicHelp"));
         UI.Label();
 
-        var toggle = Main.Settings.EnableLoggingInvalidReferencesInUserCampaigns;
+        var toggle = MenuDraft.Shared.EnableLoggingInvalidReferencesInUserCampaigns;
         if (UI.Toggle(Gui.Localize("ModUi/&EnableLoggingInvalidReferencesInUserCampaigns"), ref toggle))
         {
-            Main.Settings.EnableLoggingInvalidReferencesInUserCampaigns = toggle;
+            MenuDraft.Shared.EnableLoggingInvalidReferencesInUserCampaigns = toggle;
         }
 
-        toggle = Main.Settings.AllowGadgetsAndPropsToBePlacedAnywhere;
+        toggle = MenuDraft.Shared.AllowGadgetsAndPropsToBePlacedAnywhere;
         if (UI.Toggle(Gui.Localize("ModUi/&AllowGadgetsAndPropsToBePlacedAnywhere"), ref toggle))
         {
-            Main.Settings.AllowGadgetsAndPropsToBePlacedAnywhere = toggle;
+            MenuDraft.Shared.AllowGadgetsAndPropsToBePlacedAnywhere = toggle;
         }
 
-        toggle = Main.Settings.UnleashEnemyAsNpc;
+        toggle = MenuDraft.Shared.UnleashEnemyAsNpc;
         if (UI.Toggle(Gui.Localize("ModUi/&UnleashEnemyAsNpc"), ref toggle))
         {
-            Main.Settings.UnleashEnemyAsNpc = toggle;
+            MenuDraft.Shared.UnleashEnemyAsNpc = toggle;
         }
 
         DisplayListTools();
@@ -142,28 +142,28 @@ internal static class DungeonMakerDisplay
                 () => UpdateContext.OpenDocumentation("DungeonMakerCommands.md"), UI.Width(DOC_BUTTON_WIDTH * 2));
         }
 
-        toggle = !Main.Settings.DungeonMakerHideCommandsPopup;
+        toggle = !MenuDraft.Local.DungeonMakerHideCommandsPopup;
         if (UI.Toggle(Gui.Localize("ModUi/&DungeonMakerCommandsMenuShowPopup"), ref toggle))
         {
-            Main.Settings.DungeonMakerHideCommandsPopup = !toggle;
+            MenuDraft.Local.DungeonMakerHideCommandsPopup = !toggle;
         }
 
-        toggle = Main.Settings.ShowDungeonMakerCommandHints;
+        toggle = MenuDraft.Shared.ShowDungeonMakerCommandHints;
         if (UI.Toggle(Gui.Localize("ModUi/&ShowDungeonMakerCommandHints"), ref toggle))
         {
-            Main.Settings.ShowDungeonMakerCommandHints = toggle;
+            MenuDraft.Shared.ShowDungeonMakerCommandHints = toggle;
         }
 
-        toggle = Main.Settings.ShowDungeonMakerErrorHints;
+        toggle = MenuDraft.Shared.ShowDungeonMakerErrorHints;
         if (UI.Toggle(Gui.Localize("ModUi/&ShowDungeonMakerErrorHints"), ref toggle))
         {
-            Main.Settings.ShowDungeonMakerErrorHints = toggle;
+            MenuDraft.Shared.ShowDungeonMakerErrorHints = toggle;
         }
 
-        toggle = Main.Settings.ShowDungeonMakerNameSuggestions;
+        toggle = MenuDraft.Shared.ShowDungeonMakerNameSuggestions;
         if (UI.Toggle(Gui.Localize("ModUi/&ShowDungeonMakerNameSuggestions"), ref toggle))
         {
-            Main.Settings.ShowDungeonMakerNameSuggestions = toggle;
+            MenuDraft.Shared.ShowDungeonMakerNameSuggestions = toggle;
         }
 
         UI.Label();
@@ -173,29 +173,29 @@ internal static class DungeonMakerDisplay
         UI.Label(Gui.Localize("ModUi/&DungeonMakerUninstallWarning"));
         UI.Label();
 
-        toggle = Main.Settings.AddNewWeaponsAndRecipesToEditor;
+        toggle = MenuDraft.Shared.AddNewWeaponsAndRecipesToEditor;
         if (UI.Toggle(Gui.Localize(Gui.Localize("ModUi/&EnableAdditionalItemsInDungeonMaker")), ref toggle,
                 UI.AutoWidth()))
         {
-            Main.Settings.AddNewWeaponsAndRecipesToEditor = toggle;
+            MenuDraft.Shared.AddNewWeaponsAndRecipesToEditor = toggle;
         }
 
-        toggle = Main.Settings.UnleashNpcAsEnemy;
+        toggle = MenuDraft.Shared.UnleashNpcAsEnemy;
         if (UI.Toggle(Gui.Localize("ModUi/&UnleashNpcAsEnemy"), ref toggle))
         {
-            Main.Settings.UnleashNpcAsEnemy = toggle;
+            MenuDraft.Shared.UnleashNpcAsEnemy = toggle;
         }
 
-        toggle = Main.Settings.EnableVariablePlaceholdersOnTexts;
+        toggle = MenuDraft.Shared.EnableVariablePlaceholdersOnTexts;
         if (UI.Toggle(Gui.Localize("ModUi/&EnableVariablePlaceholdersOnTexts"), ref toggle))
         {
-            Main.Settings.EnableVariablePlaceholdersOnTexts = toggle;
+            MenuDraft.Shared.EnableVariablePlaceholdersOnTexts = toggle;
         }
 
-        toggle = Main.Settings.EnableDungeonMakerModdedContent;
+        toggle = MenuDraft.Shared.EnableDungeonMakerModdedContent;
         if (UI.Toggle(Gui.Localize("ModUi/&EnableDungeonMakerModdedContent"), ref toggle))
         {
-            Main.Settings.EnableDungeonMakerModdedContent = toggle;
+            MenuDraft.Shared.EnableDungeonMakerModdedContent = toggle;
         }
 
         UI.Label();
@@ -208,10 +208,10 @@ internal static class DungeonMakerDisplay
         {
             UI.Label(Gui.Localize("ModUi/&TranslationConcurrency"), UI.Width(150f));
 
-            var concurrency = Main.Settings.TranslationConcurrency;
+            var concurrency = MenuDraft.Shared.TranslationConcurrency;
             if (UI.Slider(ref concurrency, 1, CampaignTranslationExecutor.MaxTranslationConcurrency, 1, string.Empty, UI.Width(200f)))
             {
-                Main.Settings.TranslationConcurrency = concurrency;
+                MenuDraft.Shared.TranslationConcurrency = concurrency;
             }
 
             UI.Label($"{concurrency}".Cyan(), UI.Width(30f));
@@ -221,7 +221,7 @@ internal static class DungeonMakerDisplay
         {
             UI.Label(Gui.Localize("ModUi/&TranslationService"), UI.Width(150f));
 
-            var serviceIndex = (int)Main.Settings.SelectedTranslationService;
+            var serviceIndex = (int)MenuDraft.Shared.SelectedTranslationService;
 
             if (UI.SelectionGrid(
                     ref serviceIndex,
@@ -229,11 +229,11 @@ internal static class DungeonMakerDisplay
                     TranslationServiceFactory.ServiceNames.Length,
                     TranslationServiceFactory.ServiceNames.Length, UI.Width(300f)))
             {
-                Main.Settings.SelectedTranslationService = (TranslationServiceType)serviceIndex;
+                MenuDraft.Shared.SelectedTranslationService = (TranslationServiceType)serviceIndex;
             }
         }
 
-        switch (Main.Settings.SelectedTranslationService)
+        switch (MenuDraft.Shared.SelectedTranslationService)
         {
             case TranslationServiceType.Google:
                 DisplayGoogleSettings();
@@ -259,7 +259,7 @@ internal static class DungeonMakerDisplay
         {
             UI.Label(Gui.Localize("ModUi/&TargetLanguage"), UI.Width(150f));
 
-            var intValue = Array.IndexOf(TranslatorContext.AvailableLanguages, Main.Settings.SelectedLanguageCode);
+            var intValue = Array.IndexOf(TranslatorContext.AvailableLanguages, MenuDraft.Shared.SelectedLanguageCode);
 
             if (UI.SelectionGrid(
                     ref intValue,
@@ -267,7 +267,7 @@ internal static class DungeonMakerDisplay
                     TranslatorContext.AvailableLanguages.Length,
                     10, UI.Width(600f)))
             {
-                Main.Settings.SelectedLanguageCode = TranslatorContext.AvailableLanguages[intValue];
+                MenuDraft.Shared.SelectedLanguageCode = TranslatorContext.AvailableLanguages[intValue];
             }
         }
 
@@ -302,7 +302,7 @@ internal static class DungeonMakerDisplay
                     UI.ActionButton(Gui.Localize("ModUi/&Translate"), () =>
                         {
                             CampaignTranslationExecutor.StartTranslation(
-                                Main.Settings.SelectedLanguageCode, campaignTitle, userCampaign);
+                                MenuDraft.Shared.SelectedLanguageCode, campaignTitle, userCampaign);
                         },
                         UI.Width(100f));
                 }
@@ -478,10 +478,10 @@ internal static class DungeonMakerDisplay
 
         if (!_showTranslateServiceSettings) { return; }
 
-        var toggle = Main.Settings.GoogleLegacyMode;
+        var toggle = MenuDraft.Shared.GoogleLegacyMode;
         if (UI.Toggle(Gui.Localize("ModUi/&TranslationGoogleLegacyMode"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.GoogleLegacyMode = toggle;
+            MenuDraft.Shared.GoogleLegacyMode = toggle;
         }
     }
 
@@ -511,16 +511,16 @@ internal static class DungeonMakerDisplay
         {
             UI.Label(Gui.Localize("ModUi/&OpenAIEndpoint"), UI.Width(LabelWidth));
 
-            var endpoint = Main.Settings.OpenAIEndpoint;
+            var endpoint = MenuDraft.Shared.OpenAIEndpoint;
             UI.TextField(ref endpoint, null, UI.Width(InputWidth));
 
-            if (endpoint != Main.Settings.OpenAIEndpoint)
+            if (endpoint != MenuDraft.Shared.OpenAIEndpoint)
             {
-                Main.Settings.OpenAIEndpoint = endpoint;
+                MenuDraft.Shared.OpenAIEndpoint = endpoint;
             }
 
             UI.ActionButton(Gui.Localize("ModUi/&Reset"),
-                () => Main.Settings.OpenAIEndpoint = OpenAITranslationService.DefaultEndpoint,
+                () => MenuDraft.Shared.OpenAIEndpoint = OpenAITranslationService.DefaultEndpoint,
                 UI.Width(ResetButtonWidth));
         }
 
@@ -550,16 +550,16 @@ internal static class DungeonMakerDisplay
         {
             UI.Label(Gui.Localize("ModUi/&OpenAIModel"), UI.Width(LabelWidth));
 
-            var model = Main.Settings.OpenAIModel;
+            var model = MenuDraft.Shared.OpenAIModel;
             UI.TextField(ref model, null, UI.Width(InputWidth));
 
-            if (model != Main.Settings.OpenAIModel)
+            if (model != MenuDraft.Shared.OpenAIModel)
             {
-                Main.Settings.OpenAIModel = model;
+                MenuDraft.Shared.OpenAIModel = model;
             }
 
             UI.ActionButton(Gui.Localize("ModUi/&Reset"),
-                () => Main.Settings.OpenAIModel = OpenAITranslationService.DefaultModel,
+                () => MenuDraft.Shared.OpenAIModel = OpenAITranslationService.DefaultModel,
                 UI.Width(ResetButtonWidth));
         }
 
@@ -577,30 +577,30 @@ internal static class DungeonMakerDisplay
         UI.Label();
 
         // Temperature
-        var temperature = Main.Settings.OpenAITemperature;
+        var temperature = MenuDraft.Shared.OpenAITemperature;
 
         if (UI.Slider(Gui.Localize("ModUi/&OpenAITemperature"), ref temperature, 0f, 2f,
                 OpenAITranslationService.DefaultTemperature, 2))
         {
-            Main.Settings.OpenAITemperature = temperature;
+            MenuDraft.Shared.OpenAITemperature = temperature;
         }
 
         // Top P
-        var topP = Main.Settings.OpenAITopP;
+        var topP = MenuDraft.Shared.OpenAITopP;
 
         if (UI.Slider(Gui.Localize("ModUi/&OpenAITopP"), ref topP, 0f, 1f,
                 OpenAITranslationService.DefaultTopP, 2))
         {
-            Main.Settings.OpenAITopP = topP;
+            MenuDraft.Shared.OpenAITopP = topP;
         }
 
         // Top K
-        var topK = Main.Settings.OpenAITopK;
+        var topK = MenuDraft.Shared.OpenAITopK;
 
         if (UI.Slider(Gui.Localize("ModUi/&OpenAITopK"), ref topK, 0, 100,
                 OpenAITranslationService.DefaultTopK))
         {
-            Main.Settings.OpenAITopK = topK;
+            MenuDraft.Shared.OpenAITopK = topK;
         }
 
         // System Prompt
@@ -610,16 +610,16 @@ internal static class DungeonMakerDisplay
             UI.Label(Gui.Localize("ModUi/&OpenAISystemPrompt"), UI.Width(LabelWidth));
 
             UI.ActionButton(Gui.Localize("ModUi/&Reset"),
-                () => Main.Settings.OpenAISystemPrompt = OpenAITranslationService.GetLocalizedDefaultPrompt(),
+                () => MenuDraft.Shared.OpenAISystemPrompt = OpenAITranslationService.GetLocalizedDefaultPrompt(),
                 UI.Width(ResetButtonWidth));
         }
 
-        var systemPrompt = Main.Settings.OpenAISystemPrompt;
+        var systemPrompt = MenuDraft.Shared.OpenAISystemPrompt;
         systemPrompt = GUILayout.TextArea(systemPrompt, UI.Height(100f), UI.Width(600f));
 
-        if (systemPrompt != Main.Settings.OpenAISystemPrompt)
+        if (systemPrompt != MenuDraft.Shared.OpenAISystemPrompt)
         {
-            Main.Settings.OpenAISystemPrompt = systemPrompt;
+            MenuDraft.Shared.OpenAISystemPrompt = systemPrompt;
         }
 
         UI.Label();

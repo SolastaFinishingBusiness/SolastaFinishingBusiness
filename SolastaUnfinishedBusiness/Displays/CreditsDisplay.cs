@@ -1,6 +1,7 @@
 ﻿using System.Collections.Generic;
 using SolastaUnfinishedBusiness.Api.LanguageExtensions;
 using SolastaUnfinishedBusiness.Api.ModKit;
+using SolastaUnfinishedBusiness.Models;
 #if DEBUG
 using static SolastaUnfinishedBusiness.Displays.PatchesDisplay;
 #endif
@@ -105,10 +106,10 @@ internal static class CreditsDisplay
 #if DEBUG
         UI.Label();
 
-        var intValue = Main.Settings.WildSurgeEffectDie;
+        var intValue = MenuDraft.Shared.WildSurgeEffectDie;
         if (UI.Slider("Wild Surge force effect die:", ref intValue, 0, 20, 0, string.Empty, UI.AutoWidth()))
         {
-            Main.Settings.WildSurgeEffectDie = intValue;
+            MenuDraft.Shared.WildSurgeEffectDie = intValue;
         }
 #endif
 
