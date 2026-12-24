@@ -15,8 +15,6 @@ internal static partial class MultiplayerSessionContext
     {
         var after = Main.Settings;
         ApplySelections(before, after);
-        WizardAbjuration.RefreshSavantSpells();
-        WizardEvocation.RefreshSavantSpells();
 
         // Racial grants must be rebuilt before assigning the final source of ability scores.
         if (before.EnableFlexibleRaces != after.EnableFlexibleRaces)
@@ -411,6 +409,12 @@ internal static partial class MultiplayerSessionContext
 
         Change(before.WildSurgeDieRollThreshold, after.WildSurgeDieRollThreshold,
             SorcerousWildMagic.SwitchWildSurgeChanceDieThreshold);
+
+        // Spell selections and school changes must both be final before filtering the Wizard
+        // list. A single Save can change a spell's membership and move it to another school.
+        SpellsContext.RefreshShockArcanistSchools();
+        WizardAbjuration.RefreshSavantSpells();
+        WizardEvocation.RefreshSavantSpells();
 
         // The texts of the weapon mastery choices and relearn powers name the customized mastery.
         Tabletop2024Context.RefreshWeaponMasteryDescriptions();

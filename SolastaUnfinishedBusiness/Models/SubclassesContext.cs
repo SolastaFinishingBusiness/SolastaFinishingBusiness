@@ -73,6 +73,8 @@ internal static class SubclassesContext
         CollegeOfLife.LateLoad();
         RangerSurvivalist.LateLoad();
         SorcerousFieldManipulator.LateLoad();
+        // The healing and smite rules have now assigned their final spell schools.
+        SpellsContext.RefreshShockArcanistSchools();
         WizardAbjuration.LateLoad();
         WizardDeadMaster.LateLoad();
         WizardEvocation.LateLoad();

@@ -237,6 +237,31 @@ internal static class SpellsContext
         }
     }
 
+    // Shock Arcanist has its own curated spells, including non-Evocations. Only reconcile
+    // the additions whose schools can change after the Wizard list has been populated.
+    internal static void RefreshShockArcanistSchools()
+    {
+        SpellDefinition[] changingSchools =
+        [
+            AuraOfVitality, CureWounds, Heal, HealingWord, MassCureWounds, MassHealingWord,
+            PrayerOfHealing, WrathfulSmite
+        ];
+
+        foreach (var spell in changingSchools)
+        {
+            if (spell.SchoolOfMagic == SchoolEvocation && SpellListWizard.ContainsSpell(spell))
+            {
+                SpellListShockArcanist.AddSpell(spell);
+                continue;
+            }
+
+            foreach (var level in SpellListShockArcanist.SpellsByLevel)
+            {
+                level.Spells.RemoveAll(x => x == spell);
+            }
+        }
+    }
+
     internal static void LateLoad()
     {
         // init collections
