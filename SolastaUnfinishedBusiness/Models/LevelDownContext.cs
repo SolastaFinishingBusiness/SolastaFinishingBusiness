@@ -65,6 +65,11 @@ internal static class LevelDownContext
             : ActivityConditionDisabled;
     }
 
+    internal static bool IsLevelDownActivity(RestActivityDefinition activity)
+    {
+        return activity == RestActivityLevelDown;
+    }
+
     // shown above level 1; without a recorded level the button is disabled and its tooltip says why
     internal static bool IsRestActivityAvailable(RestActivityDefinition activity, RulesetCharacterHero hero)
     {
@@ -158,6 +163,30 @@ internal static class LevelDownContext
 
         history.Records.RemoveAll(x => x.Level >= record.Level);
         history.Records.Add(record);
+
+        // a Ranger with a favored choices record remembers what this level-up chose (#261)
+        RangerFavoredUpdate.OnLevelUpRecorded(hero, record.Class, record.ClassLevel,
+            record.Feats.Added, record.Feats.Removed, record.Invocations.Added);
+    }
+
+    /// <summary>
+    ///     The recorded level-ups of a hero, oldest first, with the class and class level each gave and the feats and
+    ///     invocations it added or removed; null when the hero has no history. Read-only: the lists are the records'
+    ///     own and must not be changed.
+    /// </summary>
+    internal static List<(CharacterClassDefinition Class, int ClassLevel, List<FeatDefinition> FeatsAdded,
+        List<FeatDefinition> FeatsRemoved, List<InvocationDefinition> InvocationsAdded)> EnumerateLevelChanges(
+        RulesetCharacterHero hero)
+    {
+        if (hero == null || !Histories.TryGetValue(hero, out var history))
+        {
+            return null;
+        }
+
+        return history.Records
+            .OrderBy(x => x.Level)
+            .Select(x => (x.Class, x.ClassLevel, x.Feats.Added, x.Feats.Removed, x.Invocations.Added))
+            .ToList();
     }
 
     // Records an invocation added to a loaded hero for a feat it already had
@@ -366,6 +395,9 @@ internal static class LevelDownContext
         history?.Records.Remove(record);
 
         hero.RemoveClassLevel();
+        // a Ranger's favored choices above the new level are forgotten and its picker invocations fixed before the
+        // invocations are rebuilt from the list (#261)
+        RangerFavoredUpdate.AfterLevelDown(hero);
         hero.UpgradeSpellRepertoires();
         hero.GrantInvocations();
         // rebuilds and recharges every power; spell points spent before the level down stay spent
@@ -377,6 +409,13 @@ internal static class LevelDownContext
 
         Main.Info($"Level down [{hero.Name}] from level {level} to {level - 1}");
 
+        RefreshRestScreen();
+    }
+
+    // Shows a hero changed during the after-rest stage: the rest screen and its after-rest buttons are rebuilt, and
+    // the after-rest modules (hit dice and others), which are bound when the panel opens, are bound again.
+    internal static void RefreshRestScreen()
+    {
         var restModal = Gui.GuiService.GetScreen<RestModal>();
 
         if (restModal && restModal.Visible)
@@ -384,7 +423,6 @@ internal static class LevelDownContext
             restModal.Refresh();
         }
 
-        // the after-rest modules (hit dice and others) are bound when the panel opens, so they are bound again
         var restAfterPanel = UnityEngine.Object.FindObjectOfType<RestAfterPanel>();
 
         if (!restAfterPanel || !restAfterPanel.Visible)

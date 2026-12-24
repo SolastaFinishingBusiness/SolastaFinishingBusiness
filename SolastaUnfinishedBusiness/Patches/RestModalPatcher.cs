@@ -4,6 +4,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Reflection.Emit;
 using HarmonyLib;
 using JetBrains.Annotations;
+using SolastaUnfinishedBusiness.CustomUI;
 using SolastaUnfinishedBusiness.Models;
 using static RuleDefinitions;
 
@@ -201,6 +202,7 @@ public static class RestModalPatcher
         public static void Postfix()
         {
             SpellPointsRestChoiceContext.Reset();
+            HeroUpdateContext.Reset();
         }
     }
 
@@ -220,6 +222,56 @@ public static class RestModalPatcher
         public static void Finalizer()
         {
             GameRestingManagerPatcher.InRestScreen = false;
+        }
+    }
+
+    //PATCH: the "skip this level-up?" question on closing the rest screen leaves out heroes with Update Hero due,
+    // who can't take their level until it is finished (HeroUpdateContext.CanLevelUpNow in place of CanLevelUp)
+    [HarmonyPatch(typeof(RestModal), nameof(RestModal.CanAnyCharacterLevelUp))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class CanAnyCharacterLevelUp_Patch
+    {
+        [UsedImplicitly]
+        public static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+        {
+            var canLevelUp = AccessTools.PropertyGetter(typeof(RulesetCharacterHero),
+                nameof(RulesetCharacterHero.CanLevelUp));
+            var canLevelUpNow = AccessTools.Method(typeof(HeroUpdateContext), nameof(HeroUpdateContext.CanLevelUpNow));
+            var replaced = 0;
+
+            foreach (var instruction in instructions)
+            {
+                if (instruction.Calls(canLevelUp))
+                {
+                    replaced++;
+
+                    yield return new CodeInstruction(OpCodes.Call, canLevelUpNow).WithLabels(instruction.labels);
+
+                    continue;
+                }
+
+                yield return instruction;
+            }
+
+            if (replaced != 1)
+            {
+                Main.Error($"RestModal.CanAnyCharacterLevelUp: {replaced} CanLevelUp reads replaced, 1 expected");
+            }
+        }
+    }
+
+    //PATCH: the rest screen doesn't close under the Update Hero window: Escape closes the window instead, and nothing
+    // closes while the window waits for its answer
+    [HarmonyPatch(typeof(RestModal), nameof(RestModal.OnCloseCb))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class OnCloseCb_Patch
+    {
+        [UsedImplicitly]
+        public static bool Prefix()
+        {
+            return HeroUpdateModal.LetRestScreenClose();
         }
     }
 }
