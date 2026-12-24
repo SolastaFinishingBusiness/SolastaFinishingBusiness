@@ -45,8 +45,9 @@ internal static partial class MultiplayerSessionContext
     // that interval in the busy check, but never count a request waiting behind this Save.
     internal static bool LevelUpStarting { get; set; }
     internal static int LevelUpSession { get; private set; }
-    internal static bool HoldLevelUp => IsOnlineRoom && _reservedStage != null && !_blocked &&
-        !SettingsRestartRequired && PhotonNetwork.CurrentRoom?.CustomProperties[StageKey] as string == _reservedStage;
+    internal static bool HoldLevelUp => IsOnlineRoom && !SettingsRestartRequired &&
+        RoomSaveQueue.HoldsLevelUp(_reservedStage, PhotonNetwork.CurrentRoom?.CustomProperties[StageKey] as string,
+            _revision, DivinityChangesSettled);
 
     private static bool BuildingCharacter => LevelUpStarting || ClassesContext.IsCharacterBuildingScreenOpen();
 
@@ -238,6 +239,26 @@ internal static partial class MultiplayerSessionContext
         MultiplayerDesyncContext.OfferResyncForIdGap();
     }
 
+    // A failed readiness check must not leave other players reserved indefinitely. Only
+    // the host knows if it has issued the command. Keep the stage in that case so every
+    // prepared peer can still apply it and release its own hold at the scheduled tick.
+    private static void WithdrawStoppedStage()
+    {
+        if (PhotonNetwork.CurrentRoom.CustomProperties[StageKey] is not string stage)
+        {
+            return;
+        }
+
+        if (!PhotonNetwork.IsMasterClient)
+        {
+            Acknowledge("failed:" + stage);
+        }
+        else if (_issued == null && stage == _pending)
+        {
+            SendProperties(new Hashtable { { StageKey, null }, { PayloadKey, null } });
+        }
+    }
+
     // A room property reaches the host even when a failed peer never acknowledges the
     // ordered command. It also survives tick resets and attempts to reload the same room.
     private static void ReportActivationFailure()
@@ -257,7 +278,7 @@ internal static partial class MultiplayerSessionContext
             return;
         }
 
-        if (!IsOnlineRoom || (_blocked && !_loadingSettings) || PhotonNetwork.CurrentRoom == null ||
+        if (!IsOnlineRoom || PhotonNetwork.CurrentRoom == null ||
             Time.realtimeSinceStartup < _nextCheck)
         {
             return;
@@ -269,6 +290,12 @@ internal static partial class MultiplayerSessionContext
             if (_loadingSettings)
             {
                 SynchronizeLoad();
+                return;
+            }
+
+            if (_blocked)
+            {
+                MultiplayerContext.Guarded("withdrawing stopped Save", WithdrawStoppedStage);
                 return;
             }
 
@@ -381,6 +408,12 @@ internal static partial class MultiplayerSessionContext
             .Where(player => !player.IsInactive)
             .Select(player => player.CustomProperties[ReceiptKey] as string);
         var decision = RoomSaveQueue.Evaluate(stage, receipts, _issued != null);
+        if (decision == RoomSaveQueue.Decision.Failed)
+        {
+            StopSettings("A player could not finish the settings readiness check.");
+            return;
+        }
+
         if (decision == RoomSaveQueue.Decision.Reserve)
         {
             // Recheck everyone under a distinct token. A late opening during the survey

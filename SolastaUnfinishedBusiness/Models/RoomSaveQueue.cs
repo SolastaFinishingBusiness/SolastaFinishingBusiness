@@ -32,10 +32,16 @@ internal sealed class RoomSaveQueue
         _saves.Clear();
     }
 
-    internal enum Decision { Wait, Reserve, Retry, Issue, Confirm, Disagreement }
+    internal enum Decision { Wait, Reserve, Retry, Issue, Confirm, Disagreement, Failed }
 
     // A question mark identifies a preliminary availability check, never an executable Save.
     internal static bool IsSurvey(string stage) => stage.Contains(":?");
+
+    // A withdrawn or superseded reservation releases immediately. After dispatch the
+    // local revision and conversion state determine release even if polling has stopped.
+    internal static bool HoldsLevelUp(string reserved, string current, string revision, bool settled) =>
+        reserved != null && reserved == current && !(settled && revision != null &&
+            reserved.StartsWith(revision + ":", StringComparison.Ordinal));
 
     // A tick reset clears the action tracking but can leave a conversion queued. Withdraw
     // stale readiness without confirming the revision until all of its rules have applied.
@@ -51,9 +57,15 @@ internal sealed class RoomSaveQueue
         var seenDone = false;
         var seenReady = false;
         var waiting = false;
+        var retry = false;
 
         foreach (var receipt in receipts)
         {
+            if (receipt == "failed:" + stage)
+            {
+                return Decision.Failed;
+            }
+
             if (receipt == done)
             {
                 seenDone = true;
@@ -64,12 +76,17 @@ internal sealed class RoomSaveQueue
             }
             else if (!issued && !IsSurvey(stage) && receipt == "busy:" + stage)
             {
-                return Decision.Retry;
+                retry = true;
             }
             else
             {
                 waiting = true;
             }
+        }
+
+        if (retry)
+        {
+            return Decision.Retry;
         }
 
         if (waiting)

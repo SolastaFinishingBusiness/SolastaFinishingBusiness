@@ -40,6 +40,16 @@ Check(RoomSaveQueue.Evaluate(stage, [ready, null], false) == Wait, "missing ackn
 const string survey = "A:?survey:hash";
 const string available = "ready:" + survey;
 Check(RoomSaveQueue.Evaluate(survey, [available, "busy:" + survey], false) == Wait, "existing level-up");
+Check(RoomSaveQueue.Evaluate(survey, [done, available], false) == Disagreement, "split during survey");
+Check(RoomSaveQueue.Evaluate(stage, [done, "busy:" + stage], false) == Retry, "busy before split check");
+Check(RoomSaveQueue.Evaluate(stage, [ready, "failed:" + stage], false) == Failed, "failed reservation");
+Check(RoomSaveQueue.Evaluate(stage, [ready, "failed:" + survey], false) == Wait, "old failure ignored");
+Check(RoomSaveQueue.HoldsLevelUp(stage, stage, "older", true), "final reservation");
+Check(!RoomSaveQueue.HoldsLevelUp(stage, survey, "older", true), "retry releases hold");
+Check(!RoomSaveQueue.HoldsLevelUp(stage, null, "older", true), "withdrawal releases hold");
+Check(!RoomSaveQueue.HoldsLevelUp(null, stage, "older", true), "reset releases hold");
+Check(RoomSaveQueue.HoldsLevelUp(stage, stage, "A", false), "conversion pending");
+Check(!RoomSaveQueue.HoldsLevelUp(stage, stage, "A", true), "local completion releases hold");
 Check(RoomSaveQueue.Evaluate(survey, [available, available], false) == Reserve, "survey cannot issue");
 Check(RoomSaveQueue.Evaluate(stage, [available, ready], false) == Wait, "survey is not a reservation");
 Check(RoomSaveQueue.Evaluate(stage, [ready, "busy:" + stage], false) == Retry, "late level-up wins");
