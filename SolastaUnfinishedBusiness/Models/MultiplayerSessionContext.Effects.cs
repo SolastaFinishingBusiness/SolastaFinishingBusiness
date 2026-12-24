@@ -398,6 +398,14 @@ internal static partial class MultiplayerSessionContext
 
         Change(before.WildSurgeDieRollThreshold, after.WildSurgeDieRollThreshold,
             SorcerousWildMagic.SwitchWildSurgeChanceDieThreshold);
+
+        // The texts of the weapon mastery choices and relearn powers name the customized mastery.
+        Tabletop2024Context.RefreshWeaponMasteryDescriptions();
+
+        // The menu's spell lists were filtered by the settings it showed before: a client's previous host copy, or a
+        // host's draft that ends with the room. A draft still being edited keeps its own filters. MenuSettings isn't
+        // read here, as it would start a draft for a host that has none.
+        SpellsContext.RecalculateDisplayedSpells(EditingHostSettings ? _hostDraft ?? after : after);
     }
 
     private static void Change<T>(T previous, T current, Action apply)

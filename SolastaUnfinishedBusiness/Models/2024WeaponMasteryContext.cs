@@ -1389,13 +1389,20 @@ public static partial class Tabletop2024Context
 
     private static void UpdateWeaponMasteryDescriptions(string weaponTypeName, MasteryProperty mastery)
     {
-        var description = MasteryFeatures[mastery].GuiPresentation.Description;
+        // LoadWeaponMastery builds all of these at startup. If it didn't finish, there is no text to bring in line, and
+        // an exception here would stop the rest of a room's settings from being applied.
+        if (!MasteryFeatures.TryGetValue(mastery, out var feature) ||
+            !TryGetDefinition<InvocationDefinition>($"CustomInvocationWeaponMastery{weaponTypeName}",
+                out var invocation) ||
+            !TryGetDefinition<FeatureDefinitionPower>($"PowerWeaponMasteryRelearn{weaponTypeName}", out var power))
+        {
+            Main.Error($"The weapon mastery texts of {weaponTypeName} ({mastery}) are missing and weren't updated.");
 
-        GetDefinition<InvocationDefinition>($"CustomInvocationWeaponMastery{weaponTypeName}")
-            .GuiPresentation.Description = description;
+            return;
+        }
 
-        GetDefinition<FeatureDefinitionPower>($"PowerWeaponMasteryRelearn{weaponTypeName}")
-            .GuiPresentation.Description = description;
+        invocation.GuiPresentation.Description = feature.GuiPresentation.Description;
+        power.GuiPresentation.Description = feature.GuiPresentation.Description;
     }
 
     private static bool _resetState;

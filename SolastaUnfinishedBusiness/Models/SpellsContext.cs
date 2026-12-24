@@ -226,11 +226,14 @@ internal static class SpellsContext
         }
     }
 
-    internal static void RecalculateDisplayedSpells()
+    // Works out again which spells the menu lists, from the settings the menu shows unless others are given
+    internal static void RecalculateDisplayedSpells(Settings settings = null)
     {
+        settings ??= MenuDraft.Shared;
+
         foreach (var spellListContext in SpellListContextTab.Values)
         {
-            spellListContext.CalculateDisplayedSpellsInternal(MenuDraft.Shared);
+            spellListContext.CalculateDisplayedSpellsInternal(settings);
         }
     }
 
