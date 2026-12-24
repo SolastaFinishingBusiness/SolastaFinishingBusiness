@@ -1,0 +1,2 @@
+- The Abjuration Wizard's Arcane Ward, and Projected Ward on an ally, are no longer used by a hit that has no damage left to absorb, for example because of an immunity. With the Baldur's Gate 3 ward option, such a hit cost a point of the ward (#236).
+- Tested in game in single player, with the Baldur's Gate 3 ward option: Poison Spray on a wizard immune to poison left the ward as it was, and Ray of Frost then used one point of it. Projected Ward, the normal ward and two computers were not tested.

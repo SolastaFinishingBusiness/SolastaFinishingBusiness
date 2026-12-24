@@ -312,7 +312,8 @@ public sealed class WizardAbjuration : AbstractSubclass
     private static void ArcaneWardModifyDamage(
         RulesetCharacter character, ref int damage, RulesetCharacter affected = null)
     {
-        if (!HasActiveArcaneWard(character)) { return; }
+        // nothing left to absorb, as after an immunity or another protection: the ward isn't used (#236)
+        if (damage <= 0 || !HasActiveArcaneWard(character)) { return; }
 
         var ward = character.GetRemainingPowerCharges(PowerArcaneWard);
         var prevented = ward <= damage ? ward : damage;
