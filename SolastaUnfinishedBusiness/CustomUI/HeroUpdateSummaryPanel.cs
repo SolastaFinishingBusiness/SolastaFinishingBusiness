@@ -212,9 +212,33 @@ internal sealed class HeroUpdateSummaryPanel : CharacterStagePanel
         CommonData.PersonalityMapPanel.Show();
         // the hero can be turned with the mouse, as on the Level Gains stage
         CommonData.CharacterViewportCustomization.CanBeRotated = true;
+        HideViewportEffects(CommonData.CharacterViewportCustomization);
         Fill();
         OnPreRefresh();
         RefreshNow();
+    }
+
+    // The level-up screen's customization viewport renders in its level-up mode, and CharacterViewport.Bind turns on
+    // that mode's additional objects, which include the level-up particles (a burst, sparks and a looping aura). The
+    // screen binds the viewport just before showing the stage (TransitionToNextStage), so they are turned off here,
+    // in the same frame, and no celebration plays for a correction. They are the photo service's shared objects:
+    // Unbind turns them off anyway when the screen closes, and the next level-up's Bind turns them on again.
+    private static void HideViewportEffects(CharacterViewport viewport)
+    {
+        var photo = ServiceRepository.GetService<IGraphicsCharacterPhotoService>();
+
+        if (photo == null || !viewport)
+        {
+            return;
+        }
+
+        foreach (var effect in photo.PortraitAdditionalGameObjects[(int)viewport.mode].GameObjects)
+        {
+            if (effect)
+            {
+                effect.SetActive(false);
+            }
+        }
     }
 
     public override void OnEndHide()
