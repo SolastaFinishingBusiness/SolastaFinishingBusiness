@@ -453,8 +453,12 @@ internal static partial class MultiplayerSessionContext
 
         // Only marked here: ReapplyDefinitionSwitches, which follows, redraws the character control panel. That
         // redraw also covers the Arcane Ward counter on the portrait, worked out from its setting each time.
-        Change(before.AddPaladinSmiteToggle, after.AddPaladinSmiteToggle,
-            CampaignsContext.GameHud.MarkActionPanelsForRedraw);
+        // Both settings decide who has the smite toggle: with the 2024 smite spells, any hero who has one ready does.
+        if (before.AddPaladinSmiteToggle != after.AddPaladinSmiteToggle ||
+            before.EnableSmiteSpells2024 != after.EnableSmiteSpells2024)
+        {
+            CampaignsContext.GameHud.MarkActionPanelsForRedraw();
+        }
     }
 
     private static void Change<T>(T previous, T current, Action apply)
