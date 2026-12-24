@@ -39,6 +39,23 @@ internal static partial class MultiplayerSessionContext
     private static bool _failureSent;
     private static bool _blocked;
     private static bool _restaging;
+    private static string _reservedStage;
+
+    // An opening already sent to the game precedes the screen becoming visible. Include
+    // that interval in the busy check, but never count a request waiting behind this Save.
+    internal static bool LevelUpStarting { get; set; }
+    internal static int LevelUpSession { get; private set; }
+    internal static bool HoldLevelUp => IsOnlineRoom && _reservedStage != null && !_blocked &&
+        !SettingsRestartRequired && PhotonNetwork.CurrentRoom?.CustomProperties[StageKey] as string == _reservedStage;
+
+    private static bool BuildingCharacter => LevelUpStarting || ClassesContext.IsCharacterBuildingScreenOpen();
+
+    private static void ResetLevelUpSession()
+    {
+        LevelUpSession++;
+        LevelUpStarting = false;
+        _reservedStage = null;
+    }
 
     internal static bool SettingsRestartRequired => IsOnlineRoom &&
         (_activationFailed || PhotonNetwork.CurrentRoom?.CustomProperties[FailureKey] is true);
@@ -49,6 +66,7 @@ internal static partial class MultiplayerSessionContext
 
     private static void ClearPublishedSnapshots()
     {
+        ResetLevelUpSession();
         Saves.Clear();
         _activeBytes = _preparedBytes = null;
         _waitingForGame = _loadingSettings = false;
@@ -79,6 +97,7 @@ internal static partial class MultiplayerSessionContext
 
         _started = true;
         _playing = false;
+        ResetLevelUpSession();
         _waitingForGame = _loadingSettings = true;
         _loadNumber++;
         _prepared = _issued = null;
@@ -195,6 +214,7 @@ internal static partial class MultiplayerSessionContext
             return;
         }
 
+        ResetLevelUpSession();
         _prepared = null;
         _preparedSettings = null;
         _restaging = _pending != null;
@@ -293,7 +313,7 @@ internal static partial class MultiplayerSessionContext
 
             // Keep a stable Save id across resets but change the readiness challenge.
             var id = _pending?.Split(':')[0] ?? Guid.NewGuid().ToString("N");
-            var token = id + ":" + Guid.NewGuid().ToString("N") + ":" + Hash(data);
+            var token = id + ":?" + Guid.NewGuid().ToString("N") + ":" + Hash(data);
             if (SendProperties(new Hashtable { { StageKey, token }, { PayloadKey, data } }))
             {
                 _pending = token;
@@ -322,6 +342,10 @@ internal static partial class MultiplayerSessionContext
 
         if (_revision == parts[0])
         {
+            if (DivinityChangesSettled)
+            {
+                _reservedStage = null;
+            }
             Acknowledge(RoomSaveQueue.CompletionReceipt(_revision, DivinityChangesSettled));
         }
         else
@@ -338,7 +362,14 @@ internal static partial class MultiplayerSessionContext
                 _prepared = stage;
             }
 
-            Acknowledge((ClassesContext.IsCharacterBuildingScreenOpen() ? "busy:" : "ready:") + stage);
+            // The first poll never locks out Level Up while a different player is busy.
+            // Only reserve a free screen immediately before the final ready receipt.
+            var busy = BuildingCharacter;
+            if (!busy && !RoomSaveQueue.IsSurvey(stage))
+            {
+                _reservedStage = stage;
+            }
+            Acknowledge((busy ? "busy:" : "ready:") + stage);
         }
 
         if (!host)
@@ -350,6 +381,24 @@ internal static partial class MultiplayerSessionContext
             .Where(player => !player.IsInactive)
             .Select(player => player.CustomProperties[ReceiptKey] as string);
         var decision = RoomSaveQueue.Evaluate(stage, receipts, _issued != null);
+        if (decision == RoomSaveQueue.Decision.Reserve)
+        {
+            // Recheck everyone under a distinct token. A late opening during the survey
+            // must be able to veto this attempt without holding the other players.
+            var final = parts[0] + ":" + Guid.NewGuid().ToString("N") + ":" + parts[2];
+            if (SendProperties(new Hashtable { { StageKey, final } }))
+            {
+                _pending = final;
+            }
+            return;
+        }
+
+        if (decision == RoomSaveQueue.Decision.Retry)
+        {
+            _restaging = true;
+            return;
+        }
+
         if (decision == RoomSaveQueue.Decision.Disagreement)
         {
             StopSettings("A load interrupted the settings change after only some players applied it.");
@@ -378,7 +427,7 @@ internal static partial class MultiplayerSessionContext
             return;
         }
 
-        if (decision == RoomSaveQueue.Decision.Issue && !ClassesContext.IsCharacterBuildingScreenOpen())
+        if (decision == RoomSaveQueue.Decision.Issue && HoldLevelUp && !BuildingCharacter)
         {
             network.view.RPC(nameof(NetworkingManager.AssignClassLevelRPC), RpcTarget.AllViaServer,
                 network.CommandTick, 0L, CommitPrefix + stage, false);

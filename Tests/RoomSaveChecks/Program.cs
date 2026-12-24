@@ -37,7 +37,14 @@ Check(RoomSaveQueue.Evaluate(stage, [ready, waiting], false) == Wait, "reset wit
 Check(RoomSaveQueue.Evaluate(stage, [done, waiting], true) == Wait, "failed conversion cannot confirm");
 Check(RoomSaveQueue.Evaluate(stage, [], false) == Wait, "no participants");
 Check(RoomSaveQueue.Evaluate(stage, [ready, null], false) == Wait, "missing acknowledgement");
-Check(RoomSaveQueue.Evaluate(stage, [ready, "busy:" + stage], false) == Wait, "remote level-up");
+const string survey = "A:?survey:hash";
+const string available = "ready:" + survey;
+Check(RoomSaveQueue.Evaluate(survey, [available, "busy:" + survey], false) == Wait, "existing level-up");
+Check(RoomSaveQueue.Evaluate(survey, [available, available], false) == Reserve, "survey cannot issue");
+Check(RoomSaveQueue.Evaluate(stage, [available, ready], false) == Wait, "survey is not a reservation");
+Check(RoomSaveQueue.Evaluate(stage, [ready, "busy:" + stage], false) == Retry, "late level-up wins");
+Check(RoomSaveQueue.Evaluate(stage, [null, "busy:" + stage], false) == Retry, "release other players");
+Check(RoomSaveQueue.Evaluate(stage, [ready, "busy:" + stage], true) == Wait, "issued Save stays ordered");
 Check(RoomSaveQueue.Evaluate(stage, [ready, "ready:A:old:hash"], false) == Wait, "stale load");
 Check(RoomSaveQueue.Evaluate(stage, [ready, ready], false) == Issue, "all ready after reset");
 Check(RoomSaveQueue.Evaluate(stage, [ready, ready], true) == Wait, "never issue twice");

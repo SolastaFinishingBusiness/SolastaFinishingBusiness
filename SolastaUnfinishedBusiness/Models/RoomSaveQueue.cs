@@ -32,7 +32,10 @@ internal sealed class RoomSaveQueue
         _saves.Clear();
     }
 
-    internal enum Decision { Wait, Issue, Confirm, Disagreement }
+    internal enum Decision { Wait, Reserve, Retry, Issue, Confirm, Disagreement }
+
+    // A question mark identifies a preliminary availability check, never an executable Save.
+    internal static bool IsSurvey(string stage) => stage.Contains(":?");
 
     // A tick reset clears the action tracking but can leave a conversion queued. Withdraw
     // stale readiness without confirming the revision until all of its rules have applied.
@@ -47,6 +50,7 @@ internal sealed class RoomSaveQueue
         var ready = "ready:" + stage;
         var seenDone = false;
         var seenReady = false;
+        var waiting = false;
 
         foreach (var receipt in receipts)
         {
@@ -58,10 +62,19 @@ internal sealed class RoomSaveQueue
             {
                 seenReady = true;
             }
+            else if (!issued && !IsSurvey(stage) && receipt == "busy:" + stage)
+            {
+                return Decision.Retry;
+            }
             else
             {
-                return Decision.Wait;
+                waiting = true;
             }
+        }
+
+        if (waiting)
+        {
+            return Decision.Wait;
         }
 
         // While a command is in flight peers report completion at different wall-clock
@@ -76,6 +89,11 @@ internal sealed class RoomSaveQueue
             return Decision.Confirm;
         }
 
-        return seenReady && !issued ? Decision.Issue : Decision.Wait;
+        if (!seenReady || issued)
+        {
+            return Decision.Wait;
+        }
+
+        return IsSurvey(stage) ? Decision.Reserve : Decision.Issue;
     }
 }
