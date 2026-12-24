@@ -218,11 +218,15 @@ internal sealed class HeroUpdateSummaryPanel : CharacterStagePanel
         RefreshNow();
     }
 
+    // The level-up particles' object among the viewport mode's additional objects. The level-up mode's others are
+    // the background and the ambient light rays, which stay on.
+    private const string LevelUpEffectName = "Vfx_Viewport_LevelUp";
+
     // The level-up screen's customization viewport renders in its level-up mode, and CharacterViewport.Bind turns on
     // that mode's additional objects, which include the level-up particles (a burst, sparks and a looping aura). The
-    // screen binds the viewport just before showing the stage (TransitionToNextStage), so they are turned off here,
-    // in the same frame, and no celebration plays for a correction. They are the photo service's shared objects:
-    // Unbind turns them off anyway when the screen closes, and the next level-up's Bind turns them on again.
+    // screen binds the viewport just before showing the stage (TransitionToNextStage), so the particles are turned
+    // off here, in the same frame, and no celebration plays for a correction. They are the photo service's shared
+    // objects: Unbind turns them off anyway when the screen closes, and the next level-up's Bind turns them on again.
     private static void HideViewportEffects(CharacterViewport viewport)
     {
         var photo = ServiceRepository.GetService<IGraphicsCharacterPhotoService>();
@@ -234,7 +238,7 @@ internal sealed class HeroUpdateSummaryPanel : CharacterStagePanel
 
         foreach (var effect in photo.PortraitAdditionalGameObjects[(int)viewport.mode].GameObjects)
         {
-            if (effect)
+            if (effect && effect.name == LevelUpEffectName)
             {
                 effect.SetActive(false);
             }
