@@ -72,7 +72,14 @@ internal static class LevelUpHelper
         //PATCH: disable custom models renderer
         CustomModels.SwitchRenderer(false);
 
-        LevelUpTab.Remove(rulesetCharacterHero);
+        ClearBuildingState(rulesetCharacterHero);
+    }
+
+    // The screen closes only on the selecting machine. Other peers must forget this hero
+    // without touching the renderer for a different hero currently being edited locally.
+    internal static void ClearBuildingState(RulesetCharacterHero hero)
+    {
+        LevelUpTab.Remove(hero);
     }
 
     [CanBeNull]
