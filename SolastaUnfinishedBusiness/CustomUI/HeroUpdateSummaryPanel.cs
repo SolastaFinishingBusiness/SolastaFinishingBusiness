@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using SolastaUnfinishedBusiness.Models;
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -63,11 +64,13 @@ internal sealed class HeroUpdateSummaryPanel : CharacterStagePanel
     {
         _summary = summary;
 
-        // The stage's own definition. TransitionToNextStage binds the hero viewport from it: the standing
-        // character edition viewport, as the Level Gains stage's graphics type, with no character audio. A new
-        // instance, so the game's shared stage definitions are never changed.
+        // The stage's own definition. TransitionToNextStage binds the hero viewport from it: the Level Gains
+        // stage's viewport and graphics type, with no character audio. That viewport (character customization)
+        // fills the space between the side columns, so the hero stands in the middle; the character edition one
+        // is anchored to the right column, behind this panel. A new instance, so the game's shared stage
+        // definitions are never changed.
         _stage = ScriptableObject.CreateInstance<StageDefinition>();
-        _stage.viewport = StageDefinition.ViewportMode.CharacterEdition;
+        _stage.viewport = gains.StageDefinition.Viewport;
         _stage.graphicsCharacterType = gains.StageDefinition.GraphicsCharacterType;
         _stage.addAudioCharacter = false;
         stageDefinition = _stage;
@@ -112,6 +115,11 @@ internal sealed class HeroUpdateSummaryPanel : CharacterStagePanel
         var viewport = new GameObject("HeroUpdateScroll", typeof(RectTransform)).GetComponent<RectTransform>();
 
         viewport.SetParent(column, false);
+        // On the column's layer (the game's UI layer): the cursor counts the pointer as over the interface only when
+        // the first object under it is on that layer (Cursor.RefreshHoverBase), and a new object is on layer 0, so
+        // without this the pointer over the list's empty space would count as over the world, and world tooltips
+        // (such as the lasting-area panels) would show over the screen.
+        viewport.gameObject.layer = column.gameObject.layer;
         viewport.anchorMin = Vector2.zero;
         viewport.anchorMax = Vector2.one;
         viewport.pivot = new Vector2(0.5f, 1f);
@@ -202,6 +210,8 @@ internal sealed class HeroUpdateSummaryPanel : CharacterStagePanel
         CommonData.CharacterStatsPanel.Show(63);
         CommonData.PersonalityMapPanel.Bind(currentHero);
         CommonData.PersonalityMapPanel.Show();
+        // the hero can be turned with the mouse, as on the Level Gains stage
+        CommonData.CharacterViewportCustomization.CanBeRotated = true;
         Fill();
         OnPreRefresh();
         RefreshNow();
@@ -209,6 +219,7 @@ internal sealed class HeroUpdateSummaryPanel : CharacterStagePanel
 
     public override void OnEndHide()
     {
+        CommonData.CharacterViewportCustomization.CanBeRotated = false;
         ClearSections();
         base.OnEndHide();
     }
@@ -311,8 +322,10 @@ internal sealed class HeroUpdateSummaryPanel : CharacterStagePanel
     }
 
     // A feature line from the Level Gains stage's prefab with its labels set directly. FeatureDescriptionItem.Bind
-    // isn't used: it reads and creates the hero's building data, which a session doesn't have. The choice controls
-    // and the level badge are hidden. A null title hides the title label, for a plain line of text.
+    // isn't used: it reads and creates the hero's building data, which a session doesn't have. What Bind does for a
+    // feature without a choice is done here instead: the choice controls are hidden, the gamepad validation group is
+    // reset, and the line is sized to its text. The level badge is hidden. A null title hides the title label, for a
+    // plain line of text.
     private void AddLine(RectTransform section, string title, string description)
     {
         var list = SectionList(section);
@@ -322,6 +335,10 @@ internal sealed class HeroUpdateSummaryPanel : CharacterStagePanel
         item.choiceDropdown.gameObject.SetActive(false);
         item.choiceSelector.gameObject.SetActive(false);
 
+        // Disabled, as Bind leaves a line with no choice: the prefab has its gamepad hint and highlight showing,
+        // which would put a controller "A" and a highlight band on every line while the mouse is used
+        item.ValidationGroup.ResetToDefault();
+
         if (item.levelGroup)
         {
             item.levelGroup.gameObject.SetActive(false);
@@ -330,6 +347,65 @@ internal sealed class HeroUpdateSummaryPanel : CharacterStagePanel
         item.baseFeatureLabel.gameObject.SetActive(title != null);
         item.baseFeatureLabel.Text = title ?? string.Empty;
         item.featureDescription.Text = description ?? string.Empty;
+
+        FitLine(item, title != null);
+    }
+
+    // Sizes a line to its text, as FeatureDescriptionItem.Bind does: the line's height runs from its top to the
+    // bottom of its description (which sizes itself to its text). The prefab's title is one line high and cut with
+    // an ellipsis; here it wraps, for long setting names, and the description goes below it with the prefab's gap.
+    // Without a title the description starts at the top. Positions are compared in the line's own space, so this
+    // doesn't depend on how the prefab anchors its labels.
+    private static void FitLine(FeatureDescriptionItem item, bool hasTitle)
+    {
+        var line = item.RectTransform;
+        var titleRect = item.baseFeatureLabel.RectTransform;
+        var descriptionRect = item.featureDescription.RectTransform;
+        var lineTop = line.rect.yMax;
+        var titleTop = Top(titleRect, line);
+        var gap = titleTop - Height(titleRect, line) - Top(descriptionRect, line);
+        float descriptionTop;
+
+        if (hasTitle)
+        {
+            var text = item.baseFeatureLabel.TMP_Text;
+
+            text.enableWordWrapping = true;
+            text.overflowMode = TextOverflowModes.Overflow;
+
+            var height = Mathf.Max(titleRect.rect.height,
+                text.GetPreferredValues(text.text, titleRect.rect.width, 0f).y);
+
+            titleRect.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, height);
+            // the resize keeps the pivot, so put the title's top back where it was
+            titleRect.anchoredPosition += new Vector2(0f, titleTop - Top(titleRect, line));
+            descriptionTop = titleTop - height - gap;
+        }
+        else
+        {
+            descriptionTop = lineTop;
+        }
+
+        LayoutRebuilder.ForceRebuildLayoutImmediate(descriptionRect);
+        descriptionRect.anchoredPosition += new Vector2(0f, descriptionTop - Top(descriptionRect, line));
+        line.sizeDelta = new Vector2(line.sizeDelta.x, lineTop - (descriptionTop - Height(descriptionRect, line)));
+    }
+
+    private static readonly Vector3[] Corners = new Vector3[4];
+
+    // the top of a rect, in another rect's local space (corners: bottom left, top left, top right, bottom right)
+    private static float Top(RectTransform rect, RectTransform space)
+    {
+        rect.GetWorldCorners(Corners);
+
+        return space.InverseTransformPoint(Corners[1]).y;
+    }
+
+    private static float Height(RectTransform rect, RectTransform space)
+    {
+        rect.GetWorldCorners(Corners);
+
+        return space.InverseTransformPoint(Corners[1]).y - space.InverseTransformPoint(Corners[0]).y;
     }
 
     private static RectTransform SectionList(RectTransform section)
