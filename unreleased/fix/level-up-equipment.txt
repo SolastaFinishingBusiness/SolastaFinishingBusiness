@@ -1,0 +1,3 @@
+- **Starting equipment for a new class:** looking through the classes at a level-up no longer adds items to the hero's inventory and takes them away again. In multiplayer this could put the players' games out of step. A hero who takes a first level in another class now gets its equipment (such as the Wizard's spellbook, a component pouch or a holy symbol) once, when the level-up is finished. The new spellbook's pages still count when choosing spells for a first Wizard level.
+- **Cancelling a level-up in multiplayer:** cancelling on the class choice, or after going back to it, could remove the hero's last finished level, and the subclass chosen with it, in the other players' games. Cancelling now only undoes the new level.
+- Not tested in game.
