@@ -173,12 +173,15 @@ internal sealed class HeroUpdateSummaryPanel : CharacterStagePanel
     // Controller commands are left to the screen: GuiPanel's handler binds them, the stage's included
     // (CharacterEditionScreen.RegisterCommands), when the screen is the active panel, and InputManager binds them
     // again when a modal covering it closes. Binding them here as well would bind the stage's twice.
-    // Nothing is done while the screen is closing or covered: Finish and Cancel clear the screen's hero at once while
-    // the hide animates, and its button refresh reads that hero without a null check.
+    // The refresh also runs while a modal covers the screen, as the game's own stage handler does: the Next
+    // validation group hides its gamepad button on a switch to the keyboard, and closing the modal doesn't bring it
+    // back (InputManager.PopActivePanel only restores interactivity and bindings).
+    // Nothing is done while the screen is closing: Finish and Cancel clear the screen's hero at once while the hide
+    // animates, and its button refresh reads that hero without a null check.
     public override void HandleInputControlSchemeChangedForShow(string oldControlScheme, string newControlScheme)
     {
         if (!parentScreen || !parentScreen.Visible || parentScreen.Hiding || parentScreen.currentHero == null ||
-            !HeroUpdateSession.Owns(parentScreen) || !Gui.InputService.IsActivePanel(parentScreen))
+            !HeroUpdateSession.Owns(parentScreen))
         {
             return;
         }
