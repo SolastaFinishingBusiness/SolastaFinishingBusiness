@@ -79,7 +79,8 @@ internal static class InventorySlotsContext
     // The network commands that can change a bag, by the name of their NetworkingManager coroutine without "Async"
     // (NetworkingManager.<name>Async is what runs on every computer when the command's message arrives). None of
     // these coroutines yields: each runs whole in one MoveNext call, so "the end of MoveNext" is the end of the
-    // command. FinalizeCharacter grants class equipment before scribing spells.
+    // command. AssignClassLevel brackets the game's class assignment. FinalizeCharacter grants
+    // multiclass equipment before scribing spells.
     // ScribeScroll, LearnRitual and SwitchWeaponConfiguration only spend, destroy
     // or move wielded items, and are listed so that every item command fits at the same point.
     internal static readonly string[] ItemCommands =

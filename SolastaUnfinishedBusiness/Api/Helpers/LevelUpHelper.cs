@@ -5,7 +5,6 @@ using HarmonyLib;
 using JetBrains.Annotations;
 using SolastaUnfinishedBusiness.Api.GameExtensions;
 using SolastaUnfinishedBusiness.Api.LanguageExtensions;
-using SolastaUnfinishedBusiness.Classes;
 using SolastaUnfinishedBusiness.CustomUI;
 using SolastaUnfinishedBusiness.Feats;
 using SolastaUnfinishedBusiness.Interfaces;
@@ -411,53 +410,17 @@ internal static class LevelUpHelper
     // computer. At preparation and finalization the shared assignment is the last history entry.
     private static IEnumerable<ItemDefinition> PendingEquipment(RulesetCharacterHero hero)
     {
-        var history = hero.ClassesHistory;
-
-        if (hero.GetHeroBuildingData()?.LevelingUp != true || history.Count < 2)
+        if (hero.GetHeroBuildingData()?.LevelingUp != true)
         {
             yield break;
         }
 
-        var selected = history[history.Count - 1];
-        var prior = history.Take(history.Count - 1).ToList();
+        var history = hero.ClassesHistory.Select(definition => definition.Name).ToList();
 
-        if (prior.Contains(selected))
+        foreach (var name in LevelUpPreparationRules.Equipment(history))
         {
-            yield break;
+            yield return DatabaseHelper.GetDefinition<ItemDefinition>(name);
         }
-
-        if (selected == Cleric || selected == Paladin)
-        {
-            if (!prior.Contains(Cleric) && !prior.Contains(Paladin))
-            {
-                yield return HolySymbolAmulet;
-            }
-        }
-        else if (selected == Bard)
-        {
-            yield return Flute;
-        }
-        else if (selected == Druid)
-        {
-            yield return DruidicFocus;
-        }
-        else
-        {
-            if (UsesPouch(selected) && !prior.Any(UsesPouch))
-            {
-                yield return ComponentPouch;
-            }
-
-            if (selected == Wizard)
-            {
-                yield return Spellbook;
-                yield return ClothesWizard;
-            }
-        }
-
-        static bool UsesPouch(CharacterClassDefinition definition) =>
-            definition == Ranger || definition == Sorcerer || definition == Warlock || definition == Wizard ||
-            definition.Name == InventorClass.ClassName;
     }
 
     internal static void GrantLevelUpEquipment(RulesetCharacterHero hero)

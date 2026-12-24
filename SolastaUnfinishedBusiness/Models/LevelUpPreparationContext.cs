@@ -236,7 +236,7 @@ internal static class LevelUpPreparationContext
         }
     }
 
-    // The level-up was aborted: its choices are forgotten.
+    // Forget temporary choices on cancellation and after finalization.
     internal static void Discard(RulesetCharacterHero hero)
     {
         if (hero == null)

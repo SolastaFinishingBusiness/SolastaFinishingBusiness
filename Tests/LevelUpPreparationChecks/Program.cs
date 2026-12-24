@@ -23,6 +23,28 @@ Check(IncomingBookIndex(bag, Array.Empty<string>(), 1) == 0, "first book on an e
 
 bool Same(IEnumerable<string> a, params string[] b) => a.SequenceEqual(b);
 
+Check(Same(Equipment([])) && Same(Equipment(["Wizard"])), "no multiclass equipment at creation");
+Check(Same(Equipment(["Wizard", "Fighter", "Wizard"])), "returning to Wizard grants nothing");
+Check(Same(Equipment(["Wizard", "Fighter"])), "a non-caster receives nothing");
+Check(Same(Equipment(["Fighter", "Bard"]), "Flute"), "first Bard");
+Check(Same(Equipment(["Fighter", "Druid"]), "DruidicFocus"), "first Druid");
+foreach (var holy in new[] { "Cleric", "Paladin" })
+{
+    Check(Same(Equipment(["Fighter", holy]), "HolySymbolAmulet"), $"first {holy}");
+    Check(Same(Equipment([holy, "Fighter", holy == "Cleric" ? "Paladin" : "Cleric"])), "shared symbol");
+}
+
+var pouchClasses = new[] { "Ranger", "Sorcerer", "Warlock", "Wizard", "Inventor" };
+foreach (var next in pouchClasses)
+{
+    string[] extra = next == "Wizard" ? ["Spellbook", "ClothesWizard"] : [];
+    Check(Same(Equipment(["Fighter", next]), ["ComponentPouch", .. extra]), $"first {next} in order");
+    foreach (var prior in pouchClasses)
+    {
+        Check(Same(Equipment([prior, "Fighter", next]), prior == next ? [] : extra), $"{prior} to {next}");
+    }
+}
+
 // Which lists get a step, and how many spells they must hold
 Check(RequiredCount(5, 6, 5, 30) == 6 && HasStep(5, 6, 5, 30), "a full list whose limit rises by 1 needs 1 more");
 Check(RequiredCount(5, 5, 3, 30) == 0 && !HasStep(5, 5, 3, 30), "an unchanged limit gives no step, vacancies or not");
