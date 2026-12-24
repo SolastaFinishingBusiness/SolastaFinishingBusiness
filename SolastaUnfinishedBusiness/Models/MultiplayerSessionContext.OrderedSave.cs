@@ -30,6 +30,7 @@ internal static partial class MultiplayerSessionContext
     private const string LoadKey = "FbLoadRevision";
     private static int _loadNumber;
     private static bool _loadingSettings;
+    private static bool _waitingForGame;
     private static byte[] _activeBytes;
     private static bool _blocked;
     private static bool _restaging;
@@ -42,7 +43,7 @@ internal static partial class MultiplayerSessionContext
     {
         Saves.Clear();
         _activeBytes = _preparedBytes = null;
-        _loadingSettings = false;
+        _waitingForGame = _loadingSettings = false;
         _loadNumber = 0;
         _hostSaved = _hostDraft = _preparedSettings = null;
         _pending = _prepared = _revision = _issued = null;
@@ -70,7 +71,7 @@ internal static partial class MultiplayerSessionContext
 
         _started = true;
         _playing = false;
-        _loadingSettings = true;
+        _waitingForGame = _loadingSettings = true;
         _loadNumber++;
         _prepared = _issued = null;
         _preparedBytes = null;
@@ -101,6 +102,8 @@ internal static partial class MultiplayerSessionContext
 
         SynchronizeLoad();
     }
+
+    internal static void SettingsGameEntered() => _waitingForGame = false;
 
     private static void SynchronizeLoad()
     {
@@ -224,7 +227,10 @@ internal static partial class MultiplayerSessionContext
                 return;
             }
 
-            AdvanceSettings(network);
+            if (!_waitingForGame)
+            {
+                AdvanceSettings(network);
+            }
         }
         catch (Exception ex)
         {

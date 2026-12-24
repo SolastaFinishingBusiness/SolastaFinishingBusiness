@@ -15,6 +15,8 @@ internal static partial class MultiplayerSessionContext
     {
         var after = Main.Settings;
         ApplySelections(before, after);
+        WizardAbjuration.RefreshSavantSpells();
+        WizardEvocation.RefreshSavantSpells();
 
         // Racial grants must be rebuilt before assigning the final source of ability scores.
         if (before.EnableFlexibleRaces != after.EnableFlexibleRaces)
@@ -347,7 +349,7 @@ internal static partial class MultiplayerSessionContext
             RacesContext.SwitchDragonbornElementalBreathUsages);
 
         Change(before.EnableSmiteSpells2024, after.EnableSmiteSpells2024,
-            SmiteSpells2024Context.SwitchSmiteSpells);
+            SmiteSpells2024Context.ApplySmiteDefinitions);
 
         Change(before.AllowTargetingSelectionWhenCastingChainLightningSpell, after.AllowTargetingSelectionWhenCastingChainLightningSpell,
             SpellsContext.SwitchAllowTargetingSelectionWhenCastingChainLightningSpell);
@@ -390,7 +392,7 @@ internal static partial class MultiplayerSessionContext
         if (before.EnablePullPushOnVerticalDirection != after.EnablePullPushOnVerticalDirection ||
             before.ModifyGravitySlam != after.ModifyGravitySlam)
         {
-            Tabletop2014Context.SwitchGravitySlam();
+            Tabletop2014Context.ApplyGravitySlamDefinition();
         }
 
         Change(before.EnableSurprisedToEnforceDisadvantage, after.EnableSurprisedToEnforceDisadvantage,

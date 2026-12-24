@@ -73,20 +73,27 @@ public static class MultiplayerPatcher
         }
     }
 
-    // Use the same session boundary as the game's transition into launching or loading.
-    [HarmonyPatch(typeof(NetworkingManager), nameof(NetworkingManager.SessionStateChanged))]
+    // Both campaign launches and saved-game loads initialize file sync before reporting
+    // FilesReceived. LoadingSave itself runs after that barrier, too late to reconcile a split.
+    [HarmonyPatch(typeof(NetworkSessionFileSyncHandler), nameof(NetworkSessionFileSyncHandler.Initialize))]
     [UsedImplicitly]
     public static class SettingsLoad_Patch
     {
-        [UsedImplicitly]
-        public static void Prefix(FiniteState state, FiniteStateMachine.StateChangeCondition condition)
+        public static void Prefix()
         {
-            if (condition == FiniteStateMachine.StateChangeCondition.Begining &&
-                state is SessionState_Launching or SessionState_LoadingSave)
+            if (ServiceRepository.GetService<INetworkingService>() is { InOnlineRoom: true, IsMultiplayerGame: true })
             {
                 MultiplayerSessionContext.BeginSettingsLoad();
             }
         }
+    }
+
+    // The outgoing location can still be ready while the next save is being transferred.
+    [HarmonyPatch(typeof(SessionState_InGame), nameof(SessionState_InGame.Begin))]
+    [UsedImplicitly]
+    public static class SettingsInGame_Patch
+    {
+        public static void Postfix() => MultiplayerSessionContext.SettingsGameEntered();
     }
 
     // From StartGame onward a missing game object means loading, not a lobby Save.

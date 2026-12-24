@@ -182,6 +182,13 @@ public sealed class WizardEvocation : AbstractSubclass
     {
         SwapSavantAndSavant2024();
 
+        SwapEvocationPotentCantripAndSculptSpell();
+        RefreshSavantSpells();
+    }
+
+    // Savant uses a filtered copy of the current Wizard list, including saved room selections.
+    internal static void RefreshSavantSpells()
+    {
         SpellListEvoker.SpellsByLevel.SetRange(
             SpellListDefinitions.SpellListWizard.SpellsByLevel
                 .Select(spellByLevel => new SpellListDefinition.SpellsByLevelDuplet

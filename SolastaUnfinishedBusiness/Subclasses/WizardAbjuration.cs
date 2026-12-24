@@ -213,6 +213,12 @@ public sealed class WizardAbjuration : AbstractSubclass
         SwapSavantAndSavant2024();
         SwapAbjurationBaldurGate3Mode();
 
+        RefreshSavantSpells();
+    }
+
+    // Savant uses a filtered copy of the current Wizard list, including saved room selections.
+    internal static void RefreshSavantSpells()
+    {
         SpellListAbjurer.SpellsByLevel.SetRange(
             SpellListDefinitions.SpellListWizard.SpellsByLevel
                 .Select(spellByLevel => new SpellListDefinition.SpellsByLevelDuplet
