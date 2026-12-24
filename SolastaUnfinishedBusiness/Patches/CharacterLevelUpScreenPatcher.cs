@@ -1,6 +1,7 @@
 ﻿using System.Diagnostics.CodeAnalysis;
 using HarmonyLib;
 using JetBrains.Annotations;
+using SolastaUnfinishedBusiness.CustomUI;
 
 namespace SolastaUnfinishedBusiness.Patches;
 
@@ -113,6 +114,55 @@ public static class CharacterLevelUpScreenPatcher
         public static void Finalizer()
         {
             InConnectionLossDrain = false;
+        }
+    }
+
+    [HarmonyPatch(typeof(CharacterLevelUpScreen), nameof(CharacterLevelUpScreen.DoAbort))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class DoAbort_Patch
+    {
+        /// <summary>
+        ///     Ends an Update Hero session in place of the level up's abort.
+        /// </summary>
+        /// <remarks>
+        ///     The game's abort removes the hero's last subclass and class level and cleans its building data through
+        ///     building commands (IL_001a-008d). A session gained no level and has no building data, so none of that
+        ///     may run. Reached from the screen leaving the game for the main menu (RuntimeStateChanged); Cancel and
+        ///     Escape go through OnAbortCb.
+        /// </remarks>
+        [UsedImplicitly]
+        public static bool Prefix([NotNull] CharacterLevelUpScreen __instance)
+        {
+            if (!HeroUpdateSession.Owns(__instance))
+            {
+                return true;
+            }
+
+            HeroUpdateSession.Close(true);
+
+            return false;
+        }
+    }
+
+    [HarmonyPatch(typeof(CharacterLevelUpScreen), nameof(CharacterLevelUpScreen.OnEndHide))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class OnEndHide_Patch
+    {
+        //PATCH: an Update Hero session's hide doesn't release building data it doesn't have, and puts the level up's
+        //stages back afterwards (HeroUpdateSession)
+        [UsedImplicitly]
+        public static void Prefix([NotNull] CharacterLevelUpScreen __instance)
+        {
+            HeroUpdateSession.OnScreenHiding(__instance);
+        }
+
+        // a finalizer, so the level up's stages come back even if the hide throws
+        [UsedImplicitly]
+        public static void Finalizer([NotNull] CharacterLevelUpScreen __instance)
+        {
+            HeroUpdateSession.OnScreenHidden(__instance);
         }
     }
 

@@ -58,6 +58,7 @@ ModUi/&DungeonMakerCommandsPopupClose=Закрыть
 ModUi/&DungeonMakerCommandsPopupHide=Больше не показывать
 ModUi/&DungeonMakerCommandsMenuButton=Команды кампании
 ModUi/&DungeonMakerCommandsMenuShowPopup=Показывать список команд кампании при первом открытии редактора локации, диалога или задания <i><color=#F0DAA0>[один раз за каждый запуск игры; кнопка ? в редакторах открывает его в любой момент]</color></i>
+ModUi/&HeroUpdateOpenInLevelUpScreen=Открывать «Обновить героя» на экране повышения уровня (предпросмотр для разработки: только сводка, «Готово» ничего не меняет)
 ModUi/&ShowDungeonMakerCommandHints=Показывать подсказки о командах кампании <i><color=#F0DAA0>[что делает переменная-команда; при вводе имени переменной или наведении на переменную в списке]</color></i>
 ModUi/&ShowDungeonMakerErrorHints=Показывать подсказки об ошибках в командах кампании <i><color=#F0DAA0>[предупреждение, если значение команды не называет ничего в кампании и команда ничего не сделает]</color></i>
 ModUi/&ShowDungeonMakerNameSuggestions=Показывать список предлагаемых имён гаджетов при вводе значения команды

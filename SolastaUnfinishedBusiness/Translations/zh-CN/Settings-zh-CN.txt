@@ -57,6 +57,7 @@ ModUi/&DungeonMakerCommandsPopupClose=关闭
 ModUi/&DungeonMakerCommandsPopupHide=以后不再显示
 ModUi/&DungeonMakerCommandsMenuButton=战役命令
 ModUi/&DungeonMakerCommandsMenuShowPopup=首次打开地点、对话或任务编辑器时显示战役命令列表 <i><color=#F0DAA0>[每次启动游戏时一次；编辑器的 ? 按钮随时可以打开]</color></i>
+ModUi/&HeroUpdateOpenInLevelUpScreen=在升级界面中打开更新英雄(开发预览:仅概要,完成不会改变任何内容)
 ModUi/&ShowDungeonMakerCommandHints=显示战役命令的提示 <i><color=#F0DAA0>[命令变量的作用，在输入变量名或在列表中指向变量时显示]</color></i>
 ModUi/&ShowDungeonMakerErrorHints=显示战役命令的错误提示 <i><color=#F0DAA0>[当命令的值没有指向战役中的任何东西、命令将不起作用时给出警告]</color></i>
 ModUi/&ShowDungeonMakerNameSuggestions=输入命令值时显示建议的装置名称列表

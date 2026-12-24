@@ -31,6 +31,9 @@ internal interface IHeroCorrector
     // the rows Update Hero asks
     List<HeroUpdateRow> Rows(RulesetCharacterHero hero);
 
+    // adds what the Update Hero summary page shows for this corrector's due choice (nothing when none is due)
+    void Summarize(RulesetCharacterHero hero, HeroUpdateSummary summary);
+
     // whether the answer would be accepted now (the same check the command makes)
     bool Check(RulesetCharacterHero hero, IReadOnlyDictionary<string, string> answer);
 
@@ -149,6 +152,7 @@ internal static class HeroUpdateContext
         if (!value && manager && manager.RestInProgress)
         {
             _restOpen = false;
+            HeroUpdateSession.EndWithRest();
         }
     }
 
@@ -158,6 +162,7 @@ internal static class HeroUpdateContext
         _restOpen = false;
         _inRestCall = false;
         HeroUpdateModal.Close();
+        HeroUpdateSession.EndWithRest();
     }
 
     #endregion
@@ -238,12 +243,43 @@ internal static class HeroUpdateContext
             return true;
         }
 
-        if (_restOpen && IsDue(hero) && IsControlledHere(hero))
+        if (!CanOpenSession(hero))
         {
-            HeroUpdateModal.Open(hero, Correctors.First(x => x.IsDue(hero)));
+            return false;
         }
 
+#if FB_DEVELOPMENT
+        // development builds only: the level-up screen session in place of the window (HeroUpdateSession)
+        if (HeroUpdateSession.OpenInLevelUpScreen)
+        {
+            HeroUpdateSession.Open(hero, Summarize(hero));
+
+            return false;
+        }
+#endif
+
+        HeroUpdateModal.Open(hero, Correctors.First(x => x.IsDue(hero)));
+
         return false;
+    }
+
+    // Update Hero can be opened for this hero now: a choice is due in the open rest and this computer controls it
+    internal static bool CanOpenSession(RulesetCharacterHero hero)
+    {
+        return _restOpen && IsDue(hero) && IsControlledHere(hero);
+    }
+
+    // what the summary page shows: every due corrector's entries, in the correctors' order
+    internal static HeroUpdateSummary Summarize(RulesetCharacterHero hero)
+    {
+        var summary = new HeroUpdateSummary();
+
+        foreach (var corrector in Correctors.Where(x => x.IsDue(hero)))
+        {
+            corrector.Summarize(hero, summary);
+        }
+
+        return summary;
     }
 
     // RestModal.CanAnyCharacterLevelUp, in place of each hero's CanLevelUp: a hero with Update Hero due can't take its

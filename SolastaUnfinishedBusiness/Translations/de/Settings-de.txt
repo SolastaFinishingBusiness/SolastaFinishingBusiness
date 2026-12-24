@@ -57,6 +57,7 @@ ModUi/&DungeonMakerCommandsPopupClose=Schließen
 ModUi/&DungeonMakerCommandsPopupHide=Ab jetzt ausblenden
 ModUi/&DungeonMakerCommandsMenuButton=Kampagnenbefehle
 ModUi/&DungeonMakerCommandsMenuShowPopup=Liste der Kampagnenbefehle anzeigen, wenn ein Orts-, Dialog- oder Quest-Editor zum ersten Mal geöffnet wird <i><color=#F0DAA0>[einmal pro Spielstart; die Schaltfläche ? der Editoren öffnet sie jederzeit]</color></i>
+ModUi/&HeroUpdateOpenInLevelUpScreen=Held aktualisieren im Stufenaufstiegsbildschirm öffnen (Entwicklungsvorschau: nur Übersicht, Fertig ändert nichts)
 ModUi/&ShowDungeonMakerCommandHints=Hinweise zu Kampagnenbefehlen anzeigen <i><color=#F0DAA0>[was eine Befehlsvariable bewirkt, beim Eintippen eines Variablennamens oder beim Zeigen auf eine Variable in einer Liste]</color></i>
 ModUi/&ShowDungeonMakerErrorHints=Fehlerhinweise zu Kampagnenbefehlen anzeigen <i><color=#F0DAA0>[eine Warnung, wenn der Wert eines Befehls nichts in der Kampagne benennt und der Befehl daher nichts tun würde]</color></i>
 ModUi/&ShowDungeonMakerNameSuggestions=Liste der vorgeschlagenen Gadget-Namen beim Eintippen des Werts eines Befehls anzeigen

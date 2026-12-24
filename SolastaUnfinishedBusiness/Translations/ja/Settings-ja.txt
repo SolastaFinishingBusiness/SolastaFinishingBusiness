@@ -57,6 +57,7 @@ ModUi/&DungeonMakerCommandsPopupClose=閉じる
 ModUi/&DungeonMakerCommandsPopupHide=今後は表示しない
 ModUi/&DungeonMakerCommandsMenuButton=キャンペーンコマンド
 ModUi/&DungeonMakerCommandsMenuShowPopup=ロケーション・会話・クエストのエディターを初めて開いたときにキャンペーンコマンドの一覧を表示する <i><color=#F0DAA0>[ゲームを起動するたびに一度。エディターの ? ボタンでいつでも開けます]</color></i>
+ModUi/&HeroUpdateOpenInLevelUpScreen=ヒーローを更新をレベルアップ画面で開く(開発用プレビュー: 概要のみ、完了しても何も変わりません)
 ModUi/&ShowDungeonMakerCommandHints=キャンペーンコマンドのヒントを表示する <i><color=#F0DAA0>[コマンド変数の働き。変数名の入力中や、一覧で変数にポインターを合わせたときに表示]</color></i>
 ModUi/&ShowDungeonMakerErrorHints=キャンペーンコマンドのエラーヒントを表示する <i><color=#F0DAA0>[コマンドの値がキャンペーン内の何も指しておらず、コマンドが何もしないときの警告]</color></i>
 ModUi/&ShowDungeonMakerNameSuggestions=コマンドの値を入力するときに候補のガジェット名一覧を表示する

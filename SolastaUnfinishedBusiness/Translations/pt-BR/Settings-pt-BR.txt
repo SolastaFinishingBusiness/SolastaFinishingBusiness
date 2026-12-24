@@ -57,6 +57,7 @@ ModUi/&DungeonMakerCommandsPopupClose=Fechar
 ModUi/&DungeonMakerCommandsPopupHide=Ocultar de agora em diante
 ModUi/&DungeonMakerCommandsMenuButton=Comandos de campanha
 ModUi/&DungeonMakerCommandsMenuShowPopup=Mostrar a lista de comandos de campanha ao abrir pela primeira vez um editor de local, diálogo ou missão <i><color=#F0DAA0>[uma vez a cada início do jogo; o botão ? dos editores a abre a qualquer momento]</color></i>
+ModUi/&HeroUpdateOpenInLevelUpScreen=Abrir Atualizar herói na tela de subir de nível (prévia de desenvolvimento: só o resumo, Concluir não muda nada)
 ModUi/&ShowDungeonMakerCommandHints=Mostrar dicas sobre os comandos de campanha <i><color=#F0DAA0>[o que uma variável de comando faz, ao digitar o nome de uma variável ou apontar para uma numa lista]</color></i>
 ModUi/&ShowDungeonMakerErrorHints=Mostrar dicas de erro dos comandos de campanha <i><color=#F0DAA0>[um aviso quando o valor de um comando não nomeia nada na campanha, de modo que o comando não faria nada]</color></i>
 ModUi/&ShowDungeonMakerNameSuggestions=Mostrar a lista de nomes de gadgets sugeridos ao digitar o valor de um comando

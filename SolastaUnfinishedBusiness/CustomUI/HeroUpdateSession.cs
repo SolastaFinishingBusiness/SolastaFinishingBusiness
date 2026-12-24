@@ -1,0 +1,287 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using SolastaUnfinishedBusiness.Models;
+
+namespace SolastaUnfinishedBusiness.CustomUI;
+
+// An Update Hero session: the game's level-up screen opened for a hero with a choice due, with the session's own
+// stages in place of a level-up's, no level gained and no building data.
+//
+// Opening: the session's stages are made and loaded the way CharacterEditionScreen.Load does for its own (common
+// data, Load, parent screen, action map), then the screen's stage dictionary is swapped for the session's before the
+// screen is shown, and swapped back once it has hidden. The screen is opened from the rest screen as FunctorLevelUp
+// opens a level-up (the rest screen as its origin, its current state kept), but no LevelUpCharacter command is sent:
+// that command creates the hero's building data, reserves the hero and raises the level-up start event, and the mod's
+// level-up hooks (the Level Down snapshot, the multiclass registration) hang off it. So none of that happens.
+//
+// While a session is open (Patches: CharacterEditionScreenPatcher, CharacterLevelUpScreenPatcher):
+// - the last stage always shows Finish, never Next Level, whatever the hero's experience;
+// - Finish, Cancel and Escape end the session; the game's finalize and abort never run, so no building command is
+//   sent;
+// - the hide skips only the release of building data (CharacterEditionScreen.OnEndHide), as there is none.
+// The rest ending or the game being destroyed ends the session without bringing the rest screen back.
+//
+// Only the summary stage is built so far, and Finish ends the session like Cancel: nothing is sent or changed. The
+// session is opened only from a development option (OpenInLevelUpScreen); players still get HeroUpdateModal.
+internal static class HeroUpdateSession
+{
+#if FB_DEVELOPMENT
+    // development builds only, in memory: Update Hero opens a session instead of the window
+    internal static bool OpenInLevelUpScreen { get; set; }
+#endif
+
+    private static RulesetCharacterHero _hero;
+
+    // increased at every open and end, so an opening that finishes after its session was given up does nothing
+    private static int _generation;
+
+    private static bool _opening;
+    private static HeroUpdateSummaryPanel _panel;
+    private static ICharacterBuildingService _savedBuildingService;
+    private static Dictionary<string, CharacterStagePanel> _savedStages;
+    private static CharacterLevelUpScreen _screen;
+
+    internal static bool IsOpen => _screen;
+
+    internal static bool Owns(CharacterEditionScreen screen)
+    {
+        return _screen && screen == _screen;
+    }
+
+    // Starts opening a session for the hero from the rest screen. The stages load over one frame, so the screen
+    // shows on the next; Update Hero clicks meanwhile are ignored.
+    internal static void Open(RulesetCharacterHero hero, HeroUpdateSummary summary)
+    {
+        var screen = Gui.GuiService.GetScreen<CharacterLevelUpScreen>();
+        var restModal = Gui.GuiService.GetScreen<RestModal>();
+
+        if (_opening || IsOpen || hero == null || !screen || !restModal || !restModal.Visible || screen.Visible)
+        {
+            return;
+        }
+
+        _opening = true;
+        restModal.StartCoroutine(OpenWhenLoaded(screen, restModal, hero, summary, ++_generation));
+    }
+
+    private static IEnumerator OpenWhenLoaded(
+        CharacterLevelUpScreen screen,
+        RestModal restModal,
+        RulesetCharacterHero hero,
+        HeroUpdateSummary summary,
+        int generation)
+    {
+        HeroUpdateSummaryPanel panel;
+
+        try
+        {
+            panel = HeroUpdateSummaryPanel.Create(screen, summary);
+        }
+        catch (Exception e)
+        {
+            Main.Error($"[HeroUpdate] the summary stage couldn't be made: {e}");
+            panel = null;
+        }
+
+        if (!panel)
+        {
+            _opening = false;
+
+            yield break;
+        }
+
+        // as CharacterEditionScreen.Load does for each of its stages
+        panel.CommonData = screen.commonData;
+
+        yield return panel.Load();
+
+        panel.SetParentScreen(screen);
+        panel.ParentActionMap = screen.ActionMap;
+        _opening = false;
+
+        // the rest or the game may have ended, or the hero been updated, during the frame the stage took to load
+        if (generation != _generation || !restModal || !restModal.Visible || screen.Visible ||
+            !HeroUpdateContext.CanOpenSession(hero))
+        {
+            panel.Discard();
+
+            yield break;
+        }
+
+        _screen = screen;
+        _hero = hero;
+        _panel = panel;
+
+        // The screen reads its stages only from this dictionary (OnBeginShow, RefreshStageDisks), so the session's
+        // replace a level-up's for as long as it is open. The level-up's stay loaded and hidden under the container.
+        _savedStages = screen.stagePanelsByName;
+        screen.stagePanelsByName = new Dictionary<string, CharacterStagePanel> { { panel.Name, panel } };
+
+        // as FunctorLevelUp and CharacterLevelUpScreen.OnInitiateLevelUpInGameDone do, without the level-up command:
+        // the rest screen keeps its after-rest state for its return
+        screen.OriginScreen = restModal;
+        restModal.KeepCurrentState = true;
+        screen.CurrentHero = hero;
+        restModal.Hide(true);
+        screen.Show();
+
+        Main.Info($"[HeroUpdate] {hero.Name}: session opened in the level-up screen");
+    }
+
+    // Finish on the last stage. For now it ends the session like Cancel: nothing is sent or changed.
+    internal static void Finish()
+    {
+        Close(true);
+    }
+
+    // Cancel, Escape or Finish: hides the screen and, if asked, brings back the screen it was opened from, as the
+    // game's CharacterEditionScreen.DoAbort does. The rest of the end happens once the screen has hidden (End).
+    internal static void Close(bool restoreOrigin)
+    {
+        if (!IsOpen)
+        {
+            return;
+        }
+
+        var screen = _screen;
+
+        // a screen already hidden won't hide again, so its end comes from here
+        if (!screen.Visible)
+        {
+            End();
+
+            return;
+        }
+
+        if (!screen.Hiding)
+        {
+            screen.Hide();
+        }
+
+        if (restoreOrigin)
+        {
+            screen.RestoreOriginScreen();
+        }
+
+        screen.currentHero = null;
+    }
+
+    // The rest ended or the game is going away: the session ends without the rest screen, which has gone. An opening
+    // still loading is given up.
+    internal static void EndWithRest()
+    {
+        _generation++;
+
+        if (!IsOpen)
+        {
+            return;
+        }
+
+        var screen = _screen;
+
+        if (!screen.Visible)
+        {
+            End();
+
+            return;
+        }
+
+        // an instant hide runs OnEndHide, and with it End, at once
+        screen.Hide(true);
+
+        screen.currentHero = null;
+    }
+
+    #region Screen hooks
+
+    // CharacterLevelUpScreen.OnEndHide, before it runs: CharacterEditionScreen.OnEndHide releases the hero's building
+    // data through the screen's building service (IL_00af-00ba) when it has one. A session has none, so the service is
+    // taken away for the call and put back by OnScreenHidden.
+    internal static void OnScreenHiding(CharacterLevelUpScreen screen)
+    {
+        if (!Owns(screen))
+        {
+            return;
+        }
+
+        _savedBuildingService = screen.CharacterBuildingService;
+        screen.CharacterBuildingService = null;
+    }
+
+    // CharacterLevelUpScreen.OnEndHide, after it ran or threw: the service and the level-up's stages are put back and
+    // the session's stage destroyed. The level-up screen is then exactly as before the session.
+    internal static void OnScreenHidden(CharacterLevelUpScreen screen)
+    {
+        if (!Owns(screen))
+        {
+            return;
+        }
+
+        if (screen.CharacterBuildingService == null)
+        {
+            screen.CharacterBuildingService = _savedBuildingService;
+        }
+
+        End();
+    }
+
+    private static void End()
+    {
+        var screen = _screen;
+        var hero = _hero;
+
+        if (_savedStages != null)
+        {
+            screen.stagePanelsByName = _savedStages;
+        }
+
+        if (_panel)
+        {
+            _panel.Discard();
+        }
+
+        _screen = null;
+        _hero = null;
+        _panel = null;
+        _savedStages = null;
+        _savedBuildingService = null;
+        _generation++;
+
+        Main.Info($"[HeroUpdate] {hero?.Name}: session ended");
+    }
+
+    // CharacterEditionScreen.RefreshStageButtons and HandleInputControlSchemeChangedForShow, after they ran: on the
+    // session's last stage the game shows Next Level instead of Finish when the hero has the experience for a level
+    // (it reads CanLevelUp), so Finish is shown in its place, with the stage's own check and a tooltip of its own.
+    internal static void ShowFinishOnLastStage(CharacterEditionScreen screen)
+    {
+        var stage = screen.currentStagePanel;
+
+        if (!Owns(screen) || !stage || screen.relevantStagePanels.IndexOf(stage) != screen.relevantStagePanels.Count - 1)
+        {
+            return;
+        }
+
+        var canFinish = stage.CanProceedToNextStage(out var failure);
+        var description = Gui.Localize("ModUi/&HeroUpdateFinishDescription");
+        var tooltip = canFinish ? description : Gui.FormatFailure(description, failure);
+
+        screen.continueButton.gameObject.SetActive(false);
+        screen.finishButton.gameObject.SetActive(!Gui.GamepadActive);
+        screen.finishButton.interactable = canFinish;
+        screen.finishButtonTooltip.Content = tooltip;
+
+        if (screen.commonData.NextValidationGroup)
+        {
+            screen.commonData.NextValidationGroup.Label.Text = "Screen/&StageFinishButtonTitle";
+        }
+
+        if (screen.nextValidateGamepadTooltip)
+        {
+            screen.nextValidateGamepadTooltip.Content = tooltip;
+        }
+    }
+
+    #endregion
+}

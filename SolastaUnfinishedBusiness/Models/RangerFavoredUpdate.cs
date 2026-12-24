@@ -175,6 +175,78 @@ internal sealed class RangerFavoredUpdate : IHeroCorrector
         return rows;
     }
 
+    // The summary page's entries for a Ranger with a choice due:
+    // - the setting: the 2024 Favored Enemy option and its value in force at this rest;
+    // - added: the Favored Enemy or Favored Terrain feature for each Ranger level whose choice is asked again;
+    // - clash: each level holding two choices (from before 1.21.0), the first kept and the second cancelled, as the
+    //   first is where that level's step starts;
+    // - removed: the main features the full correction takes away, worked out like Apply does (the hero's own
+    //   grants against the target): the 2024 feature set, or the Favored Enemy and Favored Terrain features. The
+    //   2024 set's Hunter's Mark power and its loose members are part of that set, so they aren't listed apart.
+    // Picks of Expand the Hunt are asked about in their own steps; the feat isn't added or removed, so it isn't here.
+    public void Summarize(RulesetCharacterHero hero, HeroUpdateSummary summary)
+    {
+        if (!Records.TryGetValue(hero, out var record) || !record.Due)
+        {
+            return;
+        }
+
+        var defs = Definitions;
+        var state = ReadState(hero);
+
+        summary.Settings.Add((
+            Gui.Localize("ModUi/&EnableRangerFavoredEnemy2024"),
+            Gui.Localize(_rules.Use2024 ? "ModUi/&HeroUpdateSettingOn" : "ModUi/&HeroUpdateSettingOff")));
+
+        foreach (var key in RangerFavoredRules.AskedRows(state, record, _rules))
+        {
+            if (FavoredSlot.TryParse(key, out var slot))
+            {
+                HeroUpdateSummary.AddOnce(summary.Added, defs.Pool(slot.Kind));
+            }
+        }
+
+        foreach (var twice in record.Doubles)
+        {
+            var kind = twice.Slot.Kind;
+            var group = new HeroUpdateSummary.ClashGroup
+            {
+                Title = Gui.Format("ModUi/&HeroUpdateClashGroupTitle",
+                    Gui.Localize(Ranger.GuiPresentation.Title), twice.Slot.Level.ToString(),
+                    Gui.Localize(defs.Pool(kind).GuiPresentation.Title))
+            };
+
+            group.Lines.Add((defs.Title(kind, twice.First), EffectDescription(kind, twice.First), true));
+            group.Lines.Add((defs.Title(kind, twice.Second), EffectDescription(kind, twice.Second), false));
+            summary.Clashes.Add(group);
+        }
+
+        var (remove, _) = RangerFavoredRules.Plan(
+            RangerFavoredRules.ActualGrants(state, record),
+            RangerFavoredRules.TargetGrants(state.RangerLevel, record, _rules));
+
+        foreach (var grant in remove)
+        {
+            switch (grant.Form)
+            {
+                case 'S' or 'X':
+                    HeroUpdateSummary.AddOnce(summary.Removed, defs.Set2024);
+                    break;
+                case 'M' or 'P' or 'I':
+                    HeroUpdateSummary.AddOnce(summary.Removed, defs.Pool(grant.Kind));
+                    break;
+            }
+        }
+    }
+
+    // a choice's own description: its invocation's, the text the level-up's picker shows for it
+    private static string EffectDescription(FavoredKind kind, string effect)
+    {
+        return Definitions.Invocation(kind, effect) is { } invocation
+            ? Gui.Localize(invocation.GuiPresentation.Description)
+            : string.Empty;
+    }
+
     // The note on a feat row picked again: which Ranger choice the feat's pick was, and at which Ranger level.
     private static string FeatRepickNote(RangerFavoredRecord record, FavoredKind kind, int rangerLevel)
     {

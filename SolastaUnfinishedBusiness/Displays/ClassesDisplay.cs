@@ -1,5 +1,6 @@
 ﻿using SolastaUnfinishedBusiness.Api.LanguageExtensions;
 using SolastaUnfinishedBusiness.Api.ModKit;
+using SolastaUnfinishedBusiness.CustomUI;
 using SolastaUnfinishedBusiness.Models;
 using SolastaUnfinishedBusiness.Subclasses.Builders;
 
@@ -617,6 +618,15 @@ internal static class ClassesDisplay
             Main.Settings.EnableRangerFavoredEnemy2024 = toggle;
             Tabletop2024Context.SwitchRangerFavoredEnemy();
         }
+
+#if FB_DEVELOPMENT
+        // development builds only, not saved: Update Hero opens in the level-up screen (HeroUpdateSession)
+        toggle = HeroUpdateSession.OpenInLevelUpScreen;
+        if (UI.Toggle(Gui.Localize("ModUi/&HeroUpdateOpenInLevelUpScreen"), ref toggle, UI.AutoWidth()))
+        {
+            HeroUpdateSession.OpenInLevelUpScreen = toggle;
+        }
+#endif
 
         toggle = Main.Settings.EnableRangerFeralSenses2024;
         if (UI.Toggle(Gui.Localize("ModUi/&EnableRangerFeralSenses2024"), ref toggle, UI.AutoWidth()))
