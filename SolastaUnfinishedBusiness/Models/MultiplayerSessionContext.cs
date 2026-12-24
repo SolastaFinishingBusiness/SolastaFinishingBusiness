@@ -107,6 +107,12 @@ internal static partial class MultiplayerSessionContext
             return;
         }
 
+        if (_loadingSettings)
+        {
+            SynchronizeLoad();
+            return;
+        }
+
         if (changed.ContainsKey(VersionKey))
         {
             RefreshHostVersion();
@@ -175,10 +181,6 @@ internal static partial class MultiplayerSessionContext
         Tabletop2024Context.CommitChannelDivinityRulesForAllHeroes();
         HostVersion = null;
     }
-
-    // Incidental file writes and closing the menu never authorize a room change.
-    internal static void SettingsSaved() { }
-    internal static void ModMenuHidden() { }
 
     #endregion
 
@@ -539,8 +541,8 @@ internal static partial class MultiplayerSessionContext
     // If they don't arrive within HostSettingsWaitSeconds, or the room is left during the wait, the load is given up
     // rather than played with other settings: the handler's sync error is set, which the loading states turn into
     // leaving the load, and the original step is never resumed, so the load can't go on to read the save. A client
-    // that becomes the host meanwhile plays with its own settings and carries on. The host and single player run the
-    // original step unchanged.
+    // that becomes the host meanwhile plays with its own settings and carries on. The host runs the
+    // original step once publication succeeds. Single player needs no room settings.
     internal static IEnumerator WaitForHostSettingsBeforeFilesReceived(
         IEnumerator original, NetworkSessionFileSyncHandler handler)
     {
@@ -554,6 +556,11 @@ internal static partial class MultiplayerSessionContext
             while (true)
             {
                 var roomLeft = !IsOnlineRoom;
+
+                if (!roomLeft && _loadingSettings)
+                {
+                    SynchronizeLoad();
+                }
 
                 if (!roomLeft && LoadSettingsReady)
                 {

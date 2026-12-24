@@ -25,7 +25,9 @@ internal static partial class MultiplayerSessionContext
         {
             FeatsContext.SwitchFirstLevelTotalFeats();
         }
+        // Changing the level-one feat count rebuilds Alternate Human's ASI pool too.
         if (before.EnableBackgroundASI != after.EnableBackgroundASI ||
+            before.TotalFeatsGrantedFirstLevel != after.TotalFeatsGrantedFirstLevel ||
             before.EnableAlternateHuman != after.EnableAlternateHuman ||
             before.EnableFlexibleRaces != after.EnableFlexibleRaces)
         {
@@ -438,7 +440,8 @@ internal static partial class MultiplayerSessionContext
             if (before.SpellListSpellEnabled.TryGetValue(name, out var oldList) &&
                 after.SpellListSpellEnabled.TryGetValue(name, out var newList))
             {
-                Select(SpellsContext.Spells, oldList, newList, entry.Value.Switch);
+                Select(SpellsContext.Spells, oldList, newList,
+                    (spell, active) => entry.Value.ApplySelection(spell, active, false));
             }
         }
 

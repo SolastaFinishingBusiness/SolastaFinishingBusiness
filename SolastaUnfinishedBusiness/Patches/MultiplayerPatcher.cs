@@ -73,6 +73,22 @@ public static class MultiplayerPatcher
         }
     }
 
+    // Use the same session boundary as the game's transition into launching or loading.
+    [HarmonyPatch(typeof(NetworkingManager), nameof(NetworkingManager.SessionStateChanged))]
+    [UsedImplicitly]
+    public static class SettingsLoad_Patch
+    {
+        [UsedImplicitly]
+        public static void Prefix(FiniteState state, FiniteStateMachine.StateChangeCondition condition)
+        {
+            if (condition == FiniteStateMachine.StateChangeCondition.Begining &&
+                state is SessionState_Launching or SessionState_LoadingSave)
+            {
+                MultiplayerSessionContext.BeginSettingsLoad();
+            }
+        }
+    }
+
     // From StartGame onward a missing game object means loading, not a lobby Save.
     [HarmonyPatch(typeof(NetworkingManager), nameof(NetworkingManager.StartGame))]
     [UsedImplicitly]

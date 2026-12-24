@@ -21,21 +21,29 @@ internal static partial class MultiplayerSessionContext
     private static string _pending;
     private static string _prepared;
     private static Settings _preparedSettings;
+    private static byte[] _preparedBytes;
     private static string _issued;
     private static bool _started;
     private static bool _playing;
     private static float _nextCheck;
-    private static float _issuedAt;
+    private static float _warnAt;
+    private const string LoadKey = "FbLoadRevision";
+    private static int _loadNumber;
+    private static bool _loadingSettings;
+    private static byte[] _activeBytes;
     private static bool _blocked;
     private static bool _restaging;
 
-    private static bool LoadSettingsReady => HostSettingsApplied &&
+    private static bool LoadSettingsReady => !_loadingSettings && HostSettingsApplied &&
         (!IsOnlineRoom || PhotonNetwork.IsMasterClient ||
          _revision != null && _revision == PhotonNetwork.CurrentRoom.CustomProperties[RevisionKey] as string);
 
     private static void ClearPublishedSnapshots()
     {
         Saves.Clear();
+        _activeBytes = _preparedBytes = null;
+        _loadingSettings = false;
+        _loadNumber = 0;
         _hostSaved = _hostDraft = _preparedSettings = null;
         _pending = _prepared = _revision = _issued = null;
         _started = _playing = _blocked = _restaging = false;
@@ -48,6 +56,84 @@ internal static partial class MultiplayerSessionContext
         {
             _started = true;
         }
+    }
+
+    // Loading discards the old command queue. Before reading heroes, use the host's last
+    // executed revision, even when a client acknowledged it but the room still has its predecessor.
+    // A Save that the host never executed stays queued and gets a fresh challenge after loading.
+    internal static void BeginSettingsLoad()
+    {
+        if (!IsOnlineRoom)
+        {
+            return;
+        }
+
+        _started = true;
+        _playing = false;
+        _loadingSettings = true;
+        _loadNumber++;
+        _prepared = _issued = null;
+        _preparedBytes = null;
+        _preparedSettings = null;
+        _nextCheck = 0;
+        // A pending pool conversion belonged to the outgoing party. Rebuild the definitions
+        // for incoming heroes even if this load reuses the revision and skips Activate.
+        var waitingForConversion = !DivinityChangesSettled;
+        DivinityChanges.Reset(true);
+        _roomDivinity = (Main.Settings.EnablePaladinChannelDivinity2024, Main.Settings.EnableClericChannelDivinity2024);
+        if (waitingForConversion)
+        {
+            Tabletop2024Context.SwitchPaladinChannelDivinity();
+            Tabletop2024Context.SwitchClericChannelDivinity();
+        }
+
+        if (PhotonNetwork.IsMasterClient)
+        {
+            if (_pending != null && _revision == _pending.Split(':')[0])
+            {
+                Saves.Confirm();
+            }
+            _pending = null;
+            _restaging = false;
+            _activeBytes ??= Serialize(SettingsForRoom(Main.Settings));
+            _revision ??= Guid.NewGuid().ToString("N");
+        }
+
+        SynchronizeLoad();
+    }
+
+    private static void SynchronizeLoad()
+    {
+        var room = PhotonNetwork.CurrentRoom;
+        if (room == null)
+        {
+            return;
+        }
+
+        if (PhotonNetwork.IsMasterClient)
+        {
+            var properties = Committed(_activeBytes, _revision);
+            properties[LoadKey] = _loadNumber;
+            if (!SendProperties(properties))
+            {
+                return;
+            }
+        }
+        else
+        {
+            if (room.CustomProperties[LoadKey] is not int number || number != _loadNumber)
+            {
+                return;
+            }
+
+            ApplyHostSettingsIfChanged();
+            if (_revision == null || _revision != room.CustomProperties[RevisionKey] as string)
+            {
+                return;
+            }
+        }
+
+        _loadingSettings = _blocked = false;
     }
 
     private static void BeginHostSettings()
@@ -123,7 +209,7 @@ internal static partial class MultiplayerSessionContext
 
     internal static void ProcessSettings(NetworkingManager network)
     {
-        if (!IsOnlineRoom || _blocked || PhotonNetwork.CurrentRoom == null ||
+        if (!IsOnlineRoom || (_blocked && !_loadingSettings) || PhotonNetwork.CurrentRoom == null ||
             Time.realtimeSinceStartup < _nextCheck)
         {
             return;
@@ -132,6 +218,12 @@ internal static partial class MultiplayerSessionContext
         _nextCheck = Time.realtimeSinceStartup + 0.25f;
         try
         {
+            if (_loadingSettings)
+            {
+                SynchronizeLoad();
+                return;
+            }
+
             AdvanceSettings(network);
         }
         catch (Exception ex)
@@ -158,7 +250,7 @@ internal static partial class MultiplayerSessionContext
                 if (SendProperties(Committed(data, revision)))
                 {
                     Saves.Confirm();
-                    Activate(Deserialize(data), revision, Hash(data));
+                    Activate(Deserialize(data), revision, data);
                 }
                 return;
             }
@@ -209,6 +301,7 @@ internal static partial class MultiplayerSessionContext
                 }
 
                 _preparedSettings = Deserialize(data);
+                _preparedBytes = data;
                 _prepared = stage;
             }
 
@@ -242,9 +335,12 @@ internal static partial class MultiplayerSessionContext
 
         if (_issued != null)
         {
-            if (Time.realtimeSinceStartup - _issuedAt > 30 && DivinityChangesSettled)
+            if (Time.realtimeSinceStartup >= _warnAt && DivinityChangesSettled)
             {
-                StopSettings("Not all players confirmed the ordered settings change.");
+                // A long reaction prompt, network delay or paused simulation proves no loss.
+                // Keep accepting the scheduled command and its receipts until a reset or load.
+                Main.Info("[HostSettings] waiting for the ordered settings change to finish");
+                _warnAt = Time.realtimeSinceStartup + 30;
             }
             return;
         }
@@ -254,7 +350,7 @@ internal static partial class MultiplayerSessionContext
             network.view.RPC(nameof(NetworkingManager.AssignClassLevelRPC), RpcTarget.AllViaServer,
                 network.CommandTick, 0L, CommitPrefix + stage, false);
             _issued = stage;
-            _issuedAt = Time.realtimeSinceStartup;
+            _warnAt = Time.realtimeSinceStartup + 30;
         }
     }
 
@@ -279,14 +375,14 @@ internal static partial class MultiplayerSessionContext
             // AssignClassLevelRPC constructs this iterator before the scheduled tick.
             // Reading or applying the candidate outside MoveNext would race player actions.
             var stage = name.Substring(CommitPrefix.Length);
-            if (!_blocked && IsOnlineRoom && stage == _prepared && _preparedSettings != null)
+            if (IsOnlineRoom && stage == _prepared && _preparedSettings != null)
             {
                 var parts = stage.Split(':');
                 if (_revision != parts[0])
                 {
                     try
                     {
-                        Activate(_preparedSettings, parts[0], parts[2]);
+                        Activate(_preparedSettings, parts[0], _preparedBytes);
                     }
                     catch (Exception ex)
                     {
@@ -314,10 +410,10 @@ internal static partial class MultiplayerSessionContext
             return;
         }
 
-        Activate(Deserialize(data), revision, hash);
+        Activate(Deserialize(data), revision, data);
     }
 
-    private static void Activate(Settings settings, string revision, string hash)
+    private static void Activate(Settings settings, string revision, byte[] data)
     {
         var previous = Main.Settings;
         var host = PhotonNetwork.IsMasterClient;
@@ -358,7 +454,8 @@ internal static partial class MultiplayerSessionContext
 
         MarkRoomSettingsApplied(settings);
         _revision = revision;
-        Main.Info($"[HostSettings] applied {revision} ({hash})");
+        _activeBytes = data;
+        Main.Info($"[HostSettings] applied {revision} ({Hash(data)})");
         if (!host)
         {
             WarnAboutRestartOnlyDifferences(settings);

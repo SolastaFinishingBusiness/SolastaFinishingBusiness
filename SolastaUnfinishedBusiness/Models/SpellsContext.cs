@@ -998,6 +998,13 @@ internal static class SpellsContext
         // Changes the active settings and the definitions built from them
         internal void Switch([NotNull] SpellDefinition spellDefinition, bool active)
         {
+            ApplySelection(spellDefinition, active, true);
+        }
+
+        // A saved selection can include an official spell even after the host hides official
+        // spells again. The display filter limits new edits, not replay of accepted choices.
+        internal void ApplySelection([NotNull] SpellDefinition spellDefinition, bool active, bool filterOfficial)
+        {
             var spellListName = SpellList.Name;
             var spellName = spellDefinition.Name;
 
@@ -1012,7 +1019,7 @@ internal static class SpellsContext
                 InventorClass.SwitchSpellStoringItemSubPower(spellDefinition, active);
             }
 
-            if (!Main.Settings.AllowDisplayingOfficialSpells &&
+            if (filterOfficial && !Main.Settings.AllowDisplayingOfficialSpells &&
                 spellDefinition.ContentPack != CeContentPackContext.CeContentPack)
             {
                 return;
