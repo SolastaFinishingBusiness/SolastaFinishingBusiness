@@ -167,24 +167,25 @@ internal sealed class HeroUpdateSummaryPanel : CharacterStagePanel
     // buttons (OnPreRefresh), re-enables them only once IHeroBuildingCommandService acknowledges the hero's previous
     // building command, and in multiplayer never refreshes them at all
     // (RefreshButtonsPostHandleInputControlSchemeChangedHook is false), so Finish could stay disabled. A session
-    // sends no building commands, so the same refresh is done here at once and on this computer only: controller
-    // commands bound, validation groups and navigation rebuilt, then the screen's buttons, which brings Finish back
-    // through ShowFinishOnLastStage.
+    // sends no building commands, so the same refresh is done here at once and on this computer only: validation
+    // groups and navigation rebuilt, then the screen's buttons, which brings Finish back through
+    // ShowFinishOnLastStage.
+    // Controller commands are left to the screen: GuiPanel's handler binds them, the stage's included
+    // (CharacterEditionScreen.RegisterCommands), when the screen is the active panel, and InputManager binds them
+    // again when a modal covering it closes. Binding them here as well would bind the stage's twice.
+    // Nothing is done while the screen is closing or covered: Finish and Cancel clear the screen's hero at once while
+    // the hide animates, and its button refresh reads that hero without a null check.
     public override void HandleInputControlSchemeChangedForShow(string oldControlScheme, string newControlScheme)
     {
-        if (Gui.GamepadActive && !BoundCommands)
+        if (!parentScreen || !parentScreen.Visible || parentScreen.Hiding || parentScreen.currentHero == null ||
+            !HeroUpdateSession.Owns(parentScreen) || !Gui.InputService.IsActivePanel(parentScreen))
         {
-            RegisterCommands();
-            BoundCommands = true;
+            return;
         }
 
         ForceRefreshValidationGroups();
         Gui.InputService.RecomputeSelectableNavigation(MainAxisOnlyNavigation, VerticalNavigationOnly, true);
-
-        if (parentScreen)
-        {
-            parentScreen.ForceRefreshStageButtons();
-        }
+        parentScreen.ForceRefreshStageButtons();
     }
 
     // The side panels as the Level Gains stage shows them (its OnBeginShow), then the content. The refresh at the end
