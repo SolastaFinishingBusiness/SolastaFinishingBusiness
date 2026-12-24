@@ -226,7 +226,9 @@ public static class RulesetActorPatcher
             RollInfo rollInfo)
         {
             // supports Shield Techniques feat
-            if (formsParams.targetCharacter is { Side: Side.Ally } &&
+            // no check on the side: the mark is only ever on a hero who took the reaction, and heroes change sides while
+            // the players control the enemies
+            if (formsParams.targetCharacter != null &&
                 formsParams.targetCharacter.HasConditionOfCategoryAndType(
                     AttributeDefinitions.TagEffect, "ConditionFeatShieldTechniquesMark"))
             {

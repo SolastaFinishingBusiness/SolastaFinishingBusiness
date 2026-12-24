@@ -370,6 +370,9 @@ public static class CharacterActionSpendPowerPatcher
                 }
             }
 
+            //PATCH: support for `EffectFinishedCleanup`: clean-ups registered on this effect while it ran
+            EffectFinishedCleanup.Run(rulesetEffect);
+
             //PATCH: a queued Eldritch Blast move whose creature was removed from play (issue #37): the handlers
             // below read each target's rules side, so they are given the targets without that creature. For any
             // other power the list is unchanged.

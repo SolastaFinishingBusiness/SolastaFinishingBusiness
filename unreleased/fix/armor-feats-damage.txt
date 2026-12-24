@@ -1,0 +1,4 @@
+- Shield Master's reaction halves the damage of a spell once when the Dexterity save fails. It halved it twice, so a 32-damage Fireball did 8 instead of 16. A successful save still halves the damage again (#230).
+- Shield Master's reaction only halves the damage of the spell or power it was used against. After a dragon's Wing Attack it could also halve damage from other attacks.
+- Heavy Armor Master only reduces damage from attacks, as its description says: weapon attacks, and spells and powers with an attack roll. It also reduced the damage of spells that only ask for a saving throw, such as Ice Storm (#234).
+- These changes were tested in game in single player, with Fireball, Sacred Flame, Ice Storm and a Couatl's bite and Constrict. They were not tested on two computers, with Evasion or fire resistance, with a dragon's Wing Attack or while the players control the enemies.
