@@ -67,6 +67,31 @@ internal static class LevelUpPreparationRules
         return RequiredCount(limitBefore, limitAfter, kept, eligible, occupied) > kept;
     }
 
+    // StoreItem fills bag holes in order, then extends the bag. Books in equipped slots
+    // precede the bag, so use the next actual bag book as the insertion point.
+    internal static int IncomingBookIndex<TItem, TBook>(
+        IEnumerable<TItem> slots, IList<TBook> books, int precedingItems) where TItem : class
+    {
+        foreach (var item in slots)
+        {
+            if (item == null)
+            {
+                precedingItems--;
+            }
+            else if (precedingItems < 0 && item is TBook book)
+            {
+                var index = books.IndexOf(book);
+
+                if (index >= 0)
+                {
+                    return index;
+                }
+            }
+        }
+
+        return books.Count;
+    }
+
     // Which of a spellbook caster's pending spells the game will scribe when the level-up is finalized, in the
     // order given. Mirrors RulesetSpellRepertoire.GrantSpell: for each spell the carried spellbooks are sorted
     // again (the caster's own first, then another owner's, then unowned; fewer pages left first within each) and

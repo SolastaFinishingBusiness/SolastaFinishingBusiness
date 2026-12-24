@@ -13,6 +13,14 @@ void Check(bool value, string name)
     count++;
 }
 
+// Equipment and bag order must match the inventory after the shared grant.
+var bag = new object[] { null, "first", new object(), null, "second" };
+var carried = new[] { "equipped", "first", "second" };
+Check(IncomingBookIndex(bag, carried, 0) == 1, "a Wizard with a pouch takes the first hole");
+Check(IncomingBookIndex(bag, carried, 1) == 2, "the pending pouch takes the first hole before the book");
+Check(IncomingBookIndex(new[] { "first", "second" }, carried, 0) == 3, "a full bag grows at its end");
+Check(IncomingBookIndex(bag, Array.Empty<string>(), 1) == 0, "first book on an empty spell list");
+
 bool Same(IEnumerable<string> a, params string[] b) => a.SequenceEqual(b);
 
 // Which lists get a step, and how many spells they must hold

@@ -108,76 +108,6 @@ internal static class LevelUpHelper
         levelUpData.RequiresDeity =
             (levelUpData.SelectedClass == Cleric && !classesAndLevels.ContainsKey(Cleric)) ||
             (levelUpData.SelectedClass == Paladin && !rulesetCharacterHero.DeityDefinition);
-
-        levelUpData.GrantedItems = [];
-
-        DatabaseHelper.TryGetDefinition<CharacterClassDefinition>(InventorClass.ClassName, out var inventorClass);
-
-        // Holy Symbol
-        var required = (
-                           levelUpData.SelectedClass == Cleric ||
-                           levelUpData.SelectedClass == Paladin
-                       ) &&
-                       !(
-                           classesAndLevels.ContainsKey(Cleric) ||
-                           classesAndLevels.ContainsKey(Paladin)
-                       );
-
-        if (required)
-        {
-            levelUpData.GrantedItems.Add(HolySymbolAmulet);
-        }
-
-        // Component Pouch
-        required =
-            (
-                levelUpData.SelectedClass == Ranger ||
-                levelUpData.SelectedClass == Sorcerer ||
-                levelUpData.SelectedClass == Warlock ||
-                levelUpData.SelectedClass == Wizard ||
-                (inventorClass && levelUpData.SelectedClass == inventorClass)
-            ) &&
-            !(
-                classesAndLevels.ContainsKey(Ranger) ||
-                classesAndLevels.ContainsKey(Sorcerer) ||
-                classesAndLevels.ContainsKey(Warlock) ||
-                classesAndLevels.ContainsKey(Wizard) ||
-                (inventorClass && classesAndLevels.ContainsKey(inventorClass))
-            );
-
-        if (required)
-        {
-            levelUpData.GrantedItems.Add(ComponentPouch);
-        }
-
-        // Bardic Flute
-        required =
-            levelUpData.SelectedClass == Bard && !classesAndLevels.ContainsKey(Bard);
-
-        if (required)
-        {
-            levelUpData.GrantedItems.Add(Flute);
-        }
-
-        // Druidic Focus
-        required =
-            levelUpData.SelectedClass == Druid && !classesAndLevels.ContainsKey(Druid);
-
-        if (required)
-        {
-            levelUpData.GrantedItems.Add(DruidicFocus);
-        }
-
-        // Spellbook and Clothes Wizard
-        required =
-            !classesAndLevels.ContainsKey(Wizard) && levelUpData.SelectedClass == Wizard;
-
-        // ReSharper disable once InvertIf
-        if (required)
-        {
-            levelUpData.GrantedItems.Add(Spellbook);
-            levelUpData.GrantedItems.Add(ClothesWizard);
-        }
     }
 
     [CanBeNull]
@@ -470,30 +400,90 @@ internal static class LevelUpHelper
         }
     }
 
-    internal static void GrantItemsIfRequired([NotNull] RulesetCharacterHero hero)
+    // Class browsing is local. Even removing a preview item would leave its ID consumed on just one
+    // computer. At preparation and finalization the shared assignment is the last history entry.
+    private static IEnumerable<ItemDefinition> PendingEquipment(RulesetCharacterHero hero)
     {
-        if (!LevelUpTab.TryGetValue(hero, out var levelUpData) || !levelUpData.IsLevelingUp)
+        var history = hero.ClassesHistory;
+
+        if (hero.GetHeroBuildingData()?.LevelingUp != true || history.Count < 2)
         {
-            return;
+            yield break;
         }
 
-        foreach (var grantedItem in levelUpData.GrantedItems)
+        var selected = history[history.Count - 1];
+        var prior = history.Take(history.Count - 1).ToList();
+
+        if (prior.Contains(selected))
         {
-            hero.GrantItem(grantedItem, false);
+            yield break;
+        }
+
+        if (selected == Cleric || selected == Paladin)
+        {
+            if (!prior.Contains(Cleric) && !prior.Contains(Paladin))
+            {
+                yield return HolySymbolAmulet;
+            }
+        }
+        else if (selected == Bard)
+        {
+            yield return Flute;
+        }
+        else if (selected == Druid)
+        {
+            yield return DruidicFocus;
+        }
+        else
+        {
+            if (UsesPouch(selected) && !prior.Any(UsesPouch))
+            {
+                yield return ComponentPouch;
+            }
+
+            if (selected == Wizard)
+            {
+                yield return Spellbook;
+                yield return ClothesWizard;
+            }
+        }
+
+        static bool UsesPouch(CharacterClassDefinition definition) =>
+            definition == Ranger || definition == Sorcerer || definition == Warlock || definition == Wizard ||
+            definition.Name == InventorClass.ClassName;
+    }
+
+    internal static void GrantLevelUpEquipment(RulesetCharacterHero hero)
+    {
+        // Every peer runs this command in the same order. A Wizard must receive the book before
+        // scribing even if the hero is encumbered. StoreItem grows the bag when it has no free slot.
+        foreach (var item in PendingEquipment(hero))
+        {
+            if (!hero.GrantItem(item, false, bypassWeight: true))
+            {
+                Main.Error($"Failed to grant {item.Name} to hero {hero.Guid} at level-up.");
+            }
         }
     }
 
-    internal static void RemoveItemsIfRequired([NotNull] RulesetCharacterHero hero)
+    // Both the page check and preparation need the position in their own enumeration. Find the
+    // first book after the future slot, allowing a preceding pouch to take the first hole.
+    internal static int PendingSpellbookPages(RulesetCharacterHero hero,
+        List<RulesetItemSpellbook> books, out int index)
     {
-        if (!LevelUpTab.TryGetValue(hero, out var levelUpData) || !levelUpData.IsLevelingUp)
+        index = books.Count;
+        var preceding = PendingEquipment(hero).ToList().IndexOf(Spellbook);
+
+        if (preceding < 0)
         {
-            return;
+            return 0;
         }
 
-        foreach (var grantedItem in levelUpData.GrantedItems)
-        {
-            hero.LoseItem(grantedItem, false);
-        }
+        index = LevelUpPreparationRules.IncomingBookIndex(
+            hero.CharacterInventory.PersonalContainer.InventorySlots.Select(slot => slot.EquipedItem),
+            books, preceding);
+
+        return Spellbook.SpellbookDescription.PagesCapacity;
     }
 
     internal static void GrantRaceFeatures(
@@ -1089,7 +1079,6 @@ internal static class LevelUpHelper
 
         // ReSharper disable once MemberHidesStaticFromOuterClass
         internal bool RequiresDeity { get; set; }
-        internal HashSet<ItemDefinition> GrantedItems { get; set; } = [];
 
         private IEnumerable<FeatureDefinition> SelectedClassFeatures => Hero.ActiveFeatures
             .Where(x => x.Key.Contains(SelectedClass.Name))

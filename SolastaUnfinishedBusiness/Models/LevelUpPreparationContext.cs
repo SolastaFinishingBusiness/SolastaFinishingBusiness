@@ -553,12 +553,27 @@ internal static class LevelUpPreparationContext
         var pending = withPending ? PendingSpells(hero, classDefinition) : [];
         var settings = ServiceRepository.GetService<IGameSettingsService>();
         var chosenBooks = new List<int>();
-        // the game's book order puts the caster's own books first, then other owners', then unowned ones
-        // (RulesetSpellRepertoire.Compare)
+        // Preserve carried order when books tie. An incoming Wizard book belongs to this hero,
+        // but it has no item ID until the shared finalization command.
+        var capacities = books.Select(x => new KeyValuePair<int, int>(
+            string.IsNullOrEmpty(x.OwnerName) ? 2 : x.OwnerName == preview.CharacterName ? 0 : 1,
+            x.RemainingPages)).ToList();
+        var incoming = -1;
+
+        if (withPending)
+        {
+            var pages = LevelUpHelper.PendingSpellbookPages(hero, books, out var position);
+
+            if (pages > 0)
+            {
+                incoming = position;
+                capacities.Insert(position, new KeyValuePair<int, int>(0, pages));
+                bookSpells.Insert(position, []);
+            }
+        }
+
         var scribed = LevelUpPreparationRules.Scribed(
-            books.Select(x => new KeyValuePair<int, int>(
-                string.IsNullOrEmpty(x.OwnerName) ? 2 : x.OwnerName == preview.CharacterName ? 0 : 1,
-                x.RemainingPages)).ToList(),
+            capacities,
             pending.Select(x => new KeyValuePair<string, int>(x.Name, x.SpellLevel)),
             settings == null || settings.SpellbookPagesConstraint,
             chosenBooks);
@@ -574,7 +589,17 @@ internal static class LevelUpPreparationContext
 
             // what ScribeSpell does to the book's own list: add, then sort with the book as the comparer
             bookSpells[book].Add(pending[i]);
-            bookSpells[book].Sort(books[book]);
+            if (book == incoming)
+            {
+                // Mirror RulesetItemSpellbook.Compare without constructing a dummy item.
+                bookSpells[book].Sort((a, b) => a.SpellLevel != b.SpellLevel
+                    ? a.SpellLevel.CompareTo(b.SpellLevel)
+                    : Gui.Localize(a.GuiPresentation.Title).CompareTo(Gui.Localize(b.GuiPresentation.Title)));
+            }
+            else
+            {
+                bookSpells[book].Sort(books[incoming >= 0 && book > incoming ? book - 1 : book]);
+            }
         }
 
         projectedScribed.Clear();
