@@ -199,10 +199,7 @@ internal static partial class MultiplayerSessionContext
         _preparedSettings = null;
         _restaging = _pending != null;
         _nextCheck = 0;
-        if (_revision != null)
-        {
-            Acknowledge("done:" + _revision);
-        }
+        Acknowledge(RoomSaveQueue.CompletionReceipt(_revision, DivinityChangesSettled));
     }
 
     private static void Acknowledge(string receipt)
@@ -325,10 +322,7 @@ internal static partial class MultiplayerSessionContext
 
         if (_revision == parts[0])
         {
-            if (DivinityChangesSettled)
-            {
-                Acknowledge("done:" + _revision);
-            }
+            Acknowledge(RoomSaveQueue.CompletionReceipt(_revision, DivinityChangesSettled));
         }
         else
         {

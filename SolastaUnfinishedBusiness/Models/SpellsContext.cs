@@ -237,8 +237,29 @@ internal static class SpellsContext
         }
     }
 
-    // Shock Arcanist has its own curated spells, including non-Evocations. Only reconcile
-    // the additions whose schools can change after the Wizard list has been populated.
+    // Wizard selections can add Evocations to Shock Arcanist, but removing a selection
+    // must never remove a spell the subclass already had independently, such as Flame Strike.
+    private static readonly HashSet<SpellDefinition> OriginalShockArcanistSpells = [];
+
+    private static void SyncShockArcanistSpell(SpellDefinition spell, bool onWizardList)
+    {
+        if (OriginalShockArcanistSpells.Contains(spell))
+        {
+            return;
+        }
+
+        if (onWizardList && spell.SchoolOfMagic == SchoolEvocation)
+        {
+            SpellListShockArcanist.AddSpell(spell);
+            return;
+        }
+
+        foreach (var level in SpellListShockArcanist.SpellsByLevel)
+        {
+            level.Spells.RemoveAll(x => x == spell);
+        }
+    }
+
     internal static void RefreshShockArcanistSchools()
     {
         SpellDefinition[] changingSchools =
@@ -249,21 +270,15 @@ internal static class SpellsContext
 
         foreach (var spell in changingSchools)
         {
-            if (spell.SchoolOfMagic == SchoolEvocation && SpellListWizard.ContainsSpell(spell))
-            {
-                SpellListShockArcanist.AddSpell(spell);
-                continue;
-            }
-
-            foreach (var level in SpellListShockArcanist.SpellsByLevel)
-            {
-                level.Spells.RemoveAll(x => x == spell);
-            }
+            SyncShockArcanistSpell(spell, SpellListWizard.ContainsSpell(spell));
         }
     }
 
     internal static void LateLoad()
     {
+        // Registration below already replays deselections from the saved Wizard list.
+        OriginalShockArcanistSpells.UnionWith(SpellListShockArcanist.SpellsByLevel.SelectMany(x => x.Spells));
+
         // init collections
         foreach (var spellList in SpellLists.Values)
         {
@@ -1053,15 +1068,14 @@ internal static class SpellsContext
                 return;
             }
 
+            if (SpellList == SpellListWizard)
+            {
+                SyncShockArcanistSpell(spellDefinition, active);
+            }
+
             if (active)
             {
                 SpellList.AddSpell(spellDefinition);
-
-                // sync shock arcanist list with wizard
-                if (SpellList == SpellListWizard && spellDefinition.SchoolOfMagic == SchoolEvocation)
-                {
-                    SpellListShockArcanist.AddSpell(spellDefinition);
-                }
 
                 Main.Settings.SpellListSpellEnabled[spellListName].TryAdd(spellName);
             }
@@ -1070,15 +1084,6 @@ internal static class SpellsContext
                 foreach (var spellsByLevel in SpellList.SpellsByLevel)
                 {
                     spellsByLevel.Spells.RemoveAll(x => x == spellDefinition);
-                }
-
-                // sync shock arcanist list with wizard
-                if (SpellList == SpellListWizard && spellDefinition.SchoolOfMagic == SchoolEvocation)
-                {
-                    foreach (var spellsByLevel in SpellListShockArcanist.SpellsByLevel)
-                    {
-                        spellsByLevel.Spells.RemoveAll(x => x == spellDefinition);
-                    }
                 }
 
                 Main.Settings.SpellListSpellEnabled[spellListName].Remove(spellName);

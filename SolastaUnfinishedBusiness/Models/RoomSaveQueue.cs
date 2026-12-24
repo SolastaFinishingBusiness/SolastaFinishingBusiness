@@ -34,6 +34,11 @@ internal sealed class RoomSaveQueue
 
     internal enum Decision { Wait, Issue, Confirm, Disagreement }
 
+    // A tick reset clears the action tracking but can leave a conversion queued. Withdraw
+    // stale readiness without confirming the revision until all of its rules have applied.
+    internal static string CompletionReceipt(string revision, bool settled) =>
+        settled && revision != null ? "done:" + revision : "wait:";
+
     // A fresh challenge after a load prevents stale ready receipts from authorizing replay.
     // Completion refers to the original revision, even if a later challenge replaced it.
     internal static Decision Evaluate(string stage, IEnumerable<string> receipts, bool issued)

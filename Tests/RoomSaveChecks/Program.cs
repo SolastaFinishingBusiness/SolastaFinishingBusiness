@@ -28,7 +28,13 @@ Check(queue.Enqueue([1], "A"), "new room seeds even when settings match");
 
 const string stage = "A:new:hash";
 const string ready = "ready:" + stage;
-const string done = "done:A";
+var done = RoomSaveQueue.CompletionReceipt("A", true);
+var waiting = RoomSaveQueue.CompletionReceipt("A", false);
+Check(done == "done:A", "completion identifies the applied revision");
+Check(RoomSaveQueue.CompletionReceipt(null, true) == "wait:", "reset before the first revision");
+Check(RoomSaveQueue.Evaluate(stage, [done, waiting], false) == Wait, "reset during deferred conversion");
+Check(RoomSaveQueue.Evaluate(stage, [ready, waiting], false) == Wait, "reset withdraws stale readiness");
+Check(RoomSaveQueue.Evaluate(stage, [done, waiting], true) == Wait, "failed conversion cannot confirm");
 Check(RoomSaveQueue.Evaluate(stage, [], false) == Wait, "no participants");
 Check(RoomSaveQueue.Evaluate(stage, [ready, null], false) == Wait, "missing acknowledgement");
 Check(RoomSaveQueue.Evaluate(stage, [ready, "busy:" + stage], false) == Wait, "remote level-up");
