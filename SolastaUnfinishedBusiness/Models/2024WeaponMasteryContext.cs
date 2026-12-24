@@ -1409,13 +1409,13 @@ public static partial class Tabletop2024Context
 
     internal static void DisplayWeaponMasteryCustomization()
     {
-        var toggle = MenuDraft.Shared.WeaponMasterySystemCustomizeToggle;
+        var toggle = MenuDraft.Local.WeaponMasterySystemCustomizeToggle;
         if (UI.DisclosureToggle(Gui.Localize("ModUi/&WeaponMasterySystemCustomizeToggle"), ref toggle, 200))
         {
-            MenuDraft.Shared.WeaponMasterySystemCustomizeToggle = toggle;
+            MenuDraft.Local.WeaponMasterySystemCustomizeToggle = toggle;
         }
 
-        if (!MenuDraft.Shared.WeaponMasterySystemCustomizeToggle)
+        if (!MenuDraft.Local.WeaponMasterySystemCustomizeToggle)
         {
             return;
         }

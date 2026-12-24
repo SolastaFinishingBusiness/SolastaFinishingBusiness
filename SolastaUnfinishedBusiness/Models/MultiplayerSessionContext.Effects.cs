@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using SolastaUnfinishedBusiness.CustomUI;
 using SolastaUnfinishedBusiness.Subclasses;
 using SolastaUnfinishedBusiness.Subclasses.Builders;
 
@@ -416,6 +417,42 @@ internal static partial class MultiplayerSessionContext
         // host's draft that ends with the room. A draft still being edited keeps its own filters. MenuSettings isn't
         // read here, as it would start a draft for a host that has none.
         SpellsContext.RecalculateDisplayedSpells(EditingHostSettings ? _hostDraft ?? after : after);
+        RefreshDisplays(before, after);
+    }
+
+    // Brings what is already on screen in line with display settings that are otherwise only read when their screen
+    // is next opened or redrawn. Each computer shows something else, so nothing here may change a character or any
+    // other game state: in particular no RefreshAll on the selected hero, who differs between the computers.
+    private static void RefreshDisplays(Settings before, Settings after)
+    {
+        Change(before.EnableInventoryFilteringAndSorting, after.EnableInventoryFilteringAndSorting,
+            InventoryManagementContext.RefreshControlsVisibility);
+
+        if (before.GridSelectedColor != after.GridSelectedColor ||
+            before.MovementGridWidthModifier != after.MovementGridWidthModifier ||
+            before.OutlineGridWidthModifier != after.OutlineGridWidthModifier ||
+            before.OutlineGridWidthSpeed != after.OutlineGridWidthSpeed)
+        {
+            CampaignsContext.UpdateMovementGrid();
+        }
+
+        Change(before.EnableStatsOnHeroTooltip, after.EnableStatsOnHeroTooltip, HeroMapCard.Refresh);
+
+        // The character panel only unbinds the monster panel while the setting is on, so one still shown has to be
+        // unbound here. Turned on, it appears when a controlled monster is next selected.
+        if (before.ShowButtonWithControlledMonsterInfo && !after.ShowButtonWithControlledMonsterInfo)
+        {
+            CustomCharacterStatsPanel.MaybeInstance?.Unbind();
+        }
+
+        // The voices free for other speakers are those not assigned to a hero. Recomputed every time, as the
+        // assignments are a dictionary, which Change would compare by reference.
+        SpeechContext.UpdateAvailableVoices();
+
+        // Only marked here: ReapplyDefinitionSwitches, which follows, redraws the character control panel. That
+        // redraw also covers the Arcane Ward counter on the portrait, worked out from its setting each time.
+        Change(before.AddPaladinSmiteToggle, after.AddPaladinSmiteToggle,
+            CampaignsContext.GameHud.MarkActionPanelsForRedraw);
     }
 
     private static void Change<T>(T previous, T current, Action apply)

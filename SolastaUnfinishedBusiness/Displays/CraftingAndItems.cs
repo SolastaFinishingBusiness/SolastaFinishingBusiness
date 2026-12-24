@@ -461,13 +461,13 @@ internal static class CraftingAndItems
     private static void DisplayLegendaryTweaks()
     {
         UI.Label();
-        var toggle = MenuDraft.Shared.LegendaryTweaksToggle;
+        var toggle = MenuDraft.Local.LegendaryTweaksToggle;
         if (UI.DisclosureToggle(Gui.Localize("ModUi/&LegendaryTweaksTitle"), ref toggle, 200))
         {
-            MenuDraft.Shared.LegendaryTweaksToggle = toggle;
+            MenuDraft.Local.LegendaryTweaksToggle = toggle;
         }
 
-        if (!MenuDraft.Shared.LegendaryTweaksToggle)
+        if (!MenuDraft.Local.LegendaryTweaksToggle)
         {
             return;
         }

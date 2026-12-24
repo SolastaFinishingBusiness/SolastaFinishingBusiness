@@ -156,8 +156,19 @@ public class CustomCharacterStatsPanel
     public void Unbind()
     {
         _bound = false;
-        _root.gameObject.SetActive(false);
-        _button.gameObject.SetActive(false);
+
+        // The panel hangs under the location screen's character panel and is destroyed with it. The unbinding below
+        // still has to run then, as it takes the score boxes off the character's attribute events.
+        if (_root)
+        {
+            _root.gameObject.SetActive(false);
+        }
+
+        if (_button)
+        {
+            _button.gameObject.SetActive(false);
+        }
+
         _character = null;
         _guiCharacter = null;
 
@@ -178,7 +189,11 @@ public class CustomCharacterStatsPanel
 
         #region Attacks
 
-        _attacks.Unbind();
+        // returns its boxes to the pool through its own transform, so it needs the object to exist
+        if (_attacks)
+        {
+            _attacks.Unbind();
+        }
 
         #endregion
     }

@@ -215,7 +215,10 @@ internal static class CampaignsContext
     {
         var cursorService = ServiceRepository.GetService<ICursorService>();
 
-        if (cursorService.CurrentCursor is CursorLocationBattleFriendlyTurn currentCursor)
+        // The grid is only drawn by the cursor of a party member's turn. The helper is a Unity object, so its own
+        // lifetime check is used rather than a null pattern.
+        if (cursorService?.CurrentCursor is CursorLocationBattleFriendlyTurn currentCursor &&
+            currentCursor.movementHelper)
         {
             currentCursor.movementHelper.RefreshHover();
         }
@@ -1674,6 +1677,36 @@ internal static class CampaignsContext
             else
             {
                 guiPanel.Show();
+            }
+        }
+
+        // Marks the action buttons of the shown character for redraw, so a button whose availability depends on a
+        // setting (the smite toggle) appears or goes. The control panel's own refresh only redraws action panels that
+        // are marked. ActionsRefreshed is the handler the game itself calls for this: it reactivates a panel that was
+        // hidden for having no actions and marks it. It changes the display only, unlike RulesetCharacter.RefreshAll,
+        // which recalculates the character and would do so for a different hero on each computer.
+        internal static void MarkActionPanelsForRedraw()
+        {
+            if (!Gui.CurrentLocationScreen || Gui.CurrentLocationScreen is not GameLocationBaseScreen location)
+            {
+                return;
+            }
+
+            var controlPanel = location.CharacterControlPanel;
+
+            // a hidden panel builds its buttons when it is next shown
+            if (!controlPanel || !controlPanel.Visible || controlPanel.ActionPanels == null)
+            {
+                return;
+            }
+
+            foreach (var panel in controlPanel.ActionPanels)
+            {
+                // the handler reads the bound character without checking for one
+                if (panel && panel.GuiCharacter?.RulesetCharacter != null)
+                {
+                    panel.ActionsRefreshed(panel.GuiCharacter.GameLocationCharacter);
+                }
             }
         }
 
