@@ -43,6 +43,9 @@ Check(RoomSaveQueue.Evaluate(survey, [available, "busy:" + survey], false) == Wa
 Check(RoomSaveQueue.Evaluate(survey, [done, available], false) == Disagreement, "split during survey");
 Check(RoomSaveQueue.Evaluate(stage, [done, "busy:" + stage], false) == Retry, "busy before split check");
 Check(RoomSaveQueue.Evaluate(stage, [ready, "failed:" + stage], false) == Failed, "failed reservation");
+Check(RoomSaveQueue.Evaluate(stage, [done, "failed:" + stage], true) == Failed, "failure after dispatch");
+Check(RoomSaveQueue.Evaluate(stage, ["busy:" + stage, "failed:" + stage], false) == Failed,
+    "a failure takes priority over a late opening");
 Check(RoomSaveQueue.Evaluate(stage, [ready, "failed:" + survey], false) == Wait, "old failure ignored");
 Check(RoomSaveQueue.HoldsLevelUp(stage, stage, "older", true), "final reservation");
 Check(!RoomSaveQueue.HoldsLevelUp(stage, survey, "older", true), "retry releases hold");

@@ -216,6 +216,9 @@ internal static partial class MultiplayerSessionContext
         }
 
         ResetLevelUpSession();
+        // ResetTick discards the scheduled command. A stopped host must now be able
+        // to withdraw this stage, while a running host will request fresh readiness.
+        _issued = null;
         _prepared = null;
         _preparedSettings = null;
         _restaging = _pending != null;
