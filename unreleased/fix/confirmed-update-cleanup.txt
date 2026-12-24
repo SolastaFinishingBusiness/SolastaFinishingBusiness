@@ -1,1 +1,0 @@
-- After the download, the update message and the status line in Mod UI > Gameplay > General name the current step and show its progress as a percentage where the total is known. A step without a known total shows no percentage.

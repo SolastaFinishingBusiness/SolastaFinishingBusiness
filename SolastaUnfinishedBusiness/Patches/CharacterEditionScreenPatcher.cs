@@ -41,6 +41,10 @@ public static class CharacterEditionScreenPatcher
         [UsedImplicitly]
         public static void Prefix()
         {
+            // No level has been assigned for this level-up yet. A chained level-up starts here too, after the
+            // previous level was finalized and can no longer be undone.
+            CharacterLevelUpScreenPatcher.HasPendingClassLevel = false;
+
             //PATCH: applies the changes made while a character-building screen was open: "Humanoid as a preferred
             // enemy", the epic point buy and array, the races' darkvision and the mod feats' spell prerequisite
             ClassesContext.ReconcileRangerHumanoidOnScreenOpening();

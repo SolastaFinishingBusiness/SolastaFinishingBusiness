@@ -1,2 +1,0 @@
-- With "Enable level up features selection" off, a Ranger now gets only the game's usual favored enemy and favored terrain choices, instead of those and the mod's choices together. With the 2024 Favored Enemy option on, the Ranger gets that feature at level 1 instead, without the game's choices. Heroes who already took both keep their choices.
-- Not tested in game: two computers, controller input, other languages.

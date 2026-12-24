@@ -5,6 +5,7 @@ using System.Reflection.Emit;
 using HarmonyLib;
 using JetBrains.Annotations;
 using SolastaUnfinishedBusiness.Api.GameExtensions;
+using SolastaUnfinishedBusiness.Api.Helpers;
 using SolastaUnfinishedBusiness.CustomUI;
 using SolastaUnfinishedBusiness.Models;
 using SolastaUnfinishedBusiness.Interfaces;
@@ -14,6 +15,25 @@ namespace SolastaUnfinishedBusiness.Patches;
 [UsedImplicitly]
 public static class LocalCommandManagerPatcher
 {
+    // Both abort and finish issue this command on every peer. Finish has already applied
+    // the prepared spells. Repeating cleanup after the local screen discarded them is safe.
+    [HarmonyPatch(typeof(LocalCommandManager), nameof(LocalCommandManager.CleanHeroBuildingData))]
+    [UsedImplicitly]
+    public static class CleanHeroBuildingData_Patch
+    {
+        [UsedImplicitly]
+        public static void Postfix(RulesetCharacterHero __0)
+        {
+            if (__0 == null)
+            {
+                return;
+            }
+
+            LevelUpHelper.ClearBuildingState(__0);
+            LevelUpPreparationContext.Discard(__0);
+        }
+    }
+
 #if false
     [HarmonyPatch(typeof(LocalCommandManager), nameof(LocalCommandManager.SwitchWeaponConfiguration))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]

@@ -41,6 +41,21 @@ public static class UnityModManagerUIPatcher
                 // but use actual state of UI in case someone quickly opens it again
                 IsOpen = UnityModManager.UI.Instance.Opened;
             }
+
+            //PATCH: the plain arrow while the Mod UI is open, and the game's own cursor again once it closes
+            if (ServiceRepository.GetService<ICursorService>() is not CursorManager cursorManager)
+            {
+                return;
+            }
+
+            if (IsOpen)
+            {
+                CursorManagerPatcher.ShowPlainArrow(cursorManager);
+            }
+            else
+            {
+                CursorManagerPatcher.RestoreGameCursor(cursorManager);
+            }
         }
     }
 }
