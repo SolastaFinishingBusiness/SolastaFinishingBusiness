@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using SolastaUnfinishedBusiness.Models;
+using UnityEngine;
 
 namespace SolastaUnfinishedBusiness.CustomUI;
 
@@ -37,6 +38,10 @@ internal static class HeroUpdateSession
     private static int _generation;
 
     private static bool _opening;
+
+    // the stage of an opening still loading, owned here until the session takes it or the opening is given up
+    private static HeroUpdateSummaryPanel _pendingPanel;
+
     private static HeroUpdateSummaryPanel _panel;
     private static ICharacterBuildingService _savedBuildingService;
     private static Dictionary<string, CharacterStagePanel> _savedStages;
@@ -51,6 +56,9 @@ internal static class HeroUpdateSession
 
     // Starts opening a session for the hero from the rest screen. The stages load over one frame, so the screen
     // shows on the next; Update Hero clicks meanwhile are ignored.
+    // The opening runs on the networking service's object, which lives for the whole game, not on the rest screen: a
+    // coroutine stops for good when its object is deactivated, and the rest screen can be while the stage loads,
+    // which would leave the opening flag set and the stage orphaned. EndWithRest also gives up a pending opening.
     internal static void Open(RulesetCharacterHero hero, HeroUpdateSummary summary)
     {
         var screen = Gui.GuiService.GetScreen<CharacterLevelUpScreen>();
@@ -61,8 +69,15 @@ internal static class HeroUpdateSession
             return;
         }
 
+        var host = ServiceRepository.GetService<INetworkingService>() as MonoBehaviour;
+
+        if (!host || !host.isActiveAndEnabled)
+        {
+            host = restModal;
+        }
+
         _opening = true;
-        restModal.StartCoroutine(OpenWhenLoaded(screen, restModal, hero, summary, ++_generation));
+        host.StartCoroutine(OpenWhenLoaded(screen, restModal, hero, summary, ++_generation));
     }
 
     private static IEnumerator OpenWhenLoaded(
@@ -91,18 +106,27 @@ internal static class HeroUpdateSession
             yield break;
         }
 
+        _pendingPanel = panel;
+
         // as CharacterEditionScreen.Load does for each of its stages
         panel.CommonData = screen.commonData;
 
         yield return panel.Load();
 
-        panel.SetParentScreen(screen);
-        panel.ParentActionMap = screen.ActionMap;
+        // given up while loading: EndWithRest has already discarded the stage and cleared the flag
+        if (generation != _generation || _pendingPanel != panel)
+        {
+            yield break;
+        }
+
+        _pendingPanel = null;
         _opening = false;
 
-        // the rest or the game may have ended, or the hero been updated, during the frame the stage took to load
-        if (generation != _generation || !restModal || !restModal.Visible || screen.Visible ||
-            !HeroUpdateContext.CanOpenSession(hero))
+        panel.SetParentScreen(screen);
+        panel.ParentActionMap = screen.ActionMap;
+
+        // the rest screen may have closed, or the hero been updated, during the frame the stage took to load
+        if (!restModal || !restModal.Visible || screen.Visible || !HeroUpdateContext.CanOpenSession(hero))
         {
             panel.Discard();
 
@@ -168,10 +192,18 @@ internal static class HeroUpdateSession
     }
 
     // The rest ended or the game is going away: the session ends without the rest screen, which has gone. An opening
-    // still loading is given up.
+    // still loading is given up and its stage destroyed.
     internal static void EndWithRest()
     {
         _generation++;
+        _opening = false;
+
+        if (_pendingPanel)
+        {
+            _pendingPanel.Discard();
+        }
+
+        _pendingPanel = null;
 
         if (!IsOpen)
         {

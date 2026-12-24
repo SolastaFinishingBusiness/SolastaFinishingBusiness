@@ -163,6 +163,30 @@ internal sealed class HeroUpdateSummaryPanel : CharacterStagePanel
         return true;
     }
 
+    // Replaces CharacterStagePanel's handler for a switch between mouse and controller. That one disables the screen's
+    // buttons (OnPreRefresh), re-enables them only once IHeroBuildingCommandService acknowledges the hero's previous
+    // building command, and in multiplayer never refreshes them at all
+    // (RefreshButtonsPostHandleInputControlSchemeChangedHook is false), so Finish could stay disabled. A session
+    // sends no building commands, so the same refresh is done here at once and on this computer only: controller
+    // commands bound, validation groups and navigation rebuilt, then the screen's buttons, which brings Finish back
+    // through ShowFinishOnLastStage.
+    public override void HandleInputControlSchemeChangedForShow(string oldControlScheme, string newControlScheme)
+    {
+        if (Gui.GamepadActive && !BoundCommands)
+        {
+            RegisterCommands();
+            BoundCommands = true;
+        }
+
+        ForceRefreshValidationGroups();
+        Gui.InputService.RecomputeSelectableNavigation(MainAxisOnlyNavigation, VerticalNavigationOnly, true);
+
+        if (parentScreen)
+        {
+            parentScreen.ForceRefreshStageButtons();
+        }
+    }
+
     // The side panels as the Level Gains stage shows them (its OnBeginShow), then the content. The refresh at the end
     // raises the stage's refreshed event, on which the screen refreshes its step bar and buttons and ends the
     // transition.

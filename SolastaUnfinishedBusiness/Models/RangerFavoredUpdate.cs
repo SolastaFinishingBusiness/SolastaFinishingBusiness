@@ -177,12 +177,16 @@ internal sealed class RangerFavoredUpdate : IHeroCorrector
 
     // The summary page's entries for a Ranger with a choice due:
     // - the setting: the 2024 Favored Enemy option and its value in force at this rest;
-    // - added: the Favored Enemy or Favored Terrain feature for each Ranger level whose choice is asked again;
+    // - added and removed: the main features the hero gains or loses, comparing the main features its own grants
+    //   belong to with those the rules in force call for (the 2024 feature set, or the Favored Enemy and Favored
+    //   Terrain features of the slots its Ranger level has earned). Only features with choices are listed as added,
+    //   so the 2024 set, which has none, never is. The 2024 set's Hunter's Mark power and its loose members belong
+    //   to that set, so they aren't listed apart;
     // - clash: each level holding two choices (from before 1.21.0), the first kept and the second cancelled, as the
-    //   first is where that level's step starts;
-    // - removed: the main features the full correction takes away, worked out like Apply does (the hero's own
-    //   grants against the target): the 2024 feature set, or the Favored Enemy and Favored Terrain features. The
-    //   2024 set's Hunter's Mark power and its loose members are part of that set, so they aren't listed apart.
+    //   first is where that level's step starts.
+    // Main features are compared rather than single grants, so a choice that is only made again (a level's double,
+    // or a choice asked to be confirmed) is no gain or loss: a Favored Enemy feature the hero keeps is under neither
+    // header, and a double shows only under Clash.
     // Picks of Expand the Hunt are asked about in their own steps; the feat isn't added or removed, so it isn't here.
     public void Summarize(RulesetCharacterHero hero, HeroUpdateSummary summary)
     {
@@ -197,14 +201,6 @@ internal sealed class RangerFavoredUpdate : IHeroCorrector
         summary.Settings.Add((
             Gui.Localize("ModUi/&EnableRangerFavoredEnemy2024"),
             Gui.Localize(_rules.Use2024 ? "ModUi/&HeroUpdateSettingOn" : "ModUi/&HeroUpdateSettingOff")));
-
-        foreach (var key in RangerFavoredRules.AskedRows(state, record, _rules))
-        {
-            if (FavoredSlot.TryParse(key, out var slot))
-            {
-                HeroUpdateSummary.AddOnce(summary.Added, defs.Pool(slot.Kind));
-            }
-        }
 
         foreach (var twice in record.Doubles)
         {
@@ -221,21 +217,55 @@ internal sealed class RangerFavoredUpdate : IHeroCorrector
             summary.Clashes.Add(group);
         }
 
-        var (remove, _) = RangerFavoredRules.Plan(
-            RangerFavoredRules.ActualGrants(state, record),
-            RangerFavoredRules.TargetGrants(state.RangerLevel, record, _rules));
+        // the main features held, in a fixed order: the 2024 set, then Favored Enemy, then Favored Terrain
+        var held = new List<FeatureDefinition>();
 
-        foreach (var grant in remove)
+        foreach (var grant in RangerFavoredRules.ActualGrants(state, record))
         {
             switch (grant.Form)
             {
                 case 'S' or 'X':
-                    HeroUpdateSummary.AddOnce(summary.Removed, defs.Set2024);
+                    AddMain(held, defs.Set2024);
                     break;
                 case 'M' or 'P' or 'I':
-                    HeroUpdateSummary.AddOnce(summary.Removed, defs.Pool(grant.Kind));
+                    AddMain(held, defs.Pool(grant.Kind));
                     break;
             }
+        }
+
+        var target = new List<FeatureDefinition>();
+
+        if (state.RangerLevel > 0)
+        {
+            if (_rules.Use2024)
+            {
+                AddMain(target, defs.Set2024);
+            }
+            else
+            {
+                foreach (var slot in RangerFavoredRules.EarnedSlots(state.RangerLevel))
+                {
+                    AddMain(target, defs.Pool(slot.Kind));
+                }
+            }
+        }
+
+        foreach (var feature in target.Where(x => !held.Contains(x) && x != defs.Set2024))
+        {
+            HeroUpdateSummary.AddOnce(summary.Added, feature);
+        }
+
+        foreach (var feature in held.Where(x => !target.Contains(x)))
+        {
+            HeroUpdateSummary.AddOnce(summary.Removed, feature);
+        }
+    }
+
+    private static void AddMain(List<FeatureDefinition> features, FeatureDefinition feature)
+    {
+        if (feature && !features.Contains(feature))
+        {
+            features.Add(feature);
         }
     }
 
