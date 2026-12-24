@@ -90,6 +90,7 @@ internal static class FixesContext
         FixPowerDragonbornBreathWeaponDiceProgression();
         FixRecklessAttackForReachWeaponsAndPathOfTheYeoman();
         FixRestPowerVisibility();
+        FixRingOfDetectInvisibleUnidentifiedTexts();
         FixSavingThrowAffinityConditionRaging();
         FixSavingThrowAffinityManaPainterAbsorption();
         FixSorcererChildRiftRiftWalk();
@@ -557,6 +558,16 @@ internal static class FixesContext
     {
         ActionAffinityMartialCommanderCoordinatedDefense.AddCustomSubFeatures(
             new ValidateDefinitionApplication(ValidatorsCharacter.HasAttacked));
+    }
+
+    // the only official item that needs identifying and has no name or description for that (#115): the name is the one
+    // UI/&UnidentifiedItemFormat gives a ring, the description another ring's
+    private static void FixRingOfDetectInvisibleUnidentifiedTexts()
+    {
+        var presentation = ItemDefinitions.RingDetectInvisible.ItemPresentation;
+
+        presentation.unidentifiedTitle = "Item/&RingDetectInvisibleUnidentifiedTitle";
+        presentation.unidentifiedDescription = ItemDefinitions.RingDarkvision.ItemPresentation.UnidentifiedDescription;
     }
 
     private static void FixMulticlassMaxAllowedClasses()
