@@ -347,6 +347,14 @@ public sealed class WizardAbjuration : AbstractSubclass
 
     internal static void SwapAbjurationBaldurGate3Mode()
     {
+        ApplyArcaneWardDefinition();
+        Global.RefreshControlledCharacter();
+    }
+
+    // The ordered room command updates the shared power without running RefreshAll on
+    // whichever hero happens to be selected on each computer.
+    internal static void ApplyArcaneWardDefinition()
+    {
         if (IsBg3Mode)
         {
             PowerArcaneWard.usesDetermination = UsesDetermination.Fixed;
@@ -359,8 +367,6 @@ public sealed class WizardAbjuration : AbstractSubclass
             PowerArcaneWard.GuiPresentation.Description = $"Feature/&{PowerArcaneWard.Name}Description";
             ConditionArcaneWard.silentWhenAdded = false;
         }
-
-        Global.RefreshControlledCharacter();
     }
 
     // Handle Behaviour related to Abjuration Savant

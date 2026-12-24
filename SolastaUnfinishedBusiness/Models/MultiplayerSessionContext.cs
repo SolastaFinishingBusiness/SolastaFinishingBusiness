@@ -426,6 +426,8 @@ internal static partial class MultiplayerSessionContext
         nameof(Settings.ShowLastingAreaOutlinesOnly),
         nameof(Settings.LastingAreaPlacement),
         nameof(Settings.FixAsianLanguagesTextWrap),
+        nameof(Settings.LegendaryTweaksToggle),
+        nameof(Settings.WeaponMasterySystemCustomizeToggle),
         nameof(Settings.DefaultPartyHeroes),
         .. LocalProperties()
     ];

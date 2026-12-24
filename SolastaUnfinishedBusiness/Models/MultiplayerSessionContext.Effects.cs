@@ -264,6 +264,16 @@ internal static partial class MultiplayerSessionContext
             Tabletop2024Context.SwitchWarlockInvocationsProgression);
         Change(before.EnableWizardToLearnSchoolAtLevel3, after.EnableWizardToLearnSchoolAtLevel3,
             Tabletop2024Context.SwitchWizardSchoolOfMagicLearningLevel);
+        // Rebuild the school-specific features after moving the school choice. Both Savant
+        // variants and the earlier Evocation feature use the final school entry level.
+        Change(before.SwapAbjurationSavant, after.SwapAbjurationSavant,
+            WizardAbjuration.SwapSavantAndSavant2024);
+        Change(before.SwapEvocationSavant, after.SwapEvocationSavant,
+            WizardEvocation.SwapSavantAndSavant2024);
+        Change(before.SwapEvocationPotentCantripAndSculptSpell, after.SwapEvocationPotentCantripAndSculptSpell,
+            WizardEvocation.SwapEvocationPotentCantripAndSculptSpell);
+        Change(before.EnableBg3AbjurationArcaneWard, after.EnableBg3AbjurationArcaneWard,
+            WizardAbjuration.ApplyArcaneWardDefinition);
         Change(before.EnableWizardToLearnScholarAtLevel2, after.EnableWizardToLearnScholarAtLevel2,
             Tabletop2024Context.SwitchWizardScholar);
         Change(before.EnableWizardMemorizeSpell2024, after.EnableWizardMemorizeSpell2024,
