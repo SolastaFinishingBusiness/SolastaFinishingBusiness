@@ -232,7 +232,8 @@ internal sealed class HeroUpdateSummaryPanel : CharacterStagePanel
     // resets the hit points' base value, can lower the current hit points and, with maximum hit points on level-up,
     // adds another "18DifficultySetting" modifier to the hero's saved hit point attribute on every call. The summary
     // only shows the hero, so the boxes and labels are filled from the hero as it stands. The screen has bound the
-    // panel to the hero (CharacterEditionScreen.OnBeginShow) and Show(63) has activated its boxes.
+    // panel to the hero (CharacterEditionScreen.OnBeginShow) and Show(63) has activated its boxes. The hit dice of a
+    // multiclass hero are shown per class, as CharacterStatsPanelPatcher's postfix of Refresh does.
     private static void RefreshStatsWithoutChanges(CharacterStatsPanel stats)
     {
         if (stats.heroCharacter == null || stats.guiCharacter == null)
@@ -275,6 +276,15 @@ internal sealed class HeroUpdateSummaryPanel : CharacterStagePanel
             return;
         }
 
+        if (stats.heroCharacter.ClassesAndLevels.Count > 1)
+        {
+            stats.hitDiceBox.ValueLabel.Text =
+                MulticlassGameUi.GetAllClassesHitDiceLabel(stats.guiCharacter, out var dieTypeCount);
+            stats.hitDiceBox.ValueLabel.TMP_Text.fontSize = MulticlassGameUi.GetFontSize(dieTypeCount);
+
+            return;
+        }
+
         var mainClass = stats.guiCharacter.MainClassDefinition;
 
         stats.hitDiceBox.ValueLabel.Text = mainClass
@@ -283,16 +293,21 @@ internal sealed class HeroUpdateSummaryPanel : CharacterStagePanel
     }
 
     // The side panels as the Level Gains stage shows them (its OnBeginShow) and refreshes them once the hero is
-    // rebuilt (OnRefreshCharacterDone), then the content. The screen binds the stats panel to the hero
-    // (CharacterEditionScreen.OnBeginShow) but doesn't refresh it, and the level-up screen binds the attacks panel
-    // after this stage has entered (CharacterLevelUpScreen.OnBeginShow; Bind refreshes it). Without these refreshes
-    // the panels keep whatever the last level-up, or the prefab, left in them; the stats are refreshed without the
-    // game's hit point computation (RefreshStatsWithoutChanges). The refresh at the end raises the
-    // stage's refreshed event, on which the screen refreshes its step bar and buttons and ends the transition.
+    // rebuilt (OnRefreshCharacterDone), then the content. Without these refreshes the panels keep whatever the last
+    // level-up, or the prefab, left in them.
+    // - The screen binds the ability scores and stats panels to the hero (CharacterEditionScreen.OnBeginShow) but
+    //   doesn't refresh them. The ability scores aren't bound again here: each AbilityScoreBox.Bind adds a refresh
+    //   callback to its attribute, and the screen's hide removes only one.
+    // - The stats are refreshed without the game's hit point computation (RefreshStatsWithoutChanges).
+    // - The personality panel refreshes only in its OnBeginShow, which GuiPanel.Show skips for a panel already shown
+    //   (still active from its prefab on a freshly loaded screen), so it is refreshed here; its Bind only sets the hero.
+    // - The level-up screen binds the attacks panel after this stage has entered (CharacterLevelUpScreen.OnBeginShow;
+    //   Bind refreshes it).
+    // The refresh at the end raises the stage's refreshed event, on which the screen refreshes its step bar and
+    // buttons and ends the transition.
     public override void OnBeginShow(bool instant = false)
     {
         base.OnBeginShow(instant);
-        CommonData.AbilityScoresListingPanel.Bind(currentHero);
         CommonData.AbilityScoresListingPanel.RefreshNow();
         CommonData.CharacterStatsPanel.Show(63);
         RefreshStatsWithoutChanges(CommonData.CharacterStatsPanel);
