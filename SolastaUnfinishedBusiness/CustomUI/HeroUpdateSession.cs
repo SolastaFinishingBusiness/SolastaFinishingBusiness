@@ -283,6 +283,8 @@ internal static class HeroUpdateSession
             screen.stagePanelsByName = _savedStages;
         }
 
+        UnbindStatBoxes(screen);
+
         if (_panel)
         {
             _panel.Discard();
@@ -296,6 +298,25 @@ internal static class HeroUpdateSession
         _generation++;
 
         Main.Info($"[HeroUpdate] {hero?.Name}: session ended");
+    }
+
+    // CharacterEditionScreen.OnBeginShow binds the stats panel's boxes to the hero's attributes, and a box bound to an
+    // auto-refreshing attribute (initiative, proficiency, hit points) adds a refresh callback to it. The screen's
+    // CharacterStatsPanel.Unbind only clears the panel's hero, leaving those callbacks on the hero, so each opening
+    // would add three more. The boxes are unbound here once the screen has hidden; the next opening binds them again.
+    private static void UnbindStatBoxes(CharacterEditionScreen screen)
+    {
+        var stats = screen ? screen.characterStatsPanel : null;
+
+        if (!stats)
+        {
+            return;
+        }
+
+        stats.armorClassBox.Unbind();
+        stats.initiativeBox.Unbind();
+        stats.proficiencyBox.Unbind();
+        stats.hitPointBox.Unbind();
     }
 
     // CharacterEditionScreen.RefreshStageButtons and HandleInputControlSchemeChangedForShow, after they ran: on the

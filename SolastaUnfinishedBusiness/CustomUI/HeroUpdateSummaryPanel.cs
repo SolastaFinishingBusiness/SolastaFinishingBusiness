@@ -300,7 +300,8 @@ internal sealed class HeroUpdateSummaryPanel : CharacterStagePanel
     //   callback to its attribute, and the screen's hide removes only one.
     // - The stats are refreshed without the game's hit point computation (RefreshStatsWithoutChanges).
     // - The personality panel refreshes only in its OnBeginShow, which GuiPanel.Show skips for a panel already shown
-    //   (still active from its prefab on a freshly loaded screen), so it is refreshed here; its Bind only sets the hero.
+    //   (still active from its prefab on a freshly loaded screen), so it is refreshed here. Its Bind only sets the
+    //   hero.
     // - The level-up screen binds the attacks panel after this stage has entered (CharacterLevelUpScreen.OnBeginShow;
     //   Bind refreshes it).
     // The refresh at the end raises the stage's refreshed event, on which the screen refreshes its step bar and
