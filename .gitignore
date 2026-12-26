@@ -5,6 +5,8 @@
 
 /SolastaUnfinishedBusiness/Resources/Translations.zip
 /SolastaUnfinishedBusiness/SolastaCustomCode.cs
+/SolastaUnfinishedBusiness/Directory.Build.props
+/SolastaFiles
 
 # publicise files
 Assembly-CSharp_public.dll
