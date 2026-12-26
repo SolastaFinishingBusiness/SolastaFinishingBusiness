@@ -197,13 +197,97 @@ internal sealed class HeroUpdateSummaryPanel : CharacterStagePanel
         ForceRefreshValidationGroups();
         Gui.InputService.RecomputeSelectableNavigation(MainAxisOnlyNavigation, VerticalNavigationOnly, true);
         parentScreen.ForceRefreshStageButtons();
+        RefreshAttackModesVisibility();
+    }
+
+    // The attacks list is shown only with the mouse and keyboard, as on the Level Gains stage, whose refresh
+    // (OnRefreshCharacterDone) decides it. Nothing else in the screen or the panel follows a switch of input device,
+    // so this runs on opening and on every switch. The panel is bound to the hero by the level-up screen
+    // (CharacterLevelUpScreen.OnBeginShow), so a panel shown again is refreshed for it.
+    private void RefreshAttackModesVisibility()
+    {
+        var attackModes = CommonData.AttackModesPanel;
+
+        if (!attackModes)
+        {
+            return;
+        }
+
+        if (Gui.GamepadActive)
+        {
+            attackModes.Hide(true);
+
+            return;
+        }
+
+        attackModes.Show(true);
+
+        if (attackModes.HeroCharacter != null)
+        {
+            attackModes.RefreshNow();
+        }
+    }
+
+    // CharacterStatsPanel.Refresh without its hit point computation: that calls hero.ComputeHitPoints(false), which
+    // resets the hit points' base value, can lower the current hit points and, with maximum hit points on level-up,
+    // adds another "18DifficultySetting" modifier to the hero's saved hit point attribute on every call. The summary
+    // only shows the hero, so the boxes and labels are filled from the hero as it stands. The screen has bound the
+    // panel to the hero (CharacterEditionScreen.OnBeginShow) and Show(63) has activated its boxes.
+    private static void RefreshStatsWithoutChanges(CharacterStatsPanel stats)
+    {
+        if (stats.heroCharacter == null || stats.guiCharacter == null)
+        {
+            return;
+        }
+
+        if (stats.armorClassBox.Activated)
+        {
+            stats.armorClassBox.Refresh();
+        }
+
+        if (stats.initiativeBox.Activated)
+        {
+            stats.initiativeBox.Refresh();
+        }
+
+        if (stats.moveBox.Activated)
+        {
+            stats.moveBox.ValueLabel.Text = stats.guiCharacter.MovePoints;
+        }
+
+        if (stats.proficiencyBox.Activated)
+        {
+            stats.proficiencyBox.Refresh();
+        }
+
+        if (stats.hitPointBox.Activated)
+        {
+            stats.guiCharacter.FormatHealthLabelAdvanced(stats.healthLabel, stats.maxHealthLabel, stats.healthTooltip,
+                ServiceRepository.GetService<IGameService>().Game != null);
+        }
+        else
+        {
+            stats.maxHealthLabel.Text = string.Empty;
+        }
+
+        if (!stats.hitDiceBox.Activated)
+        {
+            return;
+        }
+
+        var mainClass = stats.guiCharacter.MainClassDefinition;
+
+        stats.hitDiceBox.ValueLabel.Text = mainClass
+            ? stats.guiCharacter.CharacterLevel + Gui.GetDieSymbol(mainClass.HitDice)
+            : "-";
     }
 
     // The side panels as the Level Gains stage shows them (its OnBeginShow) and refreshes them once the hero is
     // rebuilt (OnRefreshCharacterDone), then the content. The screen binds the stats panel to the hero
     // (CharacterEditionScreen.OnBeginShow) but doesn't refresh it, and the level-up screen binds the attacks panel
     // after this stage has entered (CharacterLevelUpScreen.OnBeginShow; Bind refreshes it). Without these refreshes
-    // the panels keep whatever the last level-up, or the prefab, left in them. The refresh at the end raises the
+    // the panels keep whatever the last level-up, or the prefab, left in them; the stats are refreshed without the
+    // game's hit point computation (RefreshStatsWithoutChanges). The refresh at the end raises the
     // stage's refreshed event, on which the screen refreshes its step bar and buttons and ends the transition.
     public override void OnBeginShow(bool instant = false)
     {
@@ -211,20 +295,11 @@ internal sealed class HeroUpdateSummaryPanel : CharacterStagePanel
         CommonData.AbilityScoresListingPanel.Bind(currentHero);
         CommonData.AbilityScoresListingPanel.RefreshNow();
         CommonData.CharacterStatsPanel.Show(63);
-        CommonData.CharacterStatsPanel.RefreshNow();
+        RefreshStatsWithoutChanges(CommonData.CharacterStatsPanel);
         CommonData.PersonalityMapPanel.Bind(currentHero);
         CommonData.PersonalityMapPanel.Show();
         CommonData.PersonalityMapPanel.RefreshNow();
-
-        // the attacks list is shown only with the mouse and keyboard, as on the Level Gains stage
-        if (!Gui.GamepadActive && CommonData.AttackModesPanel)
-        {
-            CommonData.AttackModesPanel.Show(true);
-        }
-        else if (CommonData.AttackModesPanel)
-        {
-            CommonData.AttackModesPanel.Hide(true);
-        }
+        RefreshAttackModesVisibility();
 
         // the hero can be turned with the mouse, as on the Level Gains stage
         CommonData.CharacterViewportCustomization.CanBeRotated = true;
