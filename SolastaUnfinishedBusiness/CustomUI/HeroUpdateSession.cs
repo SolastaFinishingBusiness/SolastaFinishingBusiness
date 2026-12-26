@@ -54,6 +54,16 @@ internal static class HeroUpdateSession
         return _screen && screen == _screen;
     }
 
+    // Whether a real level-up holds the screen or it is showing. InitiateLevelUpInGame sets the screen's hero at once,
+    // but the screen shows only when the LevelUpCharacter command is acknowledged (OnInitiateLevelUpInGameDone), a
+    // network round trip in multiplayer while the rest screen stays usable. The hero is cleared only by the level-up's
+    // finish or cancel (OnFinishCbDone, DoAbort), so a hero on a hidden screen means a level-up still waiting to show.
+    // A session clears the hero as it closes (Close, EndWithRest), so its own hero never counts once it has ended.
+    private static bool ScreenInUse(CharacterLevelUpScreen screen)
+    {
+        return screen.Visible || screen.currentHero != null;
+    }
+
     // Starts opening a session for the hero from the rest screen. The stages load over one frame, so the screen
     // shows on the next; Update Hero clicks meanwhile are ignored.
     // The opening runs on the networking service's object, which lives for the whole game, not on the rest screen: a
@@ -64,8 +74,16 @@ internal static class HeroUpdateSession
         var screen = Gui.GuiService.GetScreen<CharacterLevelUpScreen>();
         var restModal = Gui.GuiService.GetScreen<RestModal>();
 
-        if (_opening || IsOpen || hero == null || !screen || !restModal || !restModal.Visible || screen.Visible)
+        if (_opening || IsOpen || hero == null || !screen || !restModal || !restModal.Visible)
         {
+            return;
+        }
+
+        // the screen belongs to whichever starts first: a level-up still waiting for its acknowledgement keeps it
+        if (ScreenInUse(screen))
+        {
+            Main.Info($"[HeroUpdate] {hero.Name}: not opened, the level-up screen is in use");
+
             return;
         }
 
@@ -125,8 +143,9 @@ internal static class HeroUpdateSession
         panel.SetParentScreen(screen);
         panel.ParentActionMap = screen.ActionMap;
 
-        // the rest screen may have closed, or the hero been updated, during the frame the stage took to load
-        if (!restModal || !restModal.Visible || screen.Visible || !HeroUpdateContext.CanOpenSession(hero))
+        // the rest screen may have closed, the hero been updated, or a level-up taken the screen during the frame the
+        // stage took to load (OnLevelUpStarting gives the opening up then, so this is a second check)
+        if (!restModal || !restModal.Visible || ScreenInUse(screen) || !HeroUpdateContext.CanOpenSession(hero))
         {
             panel.Discard();
 
@@ -210,15 +229,7 @@ internal static class HeroUpdateSession
     // still loading is given up and its stage destroyed.
     internal static void EndWithRest()
     {
-        _generation++;
-        _opening = false;
-
-        if (_pendingPanel)
-        {
-            _pendingPanel.Discard();
-        }
-
-        _pendingPanel = null;
+        GiveUpOpening();
 
         if (!IsOpen)
         {
@@ -240,7 +251,48 @@ internal static class HeroUpdateSession
         screen.currentHero = null;
     }
 
+    // Gives up an opening whose stage is still loading: the coroutine sees the changed generation and stops, and the
+    // stage is destroyed here. Does nothing to a session already open.
+    private static void GiveUpOpening()
+    {
+        _generation++;
+        _opening = false;
+
+        if (_pendingPanel)
+        {
+            _pendingPanel.Discard();
+        }
+
+        _pendingPanel = null;
+    }
+
     #region Screen hooks
+
+    // CharacterLevelUpScreen.InitiateLevelUpInGame, before it sets the hero and sends LevelUpCharacter. Returns
+    // whether the level-up may start.
+    // - A session still loading its stage hasn't shown anything yet, and the level-up is the later click, so the
+    //   opening is given up and the level-up goes on.
+    // - An open session keeps the screen and the level-up is refused before its command is sent, so no building data
+    //   is made and no hero reserved. The rest screen is hidden while a session is open, so no Level Up click reaches
+    //   this; it guards the case. FunctorLevelUp has already set the screen's origin and the rest screen's
+    //   KeepCurrentState by then, both to the values the session set (the rest screen), so nothing else changes.
+    internal static bool OnLevelUpStarting(CharacterLevelUpScreen screen, RulesetCharacterHero hero)
+    {
+        if (IsOpen)
+        {
+            Main.Info($"[HeroUpdate] {hero?.Name}: level-up refused, an Update Hero session holds the screen");
+
+            return false;
+        }
+
+        if (_opening)
+        {
+            Main.Info($"[HeroUpdate] {hero?.Name}: level-up started while Update Hero was opening; opening given up");
+            GiveUpOpening();
+        }
+
+        return true;
+    }
 
     // CharacterLevelUpScreen.OnEndHide, before it runs: CharacterEditionScreen.OnEndHide releases the hero's building
     // data through the screen's building service (IL_00af-00ba) when it has one. A session has none, so the service is

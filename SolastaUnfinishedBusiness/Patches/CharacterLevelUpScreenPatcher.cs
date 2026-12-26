@@ -172,8 +172,18 @@ public static class CharacterLevelUpScreenPatcher
     public static class InitiateLevelUpInGame_Patch
     {
         [UsedImplicitly]
-        public static void Prefix(ref bool canUnlearn)
+        public static bool Prefix(
+            [NotNull] CharacterLevelUpScreen __instance,
+            RulesetCharacterHero hero,
+            ref bool canUnlearn)
         {
+            //PATCH: the level up screen is held by one user at a time; an open Update Hero session refuses a level up
+            //and one still opening is given up (HeroUpdateSession.OnLevelUpStarting)
+            if (!HeroUpdateSession.OnLevelUpStarting(__instance, hero))
+            {
+                return false;
+            }
+
             //PATCH: TA made it so that if you level up more than 1 level without closing level up screen
             //(like when starting PoI with low level party) then you can't unlearn spells or invocations.
             //This change removes that limitation.
@@ -181,6 +191,8 @@ public static class CharacterLevelUpScreenPatcher
             {
                 canUnlearn = true;
             }
+
+            return true;
         }
     }
 }
