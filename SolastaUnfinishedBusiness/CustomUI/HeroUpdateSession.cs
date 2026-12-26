@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using SolastaUnfinishedBusiness.Models;
 using UnityEngine;
 
@@ -57,11 +58,23 @@ internal static class HeroUpdateSession
     // Whether a real level-up holds the screen or it is showing. InitiateLevelUpInGame sets the screen's hero at once,
     // but the screen shows only when the LevelUpCharacter command is acknowledged (OnInitiateLevelUpInGameDone), a
     // network round trip in multiplayer while the rest screen stays usable. The hero is cleared only by the level-up's
-    // finish or cancel (OnFinishCbDone, DoAbort), so a hero on a hidden screen means a level-up still waiting to show.
+    // finish or cancel (OnFinishCbDone, DoAbort), so a hero of the current party on a hidden screen means a level-up
+    // still waiting to show.
+    // The game ending doesn't clear it: CharacterLevelUpScreen.OnGameDestroying only hides the screen, and the screen
+    // outlives the game. A loaded game makes new hero objects, so a hero left from an ended game is never in the
+    // current party and doesn't count; nothing in the game's state is changed for this.
     // A session clears the hero as it closes (Close, EndWithRest), so its own hero never counts once it has ended.
     private static bool ScreenInUse(CharacterLevelUpScreen screen)
     {
-        return screen.Visible || screen.currentHero != null;
+        if (screen.Visible)
+        {
+            return true;
+        }
+
+        var hero = screen.currentHero;
+        var party = Gui.GameCampaign ? Gui.GameCampaign.Party : null;
+
+        return hero != null && party != null && party.CharactersList.Any(x => x.RulesetCharacter == hero);
     }
 
     // Starts opening a session for the hero from the rest screen. The stages load over one frame, so the screen
@@ -131,7 +144,8 @@ internal static class HeroUpdateSession
 
         yield return panel.Load();
 
-        // given up while loading: EndWithRest has already discarded the stage and cleared the flag
+        // given up while loading (EndWithRest, or a level-up started meanwhile): GiveUpOpening has already discarded
+        // the stage and cleared the flag
         if (generation != _generation || _pendingPanel != panel)
         {
             yield break;
@@ -269,7 +283,8 @@ internal static class HeroUpdateSession
     #region Screen hooks
 
     // CharacterLevelUpScreen.InitiateLevelUpInGame, before it sets the hero and sends LevelUpCharacter. Returns
-    // whether the level-up may start.
+    // whether the level-up may start. A session yields the screen only while it is still loading; once open, it keeps
+    // the screen until its hide has finished.
     // - A session still loading its stage hasn't shown anything yet, and the level-up is the later click, so the
     //   opening is given up and the level-up goes on.
     // - An open session keeps the screen and the level-up is refused before its command is sent, so no building data
