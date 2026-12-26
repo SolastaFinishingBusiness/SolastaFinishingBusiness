@@ -199,17 +199,33 @@ internal sealed class HeroUpdateSummaryPanel : CharacterStagePanel
         parentScreen.ForceRefreshStageButtons();
     }
 
-    // The side panels as the Level Gains stage shows them (its OnBeginShow), then the content. The refresh at the end
-    // raises the stage's refreshed event, on which the screen refreshes its step bar and buttons and ends the
-    // transition.
+    // The side panels as the Level Gains stage shows them (its OnBeginShow) and refreshes them once the hero is
+    // rebuilt (OnRefreshCharacterDone), then the content. The screen binds the stats panel to the hero
+    // (CharacterEditionScreen.OnBeginShow) but doesn't refresh it, and the level-up screen binds the attacks panel
+    // after this stage has entered (CharacterLevelUpScreen.OnBeginShow; Bind refreshes it). Without these refreshes
+    // the panels keep whatever the last level-up, or the prefab, left in them. The refresh at the end raises the
+    // stage's refreshed event, on which the screen refreshes its step bar and buttons and ends the transition.
     public override void OnBeginShow(bool instant = false)
     {
         base.OnBeginShow(instant);
         CommonData.AbilityScoresListingPanel.Bind(currentHero);
         CommonData.AbilityScoresListingPanel.RefreshNow();
         CommonData.CharacterStatsPanel.Show(63);
+        CommonData.CharacterStatsPanel.RefreshNow();
         CommonData.PersonalityMapPanel.Bind(currentHero);
         CommonData.PersonalityMapPanel.Show();
+        CommonData.PersonalityMapPanel.RefreshNow();
+
+        // the attacks list is shown only with the mouse and keyboard, as on the Level Gains stage
+        if (!Gui.GamepadActive && CommonData.AttackModesPanel)
+        {
+            CommonData.AttackModesPanel.Show(true);
+        }
+        else if (CommonData.AttackModesPanel)
+        {
+            CommonData.AttackModesPanel.Hide(true);
+        }
+
         // the hero can be turned with the mouse, as on the Level Gains stage
         CommonData.CharacterViewportCustomization.CanBeRotated = true;
         HideViewportEffects(CommonData.CharacterViewportCustomization);

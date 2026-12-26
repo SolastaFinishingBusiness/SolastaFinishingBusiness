@@ -138,9 +138,24 @@ internal static class HeroUpdateSession
         _panel = panel;
 
         // The screen reads its stages only from this dictionary (OnBeginShow, RefreshStageDisks), so the session's
-        // replace a level-up's for as long as it is open. The level-up's stay loaded and hidden under the container.
+        // replace a level-up's for as long as it is open. The level-up's stay loaded under the container.
         _savedStages = screen.stagePanelsByName;
         screen.stagePanelsByName = new Dictionary<string, CharacterStagePanel> { { panel.Name, panel } };
+
+        // The level-up's stage pages are active from the screen's Load (LoadStagePanels takes them from the pool)
+        // until its OnBeginShow hides every stage in the dictionary; nothing else hides them. With the dictionary
+        // swapped, that loop sees only the session's stage, so they are hidden here the same way (an instant Hide,
+        // which also turns off their gamepad instructions in GuiPanel.OnEndHide). Otherwise a session opened before
+        // any level-up shows them over its own stage, with their texts unfilled, as InitStage never ran for them.
+        // A page already hidden is left as it is (Hide returns when it isn't shown). The next level-up's OnBeginShow
+        // hides and sets up all of them again.
+        foreach (var stage in _savedStages.Values)
+        {
+            if (stage)
+            {
+                stage.Hide(true);
+            }
+        }
 
         // as FunctorLevelUp and CharacterLevelUpScreen.OnInitiateLevelUpInGameDone do, without the level-up command:
         // the rest screen keeps its after-rest state for its return
