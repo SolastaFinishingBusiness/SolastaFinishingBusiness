@@ -51,16 +51,31 @@ Do you have a mod you want to see included here? We are happy to take new contri
 
 # How to compile
 
-0. Install all required development pre-requisites:
-    - [Visual Studio 2022 Community Edition](https://visualstudio.microsoft.com/downloads/)
-    - [.NET x64 6.00.300 SDK](https://dotnet.microsoft.com/download/visual-studio-sdks)
-1. Download and install [Unity Mod Manager (UMM)](https://www.nexusmods.com/site/mods/21)
-2. Execute UMM, Select Solasta, and Install
-3. Create the environment variable *SolastaInstallDir* and point it to your Solasta game home folder
-    - tip: search for "edit the system environment variables" on windows search bar
-4. Open the project and clean the solution. This is key to allow the publicize assembly to be created
-5. Build project on "Release Workflow" to create translation data
-6. Use "Release Install" or "Debug Install" to have the Mod installed directly to your Game Mods folder
+1. Install [Visual Studio 2022](https://visualstudio.microsoft.com/downloads/) with C# 13 support, the .NET Framework 4.8.1 targeting pack and the [.NET 9 SDK](https://dotnet.microsoft.com/download/dotnet/9.0) used by CI.
+2. Run [Unity Mod Manager](https://www.nexusmods.com/site/mods/21), select Solasta and click **Install**.
+3. Find the game folder containing `Solasta.exe` and `Solasta_Data`. In the examples below, replace `{SteamLibraryLocation}` with the Steam library folder that contains `steamapps`. Choose one of the following ways to set `SolastaInstallDir`.
+
+   **Visual Studio only**
+
+   Create `SolastaUnfinishedBusiness/Directory.Build.props` beside [SolastaUnfinishedBusiness.csproj](SolastaUnfinishedBusiness/SolastaUnfinishedBusiness.csproj). Paste the following XML into the new file.
+
+   ```xml
+   <Project>
+     <PropertyGroup Condition="'$(BuildingInsideVisualStudio)' == 'true' and '$(SolastaInstallDir)' == ''">
+       <SolastaInstallDir>{SteamLibraryLocation}\steamapps\common\Slasta_COTM</SolastaInstallDir>
+     </PropertyGroup>
+   </Project>
+   ```
+
+   This sets up the `SolastaInstallDir` variable for Visual Studio exclusively, replacing `SteamLibraryLocation` appropriately with your correct path.
+
+   **Command line or multiple checkouts**
+
+   Set the `SolastaInstallDir` environment variable to your game folder before starting the build. It takes precedence over the local file. For a single command-line build, you can instead pass `-p:SolastaInstallDir="{SteamLibraryLocation}\steamapps\common\Slasta_COTM"` to MSBuild, replacing `SteamLibraryLocation` appropriately with your correct path.
+
+4. Open `SolastaUnfinishedBusiness.sln` and select **Build > Clean Solution** to generate the publicized game assembly.
+5. Build **Release Workflow** to generate translation data. All configurations write to `Mods/SolastaUnfinishedBusiness` in your game folder.
+6. Build **Release Install** or **Debug Install** for local testing.
 
 NOTE Unity Mod Manager and this mod template make use of [Harmony](https://go.microsoft.com/fwlink/?linkid=874338)
 

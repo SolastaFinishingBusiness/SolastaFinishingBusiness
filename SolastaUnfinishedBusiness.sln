@@ -16,12 +16,6 @@ Global
 		Release Workflow|Any CPU = Release Workflow|Any CPU
 		Release Workflow|x64 = Release Workflow|x64
 		Release Workflow|x86 = Release Workflow|x86
-		Debug|Any CPU = Debug|Any CPU
-		Debug|x64 = Debug|x64
-		Debug|x86 = Debug|x86
-		Release|Any CPU = Release|Any CPU
-		Release|x64 = Release|x64
-		Release|x86 = Release|x86
 	EndGlobalSection
 	GlobalSection(ProjectConfigurationPlatforms) = postSolution
 		{2CAEA425-CE96-4E2A-8248-FD55675B20F6}.Debug Install|Any CPU.ActiveCfg = Debug Install|Any CPU
@@ -42,18 +36,6 @@ Global
 		{2CAEA425-CE96-4E2A-8248-FD55675B20F6}.Release Workflow|x64.Build.0 = Release Workflow|Any CPU
 		{2CAEA425-CE96-4E2A-8248-FD55675B20F6}.Release Workflow|x86.ActiveCfg = Release Workflow|Any CPU
 		{2CAEA425-CE96-4E2A-8248-FD55675B20F6}.Release Workflow|x86.Build.0 = Release Workflow|Any CPU
-		{2CAEA425-CE96-4E2A-8248-FD55675B20F6}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
-		{2CAEA425-CE96-4E2A-8248-FD55675B20F6}.Debug|Any CPU.Build.0 = Debug|Any CPU
-		{2CAEA425-CE96-4E2A-8248-FD55675B20F6}.Debug|x64.ActiveCfg = Debug|Any CPU
-		{2CAEA425-CE96-4E2A-8248-FD55675B20F6}.Debug|x64.Build.0 = Debug|Any CPU
-		{2CAEA425-CE96-4E2A-8248-FD55675B20F6}.Debug|x86.ActiveCfg = Debug|Any CPU
-		{2CAEA425-CE96-4E2A-8248-FD55675B20F6}.Debug|x86.Build.0 = Debug|Any CPU
-		{2CAEA425-CE96-4E2A-8248-FD55675B20F6}.Release|Any CPU.ActiveCfg = Release|Any CPU
-		{2CAEA425-CE96-4E2A-8248-FD55675B20F6}.Release|Any CPU.Build.0 = Release|Any CPU
-		{2CAEA425-CE96-4E2A-8248-FD55675B20F6}.Release|x64.ActiveCfg = Release|Any CPU
-		{2CAEA425-CE96-4E2A-8248-FD55675B20F6}.Release|x64.Build.0 = Release|Any CPU
-		{2CAEA425-CE96-4E2A-8248-FD55675B20F6}.Release|x86.ActiveCfg = Release|Any CPU
-		{2CAEA425-CE96-4E2A-8248-FD55675B20F6}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
