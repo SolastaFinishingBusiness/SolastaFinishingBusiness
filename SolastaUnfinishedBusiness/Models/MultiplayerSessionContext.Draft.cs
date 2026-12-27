@@ -109,8 +109,8 @@ internal static partial class MultiplayerSessionContext
     }
 
     // Offline, a successful write is the commit point. There is no network acknowledgement.
-    // Compare complete persisted values after merging local preferences so an unchanged Save
-    // never rebuilds definitions or converts a hero's spent resources a second time.
+    // Skip activation for identical persisted values. Reordering selections changes the XML
+    // and can refresh definitions, but only changed Channel Divinity options convert spent uses.
     internal static void SaveOfflineDraft(Action<Settings, Settings> refresh)
     {
         if (!EditingOfflineSettings || _offlineDraft == null)

@@ -55,11 +55,31 @@ try
     Check(Applications == 1 && Conversions == 1 && Refreshes == 1, "reversed edits do not reapply");
 
     OfflineDraft.FormationGridSelectedSet = 3;
+    var pending = OfflineDraft;
+    var original = File.ReadAllBytes(file);
+    var errors = Main.Errors;
+    if (OperatingSystem.IsWindows())
+    {
+        // Deny replacement while still allowing the temporary file to be written.
+        using var locked = File.Open(file, FileMode.Open, FileAccess.Read, FileShare.Read);
+        SaveOfflineDraft(Refresh);
+        Check(Main.Errors == ++errors && ExistingOfflineDraft == pending && Applications == 1 &&
+              Main.Settings.FormationGridSelectedSet == 2 && File.ReadAllBytes(file).SequenceEqual(original) &&
+              !Directory.EnumerateFiles(folder.FullName, "*.tmp").Any(), "locked file preserves the original and draft");
+    }
+
     IsOnlineRoom = true;
     MenuSettings.FormationGridSelectedSet = 4;
+    Main.UserFolder = Path.Combine(folder.FullName, "missing");
     SaveHostDraft();
     IsOnlineRoom = false;
-    Check(ExistingOfflineDraft == null && Sends == 1 && Main.Errors == 1, "host Save supersedes offline draft");
+    Check(Main.Errors == ++errors && ExistingOfflineDraft == pending && Sends == 0 &&
+          File.ReadAllBytes(file).SequenceEqual(original), "failed host Save preserves offline draft");
+    Main.UserFolder = folder.FullName;
+    IsOnlineRoom = true;
+    SaveHostDraft();
+    IsOnlineRoom = false;
+    Check(ExistingOfflineDraft == null && Sends == 1 && Main.Errors == errors, "host Save supersedes offline draft");
     Console.WriteLine("Offline Save checks passed.");
 }
 finally
