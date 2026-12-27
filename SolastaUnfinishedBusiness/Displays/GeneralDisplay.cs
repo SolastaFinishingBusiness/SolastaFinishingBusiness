@@ -373,6 +373,7 @@ internal static class ToolsDisplay
         if (UI.Toggle(Gui.Localize("ModUi/&Use2024Feats"), ref toggle, UI.AutoWidth()))
         {
             Main.Settings.Use2024Feats = toggle;
+            MeleeCombatFeats.SwitchDefensiveDuelist();
         }
 
         toggle = Main.Settings.EnablePoisonsBonusAction2024;

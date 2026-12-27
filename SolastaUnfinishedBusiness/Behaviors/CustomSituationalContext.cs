@@ -85,6 +85,9 @@ internal static class CustomSituationalContext
             ExtraSituationalContext.IsConcentratingOnSpell =>
                 contextParams.source.ConcentratedSpell != null,
 
+            ExtraSituationalContext.IsMeleeAttack =>
+                !contextParams.rangedAttack,
+
             ExtraSituationalContext.IsConditionSource =>
                 // this is required whenever condition is on target
                 IsConditionSource(contextParams.source, contextParams.condition, contextParams.target.guid) ||
