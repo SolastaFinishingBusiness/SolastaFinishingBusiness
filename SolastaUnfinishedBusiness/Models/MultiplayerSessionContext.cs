@@ -1055,6 +1055,7 @@ internal static partial class MultiplayerSessionContext
         // settings whose switch changes definitions: the Ranger's favored enemy choices (applied at once, or when the
         // next character-building screen opens if one is open), and the returning property of magical thrown weapons
         // (a weapon in hand follows it from the hero's next turn, when the game rebuilds its equipment features)
+        Feats.MeleeCombatFeats.SwitchDefensiveDuelist();
         ClassesContext.SwitchRangerHumanoidFavoredEnemy();
         CustomItemsContext.SwitchAllMagicThrownReturn();
         // the levels at which the Ranger class grants its favored enemy and terrain choices, or the 2024 Favored Enemy

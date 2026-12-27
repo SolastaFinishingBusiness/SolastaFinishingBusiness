@@ -684,7 +684,12 @@ internal static class MeleeCombatFeats
 
     #region Defensive Duelist
 
-    private static FeatDefinition BuildDefensiveDuelist()
+    private static FeatDefinitionWithPrerequisites FeatDefensiveDuelist { get; set; }
+    private static FeatureDefinitionAttributeModifier AttributeModifierDefensiveDuelistDexterity2024 { get; set; }
+    private static FeatureDefinitionPower PowerDefensiveDuelist { get; set; }
+    private static FeatureDefinitionPower PowerDefensiveDuelist2024 { get; set; }
+
+    private static FeatDefinitionWithPrerequisites BuildDefensiveDuelist()
     {
         const string NAME = "FeatDefensiveDuelist";
 
@@ -703,30 +708,95 @@ internal static class MeleeCombatFeats
             .SetSpecialInterruptions(ExtraConditionInterruption.AfterWasAttacked)
             .AddToDB();
 
-        var powerDefensiveDuelist = FeatureDefinitionPowerBuilder
-            .Create($"Power{NAME}")
+        PowerDefensiveDuelist = BuildDefensiveDuelistPower(NAME, conditionDefensiveDuelist, 0);
+        PowerDefensiveDuelist.AddCustomSubFeatures(
+            new AttackBeforeHitPossibleOnMeOrAllyDefensiveDuelist(PowerDefensiveDuelist));
+
+        var attributeModifierDefensiveDuelistArmorClass2024 = FeatureDefinitionAttributeModifierBuilder
+            .Create($"AttributeModifier{NAME}2024ArmorClass")
+            .SetGuiPresentationNoContent(true)
+            .SetModifier(AttributeModifierOperation.AddProficiencyBonus, AttributeDefinitions.ArmorClass)
+            .SetSituationalContext(ExtraSituationalContext.IsMeleeAttack)
+            .AddToDB();
+
+        var conditionDefensiveDuelist2024 = ConditionDefinitionBuilder
+            .Create($"Condition{NAME}2024")
             .SetGuiPresentation(NAME, Category.Feat)
+            .SetPossessive()
+            .SetFeatures(attributeModifierDefensiveDuelistArmorClass2024)
+            .AddToDB();
+
+        AttributeModifierDefensiveDuelistDexterity2024 = FeatureDefinitionAttributeModifierBuilder
+            .Create($"AttributeModifier{NAME}2024Dexterity")
+            .SetGuiPresentationNoContent(true)
+            .SetModifier(AttributeModifierOperation.Additive, AttributeDefinitions.Dexterity, 1)
+            .AddToDB();
+
+        PowerDefensiveDuelist2024 = BuildDefensiveDuelistPower($"{NAME}2024", conditionDefensiveDuelist2024, 1);
+        PowerDefensiveDuelist2024.AddCustomSubFeatures(
+            new AttackBeforeHitPossibleOnMeOrAllyDefensiveDuelist2024());
+
+        FeatDefensiveDuelist = FeatDefinitionWithPrerequisitesBuilder
+            .Create(NAME)
+            .SetGuiPresentation(Category.Feat)
+            .SetFeatures(PowerDefensiveDuelist)
+            .SetAbilityScorePrerequisite(AttributeDefinitions.Dexterity, 13)
+            .SetValidators((feat, hero) => Main.Settings.Use2024Feats
+                ? ValidatorsFeat.IsLevel4(feat, hero)
+                : (true, string.Empty))
+            .AddToDB();
+
+        SwitchDefensiveDuelist();
+
+        return FeatDefensiveDuelist;
+    }
+
+    private static FeatureDefinitionPower BuildDefensiveDuelistPower(
+        string name,
+        ConditionDefinition condition,
+        int duration)
+    {
+        var power = FeatureDefinitionPowerBuilder
+            .Create($"Power{name}")
+            .SetGuiPresentation("FeatDefensiveDuelist", Category.Feat)
             .SetUsesFixed(ActivationTime.NoCost)
             .SetEffectDescription(
                 EffectDescriptionBuilder
                     .Create()
-                    .SetDurationData(DurationType.Round, 0, TurnOccurenceType.StartOfTurn)
+                    .SetDurationData(DurationType.Round, duration, TurnOccurenceType.StartOfTurn)
                     .SetTargetingData(Side.Ally, RangeType.Distance, 6, TargetType.IndividualsUnique)
-                    .SetEffectForms(EffectFormBuilder.ConditionForm(conditionDefensiveDuelist))
+                    .SetEffectForms(EffectFormBuilder.ConditionForm(condition))
                     .SetCasterEffectParameters(FeatureDefinitionPowers.PowerKnightLeadership)
                     .Build())
             .AddToDB();
 
-        powerDefensiveDuelist.AddCustomSubFeatures(
-            ModifyPowerVisibility.Hidden,
-            new AttackBeforeHitPossibleOnMeOrAllyDefensiveDuelist(powerDefensiveDuelist));
+        power.AddCustomSubFeatures(ModifyPowerVisibility.Hidden);
 
-        return FeatDefinitionBuilder
-            .Create(NAME)
-            .SetGuiPresentation(Category.Feat)
-            .SetFeatures(powerDefensiveDuelist)
-            .SetAbilityScorePrerequisite(AttributeDefinitions.Dexterity, 13)
-            .AddToDB();
+        return power;
+    }
+
+    internal static void SwitchDefensiveDuelist()
+    {
+        if (FeatDefensiveDuelist == null)
+        {
+            return;
+        }
+
+        var use2024 = Main.Settings.Use2024Feats;
+        if (use2024)
+        {
+            FeatDefensiveDuelist.Features.SetRange(
+                AttributeModifierDefensiveDuelistDexterity2024, PowerDefensiveDuelist2024);
+        }
+        else
+        {
+            FeatDefensiveDuelist.Features.SetRange(PowerDefensiveDuelist);
+        }
+
+        FeatDefensiveDuelist.GuiPresentation.description = use2024
+            ? "Feat/&FeatDefensiveDuelistDescription2024"
+            : "Feat/&FeatDefensiveDuelistDescription";
+        GuiWrapperContext.RecacheFeats();
     }
 
     private class AttackBeforeHitPossibleOnMeOrAllyDefensiveDuelist(FeatureDefinitionPower powerDefensiveDuelist)
@@ -783,6 +853,56 @@ internal static class MeleeCombatFeats
                 attacker,
                 "DefensiveDuelist",
                 battleManager: battleManager);
+        }
+    }
+
+    private sealed class AttackBeforeHitPossibleOnMeOrAllyDefensiveDuelist2024 : ITryAlterOutcomeAttack
+    {
+        public int HandlerPriority => -10;
+
+        public IEnumerator OnTryAlterOutcomeAttack(
+            GameLocationBattleManager battleManager,
+            CharacterAction action,
+            GameLocationCharacter attacker,
+            GameLocationCharacter defender,
+            GameLocationCharacter helper,
+            ActionModifier actionModifier,
+            RulesetAttackMode attackMode,
+            RulesetEffect rulesetEffect)
+        {
+            var rulesetDefender = defender.RulesetCharacter;
+            var isMeleeWeaponAttack = attackMode != null && ValidatorsWeapon.IsMelee(attackMode);
+            var isMeleeSpellAttack = rulesetEffect?.EffectDescription.RangeType == RangeType.MeleeHit;
+
+            if (action.AttackRollOutcome is not (RollOutcome.Success or RollOutcome.CriticalSuccess) ||
+                helper != defender ||
+                !helper.CanReact() ||
+                (!isMeleeWeaponAttack && !isMeleeSpellAttack) ||
+                !HasFinesseWeaponInHands(rulesetDefender))
+            {
+                yield break;
+            }
+
+            var usablePower = PowerProvider.Get(PowerDefensiveDuelist2024, rulesetDefender);
+
+            yield return helper.MyReactToUsePower(
+                Id.PowerReaction,
+                usablePower,
+                [defender],
+                attacker,
+                "DefensiveDuelist",
+                battleManager: battleManager);
+        }
+
+        private static bool HasFinesseWeaponInHands(RulesetCharacter character)
+        {
+            return IsFinesseWeapon(character.GetMainWeapon()) || IsFinesseWeapon(character.GetOffhandWeapon());
+
+            static bool IsFinesseWeapon(RulesetItem item)
+            {
+                return item?.ItemDefinition.IsWeapon == true &&
+                       item.ItemDefinition.WeaponDescription.WeaponTags.Contains(TagsDefinitions.WeaponTagFinesse);
+            }
         }
     }
 
