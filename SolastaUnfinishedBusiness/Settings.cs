@@ -88,6 +88,7 @@ public class Settings : UnityModManager.ModSettings
     public bool CastingPanelSlotsRowAtBottom { get; set; } = true;
     public bool DisableUnofficialTranslations { get; set; } = true; 
     public bool WideScreenBattleUI { get; set; } = true;
+    [Tag(Type = TagType.T2024)] public bool Use2024Feats { get; set; }
 
     //
     // Gameplay - Rules
