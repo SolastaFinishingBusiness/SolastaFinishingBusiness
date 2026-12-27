@@ -402,8 +402,9 @@ internal static class Main
 
         SettingsFilename = string.Empty;
 
-        // An online host loads the file into its draft: like any change in the menu it takes effect, for every player,
-        // at the next Save. Only the menu's own spell lists follow the loaded display filters now.
+        // The file is loaded into the menu's draft: like any change in the menu it takes effect at the next Save, for
+        // every player of a room. Only the menu's own spell lists follow the loaded filters now, and outside a room this
+        // computer's display choices.
         if (MenuDraft.IsPending)
         {
             MenuDraft.Import(loaded);

@@ -90,8 +90,9 @@ internal static class CampaignsDisplay
         {
             MenuDraft.Shared.OverridePartySize = intValue;
 
-            // The default party is this computer's own list, so a host's party size that isn't saved yet doesn't
-            // shorten it. The character pool screen trims it to the party size in force when it is shown.
+            // The default party is this computer's own list, so a party size that isn't saved yet doesn't shorten it.
+            // An offline Save does (MenuDraft.Save), and the character pool screen trims the list to the party size in
+            // force when it is shown.
             MenuDraft.Run(() =>
             {
                 var heroes = MenuDraft.Local.DefaultPartyHeroes;
@@ -556,8 +557,8 @@ internal static class CampaignsDisplay
         UI.Label(Gui.Localize("ModUi/&Formation"));
         UI.Label();
 
-        // the grid's buttons change the formation at once, from the active settings, so it isn't offered to a host
-        if (Global.IsMultiplayer || MenuDraft.IsPending)
+        // a formation is only changed in single player, so the grid isn't offered to a room's host, in the lobby either
+        if (Global.IsMultiplayer || MultiplayerSessionContext.EditingHostSettings)
         {
             UI.Label(Gui.Localize("ModUi/&FormationError"));
         }
@@ -671,7 +672,7 @@ internal static class CampaignsDisplay
             UI.ActionButton(Gui.Localize("ModUi/&FormationResetAllSets"), () =>
                 {
                     _selectedForSwap = false;
-                    CampaignsContext.ResetAllFormationGrids();
+                    CampaignsContext.ResetAllFormationGrids(MenuDraft.Shared);
                 },
                 UI.Width(110f));
 
@@ -679,7 +680,7 @@ internal static class CampaignsDisplay
             {
                 _selectedForSwap = false;
                 MenuDraft.Shared.FormationGridSelectedSet = selectedSet;
-                CampaignsContext.FillDefinitionFromFormationGrid();
+                MenuDraft.Run(CampaignsContext.FillDefinitionFromFormationGrid);
             }
 
             UI.Label(Gui.Localize("ModUi/&FormationHelp1"));
@@ -697,7 +698,8 @@ internal static class CampaignsDisplay
                     UI.ActionButton(Gui.Localize("ModUi/&FormationResetThisSet"), () =>
                         {
                             _selectedForSwap = false;
-                            CampaignsContext.ResetFormationGrid(MenuDraft.Shared.FormationGridSelectedSet);
+                            CampaignsContext.ResetFormationGrid(MenuDraft.Shared,
+                                MenuDraft.Shared.FormationGridSelectedSet);
                         },
                         UI.Width(110f));
                 }
@@ -743,7 +745,7 @@ internal static class CampaignsDisplay
                                 MenuDraft.Shared.FormationGridSets[selectedSet][_selectedY][_selectedX],
                                 MenuDraft.Shared.FormationGridSets[selectedSet][localY][localX]);
 
-                            CampaignsContext.FillDefinitionFromFormationGrid();
+                            MenuDraft.Run(CampaignsContext.FillDefinitionFromFormationGrid);
 
                             _selectedForSwap = false;
                         }

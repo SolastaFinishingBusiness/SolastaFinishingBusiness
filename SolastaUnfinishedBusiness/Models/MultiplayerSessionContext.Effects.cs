@@ -426,9 +426,10 @@ internal static partial class MultiplayerSessionContext
         Tabletop2024Context.RefreshWeaponMasteryDescriptions();
 
         // The menu's spell lists were filtered by the settings it showed before: a client's previous host copy, or a
-        // host's draft that ends with the room. A draft still being edited keeps its own filters. MenuSettings isn't
-        // read here, as it would start a draft for a host that has none.
-        SpellsContext.RecalculateDisplayedSpells(EditingHostSettings ? _hostDraft ?? after : after);
+        // host's draft that ends with the room. A draft still being edited keeps its own filters, also an offline one
+        // the menu returns to when the room is left. MenuDraft.Shared isn't read here, as it would start a draft where
+        // there is none.
+        SpellsContext.RecalculateDisplayedSpells((EditingHostSettings ? _hostDraft : ExistingOfflineDraft) ?? after);
         RefreshDisplays(before, after);
     }
 

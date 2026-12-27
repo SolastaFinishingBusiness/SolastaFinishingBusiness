@@ -119,7 +119,7 @@ internal static class CustomizedWeaponTypesContext
             .ToDictionary(x => x.Key, x => x.Value.Select(t => t.Title).ToList());
     }
 
-    // A form picked in the mod menu. While it waits for the host's Save only the draft changes; the weapon itself then
+    // A form picked in the mod menu. While it waits for Save only the draft changes; the weapon itself then
     // follows when SetTransform runs for the saved settings.
     internal static void SelectTransform(ItemDefinition item, int index)
     {

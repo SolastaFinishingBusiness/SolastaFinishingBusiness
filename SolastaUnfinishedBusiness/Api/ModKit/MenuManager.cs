@@ -40,7 +40,7 @@ internal sealed class MenuManager : INotifyPropertyChanged
     {
         set
         {
-            // the open tab is this computer's own state, also while the menu shows a host's draft or settings
+            // the open tab is this computer's own state, also while the menu shows a draft or a host's settings
             if (MultiplayerSessionContext.SettingsToSave.SelectedTab == value)
             {
                 return;
@@ -87,7 +87,7 @@ internal sealed class MenuManager : INotifyPropertyChanged
         _bottomPages.Sort(Comparison);
 
         modEntry.OnGUI += OnGUI;
-        // Hiding the window saves nothing: an online host's changes stay in the draft until its Save button
+        // Hiding the window saves nothing: gameplay changes stay in the draft until the Save button
         modEntry.OnHideGUI += _ => UI.EndSearch();
 
         return;

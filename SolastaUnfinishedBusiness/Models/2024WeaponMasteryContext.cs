@@ -1355,7 +1355,7 @@ public static partial class Tabletop2024Context
     #region Customize
 
     // Customizes a weapon's mastery from the mod menu; None, or the weapon's own mastery, takes the customization out.
-    // The descriptions follow at once, or when the host's Save is applied.
+    // The descriptions follow when the Save that puts the draft in force is applied.
     private static void SetWeaponMastery(WeaponTypeDefinition weapon, MasteryProperty mastery)
     {
         var customized = MenuDraft.Shared.WeaponMasteryCustom;

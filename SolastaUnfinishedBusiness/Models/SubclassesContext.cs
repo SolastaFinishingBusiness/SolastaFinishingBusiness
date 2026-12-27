@@ -180,7 +180,7 @@ internal static class SubclassesContext
             AllSubClasses = [];
         }
 
-        // what the menu shows as selected: a host's draft, or the active settings
+        // what the menu shows as selected: its draft, or the active settings where it has none
         private List<string> SelectedSubclasses => MenuDraft.Shared.KlassListSubclassEnabled[Klass.Name];
         private CharacterClassDefinition Klass { get; }
         internal HashSet<CharacterSubclassDefinition> AllSubClasses { get; }
@@ -215,7 +215,7 @@ internal static class SubclassesContext
             UpdateSubclassVisibility(characterSubclassDefinition);
         }
 
-        // A selection made in the mod menu. While it waits for the host's Save only the draft's list changes; the
+        // A selection made in the mod menu. While it waits for Save only the draft's list changes; the
         // subclass choices and the Inventor's visibility then follow when Switch runs for the saved settings.
         internal void SwitchFromMenu(CharacterSubclassDefinition characterSubclassDefinition, bool active)
         {

@@ -283,7 +283,9 @@ internal static class EncountersDisplay
             }
         }
 
-        if (!MenuDraft.Shared.EnableHeroesControlledByComputer)
+        // The table's choices control the running game's heroes at once, and its list of heroes is only kept up to date
+        // while the option is in force, so it isn't shown for an option that still waits for Save.
+        if (!MenuDraft.Shared.EnableHeroesControlledByComputer || !Main.Settings.EnableHeroesControlledByComputer)
         {
             return;
         }

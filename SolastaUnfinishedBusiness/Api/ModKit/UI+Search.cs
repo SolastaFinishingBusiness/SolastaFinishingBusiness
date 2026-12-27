@@ -60,9 +60,10 @@ internal static partial class UI
     private static Dictionary<PropertyInfo, bool> _boolSettingsAtFrameStart;
     private static bool _sectionForcedOpen;
 
-    // the shared settings the search opened sections in, and whether they were the host's copy on a client's computer
+    // the shared settings the search opened sections in, and whether they were this computer's own active settings,
+    // rather than a draft or a host's copy
     private static Settings _searchedSettings;
-    private static bool _searchedHostCopy;
+    private static bool _searchedOwnActive;
 
     private static Dictionary<PropertyInfo, bool> _sectionStatesBeforeSearch;
     private static Dictionary<PropertyInfo, Dictionary<string, bool>> _sectionDictionariesBeforeSearch;
@@ -206,17 +207,19 @@ internal static partial class UI
     private static void RememberSearchedSettings()
     {
         _searchedSettings = MenuDraft.Shared;
-        _searchedHostCopy = MultiplayerSessionContext.IsUsingHostSettings;
+        _searchedOwnActive = !MenuDraft.IsPending && !MultiplayerSessionContext.IsUsingHostSettings;
     }
 
     // The menu's shared settings are another object after a room is joined or left, or when a client gets the host's
     // saved settings. A setting that differs between the two wasn't turned on by the search, so the comparison starts
-    // again from the new object, and the sections opened so far are closed where the search opened them. Between two
-    // objects of this computer's own (a host's draft is a copy of its settings) the opened state was copied along, so
-    // they are closed in the new ones too. Sections stored in the local settings are put back when the search ends.
+    // again from the new object, and the sections opened so far are closed where the search opened them. A draft is a
+    // copy of this computer's own active settings, so when the search opened sections in those, the opened state was
+    // copied along and they are closed in the new objects too. Nothing is copied out of a draft without a Save, which
+    // ends the search first, so on leaving a draft the new objects are left alone. Sections stored in the local settings
+    // are put back when the search ends.
     private static void MoveSearchToNewSettings()
     {
-        var copied = !_searchedHostCopy && !MultiplayerSessionContext.IsUsingHostSettings;
+        var copied = _searchedOwnActive && !MultiplayerSessionContext.IsUsingHostSettings;
 
         foreach (var setting in SettingsOpenedBySearch.Where(x => !MenuDraft.IsLocal(x.Name)).ToList())
         {

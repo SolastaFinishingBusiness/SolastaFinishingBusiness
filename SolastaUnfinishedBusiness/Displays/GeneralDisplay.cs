@@ -73,7 +73,7 @@ internal static class ToolsDisplay
         //
         // A 2024 preset turns both Channel Divinity options on: with every setting assigned, the heroes' counts are
         // converted once to the resulting options (nothing changes when they already follow them), before the
-        // switches and the redraw below. For an online host all of it waits for the Save that applies the draft.
+        // switches and the redraw below. All of it waits for the Save that applies the draft.
         MenuDraft.Run(() => Tabletop2024Context.ApplyChannelDivinityRuleChange());
         MenuDraft.Run(() => MultiplayerSessionContext.ReapplyDefinitionSwitches());
     }

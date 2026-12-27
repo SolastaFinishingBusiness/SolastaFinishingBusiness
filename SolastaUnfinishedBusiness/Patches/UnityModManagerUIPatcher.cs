@@ -44,11 +44,11 @@ public static class UnityModManagerUIPatcher
             var calls = code.Where(x => save != null && x.Calls(save)).ToList();
 
             // With another number of calls it isn't known which one is the button. The window is then left as it is, so
-            // an online host's draft is never sent, rather than sent by something other than the Save button.
+            // the menu's draft is never put in force, rather than by something other than the Save button.
             if (calls.Count != 1)
             {
                 Main.Error($"The mod manager's Save button wasn't found ({calls.Count} calls): " +
-                           "settings changed while hosting a multiplayer game can't be saved.");
+                           "gameplay settings changed in the mod menu can't be saved.");
 
                 return code;
             }

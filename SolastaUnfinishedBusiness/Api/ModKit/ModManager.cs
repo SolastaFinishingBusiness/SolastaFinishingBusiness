@@ -28,11 +28,12 @@ internal sealed class ModManager<TCore, TSettings>
         //PATCH: a search in progress ends first, so sections it opened are saved as they were before it
         UI.EndSearch();
 
-        // Unity Mod Manager also calls this when the game exits. Only its Save button puts an online host's draft into
-        // the settings file and sends it to the room; every other call leaves the draft unsaved.
-        if (UnityModManagerUIPatcher.WindowFunction_Patch.IsSaveButton && MultiplayerSessionContext.EditingHostSettings)
+        // Unity Mod Manager also calls this when the game exits. Only its Save button puts the menu's draft into the
+        // settings file and in force (for an online host, by sending it to the room). Every other call leaves the draft
+        // unsaved and writes the settings already in force, with this computer's current display choices.
+        if (UnityModManagerUIPatcher.WindowFunction_Patch.IsSaveButton && MenuDraft.IsPending)
         {
-            MultiplayerSessionContext.SaveHostDraft();
+            MenuDraft.Save();
 
             return;
         }

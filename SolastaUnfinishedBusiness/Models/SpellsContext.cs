@@ -883,7 +883,7 @@ internal static class SpellsContext
             TabletopSpells = [];
         }
 
-        // what the menu shows as selected: a host's draft, or the active settings
+        // what the menu shows as selected: its draft, or the active settings where it has none
         private List<string> SelectedSpells => MenuDraft.Shared.SpellListSpellEnabled[SpellList.Name];
         private SpellListDefinition SpellList { get; }
         private HashSet<SpellDefinition> AllSpells { get; }
@@ -1017,7 +1017,7 @@ internal static class SpellsContext
             }
         }
 
-        // A selection made in the mod menu. While it waits for the host's Save only the draft's list changes, for the
+        // A selection made in the mod menu. While it waits for Save only the draft's list changes, for the
         // spells Switch would accept; the spell lists then follow when Switch runs for the saved settings.
         internal void SwitchFromMenu([NotNull] SpellDefinition spellDefinition, bool active)
         {

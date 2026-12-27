@@ -1486,32 +1486,34 @@ internal static class CampaignsContext
             .AddToDB();
     }
 
-    internal static void ResetFormationGrid(int selectedSet)
+    // Puts one set's grid back to its template in the given settings, which can be the mod menu's unsaved draft. The
+    // formation in use isn't changed here (FillDefinitionFromFormationGrid does that).
+    internal static void ResetFormationGrid(Settings settings, int selectedSet)
     {
         for (var y = 0; y < GridSize; y++)
         {
             for (var x = 0; x < GridSize; x++)
             {
-                Main.Settings.FormationGridSets[selectedSet][y][x] = FormationGridSetTemplates[selectedSet][y][x];
+                settings.FormationGridSets[selectedSet][y][x] = FormationGridSetTemplates[selectedSet][y][x];
             }
         }
     }
 
-    internal static void ResetAllFormationGrids()
+    internal static void ResetAllFormationGrids(Settings settings)
     {
         for (var i = 0; i < FormationGridSetTemplates.Length; i++)
         {
-            ResetFormationGrid(i);
+            ResetFormationGrid(settings, i);
         }
 
-        Main.Settings.FormationGridSelectedSet = 1;
+        settings.FormationGridSelectedSet = 1;
     }
 
     private static void LoadFormationGrid()
     {
         if (Main.Settings.FormationGridSelectedSet < 0)
         {
-            ResetAllFormationGrids();
+            ResetAllFormationGrids(Main.Settings);
         }
         else
         {
@@ -1537,10 +1539,27 @@ internal static class CampaignsContext
     }
 #endif
 
+    // The formation hotkeys: the set is used at once, with its saved grid. The mod menu's draft only takes the selection
+    // over, so its unsaved grids stay unused and its next Save doesn't bring the previous set back.
     internal static void SetFormationGrid(int set)
     {
         Main.Settings.FormationGridSelectedSet = set;
+        MultiplayerSessionContext.SelectOfflineFormation(set);
         FillDefinitionFromFormationGrid();
+    }
+
+    // Brings the formation in use in line with saved settings, when they select another set or change the grid of the
+    // selected one. The grids are arrays, so they are compared cell by cell.
+    internal static void ApplyFormationChange(Settings before, Settings after)
+    {
+        var set = after.FormationGridSelectedSet;
+
+        if (before.FormationGridSelectedSet != set ||
+            !before.FormationGridSets[set].SelectMany(x => x)
+                .SequenceEqual(after.FormationGridSets[set].SelectMany(x => x)))
+        {
+            FillDefinitionFromFormationGrid();
+        }
     }
 
     internal static void FillDefinitionFromFormationGrid()
