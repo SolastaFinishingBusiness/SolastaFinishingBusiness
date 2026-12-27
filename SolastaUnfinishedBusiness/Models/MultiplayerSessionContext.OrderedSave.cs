@@ -552,6 +552,23 @@ internal static partial class MultiplayerSessionContext
         }
     }
 
+    // Both commit paths install the new settings before changing definitions and spell pools.
+    private static void ApplySavedRules(Settings previous, Settings settings)
+    {
+        var levelOneChanged = previous.EnablePaladinSpellCastingAtLevel1 != settings.EnablePaladinSpellCastingAtLevel1 ||
+                              previous.EnableRangerSpellCastingAtLevel1 != settings.EnableRangerSpellCastingAtLevel1;
+        ApplySharedChanges(previous);
+        ReapplyDefinitionSwitches();
+        if (levelOneChanged)
+        {
+            if (previous.EnablePreparedSpellsTables2024 == settings.EnablePreparedSpellsTables2024)
+            {
+                Tabletop2024Context.SwitchOneDndPreparedSpellsTables();
+            }
+            SpellPointsContext.RefreshAfterRuleChange();
+        }
+    }
+
     private static void ApplyRevision(Settings settings, string revision, byte[] data)
     {
         var previous = Main.Settings;
@@ -564,8 +581,6 @@ internal static partial class MultiplayerSessionContext
 
         CopyLocalProperties(SettingsToSave, settings);
         var pair = (settings.EnablePaladinChannelDivinity2024, settings.EnableClericChannelDivinity2024);
-        var levelOneChanged = previous.EnablePaladinSpellCastingAtLevel1 != settings.EnablePaladinSpellCastingAtLevel1 ||
-                              previous.EnableRangerSpellCastingAtLevel1 != settings.EnableRangerSpellCastingAtLevel1;
         Main.UseSettings(settings);
         if (_awaitingDivinitySeed)
         {
@@ -585,17 +600,7 @@ internal static partial class MultiplayerSessionContext
             DivinityPublisher.Sent();
         }
 
-        ApplySharedChanges(previous);
-        ReapplyDefinitionSwitches();
-        if (levelOneChanged)
-        {
-            if (previous.EnablePreparedSpellsTables2024 == settings.EnablePreparedSpellsTables2024)
-            {
-                Tabletop2024Context.SwitchOneDndPreparedSpellsTables();
-            }
-            SpellPointsContext.RefreshAfterRuleChange();
-        }
-
+        ApplySavedRules(previous, settings);
         MarkRoomSettingsApplied(settings);
         _revision = revision;
         _activeBytes = data;

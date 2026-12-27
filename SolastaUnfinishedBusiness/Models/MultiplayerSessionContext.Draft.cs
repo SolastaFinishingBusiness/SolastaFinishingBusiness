@@ -12,6 +12,10 @@ internal static partial class MultiplayerSessionContext
     // queued, and the menu can already be editing a third version. Neither may alias a live list.
     private static Settings _hostSaved;
     private static Settings _hostDraft;
+
+    // A guest can return to unsaved local edits. A successful host Save instead replaces the same
+    // personal settings file, so that newer choice supersedes the offline draft.
+    private static Settings _offlineDraft;
     private static readonly XmlSerializer FullSettings = new(typeof(Settings));
 
     internal static bool EditingHostSettings =>
@@ -20,6 +24,24 @@ internal static partial class MultiplayerSessionContext
     internal static Settings MenuSettings => EditingHostSettings
         ? _hostDraft ??= CopySettings(SettingsToSave)
         : Main.Settings;
+
+    // A launch using another host's rules owns a separate personal file even outside a room.
+    // Never draft those borrowed rules for a local Save.
+    internal static bool EditingOfflineSettings => !IsOnlineRoom && !IsUsingHostSettings;
+
+    internal static Settings OfflineDraft => _offlineDraft ??= CopySettings(Main.Settings);
+
+    internal static Settings ExistingOfflineDraft => EditingOfflineSettings ? _offlineDraft : null;
+
+    // Hotkeys select a live formation immediately. Keep the selection in sync without exposing
+    // any pending edits to the cells of the selected formation.
+    internal static void SelectOfflineFormation(int set)
+    {
+        if (EditingOfflineSettings && _offlineDraft != null)
+        {
+            _offlineDraft.FormationGridSelectedSet = set;
+        }
+    }
 
     private static Settings CopySettings(Settings source)
     {
@@ -60,8 +82,8 @@ internal static partial class MultiplayerSessionContext
         }
     }
 
-    // Called only from UMM's explicit Save. Prepare the complete private file separately from
-    // the room payload, which carries the effective startup options and omits private fields.
+    // Only the explicit Save button calls this. A host persists the private file before
+    // publishing a separate room snapshot with the startup rules actually in effect.
     internal static void SaveHostDraft()
     {
         if (!EditingHostSettings || _hostDraft == null)
@@ -70,13 +92,87 @@ internal static partial class MultiplayerSessionContext
             return;
         }
 
-        var path = Path.Combine(Main.UserFolder, "Settings.xml");
-        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
             var candidate = CopySettings(_hostDraft);
             CopyLocalProperties(SettingsToSave, candidate);
             var bytes = Serialize(SettingsForRoom(candidate));
+            WriteSettings(candidate);
+            _hostSaved = candidate;
+            _offlineDraft = null;
+            QueueSavedSettings(bytes);
+        }
+        catch (Exception ex)
+        {
+            Main.Error($"[HostSettings] could not save host settings: {ex}");
+        }
+    }
+
+    // Offline, a successful write is the commit point. There is no network acknowledgement.
+    // Compare complete persisted values after merging local preferences so an unchanged Save
+    // never rebuilds definitions or converts a hero's spent resources a second time.
+    internal static void SaveOfflineDraft(Action<Settings, Settings> refresh)
+    {
+        if (!EditingOfflineSettings || _offlineDraft == null)
+        {
+            Main.SaveLocalSettingsNow();
+            return;
+        }
+
+        var previous = Main.Settings;
+        Settings candidate;
+        bool changed;
+        try
+        {
+            candidate = CopySettings(_offlineDraft);
+            CopyLocalProperties(previous, candidate);
+            changed = !SameSettings(previous, candidate);
+            WriteSettings(candidate);
+        }
+        catch (Exception ex)
+        {
+            Main.Error($"Could not save local settings: {ex}");
+            return;
+        }
+
+        _offlineDraft = null;
+        if (!changed)
+        {
+            return;
+        }
+
+        // A failed conversion may leave definitions partly applied. Keep the same failure
+        // latch as room changes so joining a room cannot silently reuse inconsistent rules.
+        TryApplyRules("local Save", () =>
+        {
+            Main.UseSettings(candidate);
+            ApplySavedRules(previous, candidate);
+            if (previous.EnablePaladinChannelDivinity2024 != candidate.EnablePaladinChannelDivinity2024 ||
+                previous.EnableClericChannelDivinity2024 != candidate.EnableClericChannelDivinity2024)
+            {
+                Tabletop2024Context.ApplyChannelDivinityRuleChange();
+            }
+
+            MultiplayerContext.Guarded("refreshing local displays", () => refresh(previous, candidate));
+        });
+    }
+
+    // XML compares nested collections by content, including formation rows and spell lists.
+    private static bool SameSettings(Settings left, Settings right)
+    {
+        using var first = new MemoryStream();
+        using var second = new MemoryStream();
+        FullSettings.Serialize(first, left);
+        FullSettings.Serialize(second, right);
+        return first.ToArray().SequenceEqual(second.ToArray());
+    }
+
+    private static void WriteSettings(Settings candidate)
+    {
+        var path = Path.Combine(Main.UserFolder, "Settings.xml");
+        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
             using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
                 FullSettings.Serialize(output, candidate);
@@ -91,13 +187,6 @@ internal static partial class MultiplayerSessionContext
             {
                 File.Move(temporary, path);
             }
-
-            _hostSaved = candidate;
-            QueueSavedSettings(bytes);
-        }
-        catch (Exception ex)
-        {
-            Main.Error($"[HostSettings] could not save host settings: {ex}");
         }
         finally
         {
