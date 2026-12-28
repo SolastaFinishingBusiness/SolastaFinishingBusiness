@@ -24,8 +24,11 @@ namespace SolastaUnfinishedBusiness.CustomUI;
 // - the hide skips only the release of building data (CharacterEditionScreen.OnEndHide), as there is none.
 // The rest ending or the game being destroyed ends the session without bringing the rest screen back.
 //
-// Only the summary stage is built so far, and Finish ends the session like Cancel: nothing is sent or changed. The
-// session is opened only from a development option (OpenInLevelUpScreen); players still get HeroUpdateModal.
+// The stages are the summary (HeroUpdateSummaryPanel), then one feature step per choice due
+// (HeroUpdateFeatureStepPanel), whose picks are kept in the session's draft (HeroUpdateDraft) while it is open, so
+// Previous and Next show every page as it was left. Finish needs every step complete, earlier ones included, and for
+// now ends the session like Cancel: nothing is sent or changed. The session is opened only from a development option
+// (OpenInLevelUpScreen), with two test steps (HeroUpdateContext.TestSteps); players still get HeroUpdateModal.
 internal static class HeroUpdateSession
 {
 #if FB_DEVELOPMENT
@@ -40,10 +43,15 @@ internal static class HeroUpdateSession
 
     private static bool _opening;
 
-    // the stage of an opening still loading, owned here until the session takes it or the opening is given up
-    private static HeroUpdateSummaryPanel _pendingPanel;
+    // the stages of an opening still loading, owned here until the session takes them or the opening is given up
+    private static readonly List<CharacterStagePanel> PendingPanels = [];
 
-    private static HeroUpdateSummaryPanel _panel;
+    // the session's stages in their order, the summary first
+    private static readonly List<CharacterStagePanel> Panels = [];
+
+    // the picks made on the session's steps
+    private static HeroUpdateDraft _draft;
+
     private static ICharacterBuildingService _savedBuildingService;
     private static Dictionary<string, CharacterStagePanel> _savedStages;
     private static CharacterLevelUpScreen _screen;
@@ -82,7 +90,7 @@ internal static class HeroUpdateSession
     // The opening runs on the networking service's object, which lives for the whole game, not on the rest screen: a
     // coroutine stops for good when its object is deactivated, and the rest screen can be while the stage loads,
     // which would leave the opening flag set and the stage orphaned. EndWithRest also gives up a pending opening.
-    internal static void Open(RulesetCharacterHero hero, HeroUpdateSummary summary)
+    internal static void Open(RulesetCharacterHero hero, HeroUpdateSummary summary, List<HeroUpdateStep> steps)
     {
         var screen = Gui.GuiService.GetScreen<CharacterLevelUpScreen>();
         var restModal = Gui.GuiService.GetScreen<RestModal>();
@@ -108,7 +116,7 @@ internal static class HeroUpdateSession
         }
 
         _opening = true;
-        host.StartCoroutine(OpenWhenLoaded(screen, restModal, hero, summary, ++_generation));
+        host.StartCoroutine(OpenWhenLoaded(screen, restModal, hero, summary, steps, ++_generation));
     }
 
     private static IEnumerator OpenWhenLoaded(
@@ -116,64 +124,86 @@ internal static class HeroUpdateSession
         RestModal restModal,
         RulesetCharacterHero hero,
         HeroUpdateSummary summary,
+        List<HeroUpdateStep> steps,
         int generation)
     {
-        HeroUpdateSummaryPanel panel;
+        var draft = new HeroUpdateDraft(steps);
 
         try
         {
-            panel = HeroUpdateSummaryPanel.Create(screen, summary);
+            PendingPanels.Add(HeroUpdateSummaryPanel.Create(screen, summary));
+
+            foreach (var step in draft.Steps)
+            {
+                PendingPanels.Add(HeroUpdateFeatureStepPanel.Create(screen, step, draft));
+            }
         }
         catch (Exception e)
         {
-            Main.Error($"[HeroUpdate] the summary stage couldn't be made: {e}");
-            panel = null;
+            Main.Error($"[HeroUpdate] the session's stages couldn't be made: {e}");
+            PendingPanels.Add(null);
         }
 
-        if (!panel)
+        // every stage is needed, and each needs its own name: the screen keys its stages and step disks by name
+        if (PendingPanels.Any(x => !x) || PendingPanels.Select(x => x.Name).Distinct().Count() != PendingPanels.Count)
         {
+            Main.Error("[HeroUpdate] the session's stages couldn't be made");
+            DiscardPending();
             _opening = false;
 
             yield break;
         }
 
-        _pendingPanel = panel;
+        var panels = PendingPanels.ToList();
 
         // as CharacterEditionScreen.Load does for each of its stages
-        panel.CommonData = screen.commonData;
-
-        yield return panel.Load();
-
-        // given up while loading (EndWithRest, or a level-up started meanwhile): GiveUpOpening has already discarded
-        // the stage and cleared the flag
-        if (generation != _generation || _pendingPanel != panel)
+        foreach (var panel in panels)
         {
-            yield break;
+            panel.CommonData = screen.commonData;
+
+            yield return panel.Load();
+
+            // given up while loading (EndWithRest, or a level-up started meanwhile): GiveUpOpening has already
+            // discarded the stages and cleared the flag
+            if (generation != _generation)
+            {
+                yield break;
+            }
         }
 
-        _pendingPanel = null;
+        PendingPanels.Clear();
         _opening = false;
 
-        panel.SetParentScreen(screen);
-        panel.ParentActionMap = screen.ActionMap;
+        foreach (var panel in panels)
+        {
+            panel.SetParentScreen(screen);
+            panel.ParentActionMap = screen.ActionMap;
+        }
 
-        // the rest screen may have closed, the hero been updated, or a level-up taken the screen during the frame the
-        // stage took to load (OnLevelUpStarting gives the opening up then, so this is a second check)
+        // the rest screen may have closed, the hero been updated, or a level-up taken the screen during the frames
+        // the stages took to load (OnLevelUpStarting gives the opening up then, so this is a second check)
         if (!restModal || !restModal.Visible || ScreenInUse(screen) || !HeroUpdateContext.CanOpenSession(hero))
         {
-            panel.Discard();
+            panels.ForEach(Discard);
 
             yield break;
         }
 
         _screen = screen;
         _hero = hero;
-        _panel = panel;
+        _draft = draft;
+        Panels.AddRange(panels);
 
-        // The screen reads its stages only from this dictionary (OnBeginShow, RefreshStageDisks), so the session's
-        // replace a level-up's for as long as it is open. The level-up's stay loaded under the container.
+        // The screen reads its stages only from this dictionary (OnBeginShow, RefreshStageDisks), in its order, so
+        // the session's replace a level-up's for as long as it is open. The level-up's stay loaded under the
+        // container.
         _savedStages = screen.stagePanelsByName;
-        screen.stagePanelsByName = new Dictionary<string, CharacterStagePanel> { { panel.Name, panel } };
+        screen.stagePanelsByName = new Dictionary<string, CharacterStagePanel>();
+
+        foreach (var panel in panels)
+        {
+            screen.stagePanelsByName.Add(panel.Name, panel);
+        }
 
         // The level-up's stage pages are active from the screen's Load (LoadStagePanels takes them from the pool)
         // until its OnBeginShow hides every stage in the dictionary; nothing else hides them. With the dictionary
@@ -198,10 +228,11 @@ internal static class HeroUpdateSession
         restModal.Hide(true);
         screen.Show();
 
-        Main.Info($"[HeroUpdate] {hero.Name}: session opened in the level-up screen");
+        Main.Info($"[HeroUpdate] {hero.Name}: session opened in the level-up screen with {draft.Steps.Count} steps");
     }
 
-    // Finish on the last stage. For now it ends the session like Cancel: nothing is sent or changed.
+    // Finish on the last stage, enabled only when every step is complete (ShowFinishOnLastStage). For now it ends the
+    // session like Cancel: nothing is sent or changed.
     internal static void Finish()
     {
         Close(true);
@@ -265,19 +296,33 @@ internal static class HeroUpdateSession
         screen.currentHero = null;
     }
 
-    // Gives up an opening whose stage is still loading: the coroutine sees the changed generation and stops, and the
-    // stage is destroyed here. Does nothing to a session already open.
+    // Gives up an opening whose stages are still loading: the coroutine sees the changed generation and stops, and
+    // the stages are destroyed here. Does nothing to a session already open.
     private static void GiveUpOpening()
     {
         _generation++;
         _opening = false;
+        DiscardPending();
+    }
 
-        if (_pendingPanel)
+    private static void DiscardPending()
+    {
+        PendingPanels.ForEach(Discard);
+        PendingPanels.Clear();
+    }
+
+    // destroys a stage made for a session, with what it made for itself
+    private static void Discard(CharacterStagePanel panel)
+    {
+        switch (panel)
         {
-            _pendingPanel.Discard();
+            case HeroUpdateSummaryPanel summary when summary:
+                summary.Discard();
+                break;
+            case HeroUpdateFeatureStepPanel step when step:
+                step.Discard();
+                break;
         }
-
-        _pendingPanel = null;
     }
 
     #region Screen hooks
@@ -352,14 +397,12 @@ internal static class HeroUpdateSession
 
         UnbindStatBoxes(screen);
 
-        if (_panel)
-        {
-            _panel.Discard();
-        }
+        Panels.ForEach(Discard);
+        Panels.Clear();
 
         _screen = null;
         _hero = null;
-        _panel = null;
+        _draft = null;
         _savedStages = null;
         _savedBuildingService = null;
         _generation++;
@@ -388,7 +431,8 @@ internal static class HeroUpdateSession
 
     // CharacterEditionScreen.RefreshStageButtons and HandleInputControlSchemeChangedForShow, after they ran: on the
     // session's last stage the game shows Next Level instead of Finish when the hero has the experience for a level
-    // (it reads CanLevelUp), so Finish is shown in its place, with the stage's own check and a tooltip of its own.
+    // (it reads CanLevelUp), so Finish is shown in its place, with a tooltip of its own. Finish needs the stage's own
+    // check and every other step complete: a step left behind can have been displaced by a later step's pick.
     internal static void ShowFinishOnLastStage(CharacterEditionScreen screen)
     {
         var stage = screen.currentStagePanel;
@@ -399,6 +443,13 @@ internal static class HeroUpdateSession
         }
 
         var canFinish = stage.CanProceedToNextStage(out var failure);
+
+        if (canFinish && _draft?.FirstIncomplete() is { } incomplete)
+        {
+            canFinish = false;
+            failure = Gui.Format("ModUi/&HeroUpdateStepIncomplete", incomplete.Title);
+        }
+
         var description = Gui.Localize("ModUi/&HeroUpdateFinishDescription");
         var tooltip = canFinish ? description : Gui.FormatFailure(description, failure);
 

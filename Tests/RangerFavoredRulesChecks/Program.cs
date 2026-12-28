@@ -771,6 +771,84 @@ namespace RangerFavoredRulesChecks
             Check(!RangerFavoredRules.MayStayEmpty(unclearRecord, "FE", Rules2024), "feat rows never stay empty");
         }
 
+        // a feature step of one group, offering every effect in OfferedEnemies
+        private static HeroUpdateStep EnemyStep(string id, string start = null, bool mayStayEmpty = false)
+        {
+            var step = new HeroUpdateStep { Id = id, Group = "Enemy", PoolName = "Pool", MayStayEmpty = mayStayEmpty };
+
+            step.Allowed.AddRange(OfferedEnemies);
+
+            if (start != null)
+            {
+                step.Start.Add(start);
+            }
+
+            return step;
+        }
+
+        // Update Hero's draft: starting picks, taking another step's pick, the row's button, and what Finish needs
+        private static void Draft()
+        {
+            // starting picks: the second step can't start with the first's pick, nor with one it doesn't allow
+            var first = EnemyStep("E1", "Undead");
+            var second = EnemyStep("E6", "Undead");
+            var draft = new HeroUpdateDraft([first, second]);
+
+            Check(draft.Picks("E1").SequenceEqual(["Undead"]), "draft: first step starts with its pick");
+            Check(draft.Picks("E6").Count == 0, "draft: a starting pick held by an earlier step is left out");
+            Check(draft.IsComplete("E1") && draft.StateOf("E1") == HeroUpdateDraft.State.Untouched,
+                "draft: an untouched starting pick counts");
+            Check(!draft.IsComplete("E6") && draft.FirstIncomplete() == second, "draft: an empty step must be picked");
+            Check(new HeroUpdateDraft([EnemyStep("X", "Humanoid")]).Picks("X").Count == 0,
+                "draft: a starting pick that isn't allowed is left out");
+
+            // a full step refuses another pick; a held pick is taken back
+            Check(!draft.Toggle("E1", "Beast"), "draft: a full step refuses another pick");
+            Check(draft.Toggle("E1", "Undead") && draft.Picks("E1").Count == 0 && !draft.IsComplete("E1"),
+                "draft: a held pick is taken back and the step needs a pick again");
+            Check(draft.Toggle("E1", "Beast") && draft.IsComplete("E1"), "draft: a new pick completes the step");
+
+            // D21: taking another step's pick clears and displaces that step
+            Check(draft.Toggle("E6", "Beast"), "draft: another step's pick can be taken");
+            Check(draft.Picks("E1").Count == 0 && draft.StateOf("E1") == HeroUpdateDraft.State.Displaced,
+                "draft: the step that held it is displaced");
+            Check(draft.HolderOf("Enemy", "Beast") == "E6", "draft: the pick moves to the taking step");
+            Check(draft.FirstIncomplete() == first, "draft: Finish names the displaced earlier step");
+            Check(draft.Toggle("E1", "Fey") && draft.FirstIncomplete() == null, "draft: picked again, all complete");
+            Check(!draft.Toggle("E1", "Unknown"), "draft: a pick that isn't allowed is refused");
+
+            // reserved picks
+            var reserved = EnemyStep("R", "Giant");
+
+            reserved.Reserved.Add("Giant");
+            Check(new HeroUpdateDraft([reserved]).Picks("R").Count == 0, "draft: a reserved starting pick is left out");
+            Check(!new HeroUpdateDraft([reserved]).Toggle("R", "Giant"), "draft: a reserved pick can't be taken");
+
+            // the row's button: an optional step is chosen empty; any other must be picked again
+            var optional = EnemyStep("O", "Dragon", true);
+            var plain = EnemyStep("P", "Fey");
+            var buttons = new HeroUpdateDraft([optional, plain]);
+
+            buttons.Clear("O");
+            buttons.Clear("P");
+            Check(buttons.StateOf("O") == HeroUpdateDraft.State.ChosenEmpty && buttons.IsComplete("O"),
+                "draft: an optional step's button chooses empty");
+            Check(!buttons.IsComplete("P") && buttons.FirstIncomplete() == plain,
+                "draft: a required step's button leaves it to be picked");
+            Check(new HeroUpdateDraft([EnemyStep("U", null, true)]).IsComplete("U"),
+                "draft: an untouched optional step with no start counts as empty");
+
+            // an optional step displaced must still be picked again, or chosen empty with its button
+            var optional2 = EnemyStep("O2", "Dragon", true);
+            var taker = EnemyStep("T");
+            var displaced = new HeroUpdateDraft([optional2, taker]);
+
+            displaced.Toggle("T", "Dragon");
+            Check(!displaced.IsComplete("O2"), "draft: a displaced optional step isn't complete");
+            displaced.Clear("O2");
+            Check(displaced.IsComplete("O2"), "draft: a displaced optional step can be chosen empty");
+        }
+
         private static int Main()
         {
             try
@@ -789,6 +867,7 @@ namespace RangerFavoredRulesChecks
                 LevelUp();
                 LevelDown();
                 ReviewFindings();
+                Draft();
             }
             catch (Exception e)
             {

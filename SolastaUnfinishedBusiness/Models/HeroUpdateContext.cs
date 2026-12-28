@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using SolastaUnfinishedBusiness.Api;
 using SolastaUnfinishedBusiness.Builders;
 using SolastaUnfinishedBusiness.CustomUI;
 using UnityEngine;
@@ -252,7 +253,7 @@ internal static class HeroUpdateContext
         // development builds only: the level-up screen session in place of the window (HeroUpdateSession)
         if (HeroUpdateSession.OpenInLevelUpScreen)
         {
-            HeroUpdateSession.Open(hero, Summarize(hero));
+            HeroUpdateSession.Open(hero, Summarize(hero), TestSteps(hero));
 
             return false;
         }
@@ -262,6 +263,46 @@ internal static class HeroUpdateContext
 
         return false;
     }
+
+#if FB_DEVELOPMENT
+    // Development builds only, until the correctors give their own steps: two favored enemy steps of one group, as a
+    // Ranger's levels 1 and 6 would have, offering every favored enemy, the first starting with the hero's first
+    // favored enemy and the second with its second (or nothing). They exercise the session's feature steps: the step
+    // bar, Previous and Next keeping the picks, a pick taken from the other step, and Finish needing both.
+    private static List<HeroUpdateStep> TestSteps(RulesetCharacterHero hero)
+    {
+        const string Key = "Test";
+
+        var pool = InvocationPoolTypeCustom.Pools.RangerPreferredEnemy;
+        var allowed = DatabaseRepository.GetDatabase<InvocationDefinition>()
+            .OfType<InvocationDefinitionCustom>()
+            .Where(x => x.PoolType == pool)
+            .Select(x => x.Name)
+            .ToList();
+        var held = hero.TrainedInvocations.Select(x => x.Name).Where(allowed.Contains).ToList();
+        var ranger = Gui.Localize(DatabaseHelper.CharacterClassDefinitions.Ranger.GuiPresentation.Title);
+        var feature = pool.FormatTitle(false);
+
+        return [Step(1, held.Take(1)), Step(6, held.Skip(1).Take(1))];
+
+        HeroUpdateStep Step(int level, IEnumerable<string> start)
+        {
+            var step = new HeroUpdateStep
+            {
+                Id = $"HeroUpdate{Key}Enemy{level}",
+                CorrectorKey = Key,
+                Group = $"{Key}Enemy",
+                PoolName = pool.Name,
+                Title = Gui.Format("ModUi/&HeroUpdateClashGroupTitle", ranger, level.ToString(), feature)
+            };
+
+            step.Allowed.AddRange(allowed);
+            step.Start.AddRange(start);
+
+            return step;
+        }
+    }
+#endif
 
     // Update Hero can be opened for this hero now: a choice is due in the open rest and this computer controls it
     internal static bool CanOpenSession(RulesetCharacterHero hero)

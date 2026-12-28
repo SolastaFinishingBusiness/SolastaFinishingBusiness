@@ -455,6 +455,7 @@ ModUi/&HeroUpdatePurposeText=Cet écran sert à faire les choix dont les aptitud
 ModUi/&HeroUpdateRemovedHeader=Retiré
 ModUi/&HeroUpdateSettingOff=Désactivé
 ModUi/&HeroUpdateSettingOn=Activé
+ModUi/&HeroUpdateStepIncomplete={0} demande encore un choix.
 ModUi/&HeroUpdateUnclearNote=Vérifiez ce choix : il a été rempli d'après ce que le héros possède maintenant.
 ModUi/&HeroUpdateUnknown=Aucune réponse n'est arrivée à temps, on ne sait donc pas si {0} a été mis à jour. L'écran de repos montre maintenant le héros tel qu'il est.
 ModUi/&HeroUpdateWaiting=Mise à jour…

@@ -455,6 +455,7 @@ ModUi/&HeroUpdatePurposeText=Dieser Bildschirm dient dazu, die Wahlen zu treffen
 ModUi/&HeroUpdateRemovedHeader=Entfernt
 ModUi/&HeroUpdateSettingOff=Aus
 ModUi/&HeroUpdateSettingOn=An
+ModUi/&HeroUpdateStepIncomplete={0} braucht noch eine Auswahl.
 ModUi/&HeroUpdateUnclearNote=Prüfe diese Wahl: Sie wurde aus dem ausgefüllt, was der Held jetzt hat.
 ModUi/&HeroUpdateUnknown=Es kam rechtzeitig keine Antwort, daher ist unbekannt, ob {0} aktualisiert wurde. Der Rastbildschirm zeigt den Helden jetzt, wie er ist.
 ModUi/&HeroUpdateWaiting=Wird aktualisiert…

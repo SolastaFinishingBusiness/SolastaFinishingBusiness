@@ -455,6 +455,7 @@ ModUi/&HeroUpdatePurposeText=Esta tela serve para fazer as escolhas de que as ca
 ModUi/&HeroUpdateRemovedHeader=Removido
 ModUi/&HeroUpdateSettingOff=Desativado
 ModUi/&HeroUpdateSettingOn=Ativado
+ModUi/&HeroUpdateStepIncomplete={0} ainda precisa de uma escolha.
 ModUi/&HeroUpdateUnclearNote=Confira esta escolha: ela foi preenchida com o que o herói tem agora.
 ModUi/&HeroUpdateUnknown=Nenhuma resposta chegou a tempo, então não se sabe se {0} foi atualizado. A tela de descanso mostra agora o herói como ele está.
 ModUi/&HeroUpdateWaiting=Atualizando…

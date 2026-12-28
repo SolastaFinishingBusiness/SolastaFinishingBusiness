@@ -234,7 +234,7 @@ internal sealed class HeroUpdateSummaryPanel : CharacterStagePanel
     // only shows the hero, so the boxes and labels are filled from the hero as it stands. The screen has bound the
     // panel to the hero (CharacterEditionScreen.OnBeginShow) and Show(63) has activated its boxes. The hit dice of a
     // multiclass hero are shown per class, as CharacterStatsPanelPatcher's postfix of Refresh does.
-    private static void RefreshStatsWithoutChanges(CharacterStatsPanel stats)
+    internal static void RefreshStatsWithoutChanges(CharacterStatsPanel stats)
     {
         if (stats.heroCharacter == null || stats.guiCharacter == null)
         {

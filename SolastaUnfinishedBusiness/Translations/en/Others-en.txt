@@ -481,6 +481,7 @@ ModUi/&HeroUpdatePurposeText=This screen is for making the choices that features
 ModUi/&HeroUpdateRemovedHeader=Removed
 ModUi/&HeroUpdateSettingOff=Off
 ModUi/&HeroUpdateSettingOn=On
+ModUi/&HeroUpdateStepIncomplete={0} still needs a choice.
 ModUi/&HeroUpdateUnclearNote=Check this choice: it was filled in from what the hero has now.
 ModUi/&HeroUpdateUnknown=No answer came back in time, so it isn't known whether {0} was updated. The rest screen now shows the hero as it is.
 ModUi/&HeroUpdateWaiting=Updating…
