@@ -215,7 +215,10 @@ internal static class CampaignsContext
     {
         var cursorService = ServiceRepository.GetService<ICursorService>();
 
-        if (cursorService.CurrentCursor is CursorLocationBattleFriendlyTurn currentCursor)
+        // The grid is only drawn by the cursor of a party member's turn. The helper is a Unity object, so its own
+        // lifetime check is used rather than a null pattern.
+        if (cursorService?.CurrentCursor is CursorLocationBattleFriendlyTurn currentCursor &&
+            currentCursor.movementHelper)
         {
             currentCursor.movementHelper.RefreshHover();
         }
@@ -1231,12 +1234,46 @@ internal static class CampaignsContext
         }
     }
 
-    private static void LoadRemoveBugVisualModels()
+    // Each spider, beetle and remorhaz's own look and its replacement, found the first time the switch runs (at startup,
+    // before it changes anything), so "Remove bug visual models" swaps them without a restart (issue #27). A monster
+    // takes its model when it is placed on a map, so monsters already there keep theirs until the map is loaded again;
+    // and a beetle-like monster whose definition has model variants keeps the variant it was given, as after a restart.
+    private static List<(MonsterDefinition Monster, MonsterLook Own, MonsterLook Replacement)> _bugLooks;
+
+    internal static void SwitchRemoveBugVisualModels()
     {
-        if (!Main.Settings.RemoveBugVisualModels)
+        _bugLooks ??= FindBugLooks();
+
+        foreach (var (monster, own, replacement) in _bugLooks)
+        {
+            (Main.Settings.RemoveBugVisualModels ? replacement : own).ApplyTo(monster);
+        }
+    }
+
+    /// <summary>
+    ///     Gives a monster the mod copies from a spider, beetle or remorhaz after startup (a wild shape) the original's
+    ///     own look and replacement, so it follows the setting too.
+    /// </summary>
+    internal static void AddBugLookCopy(MonsterDefinition copy, MonsterDefinition original)
+    {
+        _bugLooks ??= FindBugLooks();
+
+        var index = _bugLooks.FindIndex(x => x.Monster == original);
+
+        if (index < 0)
         {
             return;
         }
+
+        var (_, own, replacement) = _bugLooks[index];
+
+        _bugLooks.Add((copy, own, replacement));
+        (Main.Settings.RemoveBugVisualModels ? replacement : own).ApplyTo(copy);
+    }
+
+    private static List<(MonsterDefinition Monster, MonsterLook Own, MonsterLook Replacement)> FindBugLooks()
+    {
+        var looks = new List<(MonsterDefinition Monster, MonsterLook Own, MonsterLook Replacement)>();
 
         // Spiderlings, fire spider, kindred spirit spider, BadlandsSpider(normal, conjured and wildshape versions)
         const string ASSET_REFERENCE_SPIDER_1 = "362fc51df586d254ab182ef854396f82";
@@ -1272,36 +1309,69 @@ internal static class CampaignsContext
                 case ASSET_REFERENCE_SPIDER_1:
                 case ASSET_REFERENCE_SPIDER_2:
                 case ASSET_REFERENCE_SPIDER_3:
-                    monster.MonsterPresentation.malePrefabReference = bearPrefab;
-                    monster.MonsterPresentation.femalePrefabReference = bearPrefab;
-                    monster.GuiPresentation.spriteReference = brownBear.GuiPresentation.SpriteReference;
-                    monster.bestiarySpriteReference = brownBear.BestiarySpriteReference;
-                    monster.MonsterPresentation.monsterPresentationDefinitions = brownBear.MonsterPresentation
-                        .MonsterPresentationDefinitions;
+                    looks.Add((monster, new MonsterLook(monster), new MonsterLook(bearPrefab, brownBear,
+                        monster.MonsterPresentation.maleModelScale, monster.MonsterPresentation.femaleModelScale)));
                     break;
                 // swap apes for remorhaz
                 case ASSET_REFERENCE_REMORHAZ:
-                    monster.MonsterPresentation.malePrefabReference = apePrefab;
-                    monster.MonsterPresentation.femalePrefabReference = apePrefab;
-                    monster.GuiPresentation.spriteReference = ape.GuiPresentation.SpriteReference;
-                    monster.bestiarySpriteReference = ape.BestiarySpriteReference;
-                    monster.MonsterPresentation.monsterPresentationDefinitions = ape.MonsterPresentation
-                        .MonsterPresentationDefinitions;
+                    looks.Add((monster, new MonsterLook(monster), new MonsterLook(apePrefab, ape,
+                        monster.MonsterPresentation.maleModelScale, monster.MonsterPresentation.femaleModelScale)));
                     break;
                 // swap wolves for beetles
                 case ASSET_REFERENCE_BEETLE:
-                    monster.MonsterPresentation.malePrefabReference = wolfPrefab;
-                    monster.MonsterPresentation.femalePrefabReference = wolfPrefab;
-                    monster.GuiPresentation.spriteReference = wolf.GuiPresentation.SpriteReference;
-                    monster.bestiarySpriteReference = wolf.BestiarySpriteReference;
-                    monster.MonsterPresentation.monsterPresentationDefinitions = wolf.MonsterPresentation
-                        .MonsterPresentationDefinitions;
-
                     // changing beetle scale to suit replacement model
-                    monster.MonsterPresentation.maleModelScale = 0.655f;
-                    monster.MonsterPresentation.femaleModelScale = 0.655f;
+                    looks.Add((monster, new MonsterLook(monster), new MonsterLook(wolfPrefab, wolf, 0.655f, 0.655f)));
                     break;
             }
+        }
+
+        return looks;
+    }
+
+    // What a monster looks like: its models, their scale, its portraits and its presentation.
+    private sealed class MonsterLook
+    {
+        private readonly AssetReferenceSprite _bestiarySprite;
+        private readonly AssetReference _femalePrefab;
+        private readonly float _femaleScale;
+        private readonly AssetReference _malePrefab;
+        private readonly float _maleScale;
+        private readonly MonsterPresentationDefinition[] _presentationDefinitions;
+        private readonly AssetReferenceSprite _sprite;
+
+        // the monster's look as it is now
+        internal MonsterLook(MonsterDefinition monster)
+        {
+            _malePrefab = monster.MonsterPresentation.malePrefabReference;
+            _femalePrefab = monster.MonsterPresentation.femalePrefabReference;
+            _maleScale = monster.MonsterPresentation.maleModelScale;
+            _femaleScale = monster.MonsterPresentation.femaleModelScale;
+            _sprite = monster.GuiPresentation.spriteReference;
+            _bestiarySprite = monster.bestiarySpriteReference;
+            _presentationDefinitions = monster.MonsterPresentation.monsterPresentationDefinitions;
+        }
+
+        // another animal's model, portraits and presentation, at the given scale
+        internal MonsterLook(AssetReference prefab, MonsterDefinition animal, float maleScale, float femaleScale)
+        {
+            _malePrefab = prefab;
+            _femalePrefab = prefab;
+            _maleScale = maleScale;
+            _femaleScale = femaleScale;
+            _sprite = animal.GuiPresentation.SpriteReference;
+            _bestiarySprite = animal.BestiarySpriteReference;
+            _presentationDefinitions = animal.MonsterPresentation.MonsterPresentationDefinitions;
+        }
+
+        internal void ApplyTo(MonsterDefinition monster)
+        {
+            monster.MonsterPresentation.malePrefabReference = _malePrefab;
+            monster.MonsterPresentation.femalePrefabReference = _femalePrefab;
+            monster.MonsterPresentation.maleModelScale = _maleScale;
+            monster.MonsterPresentation.femaleModelScale = _femaleScale;
+            monster.GuiPresentation.spriteReference = _sprite;
+            monster.bestiarySpriteReference = _bestiarySprite;
+            monster.MonsterPresentation.monsterPresentationDefinitions = _presentationDefinitions;
         }
     }
 
@@ -1416,32 +1486,34 @@ internal static class CampaignsContext
             .AddToDB();
     }
 
-    internal static void ResetFormationGrid(int selectedSet)
+    // Puts one set's grid back to its template in the given settings, which can be the mod menu's unsaved draft. The
+    // formation in use isn't changed here (FillDefinitionFromFormationGrid does that).
+    internal static void ResetFormationGrid(Settings settings, int selectedSet)
     {
         for (var y = 0; y < GridSize; y++)
         {
             for (var x = 0; x < GridSize; x++)
             {
-                Main.Settings.FormationGridSets[selectedSet][y][x] = FormationGridSetTemplates[selectedSet][y][x];
+                settings.FormationGridSets[selectedSet][y][x] = FormationGridSetTemplates[selectedSet][y][x];
             }
         }
     }
 
-    internal static void ResetAllFormationGrids()
+    internal static void ResetAllFormationGrids(Settings settings)
     {
         for (var i = 0; i < FormationGridSetTemplates.Length; i++)
         {
-            ResetFormationGrid(i);
+            ResetFormationGrid(settings, i);
         }
 
-        Main.Settings.FormationGridSelectedSet = 1;
+        settings.FormationGridSelectedSet = 1;
     }
 
     private static void LoadFormationGrid()
     {
         if (Main.Settings.FormationGridSelectedSet < 0)
         {
-            ResetAllFormationGrids();
+            ResetAllFormationGrids(Main.Settings);
         }
         else
         {
@@ -1467,10 +1539,27 @@ internal static class CampaignsContext
     }
 #endif
 
+    // The formation hotkeys: the set is used at once, with its saved grid. The mod menu's draft only takes the selection
+    // over, so its unsaved grids stay unused and its next Save doesn't bring the previous set back.
     internal static void SetFormationGrid(int set)
     {
         Main.Settings.FormationGridSelectedSet = set;
+        MultiplayerSessionContext.SelectOfflineFormation(set);
         FillDefinitionFromFormationGrid();
+    }
+
+    // Brings the formation in use in line with saved settings, when they select another set or change the grid of the
+    // selected one. The grids are arrays, so they are compared cell by cell.
+    internal static void ApplyFormationChange(Settings before, Settings after)
+    {
+        var set = after.FormationGridSelectedSet;
+
+        if (before.FormationGridSelectedSet != set ||
+            !before.FormationGridSets[set].SelectMany(x => x)
+                .SequenceEqual(after.FormationGridSets[set].SelectMany(x => x)))
+        {
+            FillDefinitionFromFormationGrid();
+        }
     }
 
     internal static void FillDefinitionFromFormationGrid()
@@ -1504,7 +1593,7 @@ internal static class CampaignsContext
         InventoryManagementContext.Load();
         SwitchCrownOfTheMagister();
         SwitchEmpressGarb();
-        LoadRemoveBugVisualModels();
+        SwitchRemoveBugVisualModels();
         LoadFeatCrusherToggle();
         LoadPaladinSmiteToggle();
         LoadFormationGrid();
@@ -1607,6 +1696,36 @@ internal static class CampaignsContext
             else
             {
                 guiPanel.Show();
+            }
+        }
+
+        // Marks the action buttons of the shown character for redraw, so a button whose availability depends on a
+        // setting (the smite toggle) appears or goes. The control panel's own refresh only redraws action panels that
+        // are marked. ActionsRefreshed is the handler the game itself calls for this: it reactivates a panel that was
+        // hidden for having no actions and marks it. It changes the display only, unlike RulesetCharacter.RefreshAll,
+        // which recalculates the character and would do so for a different hero on each computer.
+        internal static void MarkActionPanelsForRedraw()
+        {
+            if (!Gui.CurrentLocationScreen || Gui.CurrentLocationScreen is not GameLocationBaseScreen location)
+            {
+                return;
+            }
+
+            var controlPanel = location.CharacterControlPanel;
+
+            // a hidden panel builds its buttons when it is next shown
+            if (!controlPanel || !controlPanel.Visible || controlPanel.ActionPanels == null)
+            {
+                return;
+            }
+
+            foreach (var panel in controlPanel.ActionPanels)
+            {
+                // the handler reads the bound character without checking for one
+                if (panel && panel.GuiCharacter?.RulesetCharacter != null)
+                {
+                    panel.ActionsRefreshed(panel.GuiCharacter.GameLocationCharacter);
+                }
             }
         }
 

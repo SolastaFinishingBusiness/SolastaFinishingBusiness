@@ -111,6 +111,9 @@ internal static class BootContext
             // Vanilla Fixes
             FixesContext.LateLoad();
 
+            // after the fixes, so turning it off can't undo a property a fix made visible (issue #27)
+            ItemCraftingMerchantContext.SwitchRemoveAttunementRequirements();
+
             // Level 20 - patching and final configs
             Level20Context.LateLoad();
 

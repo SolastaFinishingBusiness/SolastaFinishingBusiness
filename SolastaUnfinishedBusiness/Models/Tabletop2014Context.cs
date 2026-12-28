@@ -340,6 +340,13 @@ internal static class Tabletop2014Context
 
     internal static void SwitchGravitySlam()
     {
+        ApplyGravitySlamDefinition();
+        Global.RefreshControlledCharacter();
+    }
+
+    // Shared rule changes must not refresh a different selected character on each peer.
+    internal static void ApplyGravitySlamDefinition()
+    {
         if (Main.Settings.EnablePullPushOnVerticalDirection && Main.Settings.ModifyGravitySlam)
         {
             GravitySlam.effectDescription = _gravitySlamModified;
@@ -348,8 +355,6 @@ internal static class Tabletop2014Context
         {
             GravitySlam.effectDescription = _gravitySlamVanilla;
         }
-
-        Global.RefreshControlledCharacter();
     }
 
     #endregion

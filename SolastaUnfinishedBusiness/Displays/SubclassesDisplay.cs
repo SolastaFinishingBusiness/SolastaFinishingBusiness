@@ -10,114 +10,114 @@ internal static class SubclassesDisplay
 {
     private static void DisplaySubclassesGeneral()
     {
-        var toggle = Main.Settings.DisplaySubClassesGeneralToggle;
+        var toggle = MenuDraft.Local.DisplaySubClassesGeneralToggle;
         if (UI.DisclosureToggle(Gui.Localize("ModUi/&General"), ref toggle, 200))
         {
-            Main.Settings.DisplaySubClassesGeneralToggle = toggle;
+            MenuDraft.Local.DisplaySubClassesGeneralToggle = toggle;
         }
 
-        if (!Main.Settings.DisplaySubClassesGeneralToggle)
+        if (!MenuDraft.Local.DisplaySubClassesGeneralToggle)
         {
             return;
         }
 
         UI.Label();
 
-        toggle = Main.Settings.AllowAlliesToPerceiveRangerGloomStalkerInNaturalDarkness;
+        toggle = MenuDraft.Shared.AllowAlliesToPerceiveRangerGloomStalkerInNaturalDarkness;
         if (UI.Toggle(Gui.Localize("ModUi/&AllowAlliesToPerceiveRangerGloomStalkerInNaturalDarkness"), ref toggle,
                 UI.AutoWidth()))
         {
-            Main.Settings.AllowAlliesToPerceiveRangerGloomStalkerInNaturalDarkness = toggle;
+            MenuDraft.Shared.AllowAlliesToPerceiveRangerGloomStalkerInNaturalDarkness = toggle;
         }
 
         UI.Label();
 
-        toggle = Main.Settings.EnableBg3AbjurationArcaneWard;
+        toggle = MenuDraft.Shared.EnableBg3AbjurationArcaneWard;
         if (UI.Toggle(Gui.Localize("ModUi/&EnableBG3AbjurationArcaneWard"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.EnableBg3AbjurationArcaneWard = toggle;
-            WizardAbjuration.SwapAbjurationBaldurGate3Mode();
+            MenuDraft.Shared.EnableBg3AbjurationArcaneWard = toggle;
+            MenuDraft.Run(() => WizardAbjuration.SwapAbjurationBaldurGate3Mode());
         }
 
-        if (Main.Settings.EnableBg3AbjurationArcaneWard)
+        if (MenuDraft.Shared.EnableBg3AbjurationArcaneWard)
         {
             UI.Label(Gui.Localize("ModUi/&EnableBG3AbjurationArcaneWardHelp"));
             UI.Label();
         }
 
-        toggle = Main.Settings.EnableBardHealingBalladOnLongRest;
+        toggle = MenuDraft.Shared.EnableBardHealingBalladOnLongRest;
         if (UI.Toggle(Gui.Localize("ModUi/&EnableBardHealingBalladOnLongRest"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.EnableBardHealingBalladOnLongRest = toggle;
-            Tabletop2014Context.SwitchBardHealingBalladOnLongRest();
+            MenuDraft.Shared.EnableBardHealingBalladOnLongRest = toggle;
+            MenuDraft.Run(() => Tabletop2014Context.SwitchBardHealingBalladOnLongRest());
         }
 
-        toggle = Main.Settings.EnableRogueStrSaving;
+        toggle = MenuDraft.Shared.EnableRogueStrSaving;
         if (UI.Toggle(Gui.Localize("ModUi/&EnableRogueStrSaving"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.EnableRogueStrSaving = toggle;
+            MenuDraft.Shared.EnableRogueStrSaving = toggle;
         }
 
         UI.Label();
 
-        toggle = Main.Settings.SwapAbjurationSavant;
+        toggle = MenuDraft.Shared.SwapAbjurationSavant;
         if (UI.Toggle(Gui.Localize("ModUi/&SwapAbjurationSavant"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.SwapAbjurationSavant = toggle;
-            WizardAbjuration.SwapSavantAndSavant2024();
+            MenuDraft.Shared.SwapAbjurationSavant = toggle;
+            MenuDraft.Run(() => WizardAbjuration.SwapSavantAndSavant2024());
         }
 
-        toggle = Main.Settings.SwapEvocationSavant;
+        toggle = MenuDraft.Shared.SwapEvocationSavant;
         if (UI.Toggle(Gui.Localize("ModUi/&SwapEvocationSavant"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.SwapEvocationSavant = toggle;
-            WizardEvocation.SwapSavantAndSavant2024();
+            MenuDraft.Shared.SwapEvocationSavant = toggle;
+            MenuDraft.Run(() => WizardEvocation.SwapSavantAndSavant2024());
         }
 
-        toggle = Main.Settings.SwapEvocationPotentCantripAndSculptSpell;
+        toggle = MenuDraft.Shared.SwapEvocationPotentCantripAndSculptSpell;
         if (UI.Toggle(Gui.Localize("ModUi/&SwapEvocationPotentCantripAndSculptSpell"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.SwapEvocationPotentCantripAndSculptSpell = toggle;
-            WizardEvocation.SwapEvocationPotentCantripAndSculptSpell();
+            MenuDraft.Shared.SwapEvocationPotentCantripAndSculptSpell = toggle;
+            MenuDraft.Run(() => WizardEvocation.SwapEvocationPotentCantripAndSculptSpell());
         }
 
-        toggle = Main.Settings.EvocationSculptSpellNoPerception;
+        toggle = MenuDraft.Shared.EvocationSculptSpellNoPerception;
         if (UI.Toggle(Gui.Localize("ModUi/&EvocationSculptSpellNoPerception"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.EvocationSculptSpellNoPerception = toggle;
+            MenuDraft.Shared.EvocationSculptSpellNoPerception = toggle;
         }
 
-        toggle = Main.Settings.EnableMartialChampion2024;
+        toggle = MenuDraft.Shared.EnableMartialChampion2024;
         if (UI.Toggle(Gui.Localize("ModUi/&SwapMartialChampion"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.EnableMartialChampion2024 = toggle;
-            Tabletop2024Context.SwitchMartialChampion();
+            MenuDraft.Shared.EnableMartialChampion2024 = toggle;
+            MenuDraft.Run(() => Tabletop2024Context.SwitchMartialChampion());
         }
 
         UI.Label();
 
-        toggle = Main.Settings.RemoveSchoolRestrictionsFromShadowCaster;
+        toggle = MenuDraft.Shared.RemoveSchoolRestrictionsFromShadowCaster;
         if (UI.Toggle(Gui.Localize("ModUi/&RemoveSchoolRestrictionsFromShadowCaster"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.RemoveSchoolRestrictionsFromShadowCaster = toggle;
-            SubclassesContext.SwitchSchoolRestrictionsFromShadowCaster();
+            MenuDraft.Shared.RemoveSchoolRestrictionsFromShadowCaster = toggle;
+            MenuDraft.Run(() => SubclassesContext.SwitchSchoolRestrictionsFromShadowCaster());
         }
 
-        toggle = Main.Settings.RemoveSchoolRestrictionsFromSpellBlade;
+        toggle = MenuDraft.Shared.RemoveSchoolRestrictionsFromSpellBlade;
         if (UI.Toggle(Gui.Localize("ModUi/&RemoveSchoolRestrictionsFromSpellBlade"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.RemoveSchoolRestrictionsFromSpellBlade = toggle;
-            SubclassesContext.SwitchSchoolRestrictionsFromSpellBlade();
+            MenuDraft.Shared.RemoveSchoolRestrictionsFromSpellBlade = toggle;
+            MenuDraft.Run(() => SubclassesContext.SwitchSchoolRestrictionsFromSpellBlade());
         }
 
         UI.Label();
 
-        var intValue = Main.Settings.WildSurgeDieRollThreshold;
+        var intValue = MenuDraft.Shared.WildSurgeDieRollThreshold;
         if (UI.Slider(Gui.Localize("ModUi/&WildSurgeDieRollThreshold"), ref intValue, 1, 20,
                 2, string.Empty, UI.AutoWidth()))
         {
-            Main.Settings.WildSurgeDieRollThreshold = intValue;
-            SorcerousWildMagic.SwitchWildSurgeChanceDieThreshold();
+            MenuDraft.Shared.WildSurgeDieRollThreshold = intValue;
+            MenuDraft.Run(() => SorcerousWildMagic.SwitchWildSurgeChanceDieThreshold());
         }
 
         UI.Label();
@@ -138,12 +138,12 @@ internal static class SubclassesDisplay
 
         using (UI.HorizontalScope())
         {
-            var toggle = Main.Settings.DisplayKlassToggle.All(x => x.Value);
+            var toggle = MenuDraft.Local.DisplayKlassToggle.All(x => x.Value);
             if (UI.Toggle(Gui.Localize("ModUi/&ExpandAll"), ref toggle, UI.Width(ModUi.PixelsPerColumn)))
             {
-                foreach (var key in Main.Settings.DisplayKlassToggle.Keys.ToHashSet())
+                foreach (var key in MenuDraft.Local.DisplayKlassToggle.Keys.ToHashSet())
                 {
-                    Main.Settings.DisplayKlassToggle[key] = toggle;
+                    MenuDraft.Local.DisplayKlassToggle[key] = toggle;
                 }
             }
 
@@ -168,20 +168,20 @@ internal static class SubclassesDisplay
             var klassName = kvp.Value.Item1;
             var klassDefinition = kvp.Value.Item2;
             var subclassListContext = SubclassesContext.KlassListContextTab[klassDefinition];
-            var displayToggle = Main.Settings.DisplayKlassToggle[klassName];
-            var sliderPos = Main.Settings.KlassListSliderPosition[klassName];
-            var subclassEnabled = Main.Settings.KlassListSubclassEnabled[klassName];
+            var displayToggle = MenuDraft.Local.DisplayKlassToggle[klassName];
+            var sliderPos = MenuDraft.Local.KlassListSliderPosition[klassName];
+            var subclassEnabled = MenuDraft.Shared.KlassListSubclassEnabled[klassName];
 
             ModUi.DisplayDefinitions(
                 displayName.Khaki(),
-                subclassListContext.Switch,
+                subclassListContext.SwitchFromMenu,
                 subclassListContext.AllSubClasses,
                 subclassEnabled,
                 ref displayToggle,
                 ref sliderPos);
 
-            Main.Settings.DisplayKlassToggle[klassName] = displayToggle;
-            Main.Settings.KlassListSliderPosition[klassName] = sliderPos;
+            MenuDraft.Local.DisplayKlassToggle[klassName] = displayToggle;
+            MenuDraft.Local.KlassListSliderPosition[klassName] = sliderPos;
         }
 
         UI.Label();

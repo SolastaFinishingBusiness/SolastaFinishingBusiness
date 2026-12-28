@@ -1,19 +1,13 @@
 using System;
-using System.Collections;
-using System.Collections.Generic;
 using System.Globalization;
 using Photon.Pun;
-using Hashtable = ExitGames.Client.Photon.Hashtable;
 
 namespace SolastaUnfinishedBusiness.Models;
 
 internal static partial class MultiplayerSessionContext
 {
     private const string DivinityPrefix = ChannelDivinityPublisher.Prefix;
-    private const string DivinityRequestedKey = "FbDivReq";
-    private const string DivinityAppliedKey = "FbDivApplied";
     private static readonly ChannelDivinitySwitches<CharacterAction> DivinityChanges = new();
-    private static readonly Queue<string> IssuedDivinity = new();
     private static (bool Paladin, bool Cleric)? _roomDivinity;
     private static int _divinityAuthority;
     private static bool _resolveDivinityHeroes;
@@ -24,6 +18,8 @@ internal static partial class MultiplayerSessionContext
     internal static (bool Paladin, bool Cleric) DivinityRules => IsOnlineRoom && _roomDivinity.HasValue
         ? _roomDivinity.Value
         : (Main.Settings.EnablePaladinChannelDivinity2024, Main.Settings.EnableClericChannelDivinity2024);
+
+    private static bool DivinityChangesSettled => !_activationFailed && !DivinityChanges.Pending;
 
     internal static bool DivinityActionsInProgress => DivinityChanges.HasActions;
 
@@ -73,41 +69,6 @@ internal static partial class MultiplayerSessionContext
         return true;
     }
 
-    internal static bool TryHandleDivinityCommand(string name, ref IEnumerator result)
-    {
-        if (name == null || !name.StartsWith(DivinityPrefix, StringComparison.Ordinal))
-        {
-            return false;
-        }
-
-        result = Receive();
-        return true;
-
-        IEnumerator Receive()
-        {
-            // Master changes and tick resets can leave stale or replayed commands on the wire.
-            if (!ReadDivinityToken(name, out var authority, out var serial, out _) || _awaitingDivinitySeed)
-            {
-                yield break;
-            }
-
-            // AllViaServer orders takeover alongside the previous host's in-flight changes. Each peer
-            // abandons the same uncommitted requests here, regardless of its local Photon callback timing.
-            if (name.StartsWith(DivinityPrefix + "H", StringComparison.Ordinal) && authority != _divinityAuthority)
-            {
-                DivinityChanges.Reset(false);
-                _lastDivinitySerial = 0;
-                _divinityAuthority = authority;
-            }
-
-            if (authority == _divinityAuthority && serial > _lastDivinitySerial)
-            {
-                DivinityChanges.Enqueue(name, ApplyDivinityToken);
-            }
-            yield break;
-        }
-    }
-
     private static void ApplyDivinityToken(string token)
     {
         if (!ReadDivinityToken(token, out var authority, out var serial, out var pair) ||
@@ -116,18 +77,13 @@ internal static partial class MultiplayerSessionContext
             return;
         }
 
-        _divinityAuthority = authority;
-        _lastDivinitySerial = serial;
-        ApplyDivinityPair(pair);
-
-        if (PhotonNetwork.IsMasterClient && PhotonNetwork.LocalPlayer.ActorNumber == authority)
+        // The action may finish after the settings command. Only record a successful
+        // conversion, and never acknowledge a dequeued token if its conversion failed.
+        if (!_activationFailed && TryApplyRules("Channel Divinity", () => ApplyDivinityPair(pair)))
         {
-            if (IssuedDivinity.Count > 0 && IssuedDivinity.Peek() == token)
-            {
-                IssuedDivinity.Dequeue();
-            }
-
-            PhotonNetwork.CurrentRoom.SetCustomProperties(new Hashtable { { DivinityAppliedKey, token } });
+            _divinityAuthority = authority;
+            _lastDivinitySerial = serial;
+            MultiplayerContext.Guarded("refreshing Channel Divinity", CampaignsContext.GameHud.RefreshCharacterControlPanel);
         }
     }
 
@@ -137,46 +93,12 @@ internal static partial class MultiplayerSessionContext
         Tabletop2024Context.SwitchPaladinChannelDivinity();
         Tabletop2024Context.SwitchClericChannelDivinity();
         Tabletop2024Context.CommitChannelDivinityRulesForAllHeroes();
-        CampaignsContext.GameHud.RefreshCharacterControlPanel();
-    }
-
-    // A joining client reads no heroes until the host has finished any outstanding spend and
-    // acknowledged its last requested conversion. Already-playing clients ignore these asynchronous receipts.
-    private static void SeedDivinityRules(Settings settings)
-    {
-        if (!_awaitingDivinitySeed && Gui.Game != null && _roomDivinity.HasValue)
-        {
-            return;
-        }
-
-        var properties = PhotonNetwork.CurrentRoom.CustomProperties;
-        var requested = properties[DivinityRequestedKey] as string;
-        var applied = properties[DivinityAppliedKey] as string;
-        if (requested != applied || (requested != null && !ReadDivinityToken(requested, out _, out _, out _)))
-        {
-            return;
-        }
-
-        if (ReadDivinityToken(applied, out var authority, out var serial, out var pair))
-        {
-            _divinityAuthority = authority;
-            _lastDivinitySerial = serial;
-            _roomDivinity = pair;
-        }
-        else
-        {
-            _roomDivinity = (settings.EnablePaladinChannelDivinity2024, settings.EnableClericChannelDivinity2024);
-        }
-
-        _resolveDivinityHeroes |= _awaitingDivinitySeed;
-        _awaitingDivinitySeed = false;
     }
 
     private static void ResetDivinitySession(bool endActions)
     {
         DivinityChanges.Reset(endActions);
         DivinityPublisher.SetAuthorityChange(false);
-        IssuedDivinity.Clear();
         _divinityAuthority = PhotonNetwork.CurrentRoom?.MasterClientId ?? 0;
         _resolveDivinityHeroes = false;
         _lastDivinitySerial = 0;
@@ -188,19 +110,9 @@ internal static partial class MultiplayerSessionContext
         _awaitingDivinitySeed = IsOnlineRoom && !PhotonNetwork.IsMasterClient && !_roomDivinity.HasValue;
     }
 
-    // NetworkingManager.ResetTick discards its delayed coroutine list on load. Abandoned actions
-    // cannot spend again. Reissue every unacknowledged conversion, including intermediate pairs;
-    // previously applied serials are ignored on loopback and on replay.
-    internal static void DivinityTickReset(NetworkingManager network)
+    internal static void SettingsTickReset()
     {
-        DivinityChanges.Reset(true);
-        if (IsOnlineRoom && PhotonNetwork.IsMasterClient && network.view != null)
-        {
-            foreach (var token in IssuedDivinity)
-            {
-                network.view.RPC(nameof(NetworkingManager.AssignClassLevelRPC), RpcTarget.AllViaServer,
-                    network.CommandTick, 0L, token, false);
-            }
-        }
+        DivinityChanges.AbandonActions();
+        InvalidateSettingsReadiness();
     }
 }

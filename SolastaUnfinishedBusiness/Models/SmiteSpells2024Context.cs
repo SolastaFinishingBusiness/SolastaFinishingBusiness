@@ -52,6 +52,13 @@ public static class SmiteSpells2024Context
 
     internal static void SwitchSmiteSpells()
     {
+        ApplySmiteDefinitions();
+        Global.RefreshControlledCharacter();
+    }
+
+    // Shared rule changes must not refresh a different selected character on each peer.
+    internal static void ApplySmiteDefinitions()
+    {
         if (Main.Settings.EnableSmiteSpells2024)
         {
             SmiteSpells.ForEach(SwitchSmiteSpellOn);
@@ -75,8 +82,6 @@ public static class SmiteSpells2024Context
             // the 2014 spell deals psychic damage, as the switch above sets
             SpellsContext.WrathfulSmite.GuiPresentation.description = "Spell/&WrathfulSmite2014Description";
         }
-
-        Global.RefreshControlledCharacter();
 
         return;
 

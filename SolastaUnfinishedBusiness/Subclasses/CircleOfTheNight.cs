@@ -8,6 +8,7 @@ using SolastaUnfinishedBusiness.Builders;
 using SolastaUnfinishedBusiness.Builders.Features;
 using SolastaUnfinishedBusiness.CustomUI;
 using SolastaUnfinishedBusiness.Interfaces;
+using SolastaUnfinishedBusiness.Models;
 using SolastaUnfinishedBusiness.Properties;
 using SolastaUnfinishedBusiness.Validators;
 using static RuleDefinitions;
@@ -312,6 +313,8 @@ public sealed class CircleOfTheNight : AbstractSubclass
             .AddToDB();
 
         shape.AttackIterations[1].monsterAttackDefinition = attackCrimsonBite;
+        // follows "Remove bug visual models" like the Crimson Spider it copies (issue #27)
+        CampaignsContext.AddBugLookCopy(shape, CrimsonSpider);
 
         return shape;
     }

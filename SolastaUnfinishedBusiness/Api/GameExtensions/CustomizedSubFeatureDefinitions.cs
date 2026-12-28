@@ -82,6 +82,23 @@ internal static class CustomizedSubFeatureDefinitions
         return definition.GetFirstSubFeatureOfType<T>() != null;
     }
 
+    internal static void RemoveCustomSubFeatures(
+        [NotNull] this BaseDefinition definition,
+        [NotNull] params object[] subFeatures)
+    {
+        var features = GetForKey(definition);
+
+        if (features == null)
+        {
+            return;
+        }
+
+        foreach (var subFeature in subFeatures)
+        {
+            features.Remove(subFeature);
+        }
+    }
+
     internal static void SetSubFeatureOfType<T>(this BaseDefinition definition, [CanBeNull] object feature)
         where T : class
     {

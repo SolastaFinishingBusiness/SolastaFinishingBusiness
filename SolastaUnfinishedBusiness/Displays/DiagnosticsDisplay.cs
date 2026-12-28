@@ -108,11 +108,11 @@ internal static class DiagnosticsDisplay
 
         UI.Label();
 
-        var logVariantMisuse = Main.Settings.DebugLogVariantMisuse;
+        var logVariantMisuse = MenuDraft.Shared.DebugLogVariantMisuse;
 
         if (UI.Toggle("Log misuse of EffectForm and ItemDefinition [requires restart]", ref logVariantMisuse))
         {
-            Main.Settings.DebugLogVariantMisuse = logVariantMisuse;
+            MenuDraft.Shared.DebugLogVariantMisuse = logVariantMisuse;
         }
 
         UI.Label();

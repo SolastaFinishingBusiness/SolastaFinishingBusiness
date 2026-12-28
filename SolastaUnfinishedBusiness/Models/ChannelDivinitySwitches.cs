@@ -27,6 +27,7 @@ internal sealed class ChannelDivinitySwitches<T> where T : class
     private readonly HashSet<T> _active = new();
     private readonly Queue<string> _pending = new();
 
+    internal bool Pending => _pending.Count != 0;
     internal bool HasActions => _active.Count != 0;
 
     internal void Begin(T action) => _active.Add(action);

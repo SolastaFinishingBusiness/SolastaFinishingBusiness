@@ -28,9 +28,9 @@ public static class SessionState_SetupPatcher
             bool notify)
         {
             if (SettingsContext.GuiModManagerInstance.EnablePartyToggles &&
-                slotIndex < Main.Settings.DefaultPartyHeroes.Count)
+                slotIndex < MultiplayerSessionContext.SettingsToSave.DefaultPartyHeroes.Count)
             {
-                var name = Main.Settings.DefaultPartyHeroes.ElementAt(slotIndex);
+                var name = MultiplayerSessionContext.SettingsToSave.DefaultPartyHeroes.ElementAt(slotIndex);
                 var isBuiltIn = ToolsContext.IsBuiltIn(name);
 
                 filename = Path.Combine(

@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using HarmonyLib;
 using JetBrains.Annotations;
+using SolastaUnfinishedBusiness.ItemCrafting;
 using SolastaUnfinishedBusiness.Models;
 
 namespace SolastaUnfinishedBusiness.Patches;
@@ -9,6 +10,31 @@ namespace SolastaUnfinishedBusiness.Patches;
 public static class CraftingPanelPatcher
 {
     private static bool _confirmed;
+
+    //PATCH: keeps the bound crafting panels, so a recipe ingredient change redraws them (issue #27)
+    [HarmonyPatch(typeof(CraftingPanel), nameof(CraftingPanel.Bind))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class Bind_Patch
+    {
+        [UsedImplicitly]
+        public static void Postfix(CraftingPanel __instance)
+        {
+            ItemRecipeGenerationHelper.BoundCraftingPanels.Add(__instance);
+        }
+    }
+
+    [HarmonyPatch(typeof(CraftingPanel), nameof(CraftingPanel.Unbind))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class Unbind_Patch
+    {
+        [UsedImplicitly]
+        public static void Postfix(CraftingPanel __instance)
+        {
+            ItemRecipeGenerationHelper.BoundCraftingPanels.Remove(__instance);
+        }
+    }
 
     //PATCH: warns before crafting starts that the ingredients are used up and that rolls can fail (WarnBeforeCrafting)
     [HarmonyPatch(typeof(CraftingPanel), nameof(CraftingPanel.OnStartCraftingCb))]

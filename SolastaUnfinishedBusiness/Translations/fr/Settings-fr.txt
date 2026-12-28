@@ -114,13 +114,13 @@ ModUi/&AccountForAllDiceOnFollowUpStrike=Ajoutez tous les effets supplémentaire
 ModUi/&AccountForAllDiceOnSavageAttack=Ajoutez tous les dés des dégâts de l'arme de base aux fonctionnalités qui ajoutent des dégâts de l'arme de base au lieu d'un seul dé <i><color=#F0DAA0>[Attaque sauvage, armes à 2 mains, etc.]</color></i>
 ModUi/&AddAllToStore=Ajoutez ci-dessous aux boutiques <i><color=#F0DAA0>[ce sont des recettes de jeu réutilisées sur d'autres catégories d'armes]</color></i>
 ModUi/&AddBleedingToLesserRestoration=Ajoutez la condition <color=#D89555>Saignement</color> à celles supprimées par <color=#D89555>Restauration supérieure</color> et <color=#D89555>Restauration inférieure</color>
-ModUi/&AddCustomIconsToOfficialItems=Ajoutez des icônes personnalisées aux éléments de jeu officiels <i><color=#F0DAA0>[munitions, recettes, kits, etc.]</color></i> <b><i><color=#C04040E0>[Nécessite un redémarrage]</color></i></b>
+ModUi/&AddCustomIconsToOfficialItems=Ajoutez des icônes personnalisées aux éléments de jeu officiels <i><color=#F0DAA0>[munitions, recettes, kits, etc.]</color></i>
 ModUi/&AddDarknessPerceptiveToDarkRaces=Activez la <color=#D89555>Perception des Ténèbres</color> sur <color=#D89555>Darkelf</color>, <color=#D89555>Dark Kobold</color> et <color=#D89555>Gray Dwarf</color> <i><color=#F0DAA0>\n[accorde un avantage aux tests de perception lorsqu'il n'est pas éclairé ou sous l'obscurité magique]</color></i>
 ModUi/&AddDexModifierToEnemiesInitiativeRoll=Ajoutez un modificateur DEX aux ennemis <color=#D89555>Initiative Roll</color>
 ModUi/&AddHumanoidFavoredEnemyToRanger=Activer les ennemis préférés <color=#D89555>humanoïdes</color>
 ModUi/&AddNewScrollsToShops=Ajoutez des parchemins pour de nouveaux sorts aux magasins appropriés <b> <i> <color = # c04040e0> [nécessite un redémarrage] </ormor> </i> </b>
-ModUi/&AddNewScrollsToTreasure=Ajoutez des parchemins pour de nouveaux sorts aux packs de trésors appropriés <b> <i> <color = # c04040e0> [nécessite un redémarrage] </imor> </i> </b>
-ModUi/&AddNewWeaponsAndRecipesToShops=Ajoutez de nouvelles armes et recettes aux magasins <i><color=#F0DAA0>[bandages de main, hallebardes, piques, longues masses, arbalètes à main]</color></i> <b><i><color=#C04040E0>[Nécessite un redémarrage]</color></i></b>
+ModUi/&AddNewScrollsToTreasure=Ajoutez des parchemins pour de nouveaux sorts aux packs de trésors appropriés
+ModUi/&AddNewWeaponsAndRecipesToShops=Ajoutez de nouvelles armes et recettes aux magasins <i><color=#F0DAA0>[bandages de main, hallebardes, piques, longues masses, arbalètes à main]</color></i>
 ModUi/&AddPaladinSmiteToggle=Ajoutez une option pour permettre aux <color=#D89555>paladins</color> d'activer uniquement les coups critiques <i><color=#F0DAA0>[utile pour minimiser les invites de réaction]</color></i>
 ModUi/&AddPickPocketableLoot=Ajouter un butin pouvant être volé à la tire <i><color=#F0DAA0>[suggéré si l'exploit <color=#D89555>Pickpocket</color> est activé]</color></i>
 ModUi/&AddToStore=Ajouter {0}
@@ -179,13 +179,13 @@ ModUi/&CriticalOption2=<color=#D89555><b>2</b></color> : continuez à relancer 
 ModUi/&CriticalOption3=<color=#D89555><b>3</b></color> : doublez les dégâts totaux de votre attaque au lieu de lancer des dés supplémentaires. <i><color=#F0DAA0>[(XdY+Z)*2]</color></i>
 ModUi/&DeferFallDuringEldritchBlastMoves=Ne laisser tomber une créature qu'une fois tous les déplacements forcés d'une même action résolus <i><color=#F0DAA0>[une créature que les poussées et tractions d'un même sort, pouvoir, attaque ou bousculade déplacent au-dessus du vide tombe de là où la dernière d'entre elles la laisse, une traction ultérieure peut donc la ramener avant ; désactivé, elle tombe dès qu'un déplacement la laisse sans appui]</color></i>
 ModUi/&DisableAutoEquip=Désactiver l'équipement automatique des objets dans l'inventaire
-ModUi/&DisableCastSpellPreRequisitesOnModFeats=Désactiver les prérequis de lancement de sorts sur le mod <color=#D89555>feats</color> <b><i><color=#C04040E0>[Nécessite un redémarrage]</color></i></b>
+ModUi/&DisableCastSpellPreRequisitesOnModFeats=Désactiver les prérequis de lancement de sorts sur le mod <color=#D89555>feats</color>
 ModUi/&DisableClassPrerequisitesOnModFeats=Désactiver les prérequis de niveau sur les <color=#D89555>exploits</color>
 ModUi/&CastingPanelSlotsRowAtBottom=Afficher la ligne des emplacements de sorts partagés et des points de sort en bas du panneau de lancement de sorts <i><color=#F0DAA0>[désactivé : en haut]</color></i>
 ModUi/&DisableMultilineSpellOffering=Désactiver l'offre de sorts multilignes sur la barre d'action <i><color=#F0DAA0>[principalement pour les utilisateurs de contrôleur utilisant des héros non multicasters]</color></i>
 ModUi/&DisableRacePrerequisitesOnModFeats=Désactiver les prérequis de course sur les <color=#D89555>exploits</color>
-ModUi/&DisableSenseDarkVisionFromAllRaces=Désactiver <color=#D89555>Sens de la vision dans le noir</color> de toutes les races jouables <b><i><color=#C04040E0>[Nécessite un redémarrage]</color></i></b>
-ModUi/&DisableSenseSuperiorDarkVisionFromAllRaces=Désactiver <color=#D89555>Sens supérieur de la vision sombre</color> de toutes les races jouables <b><i><color=#C04040E0>[Nécessite un redémarrage]</color></i></b>
+ModUi/&DisableSenseDarkVisionFromAllRaces=Désactiver <color=#D89555>Sens de la vision dans le noir</color> de toutes les races jouables
+ModUi/&DisableSenseSuperiorDarkVisionFromAllRaces=Désactiver <color=#D89555>Sens supérieur de la vision sombre</color> de toutes les races jouables
 ModUi/&DisableUnofficialTranslations=Désactiver la prise en charge des traductions non officielles pour accélérer le mod <i><color=#F0DAA0>[sauf si je parle chinois, italien, japonais, coréen ou espagnol]</color></i>
 ModUi/&DisplayAllKnownSpellsDuringLevelUp=<i>+ Afficher tous les sorts connus des autres classes pendant la montée de niveau</i>
 ModUi/&DisplayPactSlotsOnSpellSelectionPanel=<i>+ Afficher les emplacements de pacte du <color=#D89555>Démoniste</color> lors de la sélection des sorts au lieu du panneau de personnage</i>
@@ -255,7 +255,7 @@ ModUi/&EnableDruidWildResurgence2024=Activer <color=#D89555>Wild Resurgence</col
 ModUi/&EnableDruidWildshape2024=Échangez <color=#D89555>Wild Shape</color> avec la version 2024 <i><color=#F0DAA0>[action bonus, utilisations différentes et points de vie temporaires]</color></i>
 ModUi/&EnableDungeonMakerModdedContent=Activer Dungeon Maker Pro\n<i><color=#F0DAA0>[inclure des salles plates, des tailles de donjon 150x150 et 200x200 et aucun fioriture mélangeant des ressources de tous les environnements]</color></i>
 ModUi/&EnableElevationCameraToStayAtPosition=<i>+ Activez la caméra d'élévation pendant la bataille pour rester en position après avoir été désactivée et tripler sa portée</i>
-ModUi/&EnableEpicPointsAndArray=Activer un système d'achat épique de 35 points et un tableau <i><color=#F0DAA0>[17,15,13,12,10,8]</color></i> <b><i><color=#C04040E0>[Nécessite un redémarrage]</color></i></b>
+ModUi/&EnableEpicPointsAndArray=Activer un système d'achat épique de 35 points et un tableau <i><color=#F0DAA0>[17,15,13,12,10,8]</color></i>
 ModUi/&EnableExtendedProficienciesPanelDisplay=Activer l'affichage du panneau des compétences étendues <i><color=#F0DAA0>[{0}]</color></i>\n<b><i><color=#C04040E0>[baisse des performances lors de l'inspection des personnages. À utiliser à vos risques et périls]</color></i></b>
 ModUi/&EnableFeatsAtEvenLevels=Activer la sélection des <color=#D89555>exploits</color> aux niveaux 2, 10 et 18
 ModUi/&EnableFeatsAtEvenLevelsMiddle=Activer la sélection des <color=#D89555>exploits</color> aux niveaux 6 et 14
@@ -310,7 +310,7 @@ ModUi/&EnableOneDndPowerWordStunSpell=Activer <color=#D89555>Mot de pouvoir éto
 ModUi/&EnableOneDndSpareTheDyingSpell=Activer <color=#D89555>Épargner les mourants</color> 5e version du sort 2024 <i><color=#F0DAA0>[la portée double aux niveaux 5, 11 et 17]</color></i>
 ModUi/&EnableOneDndSpiderClimbSpell=Activer <color=#D89555>Spider Climb</color> 5e 2024 version du sort <i><color=#F0DAA0>[+1 cible par upcast]</color></i>
 ModUi/&EnableOneDndStoneSkinSpell=Activer la version du sort <color=#D89555>Stone Skin</color> 5e 2024 <i><color=#F0DAA0>[offre également une résistance aux B/P/S magiques]</color></i>
-ModUi/&EnableOneDndTrueStrikeCantrip=Activer <color=#D89555>True Strike</color> 5e 2024 version du tour de passe-passe <b><i><color=#C04040E0>[Nécessite un redémarrage]</color></i></b>\n<i><color=#F0DAA0>[L'attaque utilise votre capacité de lancement de sorts pour le jet d'attaque et le bonus de dégâts, ainsi que des dégâts radiants supplémentaires à partir du niveau 5]</color></i>
+ModUi/&EnableOneDndTrueStrikeCantrip=Activer <color=#D89555>True Strike</color> 5e 2024 version du tour de passe-passe\n<i><color=#F0DAA0>[L'attaque utilise votre capacité de lancement de sorts pour le jet d'attaque et le bonus de dégâts, ainsi que des dégâts radiants supplémentaires à partir du niveau 5]</color></i>
 ModUi/&EnableOneDndWitchBoltSpell=Activer <color=#D89555>Witch Bolt</color> version 5e 2024 du sort <i><color=#F0DAA0>[Action bonus pour réappliquer les dégâts]</color></i>
 ModUi/&EnableOutOfCombatTargetingSightLines=Activer les lignes de vue vers les ennemis visibles lorsque vous ciblez hors combat
 ModUi/&EnablePaladinAbjureFoes2024=Activez <color=#D89555>Abjurer les ennemis</color> au niveau 9
@@ -409,7 +409,7 @@ ModUi/&FeatGroups=<color=#F0DAA0>Groupes Feat</color>
 ModUi/&FeatGroupsHelp=• Chaque groupe est une consolidation d'<color=#D89555>exploits</color> similaires <i><color=#F0DAA0>[c'est-à-dire : croyances, styles de combat, métamagie, etc.]</color></i>\n• Les exploits de ces groupes ne seront plus directement visibles lors de l'étape de sélection des compétences\n• Le groupe, une fois sélectionné, les propose dans une liste déroulante pour désencombrer l'écran de jeu
 ModUi/&Feats=<color=#F0DAA0>Prouesses</color>
 ModUi/&FightingStyles=<color=#F0DAA0>Styles de combat</color>
-ModUi/&FixAsianLanguagesTextWrap=Correction du retour à la ligne du texte de l'interface utilisateur du jeu en langues asiatiques <b><i><color=#C04040E0>[Nécessite un redémarrage]</color></i></b>
+ModUi/&FixAsianLanguagesTextWrap=Correction du retour à la ligne du texte de l'interface utilisateur du jeu en langues asiatiques
 ModUi/&FixEldritchBlastRange=Utilisez une plage de 24 cellules avec <color=#D89555>Eldritch Blast</color> <i><color=#F0DAA0>[au lieu de 12]</color></i>
 ModUi/&FixRingOfRegenerationHealRate=Réglez la fréquence de soin de l'<color=#D89555>Anneau de régénération</color> à 1 HP toutes les 3 minutes
 ModUi/&FlightSuspendWingedBoots=<i>+ Règles officielles d'utilisation des bottes ailées <color=#F0DAA0>[la durée restante n'est pas comptabilisée lorsque le vol est suspendu]</color></i>
@@ -458,8 +458,8 @@ ModUi/&MulticlassKeyHelp=<color=#1E81B0>SHIFT</color> cliquez sur un sort lancé
 ModUi/&Multiplayer=<color=#F0DAA0>Multijoueur :</color>
 ModUi/&MultiplyTheExperienceGainedBy=<color=white>Multipliez l'expérience acquise par</color> <color=#C04040E0>[%]</color>
 ModUi/&NeverMoveCameraOnEnemyTurn=<i>+ La caméra ne bouge jamais pendant les tours ennemis</i>
-ModUi/&NewWeaponsAndRecipesBaseInsteadOfPrimed=<i>+ Utiliser les armes et armures de base comme ingrédients au lieu des versions Primées</i> <b><i><color=#C04040E0>[Redémarrage requis]</color></i></b>
-ModUi/&NewWeaponsAndRecipesSimplified=<i>+ Utiliser des recettes simples tout-en-un <color=#F0DAA0>[ingrédients de base uniquement, n'affecte pas les objets personnalisés des campagnes]</color></i> <b><i><color=#C04040E0>[Redémarrage requis]</color></i></b>
+ModUi/&NewWeaponsAndRecipesBaseInsteadOfPrimed=<i>+ Utiliser les armes et armures de base comme ingrédients au lieu des versions Primées</i>
+ModUi/&NewWeaponsAndRecipesSimplified=<i>+ Utiliser des recettes simples tout-en-un <color=#F0DAA0>[ingrédients de base uniquement, n'affecte pas les objets personnalisés des campagnes]</color></i>
 ModUi/&NoExperienceOnLevelUp=Aucune expérience n'est requise pour passer au niveau supérieur
 ModUi/&OfficialObscurementRulesCancelAdvDisPairs=<i>+ Annuler les paires <color=#D89555>avantage / inconvénient</color> aveuglées, invisibles et perçues <color=#F0DAA0>[utile en conjonction avec les règles officielles <color=#D89555>avantage / inconvénient</color>]</color></i>
 ModUi/&OfficialObscurementRulesHeavilyObscuredAsProjectileBlocker=<i>+ Changez les zones <color=#D89555>fortement obscurcies</color> en bloqueurs de projectiles <color=#F0DAA0>[<color=#D89555>Nuage tueur</color>, <color=#D89555>Nuage de brouillard</color>, <color=#D89555>Nuage incendiaire</color>, <color=#D89555>Tempête de pétales</color>, <color=#D89555>Tempête de grésil</color>, <color=#D89555>Nuage puant</color>]</color></i>
@@ -495,9 +495,9 @@ ModUi/&RecipeCost=<color=white>Coût de la recette</color>
 ModUi/&RefreshLightingWhenObscurementChanges=Mettre à jour l'éclairage des créatures dès que <color=#D89555>Ténèbres</color>, <color=#D89555>Nappe de brouillard</color>, la fumée ou tout autre nuage qui les dissimule entièrement apparaît, se déplace ou prend fin\n<i><color=#F0DAA0>[corrige le jeu qui conserve leur ancien éclairage, et les sensibilités à la lumière comme Sensibilité au soleil, jusqu'à ce qu'elles bougent quand aucune torche ni lampe n'est proche ; activé par défaut]</color></i>
 ModUi/&RefreshVoice=Actualiser la liste des voix
 ModUi/&RelicForgeries=Contrefaçons de reliques
-ModUi/&RemoveAttunementRequirements=Supprimer les exigences d'harmonisation <b><i><color=#C04040E0>[Nécessite un redémarrage]</color></i></b>
+ModUi/&RemoveAttunementRequirements=Supprimer les exigences d'harmonisation
 ModUi/&RemoveBardSongOfRest2024=Supprimez <color=#D89555>Chant de repos</color> au niveau 2
-ModUi/&RemoveBugVisualModels=Remplacez les modèles ressemblant à des araignées par des modèles ressemblant à des ours dans le jeu <i><color=#F0DAA0>[arachnophobie]</color></i> <b><i><color=#C04040E0>[Nécessite un redémarrage]</color></i></b>
+ModUi/&RemoveBugVisualModels=Remplacez les modèles ressemblant à des araignées par des modèles ressemblant à des ours dans le jeu <i><color=#F0DAA0>[arachnophobie]</color></i>
 ModUi/&RemoveHumanoidFilterOnHideousLaughter=Supprimer le filtre humanoïde sur <color=#D89555>Hideous Laugher</color>
 ModUi/&RemoveRangerPrimevalAwareness2024=Supprimez <color=#D89555>Conscience primitive</color> au niveau 3
 ModUi/&RemoveRecurringEffectOnEntangle=Appliquez uniquement l'effet <color=#D89555>Enchevêtrement</color> au moment de l'incantation et forcez également un test de force pour vous libérer des vignes
@@ -561,8 +561,8 @@ ModUi/&StealthBreaksWhenCastingVerbose=Activer la perte de furtivité lors du la
 ModUi/&StealthBreaksWhenMoving=Activer la perte de furtivité lors du déménagement. L'exploit furtif aura un avantage, les ennemis normaux ont un inconvénient
 ModUi/&StealthDoesNotBreakWithSubtle=Activer la furtivité sans lancer de dés si <color=#D89555>Métamagie subtile</color> et aucun composant <b>Matériel</b>
 ModUi/&StealthRollForBreak=Activer le roulement furtif pour la rupture (si la perte de furtivité est activée ci-dessus)
-ModUi/&StockGorimStoreWithAllNonMagicalClothing=Remplissez la boutique de Gorim avec tous les vêtements non magiques <b><i><color=#C04040E0>[Nécessite un redémarrage]</color></i></b>
-ModUi/&StockGorimStoreWithAllNonMagicalInstruments=Remplissez le magasin de Gorim avec tous les instruments de musique non magiques <b><i><color=#C04040E0>[Nécessite un redémarrage]</color></i></b>
+ModUi/&StockGorimStoreWithAllNonMagicalClothing=Remplissez la boutique de Gorim avec tous les vêtements non magiques
+ModUi/&StockGorimStoreWithAllNonMagicalInstruments=Remplissez le magasin de Gorim avec tous les instruments de musique non magiques
 ModUi/&StockHugoStoreWithAdditionalFoci=Remplissez la boutique Hugo avec le <color=#D89555>bâton arcanique</color>, le <color=#D89555>cou de druide</color>, le <color=#D89555>bâton</color> et le <color=#D89555>club</color> définis comme objets prioritaires
 ModUi/&Subclasses=<color=#F0DAA0>Sous-classes</color>
 ModUi/&Subraces=<color=#F0DAA0>Sous-races</color>
@@ -729,7 +729,7 @@ ModUi/&MultiplayerSecondsBeforeLowerTickBuffer=<color=white>Secondes sans attent
 ModUi/&MultiplayerShowFpsOverlay=Afficher en haut à gauche, pendant une session multijoueur, une petite superposition avec les fréquences d'images et pings que vous pouvez voir
 ModUi/&MultiplayerSpreadOverlappedCharacters=Dessiner légèrement écartés les personnages qui partagent une case pour pouvoir pointer chacun <i><color=#F0DAA0>[visuel uniquement : deux côte à côte, trois en triangle, plus en anneau plus large ; ils reviennent au centre quand ils se déplacent]</color></i>
 ModUi/&MultiplayerTimeTitle=<color=#F0DAA0>Temps et repos :</color>
-ModUi/&PickPocketNonHostiles=Ajouter aussi du butin à voler à de nombreux PNJ non hostiles <i><color=#F0DAA0>[un échec affecte la réputation]</color></i> <b><i><color=#C04040E0>[Nécessite un redémarrage]</color></i></b>
+ModUi/&PickPocketNonHostiles=Ajouter aussi du butin à voler à de nombreux PNJ non hostiles <i><color=#F0DAA0>[un échec affecte la réputation]</color></i>
 ModUi/&SearchClear=Effacer
 ModUi/&SearchNoResults=Aucun paramètre ne correspond à "{0}".
 ModUi/&SearchSettings=Rechercher des paramètres :

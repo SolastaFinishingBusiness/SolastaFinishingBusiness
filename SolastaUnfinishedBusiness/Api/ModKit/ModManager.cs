@@ -5,6 +5,7 @@ using System.Reflection;
 using HarmonyLib;
 using JetBrains.Annotations;
 using SolastaUnfinishedBusiness.Models;
+using SolastaUnfinishedBusiness.Patches;
 using UnityModManagerNet;
 
 namespace SolastaUnfinishedBusiness.Api.ModKit;
@@ -27,11 +28,20 @@ internal sealed class ModManager<TCore, TSettings>
         //PATCH: a search in progress ends first, so sections it opened are saved as they were before it
         UI.EndSearch();
 
+        // Unity Mod Manager also calls this when the game exits. Only its Save button puts the menu's draft into the
+        // settings file and in force (for an online host, by sending it to the room). Every other call leaves the draft
+        // unsaved and writes the settings already in force, with this computer's current display choices.
+        if (UnityModManagerUIPatcher.WindowFunction_Patch.IsSaveButton && MenuDraft.IsPending)
+        {
+            MenuDraft.Save();
+
+            return;
+        }
+
         //PATCH: while playing with the host's settings, only this computer's own settings are ever saved (MULTIPLAYER)
         var settings = MultiplayerSessionContext.SettingsToSave as TSettings ?? Settings;
 
         UnityModManager.ModSettings.Save(settings, modEntry);
-        MultiplayerSessionContext.SettingsSaved();
     }
 
     #endregion

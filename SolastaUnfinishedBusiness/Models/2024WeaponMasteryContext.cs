@@ -483,7 +483,13 @@ public static partial class Tabletop2024Context
 
     internal static MasteryProperty GetMastery(this WeaponTypeDefinition weapon)
     {
-        if (Main.Settings.WeaponMasteryCustom.TryGetValue(weapon.Name, out var mastery))
+        return GetMastery(weapon, Main.Settings);
+    }
+
+    // the weapon's mastery with the given settings: the customized one, else the weapon's own
+    private static MasteryProperty GetMastery(WeaponTypeDefinition weapon, Settings settings)
+    {
+        if (settings.WeaponMasteryCustom.TryGetValue(weapon.Name, out var mastery))
         {
             if (Masteries.Contains(mastery)) { return mastery; }
         }
@@ -1348,8 +1354,11 @@ public static partial class Tabletop2024Context
 
     #region Customize
 
+    // Customizes a weapon's mastery from the mod menu; None, or the weapon's own mastery, takes the customization out.
+    // The descriptions follow when the Save that puts the draft in force is applied.
     private static void SetWeaponMastery(WeaponTypeDefinition weapon, MasteryProperty mastery)
     {
+        var customized = MenuDraft.Shared.WeaponMasteryCustom;
         var weaponTypeName = weapon.Name;
         if (!WeaponMasteryTable.TryGetValue(weapon, out var def) || def == mastery)
         {
@@ -1358,45 +1367,66 @@ public static partial class Tabletop2024Context
 
         if (mastery == MasteryProperty.None)
         {
-            Main.Settings.WeaponMasteryCustom.Remove(weaponTypeName);
+            customized.Remove(weaponTypeName);
         }
         else
         {
-            Main.Settings.WeaponMasteryCustom[weaponTypeName] = mastery;
+            customized[weaponTypeName] = mastery;
         }
 
-        UpdateWeaponMasteryDescriptions(weaponTypeName, mastery);
+        MenuDraft.Run(RefreshWeaponMasteryDescriptions);
+    }
+
+    // Rewrites the description of every weapon's mastery choice and relearn power from the active settings. A weapon
+    // without a customization gets its own mastery's text back. Safe to run again with nothing changed.
+    internal static void RefreshWeaponMasteryDescriptions()
+    {
+        foreach (var weapon in WeaponMasteryTable.Keys)
+        {
+            UpdateWeaponMasteryDescriptions(weapon.Name, weapon.GetMastery());
+        }
     }
 
     private static void UpdateWeaponMasteryDescriptions(string weaponTypeName, MasteryProperty mastery)
     {
-        var description = MasteryFeatures[mastery].GuiPresentation.Description;
+        // LoadWeaponMastery builds all of these at startup. If it didn't finish, there is no text to bring in line, and
+        // an exception here would stop the rest of a room's settings from being applied.
+        if (!MasteryFeatures.TryGetValue(mastery, out var feature) ||
+            !TryGetDefinition<InvocationDefinition>($"CustomInvocationWeaponMastery{weaponTypeName}",
+                out var invocation) ||
+            !TryGetDefinition<FeatureDefinitionPower>($"PowerWeaponMasteryRelearn{weaponTypeName}", out var power))
+        {
+            Main.Error($"The weapon mastery texts of {weaponTypeName} ({mastery}) are missing and weren't updated.");
 
-        GetDefinition<InvocationDefinition>($"CustomInvocationWeaponMastery{weaponTypeName}")
-            .GuiPresentation.Description = description;
+            return;
+        }
 
-        GetDefinition<FeatureDefinitionPower>($"PowerWeaponMasteryRelearn{weaponTypeName}")
-            .GuiPresentation.Description = description;
+        invocation.GuiPresentation.Description = feature.GuiPresentation.Description;
+        power.GuiPresentation.Description = feature.GuiPresentation.Description;
     }
 
     private static bool _resetState;
 
     internal static void DisplayWeaponMasteryCustomization()
     {
-        var toggle = Main.Settings.WeaponMasterySystemCustomizeToggle;
+        var toggle = MenuDraft.Local.WeaponMasterySystemCustomizeToggle;
         if (UI.DisclosureToggle(Gui.Localize("ModUi/&WeaponMasterySystemCustomizeToggle"), ref toggle, 200))
         {
-            Main.Settings.WeaponMasterySystemCustomizeToggle = toggle;
+            MenuDraft.Local.WeaponMasterySystemCustomizeToggle = toggle;
         }
 
-        if (!Main.Settings.WeaponMasterySystemCustomizeToggle)
+        if (!MenuDraft.Local.WeaponMasterySystemCustomizeToggle)
         {
             return;
         }
 
         UI.DangerousActionButton(Gui.Localize("ModUi/&WeaponMasterySystemCustomizeResetAll"),
             Gui.Localize("ModUi/&WeaponMasterySystemCustomizeResetAllWarning"),
-            ref _resetState, () => Main.Settings.WeaponMasteryCustom.Clear());
+            ref _resetState, () =>
+            {
+                MenuDraft.Shared.WeaponMasteryCustom.Clear();
+                MenuDraft.Run(RefreshWeaponMasteryDescriptions);
+            });
 
         using (UI.VerticalScope())
         {
@@ -1416,7 +1446,7 @@ public static partial class Tabletop2024Context
                         {
                             title = title.Grey();
                         }
-                        else if (mastery == weapon.GetMastery())
+                        else if (mastery == GetMastery(weapon, MenuDraft.Shared))
                         {
                             title = title.Bold().Orange();
                         }
