@@ -87,6 +87,22 @@ public static class CharacterEditionScreenPatcher
         }
     }
 
+    [HarmonyPatch(typeof(CharacterEditionScreen), nameof(CharacterEditionScreen.OnNextStageCb))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class OnNextStageCb_Patch
+    {
+        [UsedImplicitly]
+        public static bool Prefix([NotNull] CharacterEditionScreen __instance)
+        {
+            //PATCH: a gamepad can't finish the level-up from a last stage that isn't ready
+            // In multiplayer Level Gains is only entered once its command comes back, and until then the stage before
+            // it still takes the gamepad's Fast Forward. A second press then arrives with the last stage already
+            // current, and on a last stage the game finishes without asking CanProceedToNextStage
+            return !Gui.GamepadActive || __instance.currentStagePanel.CanProceedToNextStage(out _);
+        }
+    }
+
     [HarmonyPatch(typeof(CharacterEditionScreen), nameof(CharacterEditionScreen.OnFinishCb))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
     [UsedImplicitly]
