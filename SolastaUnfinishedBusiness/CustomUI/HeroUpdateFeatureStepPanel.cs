@@ -465,8 +465,8 @@ internal sealed class HeroUpdateFeatureStepPanel : CharacterStagePanel
     }
 
     // SpellsByLevelGroupExtensions.CustomFeatureBind with the draft in place of the hero's trained invocations: a
-    // tile shows selected when the step's draft holds it. While the step has room every allowed tile can be clicked,
-    // including another step's pick (taking it clears that step), whose icon is dimmed to show it is taken; a
+    // tile shows selected when the step's draft holds it, and another step's pick has its icon dimmed. While the step
+    // has room every allowed tile can be clicked, another step's pick included (taking it clears that step); a
     // reserved pick shows as already known and can't be. Once the step's picks are made the tiles are inactive, with
     // the picks shown, until the row's CHANGE.
     private void BindGroup(
@@ -513,19 +513,22 @@ internal sealed class HeroUpdateFeatureStepPanel : CharacterStagePanel
             {
                 box.RefreshLearningInactive(true);
             }
-            else if (inProgress)
+            else
             {
-                box.CustomRefreshLearningInProgress(true, selected, false);
+                if (inProgress)
+                {
+                    box.CustomRefreshLearningInProgress(true, selected, false);
+                }
+                else
+                {
+                    box.RefreshLearningInactive(selected);
+                }
 
                 // CustomFeatureBind sets the icon back to white on every bind, and SpellBox.Refresh doesn't touch it
                 if (!selected && _draft.HolderOf(_step.Group, feature.Name) != null)
                 {
                     box.spellImage.color = TakenTint;
                 }
-            }
-            else
-            {
-                box.RefreshLearningInactive(selected);
             }
         }
 
