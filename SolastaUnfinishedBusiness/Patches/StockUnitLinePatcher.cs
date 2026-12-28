@@ -67,13 +67,15 @@ public static class StockUnitLinePatcher
         [UsedImplicitly]
         public static void Postfix(StockUnitLine __instance)
         {
-            var item = GetRecipeItem(__instance.factionIncompatibleGroup, false);
             var crafted = Main.Settings.ShowCraftedItemOnRecipeIcon
                 ? RecipeHelper.GetCraftedItem(__instance.StockUnit.ItemDefinition)
                 : null;
 
+            // the second icon is a copy of another object on the line, so it is only made for a line that shows one
             if (crafted)
             {
+                var item = GetRecipeItem(__instance.factionIncompatibleGroup, false);
+
                 item.gameObject.SetActive(true);
                 __instance.itemImage.transform.localPosition = new Vector3(58, 0, 0);
 
@@ -89,6 +91,8 @@ public static class StockUnitLinePatcher
                 var spell = SettingsContext.GuiModManagerInstance.ShowSpellIconOnScrolls
                     ? ScrollsData.GetScrollSpell(__instance.StockUnit.ItemDefinition)
                     : null;
+                var item = GetRecipeItem(__instance.factionIncompatibleGroup, !spell);
+
                 if (spell)
                 {
                     item.gameObject.SetActive(true);
@@ -98,7 +102,11 @@ public static class StockUnitLinePatcher
                 }
                 else
                 {
-                    item.gameObject.SetActive(false);
+                    if (item)
+                    {
+                        item.gameObject.SetActive(false);
+                    }
+
                     __instance.itemImage.transform.localPosition = new Vector3(33, 0, 0);
                 }
             }

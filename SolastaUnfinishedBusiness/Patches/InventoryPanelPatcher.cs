@@ -79,6 +79,25 @@ public static class InventoryPanelPatcher
             {
                 InventoryManagementContext.UnbindInventory(__instance.MainContainerPanel);
             }
+
+            //PATCH: closing a shop or the inventory leaves no handlers behind on the hero's inventory and the money
+            // The panel's Bind and its money panel's Bind subscribe to these three events, but the game's Unbind never
+            // unsubscribes, so each visit added one more of each. Done before the game's Unbind, which forgets the
+            // hero and the treasury the handlers are on. A panel that isn't bound has neither.
+            var inventory = __instance.GuiCharacter?.RulesetCharacterHero?.CharacterInventory;
+
+            if (inventory != null)
+            {
+                inventory.ItemEquiped -= __instance.ItemEquiped;
+                inventory.ItemUnequiped -= __instance.ItemUnequiped;
+            }
+
+            var treasuryPanel = __instance.treasuryPanel;
+
+            if (treasuryPanel && treasuryPanel.RulesetTreasury != null)
+            {
+                treasuryPanel.RulesetTreasury.TreasuryChanged -= treasuryPanel.TreasuryChanged;
+            }
         }
     }
 
