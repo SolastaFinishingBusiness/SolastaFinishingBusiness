@@ -459,6 +459,18 @@ internal static class HeroUpdateSession
 
         UnbindStatBoxes(screen);
 
+        // A stage can still be animating its hide when the session ends (the rest ended by another computer during
+        // a transition: the screen's instant hide hides only the stage it counts as current). An instant Hide ends
+        // that hide at once with the stage's OnEndHide, so its widgets are released and its callbacks cleared
+        // before it is destroyed; on a stage already hidden it does nothing (GuiPanel.Hide).
+        foreach (var panel in Panels)
+        {
+            if (panel && (panel.Hiding || panel.Visible))
+            {
+                panel.Hide(true);
+            }
+        }
+
         Panels.ForEach(Discard);
         Panels.Clear();
 

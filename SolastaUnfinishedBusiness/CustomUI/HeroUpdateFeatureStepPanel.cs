@@ -26,6 +26,9 @@ internal sealed class HeroUpdateFeatureStepPanel : CharacterStagePanel
     private const float ScrollDuration = 0.3f;
     private const float SpellsByLevelMargin = 10.0f;
 
+    // the icon colour of a choice another step of the group holds
+    private static readonly Color TakenTint = new(0.45f, 0.45f, 0.45f, 1f);
+
     // the allowed choices by the level they are listed under, levels in increasing order
     private readonly SortedDictionary<int, List<InvocationDefinitionCustom>> _byLevel = [];
 
@@ -271,6 +274,31 @@ internal sealed class HeroUpdateFeatureStepPanel : CharacterStagePanel
         return false;
     }
 
+    // As the game's spell selection stage does: with a controller and nothing focused, the first selectable tile gets
+    // the focus, and the screen's Next or Finish only when no tile can be selected.
+    public override void SelectDefaultControlImpl()
+    {
+        if (!Gui.GamepadActive || Gui.InputService.CurrentSelectedGameObject)
+        {
+            return;
+        }
+
+        foreach (var box in _spellsByLevelTable.GetComponentsInChildren<SpellBox>())
+        {
+            if (box.gameObject.activeSelf && box.Interactive)
+            {
+                Gui.InputService.SelectCurrentSelectable(box.Selectable);
+
+                break;
+            }
+        }
+
+        if (!Gui.InputService.CurrentSelectedGameObject)
+        {
+            SelectCurrentValidationGroupDefaultSelectable();
+        }
+    }
+
     // Previous keeps the draft and sends nothing, so the stage's cancel ends at once.
     public override void CancelStage()
     {
@@ -438,8 +466,9 @@ internal sealed class HeroUpdateFeatureStepPanel : CharacterStagePanel
 
     // SpellsByLevelGroupExtensions.CustomFeatureBind with the draft in place of the hero's trained invocations: a
     // tile shows selected when the step's draft holds it. While the step has room every allowed tile can be clicked,
-    // including another step's pick (taking it clears that step); a reserved pick shows as already known and can't
-    // be. Once the step's picks are made the tiles are inactive, with the picks shown, until the row's CHANGE.
+    // including another step's pick (taking it clears that step), whose icon is dimmed to show it is taken; a
+    // reserved pick shows as already known and can't be. Once the step's picks are made the tiles are inactive, with
+    // the picks shown, until the row's CHANGE.
     private void BindGroup(
         SpellsByLevelGroup group, RulesetCharacterHero hero, int level, List<InvocationDefinitionCustom> features)
     {
@@ -487,6 +516,12 @@ internal sealed class HeroUpdateFeatureStepPanel : CharacterStagePanel
             else if (inProgress)
             {
                 box.CustomRefreshLearningInProgress(true, selected, false);
+
+                // CustomFeatureBind sets the icon back to white on every bind, and SpellBox.Refresh doesn't touch it
+                if (!selected && _draft.HolderOf(_step.Group, feature.Name) != null)
+                {
+                    box.spellImage.color = TakenTint;
+                }
             }
             else
             {
