@@ -366,6 +366,7 @@ internal static class SpellPointsContext
 
         ServiceRepository.GetService<IGameService>()?.EnumerateHeroes(heroes, true);
         // the game's list holds a null for a party member that is neither a hero nor a hero's form
+        // (GameLocationCharacterManager.PartyRulesetCharacterHeroes adds the failed cast as it is)
         heroes.RemoveAll(x => x == null);
 
         var characterService = ServiceRepository.GetService<IGameLocationCharacterService>();
@@ -404,6 +405,7 @@ internal static class SpellPointsContext
     // tick): every hero's spell lists are rebuilt from the switched definitions, and its casting mode is worked out
     // again, as whether its classes give spell points may have changed. A hero that keeps using points gets its slot
     // table markers written again, since the rebuilt lists can unlock a level its pool can't pay for.
+    // Guest heroes are included (EnumerateHeroesWithGuests): their class definitions switched like the party's.
     internal static void RefreshAfterRuleChange()
     {
         if (Gui.Game == null)
@@ -411,14 +413,7 @@ internal static class SpellPointsContext
             return;
         }
 
-        var heroes = new List<RulesetCharacterHero>();
-
-        ServiceRepository.GetService<IGameService>()?.EnumerateHeroes(heroes, true);
-        // the game's list holds a null for a party member that is neither a hero nor a hero's form
-        // (GameLocationCharacterManager.PartyRulesetCharacterHeroes adds the failed cast as it is)
-        heroes.RemoveAll(x => x == null);
-
-        foreach (var hero in heroes)
+        foreach (var hero in EnumerateHeroesWithGuests())
         {
             var wasPoints = hero.IsSpellPointsEnabled();
 
