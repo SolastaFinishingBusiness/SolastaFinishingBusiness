@@ -231,11 +231,73 @@ internal static class HeroUpdateSession
         Main.Info($"[HeroUpdate] {hero.Name}: session opened in the level-up screen with {draft.Steps.Count} steps");
     }
 
-    // Finish on the last stage, enabled only when every step is complete (ShowFinishOnLastStage). For now it ends the
-    // session like Cancel: nothing is sent or changed.
+    // Finish, from the mouse button or the controller (its validate and fast forward both reach the screen's
+    // OnFinishCb on the last stage, checking only that stage). Every step is checked again here: one left behind can
+    // have been displaced by a later step's pick. Then the screen goes back to the first step that can't be left as
+    // it is, and the session stays open. With every step complete it ends the session like Cancel for now: nothing
+    // is sent or changed.
     internal static void Finish()
     {
+        if (!IsOpen)
+        {
+            return;
+        }
+
+        var screen = _screen;
+        var stage = screen.currentStagePanel;
+
+        if (stage && !stage.CanProceedToNextStage(out _))
+        {
+            return;
+        }
+
+        if (_draft?.FirstIncomplete() is { } incomplete &&
+            screen.stagePanelsByName.TryGetValue(incomplete.Id, out var target) && target)
+        {
+            Main.Info($"[HeroUpdate] {_hero?.Name}: Finish refused, {incomplete.Id} still needs a choice");
+            screen.StartCoroutine(GoBackTo(screen, target, _generation));
+
+            return;
+        }
+
         Close(true);
+    }
+
+    // The frames allowed for going back to a step, a guard against a back button that never becomes usable
+    private const int GoBackFrameLimit = 600;
+
+    // Steps the screen back one stage at a time, as its Previous button does (OnPreviousStageCb, which does nothing
+    // during a transition or while Previous is unavailable), until the target stage shows. Stops when the session
+    // ends or changes, when the target is no longer before the current stage, or after GoBackFrameLimit frames.
+    private static IEnumerator GoBackTo(CharacterEditionScreen screen, CharacterStagePanel target, int generation)
+    {
+        for (var frame = 0; frame < GoBackFrameLimit; frame++)
+        {
+            if (generation != _generation || !Owns(screen) || !screen.Visible || screen.Hiding)
+            {
+                yield break;
+            }
+
+            var current = screen.currentStagePanel;
+            var panels = screen.relevantStagePanels;
+
+            if (current == target && !screen.InTransition)
+            {
+                yield break;
+            }
+
+            if (!current || panels.IndexOf(target) < 0 || panels.IndexOf(target) >= panels.IndexOf(current))
+            {
+                yield break;
+            }
+
+            if (!screen.InTransition)
+            {
+                screen.OnPreviousStageCb();
+            }
+
+            yield return null;
+        }
     }
 
     // Cancel, Escape or Finish: hides the screen and, if asked, brings back the screen it was opened from, as the
@@ -431,8 +493,9 @@ internal static class HeroUpdateSession
 
     // CharacterEditionScreen.RefreshStageButtons and HandleInputControlSchemeChangedForShow, after they ran: on the
     // session's last stage the game shows Next Level instead of Finish when the hero has the experience for a level
-    // (it reads CanLevelUp), so Finish is shown in its place, with a tooltip of its own. Finish needs the stage's own
-    // check and every other step complete: a step left behind can have been displaced by a later step's pick.
+    // (it reads CanLevelUp), so Finish is shown in its place, with a tooltip of its own. Finish is enabled by the
+    // stage's own check; when an earlier step still needs a choice (a later step's pick displaced it), the tooltip
+    // names it, and Finish goes back to it (Finish).
     internal static void ShowFinishOnLastStage(CharacterEditionScreen screen)
     {
         var stage = screen.currentStagePanel;
@@ -446,12 +509,11 @@ internal static class HeroUpdateSession
 
         if (canFinish && _draft?.FirstIncomplete() is { } incomplete)
         {
-            canFinish = false;
             failure = Gui.Format("ModUi/&HeroUpdateStepIncomplete", incomplete.Title);
         }
 
         var description = Gui.Localize("ModUi/&HeroUpdateFinishDescription");
-        var tooltip = canFinish ? description : Gui.FormatFailure(description, failure);
+        var tooltip = string.IsNullOrEmpty(failure) ? description : Gui.FormatFailure(description, failure);
 
         screen.continueButton.gameObject.SetActive(false);
         screen.finishButton.gameObject.SetActive(!Gui.GamepadActive);

@@ -164,7 +164,16 @@ internal sealed class HeroUpdateFeatureStepPanel : CharacterStagePanel
         _stageTitleLabel.Text = _step.Title;
         _rightFeaturesLabel.Text = "UI/&CustomFeatureSelectionStageFeatures";
         _rightFeaturesDescription.Text = Description;
+        EnumerateValidationGroups();
         OnEnterStageDone();
+    }
+
+    // The controller's validate goes to the screen's Next or Finish, as on the summary: the stage's validate does
+    // nothing while it has no validation group (CharacterStagePanel.ValidateStarted and ValidatePerformed).
+    public override void EnumerateValidationGroups()
+    {
+        base.EnumerateValidationGroups();
+        RegisterValidationGroup(CommonData.NextValidationGroup);
     }
 
     // The page is drawn from the draft every time it shows, as Previous shows an earlier page again without its
@@ -189,16 +198,47 @@ internal sealed class HeroUpdateFeatureStepPanel : CharacterStagePanel
         RefreshNow();
     }
 
+    // The widgets go back to the game's pools, so the callbacks and tooltip data that point at this stage, its
+    // draft and the hero are cleared first (SpellBox.Unbind leaves the click handler and the tooltip's context and
+    // provider; LearnStepItem and SpellLevelButton keep their callbacks); otherwise pooled widgets would keep the
+    // discarded stage alive until they are used again.
     public override void OnEndHide()
     {
         for (var i = 0; i < _spellsByLevelTable.childCount; i++)
         {
             var child = _spellsByLevelTable.GetChild(i);
 
-            if (child.gameObject.activeSelf)
+            if (!child.gameObject.activeSelf)
             {
-                child.GetComponent<SpellsByLevelGroup>().CustomUnbind();
+                continue;
             }
+
+            var group = child.GetComponent<SpellsByLevelGroup>();
+
+            foreach (Transform tile in group.spellsTable)
+            {
+                var box = tile.GetComponent<SpellBox>();
+
+                box.SpellBoxChanged = null;
+                box.tooltip.Context = null;
+                box.tooltip.DataProvider = null;
+            }
+
+            group.CustomUnbind();
+        }
+
+        foreach (Transform child in _learnStepsTable)
+        {
+            var item = child.GetComponent<LearnStepItem>();
+
+            item.OnBackOneStepActivated = null;
+            item.OnResetActivated = null;
+            item.OnAutoSelectActivated = null;
+        }
+
+        foreach (Transform child in _levelButtonsTable)
+        {
+            child.GetComponent<SpellLevelButton>().LevelSelected = null;
         }
 
         Gui.ReleaseChildrenToPool(_spellsByLevelTable);
