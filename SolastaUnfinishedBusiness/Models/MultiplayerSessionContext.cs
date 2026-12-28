@@ -84,6 +84,7 @@ internal static partial class MultiplayerSessionContext
         PhotonNetwork.LocalPlayer.SetCustomProperties(new Hashtable { { VersionKey, BuildVersion } });
         _roomSettingsApplied = false;
         ClearPublishedSnapshots();
+        ResetSettingsNotices();
         // Never forward a previous room's failure to a new room. A change of host
         // inside this room, however, must keep retrying an unsent notification.
         _failureSent = _activationFailed;

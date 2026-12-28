@@ -76,6 +76,7 @@ internal static partial class MultiplayerSessionContext
         _pending = _prepared = _revision = _issued = null;
         _started = _playing = _blocked = _restaging = false;
         _nextCheck = 0;
+        _unsentDisagreement = null;
     }
 
     internal static void SettingsGameStarting()
@@ -102,6 +103,8 @@ internal static partial class MultiplayerSessionContext
         _waitingForGame = _loadingSettings = true;
         _loadNumber++;
         _prepared = _issued = null;
+        // The load gives every player the host's settings again, which ends the disagreement
+        _unsentDisagreement = null;
         _preparedBytes = null;
         _preparedSettings = null;
         _nextCheck = 0;
@@ -148,6 +151,8 @@ internal static partial class MultiplayerSessionContext
         {
             var properties = Committed(_activeBytes, _revision);
             properties[LoadKey] = _loadNumber;
+            // Sent together with the load number, so no player can finish loading and still see the old notice
+            properties[DisagreementKey] = null;
             if (!SendProperties(properties))
             {
                 return;
@@ -299,6 +304,7 @@ internal static partial class MultiplayerSessionContext
             if (_blocked)
             {
                 MultiplayerContext.Guarded("withdrawing stopped Save", WithdrawStoppedStage);
+                MultiplayerContext.Guarded("reporting a settings disagreement", ReportDisagreement);
                 return;
             }
 
@@ -437,6 +443,8 @@ internal static partial class MultiplayerSessionContext
 
         if (decision == RoomSaveQueue.Decision.Disagreement)
         {
+            // Only the host evaluates the receipts. The next check shares this with the other players.
+            _unsentDisagreement = stage;
             StopSettings("A load interrupted the settings change after only some players applied it.");
             return;
         }
@@ -546,6 +554,7 @@ internal static partial class MultiplayerSessionContext
         catch (Exception ex)
         {
             _activationFailed = true;
+            _failedInRoom = IsOnlineRoom;
             Main.Error($"[HostSettings] failed to apply {operation}, restart required: {ex}");
             ReportActivationFailure();
             return false;

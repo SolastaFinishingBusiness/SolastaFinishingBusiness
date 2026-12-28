@@ -320,6 +320,7 @@ public static class MultiplayerPatcher
             MultiplayerDesyncContext.SendFingerprintIfNeeded(__instance);
             MultiplayerPerfContext.Lap(MultiplayerPerfContext.Hook.Fingerprint, ref start);
             MultiplayerSessionContext.ProcessSettings(__instance);
+            MultiplayerSessionContext.ShowSettingsNoticeIfNeeded();
             MultiplayerSessionContext.PublishPingIfNeeded();
             MultiplayerFpsContext.MeasureAndPublishIfNeeded();
             MultiplayerApprovalContext.Update();
