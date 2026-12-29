@@ -48,6 +48,15 @@ internal sealed class HeroUpdateAnswer
         return string.Join("|", parts);
     }
 
+    // The nonce of a text that may not decode as a whole (null when it hasn't one), so a refusal of an unreadable
+    // answer can still be recorded against it
+    internal static string ReadNonce(string text)
+    {
+        var parts = (text ?? string.Empty).Split('|');
+
+        return parts.Length >= 3 && parts[2].Length > 0 ? Unescape(parts[2]) : null;
+    }
+
     // Reads an answer back. Null, with the reason, when the text isn't an answer of this format, or when it names a
     // corrector twice or a step twice within a corrector: an answer is never put in a dictionary by a repeated key,
     // where the later entry would silently replace the earlier.
@@ -177,6 +186,13 @@ internal static class HeroUpdateAnswerCheck
         if (answer.RestSerial != restSerial)
         {
             return Refuse(string.Empty, HeroUpdateRefusal.Kind.Stale, $"rest {answer.RestSerial}, open {restSerial}");
+        }
+
+        // an answer only carries choices: with none due (another answer applied first, say) it has nothing to apply,
+        // and an empty answer must not pass as applied
+        if (due.Count == 0)
+        {
+            return Refuse(string.Empty, HeroUpdateRefusal.Kind.Stale, "nothing due");
         }
 
         foreach (var entry in answer.Correctors.Where(x => due.All(d => d.Key != x.Key)))

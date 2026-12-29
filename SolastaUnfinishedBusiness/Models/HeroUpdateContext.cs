@@ -155,6 +155,7 @@ internal static class HeroUpdateContext
         ServiceRepository.GetService<IFunctorService>()
             .RegisterFunctor(ActivityName, new SpellPointsRestChoiceContext.FunctorNothing());
         RestCommandContext.Register(AnswerCommand, ReceiveAnswer);
+        RestCommandContext.RegisterNotRun(AnswerCommand, AnswerNotRun);
         HeroUpdateOutcomes.Load();
     }
 
@@ -214,8 +215,13 @@ internal static class HeroUpdateContext
             }
             catch (Exception e)
             {
-                // an evaluation that fails leaves this corrector out of the rest and must not stop the rest
-                Main.Error($"[HeroUpdate] {corrector.Key} for {hero.Name}: {e}");
+                // Nothing is applied to the hero then: without every corrector's evaluation the rest can't tell
+                // whether a choice is due, and another computer may have evaluated it. The failure freezes the hero
+                // as a failed transaction does; the rest itself goes on.
+                Main.Error($"[HeroUpdate] {corrector.Key} for {hero.Name}: evaluation failed: {e}");
+                HeroUpdateOutcomes.Failed(hero, null, HeroUpdateFailure.Restored);
+
+                return;
             }
         }
 
@@ -250,7 +256,9 @@ internal static class HeroUpdateContext
             }
             catch (Exception e)
             {
+                // nothing was written yet; frozen as for a failed transaction, since another computer may apply it
                 Main.Error($"[HeroUpdate] {corrector.Key} for {hero.Name}: automatic correction not prepared: {e}");
+                HeroUpdateOutcomes.Failed(hero, null, HeroUpdateFailure.Restored);
 
                 return;
             }
@@ -481,20 +489,38 @@ internal static class HeroUpdateContext
         return $"{PhotonNetwork.LocalPlayer?.ActorNumber ?? 0}-{++_nonceSequence}";
     }
 
-    // The answer a set of picks gives, for every corrector due now: its key, its record revision and every one of
-    // its steps with its picks (none for a step with no picks given). Made by the sender only.
-    internal static HeroUpdateAnswer BuildAnswer(RulesetCharacterHero hero, Func<string, IReadOnlyList<string>> picksOf)
+    // The revision of every corrector due for the hero now, by key. A screen takes them when it opens and answers for
+    // exactly these correctors at these revisions, so an answer applied meanwhile (or any other change of the hero)
+    // makes its own answer stale instead of being answered afresh against what is due by then.
+    internal static Dictionary<string, int> DueRevisions(RulesetCharacterHero hero)
+    {
+        return Correctors.Where(x => x.IsDue(hero)).ToDictionary(x => x.Key, x => x.Revision(hero));
+    }
+
+    // whether an answer was applied for the hero in the open rest: a screen whose own answer no longer fits says the
+    // hero was updated by another player
+    internal static bool WasUpdatedThisRest(RulesetCharacterHero hero)
+    {
+        return HeroUpdateOutcomes.HasWinner(hero, _restSerial);
+    }
+
+    // The answer a set of picks gives for the correctors and revisions a screen opened with: its key, that revision
+    // and, while it is still due, every one of its steps with its picks (none for a step with no picks given); a
+    // corrector no longer due is answered with no steps, which the check refuses. Made by the sender only.
+    internal static HeroUpdateAnswer BuildAnswer(
+        RulesetCharacterHero hero, IReadOnlyDictionary<string, int> revisions,
+        Func<string, IReadOnlyList<string>> picksOf)
     {
         var answer = new HeroUpdateAnswer { RestSerial = _restSerial, Nonce = NewNonce() };
 
-        foreach (var corrector in Correctors.Where(x => x.IsDue(hero)))
+        foreach (var corrector in Correctors.Where(x => revisions.ContainsKey(x.Key)))
         {
             var entry = new HeroUpdateAnswer.CorrectorAnswer
             {
-                Key = corrector.Key, Revision = corrector.Revision(hero)
+                Key = corrector.Key, Revision = revisions[corrector.Key]
             };
 
-            foreach (var step in CorrectorSteps(hero, corrector))
+            foreach (var step in corrector.IsDue(hero) ? CorrectorSteps(hero, corrector) : [])
             {
                 entry.Steps.Add((step.Id, (picksOf(step.Id) ?? []).ToList()));
             }
@@ -507,9 +533,10 @@ internal static class HeroUpdateContext
 
     // The session's answer from its draft, or null when the draft as a whole is refused here as the command would
     // refuse it (the hero may have changed since the session opened).
-    internal static HeroUpdateAnswer SessionAnswer(RulesetCharacterHero hero, HeroUpdateDraft draft)
+    internal static HeroUpdateAnswer SessionAnswer(
+        RulesetCharacterHero hero, IReadOnlyDictionary<string, int> revisions, HeroUpdateDraft draft)
     {
-        var answer = BuildAnswer(hero, draft.Picks);
+        var answer = BuildAnswer(hero, revisions, draft.Picks);
 
         return Prepare(hero, answer, out _) == null ? null : answer;
     }
@@ -519,7 +546,8 @@ internal static class HeroUpdateContext
     // step's pick for it (HeroUpdateValidation.PicksFromAnswer). It answers only the corrector it shows, so it is
     // refused while another corrector is due too.
     internal static HeroUpdateAnswer WindowAnswer(
-        RulesetCharacterHero hero, IHeroCorrector corrector, IReadOnlyDictionary<string, string> rows)
+        RulesetCharacterHero hero, IHeroCorrector corrector, IReadOnlyDictionary<string, int> revisions,
+        IReadOnlyDictionary<string, string> rows)
     {
         var steps = corrector.IsDue(hero) ? CorrectorSteps(hero, corrector) : [];
 
@@ -530,7 +558,7 @@ internal static class HeroUpdateContext
             return null;
         }
 
-        var answer = BuildAnswer(hero, x => picks.TryGetValue(x, out var held) ? held : []);
+        var answer = BuildAnswer(hero, revisions, x => picks.TryGetValue(x, out var held) ? held : []);
 
         return Prepare(hero, answer, out _) == null ? null : answer;
     }
@@ -728,7 +756,7 @@ internal static class HeroUpdateContext
             changes,
             () => new HeroUpdateImage(hero, Correctors),
             () => RecomputeAutoPreparedSpells(hero),
-            hero.RefreshAll,
+            () => RefreshHero(hero),
             out var error);
 
         var keys = string.Join(", ", changes.Select(x => x.CorrectorKey));
@@ -741,20 +769,37 @@ internal static class HeroUpdateContext
                 return true;
             case HeroUpdateTransaction.Result.AppliedRefreshFailed:
                 Main.Error($"[HeroUpdate] {hero.Name}: {what} applied ({keys}), refresh failed: {error}");
-                HeroUpdateOutcomes.Failed(hero, nonce, false);
+                HeroUpdateOutcomes.Failed(hero, nonce, HeroUpdateFailure.RefreshFailed);
 
                 return true;
             case HeroUpdateTransaction.Result.Restored:
                 Main.Error($"[HeroUpdate] {hero.Name}: {what} failed ({keys}), hero restored: {error}");
-                HeroUpdateOutcomes.Failed(hero, nonce, true);
+                HeroUpdateOutcomes.Failed(hero, nonce, HeroUpdateFailure.Restored);
 
                 return false;
             default:
                 // the hero may be partly changed; the message can't promise it was put back
                 Main.Error($"[HeroUpdate] {hero.Name}: {what} failed ({keys}), restore failed too: {error}");
-                HeroUpdateOutcomes.Failed(hero, nonce, false);
+                HeroUpdateOutcomes.Failed(hero, nonce, HeroUpdateFailure.RestoreFailed);
 
                 return false;
+        }
+    }
+
+    // The game's RefreshAll returns at once while its refreshing guard is set, and sets it on entry and clears it only
+    // at its end, with no handler: a throw inside it would leave every later refresh of the hero doing nothing. The
+    // guard is cleared on the way out, so the restore's refresh and later ones still run.
+    private static void RefreshHero(RulesetCharacterHero hero)
+    {
+        try
+        {
+            hero.RefreshAll();
+        }
+        catch
+        {
+            hero.refreshing = false;
+
+            throw;
         }
     }
 
@@ -792,9 +837,12 @@ internal static class HeroUpdateContext
         if (HeroUpdateAnswer.Decode(argument, out var error) is not { } answer)
         {
             Main.Info($"[HeroUpdate] {hero.Name}: answer refused: {error}");
+            HeroUpdateOutcomes.Note(HeroUpdateAnswer.ReadNonce(argument), HeroUpdateOutcome.Refused);
 
             return false;
         }
+
+        var applied = false;
 
         try
         {
@@ -824,17 +872,37 @@ internal static class HeroUpdateContext
             HeroUpdateOutcomes.Note(answer.Nonce, HeroUpdateOutcome.Applied);
             HeroUpdateOutcomes.Win(hero, answer.RestSerial, answer.Nonce);
             PendingAutomatic.Remove(hero);
-            LevelDownContext.RefreshRestScreen();
-
-            return true;
+            applied = true;
         }
         catch (Exception e)
         {
+            // thrown before the transaction (preparing it), as the transaction reports its own failures: the hero is
+            // unchanged here, but another computer may have applied the answer, so the hero is frozen
             Main.Error($"[HeroUpdate] {hero.Name}: answer {answer.Nonce} failed: {e}");
             HeroUpdateOutcomes.Note(answer.Nonce, HeroUpdateOutcome.Failed);
+            HeroUpdateOutcomes.Failed(hero, answer.Nonce, HeroUpdateFailure.Restored);
 
             return false;
         }
+
+        // only this computer's screen: a throw here doesn't change what was applied
+        try
+        {
+            LevelDownContext.RefreshRestScreen();
+        }
+        catch (Exception e)
+        {
+            Main.Error($"[HeroUpdate] {hero.Name}: rest screen not rebuilt: {e}");
+        }
+
+        return applied;
+    }
+
+    // An answer command whose hero wasn't found, alike on every computer: refused, so a sender whose wait has ended
+    // still learns it
+    private static void AnswerNotRun(string argument)
+    {
+        HeroUpdateOutcomes.Note(HeroUpdateAnswer.ReadNonce(argument), HeroUpdateOutcome.Refused);
     }
 
 #if FB_DEVELOPMENT
@@ -858,6 +926,10 @@ internal static class HeroUpdateContext
         }
 
         public void Publish()
+        {
+        }
+
+        public void AfterRefresh()
         {
         }
     }

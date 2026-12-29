@@ -31,6 +31,9 @@ internal static class RestCommandContext
 
     private static readonly Dictionary<string, Func<RulesetCharacterHero, string, bool>> Handlers = new();
 
+    // per command, what runs instead of its handler when the command's hero isn't found (alike on every computer)
+    private static readonly Dictionary<string, Action<string>> NotRunHandlers = new();
+
     private static long _sequence;
 
     // a new room: waits from the last one can't end
@@ -45,6 +48,13 @@ internal static class RestCommandContext
     internal static void Register(string verb, Func<RulesetCharacterHero, string, bool> handler)
     {
         Handlers[verb] = handler;
+    }
+
+    // notRun gets the argument of a command of this verb whose hero wasn't found at its tick, on every computer: a
+    // sender whose wait has already ended learns the outcome only through what it records
+    internal static void RegisterNotRun(string verb, Action<string> notRun)
+    {
+        NotRunHandlers[verb] = notRun;
     }
 
     // the outcome of a command on this computer
@@ -173,6 +183,18 @@ internal static class RestCommandContext
         else
         {
             Main.Error($"[RestCommand] {verb} for hero {heroGuid} not run: hero or command not found");
+
+            if (NotRunHandlers.TryGetValue(verb, out var notRun))
+            {
+                try
+                {
+                    notRun(argument);
+                }
+                catch (Exception ex)
+                {
+                    Main.Error(ex);
+                }
+            }
         }
 
         // recorded even when it didn't run, so the sender stops waiting; every computer got the same answer

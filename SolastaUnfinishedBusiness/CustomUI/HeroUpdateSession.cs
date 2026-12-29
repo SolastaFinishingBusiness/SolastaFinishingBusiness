@@ -55,6 +55,12 @@ internal static class HeroUpdateSession
     // the picks made on the session's steps
     private static HeroUpdateDraft _draft;
 
+    // the correctors due, and their revisions, when the session opened: its answer is for exactly these
+    private static Dictionary<string, int> _revisions;
+
+    // counts the session's submissions, so a timer started for one answer can't act on a later one
+    private static int _submission;
+
     private static ICharacterBuildingService _savedBuildingService;
     private static Dictionary<string, CharacterStagePanel> _savedStages;
     private static CharacterLevelUpScreen _screen;
@@ -199,6 +205,7 @@ internal static class HeroUpdateSession
         _screen = screen;
         _hero = hero;
         _draft = draft;
+        _revisions = HeroUpdateContext.DueRevisions(hero);
         Panels.AddRange(panels);
 
         // The screen reads its stages only from this dictionary (OnBeginShow, RefreshStageDisks), in its order, so
@@ -270,9 +277,10 @@ internal static class HeroUpdateSession
         Submit();
     }
 
-    // Sends the draft's answer for every due corrector as one ordered command. It is checked first as the command will
-    // check it (HeroUpdateContext.SessionAnswer); an answer that wouldn't be accepted (the hero changed since the
-    // session opened) is reported and nothing is sent.
+    // Sends the draft's answer for the correctors due when the session opened as one ordered command. It is checked
+    // first as the command will check it (HeroUpdateContext.SessionAnswer); an answer that wouldn't be accepted (the
+    // hero changed since the session opened) is reported and nothing is sent: when another player's answer for the
+    // hero was applied in this rest, the screen closes saying so, as for Beaten below.
     // What became of it (HeroUpdateOutcome):
     // - Applied: the screen closes and the rest screen shows again, rebuilt, so Update Hero is gone and Level Up and
     //   Level Down work again.
@@ -288,16 +296,26 @@ internal static class HeroUpdateSession
     private static void Submit()
     {
         var hero = _hero;
-        var answer = HeroUpdateContext.SessionAnswer(hero, _draft);
+        var answer = HeroUpdateContext.SessionAnswer(hero, _revisions, _draft);
 
         if (answer == null)
         {
+            if (HeroUpdateContext.WasUpdatedThisRest(hero))
+            {
+                Close(true);
+                ShowMessage(Gui.Format("ModUi/&HeroUpdateBeaten", hero.Name));
+                LevelDownContext.RefreshRestScreen();
+
+                return;
+            }
+
             ShowMessage(Gui.Localize("ModUi/&HeroUpdateFailed"));
 
             return;
         }
 
         var generation = _generation;
+        var submission = ++_submission;
 
         Submitted = true;
         _screen.finishButton.interactable = false;
@@ -325,7 +343,7 @@ internal static class HeroUpdateSession
                     break;
                 case HeroUpdateOutcome.Unknown:
                     ShowMessage(Gui.Format("ModUi/&HeroUpdateUnknownWaiting", hero.Name));
-                    _screen.StartCoroutine(CloseAfterUnknownLimit(generation, hero));
+                    _screen.StartCoroutine(CloseAfterUnknownLimit(generation, submission, hero));
                     break;
                 case HeroUpdateOutcome.Beaten:
                     Close(true);
@@ -352,11 +370,13 @@ internal static class HeroUpdateSession
     // the second, longer limit of an answer with no result: the session closes, saying the result isn't known, so the
     // rest screen comes back and can be closed (the game ends a multiplayer rest only once every player has closed it,
     // and that end is what settles a lost answer)
-    private static IEnumerator CloseAfterUnknownLimit(int generation, RulesetCharacterHero hero)
+    private static IEnumerator CloseAfterUnknownLimit(int generation, int submission, RulesetCharacterHero hero)
     {
         yield return new WaitForSecondsRealtime(UnknownLimitSeconds);
 
-        if (generation != _generation || !IsOpen || !Submitted)
+        // the same session still waiting on the same answer: a refusal that came meanwhile unlocks the screen, and a
+        // retry after it is another submission with its own timer
+        if (generation != _generation || submission != _submission || !IsOpen || !Submitted)
         {
             yield break;
         }
@@ -620,6 +640,7 @@ internal static class HeroUpdateSession
         _screen = null;
         _hero = null;
         _draft = null;
+        _revisions = null;
         Submitted = false;
         _savedStages = null;
         _savedBuildingService = null;

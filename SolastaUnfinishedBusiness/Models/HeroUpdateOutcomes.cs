@@ -28,6 +28,19 @@ internal enum HeroUpdateOutcome
     Unknown
 }
 
+// How a correction failed on a computer, as its players are told.
+internal enum HeroUpdateFailure
+{
+    // nothing of it stands: it threw before changing the hero, or the hero was put back as it was
+    Restored,
+
+    // it was applied, but the refresh afterwards (or what follows it) threw
+    RefreshFailed,
+
+    // putting the hero back threw too: the hero may be partly changed
+    RestoreFailed
+}
+
 // The bookkeeping that tells a sender what became of its Update Hero answer, and the freeze that follows a failed
 // correction. In memory only; everything is dropped when the game is replaced.
 //
@@ -38,7 +51,7 @@ internal enum HeroUpdateOutcome
 // (not applied: the answer, ordered later, will be refused); the game replaced (dropped). Until then the answer is
 // in flight: this computer sends no second answer for that hero, so a retry can't race a late original.
 //
-// Failure. A transaction that fails on one computer leaves computers disagreeing about the hero, and the mod
+// Failure. A correction that fails on one computer (its evaluation, preparation or transaction throws) leaves computers disagreeing about the hero, and the mod
 // doesn't repair that in play. The computer where it failed blocks the hero at once (no Update Hero, Level Up or
 // Level Down there, no answer or automatic correction accepted for it), and sends a "failed" message through the
 // ordered command stream. When the message runs, every computer blocks the hero the same way and also sets the
@@ -99,9 +112,19 @@ internal static class HeroUpdateOutcomes
         }
     }
 
+    // the first answer applied for a hero and rest stays the winner (a later one can't be applied: nothing is due then)
     internal static void Win(RulesetCharacterHero hero, int serial, string nonce)
     {
-        Winners[(hero, serial)] = nonce;
+        if (!Winners.ContainsKey((hero, serial)))
+        {
+            Winners[(hero, serial)] = nonce;
+        }
+    }
+
+    // an answer was applied for this hero in this rest
+    internal static bool HasWinner(RulesetCharacterHero hero, int serial)
+    {
+        return Winners.ContainsKey((hero, serial));
     }
 
     // the rest's ordered end has run (GameRestingManager.RestInProgress turned false)
@@ -201,14 +224,17 @@ internal static class HeroUpdateOutcomes
         return hero != null && RefusedLevelUps.Remove(hero);
     }
 
-    // A correction (an answer, or an automatic correction at a rest) failed on this computer. restored: the hero was
-    // put back as it was; otherwise the correction stayed applied and only the final refresh failed.
-    internal static void Failed(RulesetCharacterHero hero, string nonce, bool restored)
+    // A correction (an answer, or an automatic correction at a rest) failed on this computer, as failure says
+    internal static void Failed(RulesetCharacterHero hero, string nonce, HeroUpdateFailure failure)
     {
         if (!Global.IsMultiplayer)
         {
-            ShowMessage(Gui.Format(restored ? "ModUi/&HeroUpdateFailedRestored" : "ModUi/&HeroUpdateFailedRefresh",
-                hero.Name));
+            ShowMessage(Gui.Format(failure switch
+            {
+                HeroUpdateFailure.Restored => "ModUi/&HeroUpdateFailedRestored",
+                HeroUpdateFailure.RefreshFailed => "ModUi/&HeroUpdateFailedRefresh",
+                _ => "ModUi/&HeroUpdateFailedNotRestored"
+            }, hero.Name));
 
             return;
         }
@@ -216,7 +242,7 @@ internal static class HeroUpdateOutcomes
         Block(hero);
 
         var player = PhotonNetwork.LocalPlayer?.NickName ?? string.Empty;
-        var argument = $"{(restored ? "restored" : "applied")}|{nonce}|{player}";
+        var argument = $"{failure}|{nonce}|{player}";
 
         // sent from inside the failed command without waiting for it: the handler of that command must return
         if (ServiceRepository.GetService<INetworkingService>() is MonoBehaviour runner && runner)
@@ -241,16 +267,24 @@ internal static class HeroUpdateOutcomes
     private static bool ReceiveFailure(RulesetCharacterHero hero, string argument)
     {
         var parts = argument.Split(['|'], 3);
-        var restored = parts[0] == "restored";
         var player = parts.Length == 3 ? parts[2] : string.Empty;
+
+        // an unreadable kind is told as the one that promises least
+        if (!System.Enum.TryParse(parts[0], out HeroUpdateFailure failure))
+        {
+            failure = HeroUpdateFailure.RestoreFailed;
+        }
 
         Block(hero);
         CutOff.Add(hero);
-        Main.Error($"[HeroUpdate] {hero.Name}: Update Hero failed on {player}'s computer " +
-                   $"({(restored ? "restored there" : "applied there, refresh failed")}); hero frozen until a load");
-        ShowMessage(Gui.Format(
-            restored ? "ModUi/&HeroUpdateFailedOnComputer" : "ModUi/&HeroUpdateFailedOnComputerRefresh",
-            hero.Name, player));
+        Main.Error($"[HeroUpdate] {hero.Name}: Update Hero failed on {player}'s computer ({failure}); " +
+                   "hero frozen until a load");
+        ShowMessage(Gui.Format(failure switch
+        {
+            HeroUpdateFailure.Restored => "ModUi/&HeroUpdateFailedOnComputer",
+            HeroUpdateFailure.RefreshFailed => "ModUi/&HeroUpdateFailedOnComputerRefresh",
+            _ => "ModUi/&HeroUpdateFailedOnComputerNotRestored"
+        }, hero.Name, player));
 
         return true;
     }

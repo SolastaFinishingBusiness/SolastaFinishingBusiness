@@ -15,6 +15,10 @@ internal interface IHeroChange
 
     // replaces the corrector's record and due state with the prepared ones; runs only once every Write succeeded
     void Publish();
+
+    // sets what depends on the refreshed hero (a new power's uses follow its refreshed maximum); runs only once the
+    // transaction's one refresh succeeded
+    void AfterRefresh();
 }
 
 // What a transaction puts back when it fails: the state of everything any of its changes may touch, taken before the
@@ -42,9 +46,11 @@ internal enum HeroUpdateEvaluation
 // 2. every change writes, in the correctors' order; then whatever depends on all the writes is recomputed once
 //    (the auto-prepared spells);
 // 3. every change publishes its record (and so clears its due state);
-// 4. the hero is refreshed once.
-// An exception in 1 to 3 puts the before-image back, so the hero and every record are as they were and nothing is
-// published. An exception in the refresh, after publishing, leaves the change applied and is reported as such.
+// 4. the hero is refreshed once;
+// 5. every change sets what depends on the refreshed hero.
+// An exception in 1 to 3 puts the before-image back and refreshes the hero again, so the hero and every record are
+// as they were and nothing is published; if putting it back or that refresh throws, the hero may be partly changed.
+// An exception in 4 or 5, after publishing, leaves the change applied and is reported as such.
 // Plain orchestration with no game objects, so it runs headless with test changes.
 internal static class HeroUpdateTransaction
 {
@@ -59,7 +65,8 @@ internal static class HeroUpdateTransaction
         // a write, the recompute or a publish threw: the before-image was put back
         Restored,
 
-        // the before-image couldn't be put back either: the hero may be partly changed
+        // the before-image couldn't be put back, or the refresh after putting it back threw: the hero may be partly
+        // changed
         RestoreFailed
     }
 
@@ -106,17 +113,40 @@ internal static class HeroUpdateTransaction
             }
 
             // the hero's derived values follow its lists again, as they were before the attempt
-            TryRefresh(refresh);
+            if (!TryRefresh(refresh, out var refreshError))
+            {
+                error = new AggregateException(e, refreshError);
+
+                return Result.RestoreFailed;
+            }
 
             return Result.Restored;
         }
 
-        return TryRefresh(refresh, out error) ? Result.Applied : Result.AppliedRefreshFailed;
+        return TryRefresh(refresh, out error) && TryAfterRefresh(changes, out error)
+            ? Result.Applied
+            : Result.AppliedRefreshFailed;
     }
 
-    private static void TryRefresh(Action refresh)
+    private static bool TryAfterRefresh(IReadOnlyList<IHeroChange> changes, out Exception error)
     {
-        TryRefresh(refresh, out _);
+        error = null;
+
+        try
+        {
+            foreach (var change in changes)
+            {
+                change.AfterRefresh();
+            }
+
+            return true;
+        }
+        catch (Exception e)
+        {
+            error = e;
+
+            return false;
+        }
     }
 
     private static bool TryRefresh(Action refresh, out Exception error)

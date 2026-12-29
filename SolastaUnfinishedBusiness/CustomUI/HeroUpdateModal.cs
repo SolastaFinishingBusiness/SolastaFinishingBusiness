@@ -48,6 +48,9 @@ internal static class HeroUpdateModal
 
     private static RulesetCharacterHero _hero;
     private static IHeroCorrector _corrector;
+
+    // the correctors due, and their revisions, when the window opened: its answer is for exactly these
+    private static Dictionary<string, int> _revisions;
     private static readonly List<HeroUpdateRow> Rows = [];
     private static readonly List<TextMeshProUGUI> ValueLabels = [];
     private static TextMeshProUGUI _status;
@@ -72,6 +75,7 @@ internal static class HeroUpdateModal
 
         _hero = hero;
         _corrector = corrector;
+        _revisions = HeroUpdateContext.DueRevisions(hero);
         Rows.Clear();
         Rows.AddRange(corrector.Rows(hero));
 
@@ -96,6 +100,7 @@ internal static class HeroUpdateModal
         _dim = null;
         _hero = null;
         _corrector = null;
+        _revisions = null;
         _waiting = false;
         Rows.Clear();
         ValueLabels.Clear();
@@ -374,16 +379,26 @@ internal static class HeroUpdateModal
         }
 
         // checked as the command will check it (the corrector decides which rows may stay empty)
-        var answer = HeroUpdateContext.WindowAnswer(_hero, _corrector, Rows.ToDictionary(x => x.Key, x => x.Value));
+        var answer = HeroUpdateContext.WindowAnswer(
+            _hero, _corrector, _revisions, Rows.ToDictionary(x => x.Key, x => x.Value));
+        var hero = _hero;
 
         if (answer == null)
         {
+            // another player's answer for the hero was applied in this rest: nothing is left to choose here
+            if (HeroUpdateContext.WasUpdatedThisRest(hero))
+            {
+                Close();
+                ShowMessage(Gui.Format("ModUi/&HeroUpdateBeaten", hero.Name));
+                LevelDownContext.RefreshRestScreen();
+
+                return;
+            }
+
             _status.text = Gui.Localize("ModUi/&HeroUpdateIncomplete");
 
             return;
         }
-
-        var hero = _hero;
 
         SetWaiting(true);
         HeroUpdateContext.SendAnswer(hero, answer, outcome =>

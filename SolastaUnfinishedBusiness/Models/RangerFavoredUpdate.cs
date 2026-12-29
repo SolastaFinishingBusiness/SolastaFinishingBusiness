@@ -111,7 +111,10 @@ internal sealed class RangerFavoredUpdate : IHeroCorrector, IHeroCorrectorLifecy
             return null;
         }
 
-        return new Change(Key, () => Apply(hero, state, record, _rules), null);
+        var added = new List<RulesetUsablePower>();
+
+        return new Change(Key, () => added.AddRange(Apply(hero, state, record, _rules)), null,
+            () => FillNewPowers(hero, added));
     }
 
     // The record as it is now, put back by the returned action when an Update Hero transaction fails. A transaction
@@ -506,6 +509,8 @@ internal sealed class RangerFavoredUpdate : IHeroCorrector, IHeroCorrectorLifecy
 
         result.Due = outcome == FavoredOutcome.Due;
 
+        var added = new List<RulesetUsablePower>();
+
         return new Change(Key,
             () =>
             {
@@ -513,7 +518,7 @@ internal sealed class RangerFavoredUpdate : IHeroCorrector, IHeroCorrectorLifecy
 
                 if (outcome == FavoredOutcome.Automatic)
                 {
-                    Apply(hero, state, result, _rules);
+                    added.AddRange(Apply(hero, state, result, _rules));
                 }
             },
             () =>
@@ -521,11 +526,24 @@ internal sealed class RangerFavoredUpdate : IHeroCorrector, IHeroCorrectorLifecy
                 Records.Remove(hero);
                 Records.Add(hero, result);
                 Main.Info($"[HeroUpdate] {hero.Name}: Ranger answer applied ({outcome}): {result.ToText()}");
-            });
+            },
+            () => FillNewPowers(hero, added));
     }
 
-    // A prepared change: what it writes to the hero, and how it publishes its record (null when the record stays)
-    private sealed class Change(string key, Action write, Action publish) : IHeroChange
+    // A power Apply added starts full. The game creates a usable power with no uses left, and its number of uses
+    // follows the Ranger level (HasModifiedUses), read through the 2024 set in the hero's features, so it is filled
+    // only after the transaction's one refresh has brought the power's maximum up to date.
+    private static void FillNewPowers(RulesetCharacterHero hero, List<RulesetUsablePower> added)
+    {
+        foreach (var power in added.Where(x => hero.UsablePowers.Contains(x)))
+        {
+            power.remainingUses = hero.GetMaxUsesOfPower(power);
+        }
+    }
+
+    // A prepared change: what it writes to the hero, how it publishes its record (null when the record stays), and
+    // what it sets once the hero is refreshed (null when nothing)
+    private sealed class Change(string key, Action write, Action publish, Action afterRefresh) : IHeroChange
     {
         public string CorrectorKey => key;
 
@@ -537,6 +555,11 @@ internal sealed class RangerFavoredUpdate : IHeroCorrector, IHeroCorrectorLifecy
         public void Publish()
         {
             publish?.Invoke();
+        }
+
+        public void AfterRefresh()
+        {
+            afterRefresh?.Invoke();
         }
     }
 
@@ -747,8 +770,10 @@ internal sealed class RangerFavoredUpdate : IHeroCorrector, IHeroCorrectorLifecy
     // Turns the hero's own favored grants into the target. The plan is worked out from the state read before
     // anything changes, so no list is changed while it is being looped over. A grant another owner needs is never
     // among the actual grants (the feat's picks are left out of them), so it isn't removed. The caller refreshes the
-    // hero once, after publishing the record.
-    private static void Apply(
+    // hero once, after publishing the record; the powers added are returned for filling after that refresh
+    // (FillNewPowers). The hero isn't refreshed here: a refresh in the middle of a transaction would show listeners a
+    // half-changed hero, and the game's RefreshAll leaves its guard set when it throws.
+    private static List<RulesetUsablePower> Apply(
         RulesetCharacterHero hero, RangerFavoredState state, RangerFavoredRecord record, FavoredRules rules)
     {
         var defs = Definitions;
@@ -781,7 +806,7 @@ internal sealed class RangerFavoredUpdate : IHeroCorrector, IHeroCorrectorLifecy
             }
         }
 
-        var powerAdded = false;
+        var added = new List<RulesetUsablePower>();
 
         foreach (var grant in add)
         {
@@ -800,8 +825,10 @@ internal sealed class RangerFavoredUpdate : IHeroCorrector, IHeroCorrectorLifecy
                     FeatureDefinitionGrantInvocations.AddInvocation(hero, invocation);
                     break;
                 case 'H':
-                    hero.UsablePowers.Add(new RulesetUsablePower(defs.Power, null, Ranger));
-                    powerAdded = true;
+                    var power = new RulesetUsablePower(defs.Power, null, Ranger);
+
+                    hero.UsablePowers.Add(power);
+                    added.Add(power);
                     break;
             }
         }
@@ -809,19 +836,9 @@ internal sealed class RangerFavoredUpdate : IHeroCorrector, IHeroCorrectorLifecy
         // Hunter's Mark is prepared through the 2024 set's auto-prepared spells, which the transaction recomputes once
         // after every corrector's writes (HeroUpdateContext.RecomputeAutoPreparedSpells)
 
-        // a new power starts full; its number of uses follows the Ranger level (HasModifiedUses), which the game reads
-        // through the 2024 set now in the hero's features
-        if (powerAdded)
-        {
-            hero.RefreshAll();
-
-            foreach (var power in hero.UsablePowers.Where(x => x.PowerDefinition == defs.Power))
-            {
-                power.remainingUses = hero.GetMaxUsesOfPower(power);
-            }
-        }
-
         Main.Info($"[HeroUpdate] {hero.Name}: removed [{string.Join(", ", remove)}], added [{string.Join(", ", add)}]");
+
+        return added;
     }
 
     private static void RemoveFromTag(RulesetCharacterHero hero, int level, FeatureDefinition feature)

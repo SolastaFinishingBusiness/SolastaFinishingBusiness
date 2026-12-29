@@ -1079,7 +1079,8 @@ namespace RangerFavoredRulesChecks
             return answer;
         }
 
-        private sealed class TestChange(string key, List<string> log, bool failWrite = false, bool failPublish = false)
+        private sealed class TestChange(
+            string key, List<string> log, bool failWrite = false, bool failPublish = false, bool failAfter = false)
             : IHeroChange
         {
             public string CorrectorKey => key;
@@ -1101,6 +1102,16 @@ namespace RangerFavoredRulesChecks
                 if (failPublish)
                 {
                     throw new InvalidOperationException("publish");
+                }
+            }
+
+            public void AfterRefresh()
+            {
+                log.Add($"after {key}");
+
+                if (failAfter)
+                {
+                    throw new InvalidOperationException("after");
                 }
             }
         }
@@ -1219,6 +1230,17 @@ namespace RangerFavoredRulesChecks
             Check(HeroUpdateAnswerCheck.Check(reversed, 5, due) == null,
                 "membership: the order of correctors and picks in the answer doesn't matter");
 
+            // another answer applied first leaves nothing due: neither an empty answer nor the original is accepted
+            Check(HeroUpdateAnswerCheck.Check(new HeroUpdateAnswer { RestSerial = 5, Nonce = "3-1" }, 5, []) is
+                  { Reason: HeroUpdateRefusal.Kind.Stale },
+                "membership: an empty answer with nothing due is refused, not applied as nothing");
+            Check(HeroUpdateAnswerCheck.Check(TwoCorrectorAnswer(5, 4, 7), 5, []) != null,
+                "membership: an answer with nothing due any more is refused");
+
+            // an unreadable answer's nonce is still read, so its refusal reaches the sender
+            Check(HeroUpdateAnswer.ReadNonce("1|x|2-9|A~4~broken") == "2-9" && HeroUpdateAnswer.ReadNonce("junk") == null,
+                "answer: the nonce of an unreadable answer is read");
+
             // the transaction: everything written, then recomputed, then published, then refreshed
             var log = new List<string>();
             var result = HeroUpdateTransaction.Run(
@@ -1235,9 +1257,10 @@ namespace RangerFavoredRulesChecks
 
             Check(result == HeroUpdateTransaction.Result.Applied && failure == null &&
                   log.SequenceEqual([
-                      "capture", "write A", "write B", "recompute", "publish A", "publish B", "refresh"
+                      "capture", "write A", "write B", "recompute", "publish A", "publish B", "refresh", "after A",
+                      "after B"
                   ]),
-                "transaction: writes, recompute, publishes and one refresh in order");
+                "transaction: writes, recompute, publishes, one refresh, then what follows the refresh, in order");
 
             // the second corrector's write fails: the first one's write is undone by the before-image, nothing is
             // published, and the hero is refreshed back to its old lists
@@ -1278,6 +1301,29 @@ namespace RangerFavoredRulesChecks
                 null, out failure);
             Check(result == HeroUpdateTransaction.Result.RestoreFailed && failure is AggregateException,
                 "transaction: a failed restore is reported with both errors");
+
+            // a refresh that throws after the restore leaves the hero's derived values unknown: not a clean restore
+            log.Clear();
+            result = HeroUpdateTransaction.Run(
+                [new TestChange("A", log, failWrite: true)], () => new TestImage(log), null,
+                () => throw new InvalidOperationException("refresh"), out failure);
+            Check(result == HeroUpdateTransaction.Result.RestoreFailed && failure is AggregateException &&
+                  !log.Contains("after A"),
+                "transaction: a refresh failing after the restore is reported as a failed restore");
+
+            log.Clear();
+            result = HeroUpdateTransaction.Run(
+                [new TestChange("A", log), new TestChange("B", log, failAfter: true)], () => new TestImage(log), null,
+                () => log.Add("refresh"), out failure);
+            Check(result == HeroUpdateTransaction.Result.AppliedRefreshFailed && failure != null &&
+                  !log.Contains("restore"),
+                "transaction: a failure after the refresh keeps the change and says so");
+
+            log.Clear();
+            HeroUpdateTransaction.Run(
+                [new TestChange("A", log), new TestChange("B", log, failWrite: true)], () => new TestImage(log),
+                null, () => log.Add("refresh"), out _);
+            Check(!log.Contains("after A"), "transaction: nothing that follows the refresh runs after a restore");
 
             log.Clear();
             result = HeroUpdateTransaction.Run(
