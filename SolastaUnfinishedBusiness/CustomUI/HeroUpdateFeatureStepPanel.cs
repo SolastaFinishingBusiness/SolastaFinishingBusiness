@@ -509,12 +509,19 @@ internal sealed class HeroUpdateFeatureStepPanel : CharacterStagePanel
 
             box.CustomFeatureBind(feature, false, SpellBox.BindMode.Learning, OnChoiceClicked);
             PowerBundle.ValidatePrerequisites(hero, feature, feature.Validators, out var requirements);
+
+            // The reason is shown as an unmet prerequisite, under the tooltip's Prerequisites heading, at the
+            // description's font size (SetupUI makes a new provider on every bind, so nothing carries over)
+            if (heldBy != null)
+            {
+                requirements.Add(Gui.Format("ModUi/&HeroUpdateChoiceTaken", heldBy));
+            }
+
             box.SetupUI(hero, _pool.Sprite, requirements);
 
-            // the reason closes the tooltip's description, in its font and size (SetupUI makes a new provider per bind)
             if (heldBy != null && box.tooltip.DataProvider is CustomTooltipProvider provider)
             {
-                provider.SetDescriptionNote(Gui.Format("ModUi/&HeroUpdateChoiceTaken", heldBy));
+                provider.PrerequisitesAtDescriptionSize = true;
             }
 
             if (heldBy != null)

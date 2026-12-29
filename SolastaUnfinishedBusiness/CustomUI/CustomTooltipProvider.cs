@@ -13,7 +13,6 @@ internal class CustomTooltipProvider : GuiBaseDefinitionWrapper, ISubTitleProvid
     internal const string RequireClassLevel = "Requirement/&FeatureSelectionRequireClassLevel";
 
     private readonly GuiPresentation _guiPresentation;
-    private string _descriptionNote = string.Empty;
     private string _prerequisites = string.Empty;
     private string _subtitle;
 
@@ -26,11 +25,11 @@ internal class CustomTooltipProvider : GuiBaseDefinitionWrapper, ISubTitleProvid
 
     public override string TooltipClass => "FeatDefinition";
 
-    // the definition's description, followed by a note when one is set (SetDescriptionNote); the game's
-    // TooltipFeatureDescription shows this text in the tooltip's description label
-    public override string Description => string.IsNullOrEmpty(_descriptionNote)
-        ? BaseDefinition.FormatDescription()
-        : $"{BaseDefinition.FormatDescription()}\n\n{_descriptionNote}";
+    public override string Description => BaseDefinition.FormatDescription();
+
+    // the prerequisites text is drawn at the description's font size instead of the prerequisites label's own,
+    // larger one (TooltipFeaturePrerequisitesPatcher)
+    internal bool PrerequisitesAtDescriptionSize { get; set; }
 
     public string EnumeratePrerequisites(RulesetCharacterHero hero)
     {
@@ -70,12 +69,6 @@ internal class CustomTooltipProvider : GuiBaseDefinitionWrapper, ISubTitleProvid
         {
             image.gameObject.SetActive(false);
         }
-    }
-
-    // a line shown after the description, in the description's own font and size; already localized
-    internal void SetDescriptionNote(string note)
-    {
-        _descriptionNote = note ?? string.Empty;
     }
 
     internal void SetPrerequisites(params string[] missingRequirements)
