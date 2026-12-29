@@ -42,7 +42,7 @@ any mod content used by that save.
 
 We welcome contributions! Branch from the latest `develop` and open your pull request against `develop`. You can submit a change with partial testing or no testing if you explicitly state what you skipped.
 
-Read the [contribution guide](CONTRIBUTING.md) for the workflow, [solo multiplayer instructions](CONTRIBUTING.md#hosting-a-solo-multiplayer-game) and examples of how to report test coverage.
+See the [contribution guide](CONTRIBUTING.md) for the workflow and examples of how to report test coverage.
 
 Keep personal agent instructions in the ignored `AGENTS.override.md`. See [personal agent setup](CONTRIBUTING.md#personal-agent-instructions) for tools that need an explicit reference.
 

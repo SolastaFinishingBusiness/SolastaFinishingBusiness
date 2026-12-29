@@ -10,8 +10,8 @@ Issue: #
 
 ## Tested
 
-<!-- Give the commit or build, steps and results. For multiplayer, say whether you used a real session or a solo online room and which roles you checked. Either is sufficient. -->
+<!-- Give the commit or build, steps, roles covered and results. -->
 
 ## Not tested
 
-<!-- You may submit with partial testing or no tests. List each relevant skipped case, or write "I did not test this change." If nothing was skipped, say so. See CONTRIBUTING.md for solo room setup. -->
+<!-- You may submit with partial testing or no tests. List each relevant skipped case, or write "I did not test this change." If nothing was skipped, say so. -->
