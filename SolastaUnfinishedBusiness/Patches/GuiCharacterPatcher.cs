@@ -356,12 +356,15 @@ public static class GuiCharacterPatcher
             var hero = __instance.GuiCharacter?.RulesetCharacterHero;
             var tooltip = __instance.GuiTooltip;
 
-            if (!tooltip)
+            // A plate without a hero (e.g. a summon) keeps the creature tooltip vanilla set on it:
+            // CharacterPlateGame.DescriptionChanged only writes it again when the description changes, so
+            // replacing it on hover would leave the wrong tooltip in place.
+            if (!tooltip || hero == null)
             {
                 return;
             }
 
-            if (hero == null || !Main.Settings.EnableStatsOnHeroTooltip)
+            if (!Main.Settings.EnableStatsOnHeroTooltip)
             {
                 tooltip.TooltipClass = "HeroDescription";
 
