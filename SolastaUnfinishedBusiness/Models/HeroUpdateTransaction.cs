@@ -37,7 +37,7 @@ internal enum HeroUpdateEvaluation
 }
 
 // Applies one hero's prepared changes from every corrector all at once or not at all, the same way for the
-// automatic corrections at a long rest and for an Update Hero answer (section 5 of the #261 plan):
+// automatic corrections at a long rest and for an Update Hero answer:
 // 1. the before-image of everything the changes may touch is taken;
 // 2. every change writes, in the correctors' order; then whatever depends on all the writes is recomputed once
 //    (the auto-prepared spells);

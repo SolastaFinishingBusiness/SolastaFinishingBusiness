@@ -116,6 +116,9 @@ internal static class HeroUpdateContext
     private const string ActivityName = "RestActivityHeroUpdate";
     private const string AnswerCommand = "HeroUpdate";
 
+    // how long a sender waits for its answer to settle before reporting that its result isn't known yet
+    internal const float AnswerWaitSeconds = 30f;
+
     private static readonly IHeroCorrector[] Correctors = [RangerFavoredUpdate.Instance];
 
     // a ExecuteLocationRest or ExecuteWorldMapRest call of a long rest is running
@@ -152,6 +155,7 @@ internal static class HeroUpdateContext
         ServiceRepository.GetService<IFunctorService>()
             .RegisterFunctor(ActivityName, new SpellPointsRestChoiceContext.FunctorNothing());
         RestCommandContext.Register(AnswerCommand, ReceiveAnswer);
+        HeroUpdateOutcomes.Load();
     }
 
     #region The rest
@@ -189,6 +193,14 @@ internal static class HeroUpdateContext
     {
         if (!_inRestCall || simulate || restType != RestType.LongRest || character is not RulesetCharacterHero hero)
         {
+            return;
+        }
+
+        // a hero frozen by a failed correction gets nothing more until the game is replaced
+        if (HeroUpdateOutcomes.IsBlocked(hero))
+        {
+            Main.Info($"[HeroUpdate] {hero.Name}: frozen by a failed correction, not evaluated");
+
             return;
         }
 
@@ -244,7 +256,7 @@ internal static class HeroUpdateContext
             }
         }
 
-        Commit(hero, changes, "automatic");
+        Commit(hero, changes, "automatic", null);
     }
 
     // GameRestingManager.RestInProgress, before it is set: the open rest ends when it turns false
@@ -254,6 +266,7 @@ internal static class HeroUpdateContext
         {
             _restOpen = false;
             PendingAutomatic.Clear();
+            HeroUpdateOutcomes.RestEnded(_restSerial);
             HeroUpdateSession.EndWithRest();
         }
     }
@@ -265,6 +278,7 @@ internal static class HeroUpdateContext
         _inRestCall = false;
         _restSerial = 0;
         PendingAutomatic.Clear();
+        HeroUpdateOutcomes.Reset();
         HeroUpdateModal.Close();
         HeroUpdateSession.EndWithRest();
     }
@@ -292,23 +306,47 @@ internal static class HeroUpdateContext
         return activity != RestActivityHeroUpdate || (_restOpen && IsDue(hero) && IsControlledHere(hero));
     }
 
-    // Level Up and Level Down can't be used while a hero has Update Hero due
-    private static bool IsBlockedByUpdate(RestActivityDefinition activity, RulesetCharacterHero hero)
+    private static bool IsLevelChange(RestActivityDefinition activity)
     {
-        return (activity.Condition == RestActivityDefinition.ActivityCondition.CanLevelUp ||
-                LevelDownContext.IsLevelDownActivity(activity)) &&
-               IsDue(hero);
+        return activity.Condition == RestActivityDefinition.ActivityCondition.CanLevelUp ||
+               LevelDownContext.IsLevelDownActivity(activity);
     }
 
-    // AfterRestActionItem.Bind, after the other decorations: Level Up and Level Down of a hero with Update Hero due are
-    // shown disabled with the reason. The game's Bind enables the button and sets the activity's own tooltip each
-    // time, so the bind after Update Hero is finished shows the normal state again, with nothing forced on.
+    // Why an after-rest button of this hero is shown disabled, as its tooltip, or null when it isn't:
+    // - every Update Hero, Level Up and Level Down button of a hero frozen by a failed correction;
+    // - Update Hero while this computer's earlier answer for the hero is still on its way;
+    // - Level Up and Level Down while the hero has Update Hero due.
+    private static string BlockReason(RestActivityDefinition activity, RulesetCharacterHero hero)
+    {
+        var isUpdate = activity == RestActivityHeroUpdate;
+
+        if (!isUpdate && !IsLevelChange(activity))
+        {
+            return null;
+        }
+
+        if (HeroUpdateOutcomes.IsBlocked(hero))
+        {
+            return "ModUi/&HeroUpdateFrozenDescription";
+        }
+
+        if (isUpdate)
+        {
+            return HeroUpdateOutcomes.IsInFlight(hero) ? "ModUi/&HeroUpdateWaitingDescription" : null;
+        }
+
+        return IsDue(hero) ? "Message/&HeroUpdateBlocksLevelChangeDescription" : null;
+    }
+
+    // AfterRestActionItem.Bind, after the other decorations: a button BlockReason names is shown disabled with the
+    // reason as its tooltip. The game's Bind enables the button and sets the activity's own tooltip each time, so the
+    // bind after the reason has gone shows the normal state again, with nothing forced on.
     internal static void DecorateAfterRestItem(AfterRestActionItem item)
     {
         var hero = item.Hero;
         var activity = item.RestActivityDefinition;
 
-        if (hero == null || activity == null || !IsBlockedByUpdate(activity, hero))
+        if (hero == null || activity == null || BlockReason(activity, hero) is not { } reason)
         {
             return;
         }
@@ -320,13 +358,13 @@ internal static class HeroUpdateContext
 
         if (item.GuiTooltip)
         {
-            item.GuiTooltip.Content = Gui.Localize("Message/&HeroUpdateBlocksLevelChangeDescription");
+            item.GuiTooltip.Content = Gui.Localize(reason);
         }
     }
 
-    // AfterRestActionItem.OnExecuteCb, before anything else: Update Hero opens its window; Level Up and Level Down are
-    // refused while Update Hero is due (the button is disabled, this also covers a click on a stale one). Returns
-    // false when the game's click must not run.
+    // AfterRestActionItem.OnExecuteCb, before anything else: Update Hero opens its window; a button BlockReason names
+    // is refused (it is shown disabled, this also covers a click on a stale one). Returns false when the game's click
+    // must not run.
     internal static bool OnAfterRestItemClicked(AfterRestActionItem item)
     {
         var hero = item.Hero;
@@ -337,7 +375,7 @@ internal static class HeroUpdateContext
             return true;
         }
 
-        if (IsBlockedByUpdate(activity, hero))
+        if (BlockReason(activity, hero) != null)
         {
             return false;
         }
@@ -367,10 +405,12 @@ internal static class HeroUpdateContext
         return false;
     }
 
-    // Update Hero can be opened for this hero now: a choice is due in the open rest and this computer controls it
+    // Update Hero can be opened for this hero now: a choice is due in the open rest, this computer controls it, the
+    // hero isn't frozen and no earlier answer of this computer for it is still on its way
     internal static bool CanOpenSession(RulesetCharacterHero hero)
     {
-        return _restOpen && IsDue(hero) && IsControlledHere(hero);
+        return _restOpen && IsDue(hero) && IsControlledHere(hero) && !HeroUpdateOutcomes.IsBlocked(hero) &&
+               !HeroUpdateOutcomes.IsInFlight(hero);
     }
 
     // what the summary page shows: every due corrector's entries, in the correctors' order
@@ -495,10 +535,15 @@ internal static class HeroUpdateContext
         return Prepare(hero, answer, out _) == null ? null : answer;
     }
 
-    // Sends an answer as one ordered command and reports its result on this computer. The send runs on the
-    // networking manager, which lives as long as the game, so hiding the rest screen can't stop it halfway.
+    // Sends an answer as one ordered command and reports what became of it here (HeroUpdateOutcomes):
+    // - once it is settled: applied, refused, beaten by another answer, failed, or not applied (the rest ended first);
+    // - Unknown when it isn't settled after AnswerWaitSeconds; it may still run later, alike on every computer, and the
+    //   report follows once it is settled.
+    // The answer is registered as in flight before it is sent, so this computer sends no second answer for the hero
+    // until it is settled. The wait runs on the networking manager, which lives as long as the game, so hiding the
+    // rest screen can't stop it; it ends without a report when the game is replaced.
     internal static void SendAnswer(
-        RulesetCharacterHero hero, HeroUpdateAnswer answer, Action<RestCommandContext.Outcome> done)
+        RulesetCharacterHero hero, HeroUpdateAnswer answer, Action<HeroUpdateOutcome> report)
     {
         var argument = answer.Encode();
         var host = ServiceRepository.GetService<INetworkingService>() as MonoBehaviour;
@@ -507,23 +552,88 @@ internal static class HeroUpdateContext
 
         if (!runner)
         {
-            done(RestCommandContext.Outcome.Failed);
+            report(HeroUpdateOutcome.Failed);
 
             return;
         }
 
-        Main.Info($"[HeroUpdate] {hero.Name}: answer {answer.Nonce} sent");
-        runner.StartCoroutine(Send());
+        var game = Gui.Game;
+        RestCommandContext.Outcome? transport = null;
+        var delay = 0f;
+        var drop = false;
+
+#if FB_DEVELOPMENT
+        // development builds only: hold the answer back past the wait, or never send it, to show what the screen
+        // does then
+        delay = DevDelayNextAnswer ? AnswerWaitSeconds + 15f : 0f;
+        drop = DevDropNextAnswer;
+        DevDelayNextAnswer = false;
+        DevDropNextAnswer = false;
+#endif
+
+        HeroUpdateOutcomes.Register(hero, answer.Nonce, answer.RestSerial);
+        Main.Info($"[HeroUpdate] {hero.Name}: answer {answer.Nonce} sent" +
+                  (drop ? " (development: dropped)" : delay > 0 ? $" (development: held {delay} s)" : string.Empty));
+        runner.StartCoroutine(Transport());
+        runner.StartCoroutine(Wait());
 
         return;
 
-        IEnumerator Send()
+        IEnumerator Transport()
         {
-            var outcome = RestCommandContext.Outcome.Failed;
+            if (drop)
+            {
+                yield break;
+            }
 
-            yield return RestCommandContext.Send(hero, AnswerCommand, argument, x => outcome = x);
+            if (delay > 0)
+            {
+                yield return new WaitForSecondsRealtime(delay);
+            }
 
-            done(outcome);
+            if (Gui.Game != game)
+            {
+                yield break;
+            }
+
+            yield return RestCommandContext.Send(hero, AnswerCommand, argument, x => transport = x);
+        }
+
+        IEnumerator Wait()
+        {
+            var deadline = Time.realtimeSinceStartup + AnswerWaitSeconds;
+            var unknownReported = false;
+
+            while (Gui.Game == game)
+            {
+                if (HeroUpdateOutcomes.Settle(hero, answer.Nonce, answer.RestSerial) is { } outcome)
+                {
+                    Main.Info($"[HeroUpdate] {hero.Name}: answer {answer.Nonce} settled: {outcome}");
+                    report(outcome);
+
+                    yield break;
+                }
+
+                // the command didn't run here and left no note: never sent, or skipped alike on every computer
+                if (transport == RestCommandContext.Outcome.Failed)
+                {
+                    HeroUpdateOutcomes.Drop(hero, answer.Nonce);
+                    Main.Info($"[HeroUpdate] {hero.Name}: answer {answer.Nonce} never ran");
+                    report(HeroUpdateOutcome.Failed);
+
+                    yield break;
+                }
+
+                if (!unknownReported && Time.realtimeSinceStartup > deadline)
+                {
+                    unknownReported = true;
+                    Main.Info($"[HeroUpdate] {hero.Name}: answer {answer.Nonce} not settled after " +
+                              $"{AnswerWaitSeconds} s");
+                    report(HeroUpdateOutcome.Unknown);
+                }
+
+                yield return null;
+            }
         }
     }
 
@@ -601,9 +711,19 @@ internal static class HeroUpdateContext
 
     // Applies one hero's prepared changes in one transaction (HeroUpdateTransaction): the before-image of the hero and
     // every corrector's record, every change's writes, the auto-prepared spells recomputed once, every record
-    // published, one refresh. Returns whether the changes stand.
-    private static bool Commit(RulesetCharacterHero hero, IReadOnlyList<IHeroChange> changes, string what)
+    // published, one refresh. Returns whether the changes stand. A failure is announced (HeroUpdateOutcomes.Failed),
+    // with nonce the answer's (null for an automatic correction).
+    private static bool Commit(RulesetCharacterHero hero, List<IHeroChange> changes, string what, string nonce)
     {
+#if FB_DEVELOPMENT
+        // development builds only: the next transaction fails after its real writes, so its restore shows
+        if (DevFailNextCorrection)
+        {
+            DevFailNextCorrection = false;
+            changes = [..changes, new FailingChange()];
+        }
+#endif
+
         var result = HeroUpdateTransaction.Run(
             changes,
             () => new HeroUpdateImage(hero, Correctors),
@@ -621,14 +741,18 @@ internal static class HeroUpdateContext
                 return true;
             case HeroUpdateTransaction.Result.AppliedRefreshFailed:
                 Main.Error($"[HeroUpdate] {hero.Name}: {what} applied ({keys}), refresh failed: {error}");
+                HeroUpdateOutcomes.Failed(hero, nonce, false);
 
                 return true;
             case HeroUpdateTransaction.Result.Restored:
                 Main.Error($"[HeroUpdate] {hero.Name}: {what} failed ({keys}), hero restored: {error}");
+                HeroUpdateOutcomes.Failed(hero, nonce, true);
 
                 return false;
             default:
+                // the hero may be partly changed; the message can't promise it was put back
                 Main.Error($"[HeroUpdate] {hero.Name}: {what} failed ({keys}), restore failed too: {error}");
+                HeroUpdateOutcomes.Failed(hero, nonce, false);
 
                 return false;
         }
@@ -658,9 +782,11 @@ internal static class HeroUpdateContext
         return false;
     }
 
-    // Runs on every computer at the command's tick, the argument being the encoded answer: refused when it can't be
-    // read or isn't accepted now (Prepare), otherwise applied in one transaction with any automatic correction held
-    // back for the hero; the rest screen is rebuilt after an applied answer.
+    // Runs on every computer at the command's tick, the argument being the encoded answer. Refused when it can't be
+    // read, the hero is frozen here, or it isn't accepted now (Prepare); otherwise applied in one transaction with
+    // any automatic correction held back for the hero. Every path that knows the nonce leaves its note
+    // (HeroUpdateOutcomes.Note), exceptions included; an applied answer is recorded as the winner for the hero and
+    // rest, and the rest screen is rebuilt.
     private static bool ReceiveAnswer(RulesetCharacterHero hero, string argument)
     {
         if (HeroUpdateAnswer.Decode(argument, out var error) is not { } answer)
@@ -670,23 +796,72 @@ internal static class HeroUpdateContext
             return false;
         }
 
-        if (Prepare(hero, answer, out var reason) is not { } changes)
+        try
         {
-            Main.Info($"[HeroUpdate] {hero.Name}: answer {answer.Nonce} refused: {reason}");
+            if (HeroUpdateOutcomes.IsBlocked(hero))
+            {
+                Main.Info($"[HeroUpdate] {hero.Name}: answer {answer.Nonce} refused: hero frozen by a failure");
+                HeroUpdateOutcomes.Note(answer.Nonce, HeroUpdateOutcome.Refused);
+
+                return false;
+            }
+
+            if (Prepare(hero, answer, out var reason) is not { } changes)
+            {
+                Main.Info($"[HeroUpdate] {hero.Name}: answer {answer.Nonce} refused: {reason}");
+                HeroUpdateOutcomes.Note(answer.Nonce, HeroUpdateOutcome.Refused);
+
+                return false;
+            }
+
+            if (!Commit(hero, changes, $"answer {answer.Nonce}", answer.Nonce))
+            {
+                HeroUpdateOutcomes.Note(answer.Nonce, HeroUpdateOutcome.Failed);
+
+                return false;
+            }
+
+            HeroUpdateOutcomes.Note(answer.Nonce, HeroUpdateOutcome.Applied);
+            HeroUpdateOutcomes.Win(hero, answer.RestSerial, answer.Nonce);
+            PendingAutomatic.Remove(hero);
+            LevelDownContext.RefreshRestScreen();
+
+            return true;
+        }
+        catch (Exception e)
+        {
+            Main.Error($"[HeroUpdate] {hero.Name}: answer {answer.Nonce} failed: {e}");
+            HeroUpdateOutcomes.Note(answer.Nonce, HeroUpdateOutcome.Failed);
 
             return false;
         }
-
-        if (!Commit(hero, changes, $"answer {answer.Nonce}"))
-        {
-            return false;
-        }
-
-        PendingAutomatic.Remove(hero);
-        LevelDownContext.RefreshRestScreen();
-
-        return true;
     }
+
+#if FB_DEVELOPMENT
+    // development builds only, in memory: the next correction's transaction fails after its writes
+    internal static bool DevFailNextCorrection { get; set; }
+
+    // development builds only, in memory: the next answer is sent only after the wait for it has run out
+    internal static bool DevDelayNextAnswer { get; set; }
+
+    // development builds only, in memory: the next answer is never sent
+    internal static bool DevDropNextAnswer { get; set; }
+
+    // a change whose write always throws, appended by DevFailNextCorrection
+    private sealed class FailingChange : IHeroChange
+    {
+        public string CorrectorKey => "DevelopmentFailure";
+
+        public void Write()
+        {
+            throw new InvalidOperationException("forced by the development option");
+        }
+
+        public void Publish()
+        {
+        }
+    }
+#endif
 
     #endregion
 

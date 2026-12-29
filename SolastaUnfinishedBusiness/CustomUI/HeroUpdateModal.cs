@@ -101,6 +101,15 @@ internal static class HeroUpdateModal
         ValueLabels.Clear();
     }
 
+    // A failed correction froze this hero (HeroUpdateOutcomes): its window closes, whatever it was doing
+    internal static void DropFor(RulesetCharacterHero hero)
+    {
+        if (IsOpen && _hero == hero)
+        {
+            Close();
+        }
+    }
+
     // RestModal.OnCloseCb (Escape or the rest screen's Close): with the window open the rest screen stays; Escape
     // closes the window instead, unless it waits for its answer. Returns false when the rest screen must not close.
     internal static bool LetRestScreenClose()
@@ -379,26 +388,37 @@ internal static class HeroUpdateModal
         SetWaiting(true);
         HeroUpdateContext.SendAnswer(hero, answer, outcome =>
         {
-            // the window may have been closed meanwhile (the game left); a new window is another hero's
+            // the window may have been closed meanwhile (the game left, or no result came in time); a new window is
+            // another hero's
             if (!IsOpen || _hero != hero)
             {
+                LevelDownContext.RefreshRestScreen();
+
                 return;
             }
 
+            // Applied closes the window (the command rebuilt the rest screen). No result yet closes it with that
+            // said, so the rest screen can be closed again; a later result only rebuilds the rest screen, as the
+            // window has gone. Beaten closes it with that said. A failure that froze the hero closed it already (the
+            // failure message says why). Refused, or a command that never ran, keeps it open to try again.
             switch (outcome)
             {
-                case RestCommandContext.Outcome.Ran:
+                case HeroUpdateOutcome.Applied:
                     Close();
                     break;
-                case RestCommandContext.Outcome.TimedOut:
+                case HeroUpdateOutcome.Unknown:
                     Close();
-                    Gui.GuiService.ShowMessage(
-                        MessageModal.Severity.Informative1,
-                        "RestActivity/&RestActivityHeroUpdateTitle",
-                        Gui.Format("ModUi/&HeroUpdateUnknown", hero.Name),
-                        "Message/&MessageOkTitle", string.Empty,
-                        null, null);
+                    ShowMessage(Gui.Format("ModUi/&HeroUpdateUnknown", hero.Name));
                     LevelDownContext.RefreshRestScreen();
+                    break;
+                case HeroUpdateOutcome.Beaten:
+                    Close();
+                    ShowMessage(Gui.Format("ModUi/&HeroUpdateBeaten", hero.Name));
+                    LevelDownContext.RefreshRestScreen();
+                    break;
+                case HeroUpdateOutcome.Failed when HeroUpdateOutcomes.IsBlocked(hero):
+                case HeroUpdateOutcome.NotApplied:
+                    Close();
                     break;
                 default:
                     SetWaiting(false);
@@ -406,6 +426,16 @@ internal static class HeroUpdateModal
                     break;
             }
         });
+    }
+
+    private static void ShowMessage(string text)
+    {
+        Gui.GuiService.ShowMessage(
+            MessageModal.Severity.Informative1,
+            "RestActivity/&RestActivityHeroUpdateTitle",
+            text,
+            "Message/&MessageOkTitle", string.Empty,
+            null, null);
     }
 
     private static void SetWaiting(bool waiting)

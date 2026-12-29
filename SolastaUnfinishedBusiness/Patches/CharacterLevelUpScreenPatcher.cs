@@ -2,6 +2,7 @@
 using HarmonyLib;
 using JetBrains.Annotations;
 using SolastaUnfinishedBusiness.CustomUI;
+using SolastaUnfinishedBusiness.Models;
 
 namespace SolastaUnfinishedBusiness.Patches;
 
@@ -69,9 +70,14 @@ public static class CharacterLevelUpScreenPatcher
         [UsedImplicitly]
         public static bool Prefix([NotNull] CharacterLevelUpScreen __instance)
         {
+            // a start the freeze of a failed Update Hero refused at its execution (CharacterBuildingManagerPatcher.
+            // LevelUpCharacter_Patch) is read once here, the result recorded for that start, never the freeze itself:
+            // a freeze ordered after an accepted level-up doesn't strand its editor
+            var refused = HeroUpdateOutcomes.ConsumeRefusedLevelUp(__instance.currentHero);
+
             if (PendingContinuation != __instance)
             {
-                return true;
+                return !refused || KeepRefusedEditorClosed(__instance);
             }
 
             PendingContinuation = null;
@@ -96,6 +102,31 @@ public static class CharacterLevelUpScreenPatcher
 
             return false;
         }
+    }
+
+    /// <summary>
+    ///     A first level-up whose LevelUpCharacter the freeze refused: no level was started, so the editor stays
+    ///     hidden and the screen it was opened from comes back usable. The rest screen's kept state, which
+    ///     FunctorLevelUp sets before sending (IL_004B-004E) and only a return from the editor resets
+    ///     (RestModal.OnBeginShow IL_014D-0172), is cleared so the rest screen shows afresh. Returns false.
+    /// </summary>
+    private static bool KeepRefusedEditorClosed(CharacterLevelUpScreen screen)
+    {
+        Main.Info($"[HeroUpdate] {screen.currentHero?.Name}: refused level-up, the editor stays closed");
+
+        screen.currentHero = null;
+
+        if (Gui.GuiService.GetScreen<RestModal>() is { } restModal && restModal)
+        {
+            restModal.KeepCurrentState = false;
+        }
+
+        if (Gui.Game && screen.CharacterBuildingService != null)
+        {
+            screen.RestoreOriginScreen();
+        }
+
+        return false;
     }
 
     [HarmonyPatch(typeof(NetworkingManager), nameof(NetworkingManager.ExecuteAllLocalActionReceivedCallbacks))]

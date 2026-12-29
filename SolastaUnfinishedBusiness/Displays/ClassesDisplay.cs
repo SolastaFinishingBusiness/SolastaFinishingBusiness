@@ -626,6 +626,25 @@ internal static class ClassesDisplay
         {
             HeroUpdateSession.OpenInLevelUpScreen = toggle;
         }
+
+        // development builds only, not saved: each arms one forced outcome for the next Update Hero answer
+        toggle = HeroUpdateContext.DevFailNextCorrection;
+        if (UI.Toggle(Gui.Localize("ModUi/&HeroUpdateDevFailNext"), ref toggle, UI.AutoWidth()))
+        {
+            HeroUpdateContext.DevFailNextCorrection = toggle;
+        }
+
+        toggle = HeroUpdateContext.DevDelayNextAnswer;
+        if (UI.Toggle(Gui.Localize("ModUi/&HeroUpdateDevDelayNext"), ref toggle, UI.AutoWidth()))
+        {
+            HeroUpdateContext.DevDelayNextAnswer = toggle;
+        }
+
+        toggle = HeroUpdateContext.DevDropNextAnswer;
+        if (UI.Toggle(Gui.Localize("ModUi/&HeroUpdateDevDropNext"), ref toggle, UI.AutoWidth()))
+        {
+            HeroUpdateContext.DevDropNextAnswer = toggle;
+        }
 #endif
 
         toggle = Main.Settings.EnableRangerFeralSenses2024;

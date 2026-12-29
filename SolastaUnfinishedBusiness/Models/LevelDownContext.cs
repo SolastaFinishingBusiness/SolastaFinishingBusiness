@@ -313,6 +313,12 @@ internal static class LevelDownContext
     {
         var level = hero.ClassesHistory.Count;
 
+        // a hero frozen by a failed Update Hero can't level down; nothing is sent (HeroUpdateOutcomes)
+        if (HeroUpdateOutcomes.IsBlocked(hero))
+        {
+            return;
+        }
+
         if (TryGetLastRecord(hero, out var record) && record.FindSpellBlockingRevert(hero) is { } spell)
         {
             ShowLevelDownRefused(SpellInEffectDescription(hero, spell));
@@ -363,6 +369,15 @@ internal static class LevelDownContext
     // level is the hero's level when the level down was requested, so a repeated command does nothing
     private static void LevelDown(RulesetCharacterHero hero, int level)
     {
+        // refused at its execution once a failed Update Hero's message has run here, so every computer decides alike
+        // for a Level Down sent before it (HeroUpdateOutcomes)
+        if (HeroUpdateOutcomes.IsCutOff(hero))
+        {
+            Main.Info($"[HeroUpdate] {hero.Name}: Level Down refused, the hero is frozen by a failed Update Hero");
+
+            return;
+        }
+
         if (hero.ClassesHistory.Count != level ||
             !TryGetLastRecord(hero, out var record) ||
             ServiceRepository.GetService<ICharacterBuildingService>() is CharacterBuildingManager building &&

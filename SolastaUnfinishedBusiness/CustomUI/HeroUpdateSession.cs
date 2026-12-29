@@ -273,12 +273,18 @@ internal static class HeroUpdateSession
     // Sends the draft's answer for every due corrector as one ordered command. It is checked first as the command will
     // check it (HeroUpdateContext.SessionAnswer); an answer that wouldn't be accepted (the hero changed since the
     // session opened) is reported and nothing is sent.
+    // What became of it (HeroUpdateOutcome):
     // - Applied: the screen closes and the rest screen shows again, rebuilt, so Update Hero is gone and Level Up and
     //   Level Down work again.
-    // - No result in time: it may still run later, alike on every computer, so the screen closes and says that the
-    //   result isn't known; the rest screen shows the hero as it is.
-    // - Refused: the screen stays open with the draft as it was, and says so.
-    // A result that comes back after the session ended (the rest ended meanwhile) changes nothing on screen.
+    // - Unknown (no result after the wait): it may still run later, alike on every computer, so the screen stays
+    //   locked and says so; after UnknownLimitSeconds more it closes, saying the result isn't known, and the rest
+    //   screen shows the hero as it is and can be closed again. The answer stays in flight (the hero's Update Hero
+    //   button disabled) until it is settled, and its later result rebuilds the rest screen.
+    // - Beaten: another answer was applied first; the screen closes and says so.
+    // - Failed: a failure that froze the hero has ended the session already (its message says why); a command that
+    //   never ran unlocks the screen to try again, as Refused does (the draft kept, and a message).
+    // - NotApplied: the rest ended first, which ended the session.
+    // A result that comes back after the session ended only rebuilds the rest screen.
     private static void Submit()
     {
         var hero = _hero;
@@ -300,24 +306,35 @@ internal static class HeroUpdateSession
 
         return;
 
-        void Done(RestCommandContext.Outcome outcome)
+        void Done(HeroUpdateOutcome outcome)
         {
+            Main.Info($"[HeroUpdate] {hero.Name}: Finish result {outcome}");
+
             if (generation != _generation || !IsOpen)
             {
+                LevelDownContext.RefreshRestScreen();
+
                 return;
             }
 
-            Main.Info($"[HeroUpdate] {hero.Name}: Finish result {outcome}");
-
             switch (outcome)
             {
-                case RestCommandContext.Outcome.Ran:
+                case HeroUpdateOutcome.Applied:
                     Close(true);
                     LevelDownContext.RefreshRestScreen();
                     break;
-                case RestCommandContext.Outcome.TimedOut:
+                case HeroUpdateOutcome.Unknown:
+                    ShowMessage(Gui.Format("ModUi/&HeroUpdateUnknownWaiting", hero.Name));
+                    _screen.StartCoroutine(CloseAfterUnknownLimit(generation, hero));
+                    break;
+                case HeroUpdateOutcome.Beaten:
                     Close(true);
-                    ShowMessage(Gui.Format("ModUi/&HeroUpdateUnknown", hero.Name));
+                    ShowMessage(Gui.Format("ModUi/&HeroUpdateBeaten", hero.Name));
+                    LevelDownContext.RefreshRestScreen();
+                    break;
+                case HeroUpdateOutcome.Failed when HeroUpdateOutcomes.IsBlocked(hero):
+                case HeroUpdateOutcome.NotApplied:
+                    Close(true);
                     LevelDownContext.RefreshRestScreen();
                     break;
                 default:
@@ -326,6 +343,47 @@ internal static class HeroUpdateSession
                     ShowMessage(Gui.Localize("ModUi/&HeroUpdateFailed"));
                     break;
             }
+        }
+    }
+
+    // how long a session whose answer has no result yet stays locked after saying so, before it closes
+    private const float UnknownLimitSeconds = 60f;
+
+    // the second, longer limit of an answer with no result: the session closes, saying the result isn't known, so the
+    // rest screen comes back and can be closed (the game ends a multiplayer rest only once every player has closed it,
+    // and that end is what settles a lost answer)
+    private static IEnumerator CloseAfterUnknownLimit(int generation, RulesetCharacterHero hero)
+    {
+        yield return new WaitForSecondsRealtime(UnknownLimitSeconds);
+
+        if (generation != _generation || !IsOpen || !Submitted)
+        {
+            yield break;
+        }
+
+        Main.Info($"[HeroUpdate] {hero.Name}: no result after the long limit, session closed");
+        Close(true);
+        ShowMessage(Gui.Format("ModUi/&HeroUpdateUnknown", hero.Name));
+        LevelDownContext.RefreshRestScreen();
+    }
+
+    // A failed correction froze this hero (HeroUpdateOutcomes): its session ends, its draft dropped, and the rest
+    // screen comes back
+    internal static void DropFor(RulesetCharacterHero hero)
+    {
+        if (_hero != hero)
+        {
+            return;
+        }
+
+        if (_opening)
+        {
+            GiveUpOpening();
+        }
+
+        if (IsOpen)
+        {
+            Close(true);
         }
     }
 
