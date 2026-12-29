@@ -237,3 +237,52 @@ internal static class HeroUpdateAnswerCheck
         return new HeroUpdateRefusal { StepId = stepId, Reason = reason, Detail = detail };
     }
 }
+
+// What became of an Update Hero answer, as the computer that sent it learns it.
+internal enum HeroUpdateOutcome
+{
+    // applied on this computer at its tick, so on every computer that applied it alike
+    Applied,
+
+    // refused at its tick (an earlier answer, a changed hero, a check failed)
+    Refused,
+
+    // another answer for the same hero and rest was applied first
+    Beaten,
+
+    // its transaction failed here, or the hero was frozen by a failure, or the command never ran
+    Failed,
+
+    // the rest ended before it ran, so it will be refused when it does
+    NotApplied,
+
+    // no result yet: it may still run later
+    Unknown
+}
+
+// How a sender settles its own answer, from what this computer knows: the first of its own note (written at the
+// answer's tick, so alike everywhere), a winner with another nonce (beaten), the hero frozen (failed), and the rest's
+// ordered end having run here (not applied: the answer, ordered later, will be refused). Null while none applies.
+internal static class HeroUpdateSettle
+{
+    internal static HeroUpdateOutcome? Decide(
+        string nonce, int serial, HeroUpdateOutcome? note, string winner, bool blocked, int endedRest)
+    {
+        if (note != null)
+        {
+            return note;
+        }
+
+        if (winner != null && winner != nonce)
+        {
+            return HeroUpdateOutcome.Beaten;
+        }
+
+        if (blocked)
+        {
+            return HeroUpdateOutcome.Failed;
+        }
+
+        return endedRest >= serial ? HeroUpdateOutcome.NotApplied : null;
+    }
+}

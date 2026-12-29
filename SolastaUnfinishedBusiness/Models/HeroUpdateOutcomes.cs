@@ -6,28 +6,6 @@ using UnityEngine;
 
 namespace SolastaUnfinishedBusiness.Models;
 
-// What became of an Update Hero answer, as the computer that sent it learns it.
-internal enum HeroUpdateOutcome
-{
-    // applied on this computer at its tick, so on every computer that applied it alike
-    Applied,
-
-    // refused at its tick (an earlier answer, a changed hero, a check failed)
-    Refused,
-
-    // another answer for the same hero and rest was applied first
-    Beaten,
-
-    // its transaction failed here, or the hero was frozen by a failure, or the command never ran
-    Failed,
-
-    // the rest ended before it ran, so it will be refused when it does
-    NotApplied,
-
-    // no result yet: it may still run later
-    Unknown
-}
-
 // How a correction failed on a computer, as its players are told.
 internal enum HeroUpdateFailure
 {
@@ -127,6 +105,12 @@ internal static class HeroUpdateOutcomes
         return Winners.ContainsKey((hero, serial));
     }
 
+    // an answer other than this one was applied for this hero in this rest
+    internal static bool WonByOther(RulesetCharacterHero hero, int serial, string nonce)
+    {
+        return Winners.TryGetValue((hero, serial), out var winner) && winner != nonce;
+    }
+
     // the rest's ordered end has run (GameRestingManager.RestInProgress turned false)
     internal static void RestEnded(int serial)
     {
@@ -159,24 +143,12 @@ internal static class HeroUpdateOutcomes
     // The outcome of this computer's answer, or null while it isn't settled. A settled answer is no longer in flight.
     internal static HeroUpdateOutcome? Settle(RulesetCharacterHero hero, string nonce, int serial)
     {
-        HeroUpdateOutcome? outcome = null;
-
-        if (Notes.TryGetValue(nonce, out var note))
-        {
-            outcome = note;
-        }
-        else if (Winners.TryGetValue((hero, serial), out var winner) && winner != nonce)
-        {
-            outcome = HeroUpdateOutcome.Beaten;
-        }
-        else if (Blocked.Contains(hero))
-        {
-            outcome = HeroUpdateOutcome.Failed;
-        }
-        else if (_endedRest >= serial)
-        {
-            outcome = HeroUpdateOutcome.NotApplied;
-        }
+        var outcome = HeroUpdateSettle.Decide(
+            nonce, serial,
+            Notes.TryGetValue(nonce, out var note) ? note : null,
+            Winners.TryGetValue((hero, serial), out var winner) ? winner : null,
+            Blocked.Contains(hero),
+            _endedRest);
 
         if (outcome != null && InFlight.TryGetValue(hero, out var entry) && entry.Nonce == nonce)
         {
@@ -239,7 +211,8 @@ internal static class HeroUpdateOutcomes
             return;
         }
 
-        Block(hero);
+        // the block and the ordered message come first, so a throw in the screens' clean-up can't stop either
+        Blocked.Add(hero);
 
         var player = PhotonNetwork.LocalPlayer?.NickName ?? string.Empty;
         var argument = $"{failure}|{nonce}|{player}";
@@ -253,6 +226,8 @@ internal static class HeroUpdateOutcomes
         {
             Main.Error($"[HeroUpdate] {hero.Name}: failure message not sent: no network");
         }
+
+        CloseScreensFor(hero);
 
         return;
 
@@ -275,10 +250,12 @@ internal static class HeroUpdateOutcomes
             failure = HeroUpdateFailure.RestoreFailed;
         }
 
-        Block(hero);
+        // the block and the ordered cutoff are game state, alike on every computer: set before anything on screen
+        Blocked.Add(hero);
         CutOff.Add(hero);
         Main.Error($"[HeroUpdate] {hero.Name}: Update Hero failed on {player}'s computer ({failure}); " +
                    "hero frozen until a load");
+        CloseScreensFor(hero);
         ShowMessage(Gui.Format(failure switch
         {
             HeroUpdateFailure.Restored => "ModUi/&HeroUpdateFailedOnComputer",
@@ -289,15 +266,35 @@ internal static class HeroUpdateOutcomes
         return true;
     }
 
-    private static void Block(RulesetCharacterHero hero)
+    // This computer's screens only: any open Update Hero of the hero ends and the rest screen is rebuilt. A throw here
+    // is logged and changes nothing that was decided.
+    private static void CloseScreensFor(RulesetCharacterHero hero)
     {
-        Blocked.Add(hero);
-        HeroUpdateSession.DropFor(hero);
-        HeroUpdateModal.DropFor(hero);
-        LevelDownContext.RefreshRestScreen();
+        try
+        {
+            HeroUpdateSession.DropFor(hero);
+            HeroUpdateModal.DropFor(hero);
+            LevelDownContext.RefreshRestScreen();
+        }
+        catch (System.Exception e)
+        {
+            Main.Error($"[HeroUpdate] {hero.Name}: screens not closed after a failure: {e}");
+        }
     }
 
     private static void ShowMessage(string text)
+    {
+        try
+        {
+            ShowMessageUnguarded(text);
+        }
+        catch (System.Exception e)
+        {
+            Main.Error($"[HeroUpdate] message not shown: {e}");
+        }
+    }
+
+    private static void ShowMessageUnguarded(string text)
     {
         Gui.GuiService.ShowMessage(
             MessageModal.Severity.Attention2,

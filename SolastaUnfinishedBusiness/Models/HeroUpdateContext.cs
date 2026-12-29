@@ -856,8 +856,13 @@ internal static class HeroUpdateContext
 
             if (Prepare(hero, answer, out var reason) is not { } changes)
             {
-                Main.Info($"[HeroUpdate] {hero.Name}: answer {answer.Nonce} refused: {reason}");
-                HeroUpdateOutcomes.Note(answer.Nonce, HeroUpdateOutcome.Refused);
+                // another answer already applied in this rest is why it no longer fits: its sender was beaten, which
+                // every computer knows alike (the winner is recorded at its own tick)
+                var beaten = HeroUpdateOutcomes.WonByOther(hero, answer.RestSerial, answer.Nonce);
+
+                Main.Info($"[HeroUpdate] {hero.Name}: answer {answer.Nonce} refused: {reason}" +
+                          (beaten ? " (another answer applied first)" : string.Empty));
+                HeroUpdateOutcomes.Note(answer.Nonce, beaten ? HeroUpdateOutcome.Beaten : HeroUpdateOutcome.Refused);
 
                 return false;
             }

@@ -225,9 +225,15 @@ public static class CharacterEditionScreenPatcher
                 return true;
             }
 
-            if (CharacterLevelUpScreenPatcher.InConnectionLossDrain)
+            // A failed Update Hero froze the hero here after this level was accepted: the level finishes normally,
+            // and the next one isn't asked for, as it would only be refused at its execution (HeroUpdateOutcomes)
+            var frozen = HeroUpdateOutcomes.IsBlocked(__instance.currentHero);
+
+            if (CharacterLevelUpScreenPatcher.InConnectionLossDrain || frozen)
             {
-                Main.Info("Next Level: the room was left before the next level could start; the level up ends here");
+                Main.Info(frozen
+                    ? "Next Level: the hero was frozen by a failed Update Hero; the level up ends here"
+                    : "Next Level: the room was left before the next level could start; the level up ends here");
                 CharacterLevelUpScreenPatcher.LiftLevelingUpReservation(__instance.currentHero);
 
                 if (__instance.CharacterBuildingService != null)

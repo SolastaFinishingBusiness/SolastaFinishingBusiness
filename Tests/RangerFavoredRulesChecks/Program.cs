@@ -1237,6 +1237,23 @@ namespace RangerFavoredRulesChecks
             Check(HeroUpdateAnswerCheck.Check(TwoCorrectorAnswer(5, 4, 7), 5, []) != null,
                 "membership: an answer with nothing due any more is refused");
 
+            // settling a sender's answer: its own note first, then another winner, the freeze, the rest's end
+            Check(HeroUpdateSettle.Decide("2-1", 5, null, null, false, 4) == null,
+                "settle: nothing known yet leaves the answer in flight");
+            Check(HeroUpdateSettle.Decide("2-1", 5, HeroUpdateOutcome.Applied, "2-1", false, 4) ==
+                  HeroUpdateOutcome.Applied, "settle: the answer's own note decides");
+            Check(HeroUpdateSettle.Decide("2-1", 5, null, "3-4", false, 4) == HeroUpdateOutcome.Beaten,
+                "settle: another answer applied first beats it before its own note comes");
+            Check(HeroUpdateSettle.Decide("2-1", 5, HeroUpdateOutcome.Beaten, "3-4", false, 4) ==
+                  HeroUpdateOutcome.Beaten,
+                "settle: a competing winner then its refusal at the tick reads as beaten, not refused");
+            Check(HeroUpdateSettle.Decide("2-1", 5, null, null, true, 4) == HeroUpdateOutcome.Failed,
+                "settle: a frozen hero fails an unsettled answer");
+            Check(HeroUpdateSettle.Decide("2-1", 5, null, null, false, 5) == HeroUpdateOutcome.NotApplied,
+                "settle: the rest's end before the answer ran means not applied");
+            Check(HeroUpdateSettle.Decide("2-1", 5, HeroUpdateOutcome.Failed, null, false, 5) ==
+                  HeroUpdateOutcome.Failed, "settle: a note written before the rest's end still decides");
+
             // an unreadable answer's nonce is still read, so its refusal reaches the sender
             Check(HeroUpdateAnswer.ReadNonce("1|x|2-9|A~4~broken") == "2-9" &&
                   HeroUpdateAnswer.ReadNonce("junk") == null,
