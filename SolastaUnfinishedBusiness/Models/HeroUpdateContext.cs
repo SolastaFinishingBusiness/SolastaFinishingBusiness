@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using Photon.Pun;
 using SolastaUnfinishedBusiness.Api;
 using SolastaUnfinishedBusiness.Behaviors.Specific;
 using SolastaUnfinishedBusiness.Builders;
@@ -12,7 +13,9 @@ using static RuleDefinitions;
 namespace SolastaUnfinishedBusiness.Models;
 
 // A class correction: a part of a hero's build that a setting decides and that has to be brought in line with the
-// settings in force. Each runs at every real long rest on every computer, from game state only.
+// settings in force. Each runs at every real long rest on every computer, from game state only. A corrector never
+// changes the hero by itself: it prepares changes (IHeroChange), which HeroUpdateContext applies for all of a hero's
+// correctors at once in one transaction (HeroUpdateTransaction).
 internal interface IHeroCorrector
 {
     // stable name used in answers
@@ -21,8 +24,12 @@ internal interface IHeroCorrector
     // a real long rest has started: take the rules in force for its evaluations and answers
     void BeginRest();
 
-    // the rest is applied to this hero (before it refills anything): correct it, or mark a choice due
-    void AtLongRest(RulesetCharacterHero hero);
+    // the rest is applied to this hero (before it refills anything): evaluate it against the rules of the rest and
+    // latch the outcome on its record (due state and revision); the hero itself isn't changed
+    HeroUpdateEvaluation Evaluate(RulesetCharacterHero hero);
+
+    // the change an automatic correction makes now, or null when there is none (in line, or a choice due)
+    IHeroChange PrepareAutomatic(RulesetCharacterHero hero);
 
     // a choice is due: the hero keeps what it has until Update Hero is finished
     bool IsDue(RulesetCharacterHero hero);
@@ -30,7 +37,7 @@ internal interface IHeroCorrector
     // changes with every evaluation and answer, so an answer made against an older state is refused
     int Revision(RulesetCharacterHero hero);
 
-    // the rows Update Hero asks
+    // the rows the Update Hero window asks (HeroUpdateModal)
     List<HeroUpdateRow> Rows(RulesetCharacterHero hero);
 
     // adds what the Update Hero summary page shows for this corrector's due choice (nothing when none is due)
@@ -39,17 +46,42 @@ internal interface IHeroCorrector
     // the Update Hero session's steps for this corrector's due choice, in their order (none when none is due)
     List<HeroUpdateStep> Steps(RulesetCharacterHero hero);
 
-    // the answer the session's draft gives for this corrector's steps, in the form Check and HandleAnswer read: one
-    // entry per step under its answer key, holding the choice key of its pick, or "" for none
-    // (HeroUpdateValidation.PicksFromAnswer reads it back)
-    Dictionary<string, string> Answer(HeroUpdateDraft draft);
+    // The change this corrector's part of an answer makes, or null with the reason when its own rules refuse it. The
+    // shared checks (HeroUpdateAnswerCheck) have passed; steps are its steps as derived now on this computer. Changes
+    // nothing: preparing is also the check made before sending.
+    IHeroChange Prepare(
+        RulesetCharacterHero hero,
+        IReadOnlyList<HeroUpdateStep> steps,
+        HeroUpdateAnswer.CorrectorAnswer answer,
+        out string reason);
 
-    // whether the answer would be accepted now by the corrector's own rules, on top of the shared validation of its
-    // steps (HeroUpdateContext.CheckAnswer runs both, as the command does)
-    bool Check(RulesetCharacterHero hero, IReadOnlyDictionary<string, string> answer);
+    // the corrector's record and due state for this hero as they are now, put back by the returned action when a
+    // transaction fails (null when it keeps nothing)
+    Action CaptureRecord(RulesetCharacterHero hero);
+}
 
-    // runs on every computer at the command's tick: applies the answer, or refuses it (false)
-    bool HandleAnswer(RulesetCharacterHero hero, int revision, IReadOnlyDictionary<string, string> answer);
+// What a corrector that keeps its own record on the hero needs from the hero's life outside rests, reached through
+// HeroUpdateContext for every corrector that has it, in the correctors' order.
+internal interface IHeroCorrectorLifecycle
+{
+    // a level-up was finalized and recorded in the Level Down history, with what it gained
+    void OnLevelUpRecorded(
+        RulesetCharacterHero hero,
+        CharacterClassDefinition gainedClass,
+        int classLevel,
+        IEnumerable<FeatDefinition> featsAdded,
+        IEnumerable<FeatDefinition> featsRemoved,
+        IEnumerable<InvocationDefinition> invocationsAdded);
+
+    // a Level Down removed its class level, before the hero's invocations and powers are rebuilt from its lists
+    void AfterLevelDown(RulesetCharacterHero hero);
+
+    // a respec replaced the hero: drop everything kept for it
+    void Forget(RulesetCharacterHero hero);
+
+    // the hero is written or read (saves, and the network copy of heroes); runs in the correctors' order, which is
+    // the order of their elements
+    void Serialize(RulesetCharacterHero hero, IElementsSerializer serializer);
 }
 
 // One choice in the Update Hero window: the options by id and title, and the value it starts with ("" for none).
@@ -69,8 +101,9 @@ internal sealed class HeroUpdateRow
 // screen shows its own "Update Hero" after-rest button for that hero, to the player who controls it, and the hero's
 // Level Up and Level Down buttons are shown disabled, with a tooltip saying Update Hero comes first, until it is
 // finished. The button opens HeroUpdateModal with only the choices due; Confirm sends the answer as one ordered command
-// (RestCommandContext), which every computer checks against the hero and applies. Closing the window, or never opening
-// it, changes nothing: the button comes back at every later long rest.
+// (RestCommandContext, HeroUpdateAnswer), which every computer checks against the hero and applies for every due
+// corrector in one transaction (HeroUpdateTransaction), or not at all. Closing the window, or never opening it,
+// changes nothing: the button comes back at every later long rest.
 //
 // The rest is the game's own ordered rest (GameRestingManager.ExecuteLocationRest, or ExecuteWorldMapRest during
 // travel), run on every computer. Its corrections happen in RulesetCharacter.ApplyRest while that call runs, for long
@@ -90,6 +123,17 @@ internal static class HeroUpdateContext
 
     // a real long rest has started and not yet ended
     private static bool _restOpen;
+
+    // which long rest of this game is open (or was last): counted from 1 on every computer, as rests are ordered
+    // commands, and back to 0 when the game ends, so an answer names the rest it was made in
+    private static int _restSerial;
+
+    // automatic corrections a long rest held back because the same hero had a choice due: applied with that hero's
+    // Update Hero answer in the same rest, dropped when the rest ends
+    private static readonly Dictionary<RulesetCharacterHero, List<string>> PendingAutomatic = new();
+
+    // the sender's part of an answer's nonce, counted per process
+    private static long _nonceSequence;
 
     private static RestActivityDefinition RestActivityHeroUpdate { get; } = RestActivityDefinitionBuilder
         .Create(ActivityName)
@@ -122,6 +166,8 @@ internal static class HeroUpdateContext
 
         _inRestCall = true;
         _restOpen = true;
+        _restSerial++;
+        PendingAutomatic.Clear();
 
         foreach (var corrector in Correctors)
         {
@@ -135,7 +181,10 @@ internal static class HeroUpdateContext
         _inRestCall = false;
     }
 
-    // RulesetCharacter.ApplyRest, before it runs
+    // RulesetCharacter.ApplyRest, before it runs: every corrector evaluates the hero; then, only when none has a choice
+    // due, every automatic correction is applied together in one transaction (HeroUpdateTransaction.AutomaticNow). A
+    // hero with a choice due keeps exactly what it has; its automatic corrections are kept as pending for this rest
+    // and applied with its Update Hero answer.
     internal static void OnApplyRest(RulesetCharacter character, RestType restType, bool simulate)
     {
         if (!_inRestCall || simulate || restType != RestType.LongRest || character is not RulesetCharacterHero hero)
@@ -143,18 +192,59 @@ internal static class HeroUpdateContext
             return;
         }
 
+        var evaluations = new List<(string, HeroUpdateEvaluation)>();
+
         foreach (var corrector in Correctors)
         {
             try
             {
-                corrector.AtLongRest(hero);
+                evaluations.Add((corrector.Key, corrector.Evaluate(hero)));
             }
             catch (Exception e)
             {
-                // a correction that fails leaves the hero as it was and must not stop the rest
+                // an evaluation that fails leaves this corrector out of the rest and must not stop the rest
                 Main.Error($"[HeroUpdate] {corrector.Key} for {hero.Name}: {e}");
             }
         }
+
+        var now = HeroUpdateTransaction.AutomaticNow(evaluations);
+
+        PendingAutomatic.Remove(hero);
+
+        if (now.Count == 0)
+        {
+            var pending = evaluations.Where(x => x.Item2 == HeroUpdateEvaluation.Automatic).Select(x => x.Item1)
+                .ToList();
+
+            if (pending.Count > 0)
+            {
+                PendingAutomatic[hero] = pending;
+                Main.Info($"[HeroUpdate] {hero.Name}: automatic {string.Join(", ", pending)} held for Update Hero");
+            }
+
+            return;
+        }
+
+        var changes = new List<IHeroChange>();
+
+        foreach (var corrector in Correctors.Where(x => now.Contains(x.Key)))
+        {
+            try
+            {
+                if (corrector.PrepareAutomatic(hero) is { } change)
+                {
+                    changes.Add(change);
+                }
+            }
+            catch (Exception e)
+            {
+                Main.Error($"[HeroUpdate] {corrector.Key} for {hero.Name}: automatic correction not prepared: {e}");
+
+                return;
+            }
+        }
+
+        Commit(hero, changes, "automatic");
     }
 
     // GameRestingManager.RestInProgress, before it is set: the open rest ends when it turns false
@@ -163,6 +253,7 @@ internal static class HeroUpdateContext
         if (!value && manager && manager.RestInProgress)
         {
             _restOpen = false;
+            PendingAutomatic.Clear();
             HeroUpdateSession.EndWithRest();
         }
     }
@@ -172,6 +263,8 @@ internal static class HeroUpdateContext
     {
         _restOpen = false;
         _inRestCall = false;
+        _restSerial = 0;
+        PendingAutomatic.Clear();
         HeroUpdateModal.Close();
         HeroUpdateSession.EndWithRest();
     }
@@ -342,15 +435,72 @@ internal static class HeroUpdateContext
 
     #region The answer
 
-    // Sends the window's answer as one ordered command and reports its result on this computer. The send runs on
-    // the networking manager, which lives as long as the game, so hiding the rest screen can't stop it halfway.
-    internal static void SendAnswer(
-        RulesetCharacterHero hero,
-        IHeroCorrector corrector,
-        IReadOnlyDictionary<string, string> answer,
-        Action<RestCommandContext.Outcome> done)
+    // A new nonce for an answer this computer sends: the player number keeps two players' answers apart
+    private static string NewNonce()
     {
-        var argument = $"{corrector.Key};{corrector.Revision(hero)};{RangerFavoredRules.AnswerText(answer)}";
+        return $"{PhotonNetwork.LocalPlayer?.ActorNumber ?? 0}-{++_nonceSequence}";
+    }
+
+    // The answer a set of picks gives, for every corrector due now: its key, its record revision and every one of
+    // its steps with its picks (none for a step with no picks given). Made by the sender only.
+    internal static HeroUpdateAnswer BuildAnswer(RulesetCharacterHero hero, Func<string, IReadOnlyList<string>> picksOf)
+    {
+        var answer = new HeroUpdateAnswer { RestSerial = _restSerial, Nonce = NewNonce() };
+
+        foreach (var corrector in Correctors.Where(x => x.IsDue(hero)))
+        {
+            var entry = new HeroUpdateAnswer.CorrectorAnswer
+            {
+                Key = corrector.Key, Revision = corrector.Revision(hero)
+            };
+
+            foreach (var step in CorrectorSteps(hero, corrector))
+            {
+                entry.Steps.Add((step.Id, (picksOf(step.Id) ?? []).ToList()));
+            }
+
+            answer.Correctors.Add(entry);
+        }
+
+        return answer;
+    }
+
+    // The session's answer from its draft, or null when the draft as a whole is refused here as the command would
+    // refuse it (the hero may have changed since the session opened).
+    internal static HeroUpdateAnswer SessionAnswer(RulesetCharacterHero hero, HeroUpdateDraft draft)
+    {
+        var answer = BuildAnswer(hero, draft.Picks);
+
+        return Prepare(hero, answer, out _) == null ? null : answer;
+    }
+
+    // The answer HeroUpdateModal's rows give for its corrector, or null when it doesn't fit that corrector's steps.
+    // The window answers by row (the step's answer key, holding the choice), so each row is turned back into the
+    // step's pick for it (HeroUpdateValidation.PicksFromAnswer). It answers only the corrector it shows, so it is
+    // refused while another corrector is due too.
+    internal static HeroUpdateAnswer WindowAnswer(
+        RulesetCharacterHero hero, IHeroCorrector corrector, IReadOnlyDictionary<string, string> rows)
+    {
+        var steps = corrector.IsDue(hero) ? CorrectorSteps(hero, corrector) : [];
+
+        if (HeroUpdateValidation.PicksFromAnswer(steps, rows, out var picks) is { } refusal)
+        {
+            Main.Info($"[HeroUpdate] {hero.Name}: window answer refused: {refusal}");
+
+            return null;
+        }
+
+        var answer = BuildAnswer(hero, x => picks.TryGetValue(x, out var held) ? held : []);
+
+        return Prepare(hero, answer, out _) == null ? null : answer;
+    }
+
+    // Sends an answer as one ordered command and reports its result on this computer. The send runs on the
+    // networking manager, which lives as long as the game, so hiding the rest screen can't stop it halfway.
+    internal static void SendAnswer(
+        RulesetCharacterHero hero, HeroUpdateAnswer answer, Action<RestCommandContext.Outcome> done)
+    {
+        var argument = answer.Encode();
         var host = ServiceRepository.GetService<INetworkingService>() as MonoBehaviour;
         var modal = Gui.GuiService.GetScreen<RestModal>();
         MonoBehaviour runner = host ? host : modal;
@@ -362,6 +512,7 @@ internal static class HeroUpdateContext
             return;
         }
 
+        Main.Info($"[HeroUpdate] {hero.Name}: answer {answer.Nonce} sent");
         runner.StartCoroutine(Send());
 
         return;
@@ -376,98 +527,215 @@ internal static class HeroUpdateContext
         }
     }
 
-    // The shared validation of an answer for one corrector (HeroUpdateValidation), against the corrector's steps
-    // derived afresh from the hero as it is now on this computer, never from a screen's state: the answer's entries
-    // are turned back into picks of those steps and the whole set is checked at once. Null when it is acceptable.
-    internal static HeroUpdateRefusal ValidateAnswer(
-        RulesetCharacterHero hero, IHeroCorrector corrector, IReadOnlyDictionary<string, string> answer)
+    // Every change the answer makes, in the correctors' order, or null with the reason when it is refused. Changes
+    // nothing. The same on every computer at the command's tick, and run by the sender before sending:
+    // 1. the open rest, the rest serial, the revisions and exact membership of correctors and steps, and the shared
+    //    validation of all picks together (HeroUpdateAnswerCheck), against the due correctors and their steps derived
+    //    afresh from the hero here, never from a screen's state;
+    // 2. each due corrector prepares its change by its own rules;
+    // 3. each automatic correction the rest held back for this hero is prepared again, so it is applied with the
+    //    answer.
+    // Every change is prepared against the hero as it stands before any of them writes, so correctors must change
+    // separate parts of a hero (a Ranger's favored grants are the Ranger corrector's alone).
+    private static List<IHeroChange> Prepare(RulesetCharacterHero hero, HeroUpdateAnswer answer, out string reason)
     {
-        var steps = corrector.IsDue(hero) ? CorrectorSteps(hero, corrector) : [];
+        reason = null;
 
-        return HeroUpdateValidation.PicksFromAnswer(steps, answer, out var picks) ??
-               HeroUpdateValidation.Validate(steps, x => picks.TryGetValue(x, out var held) ? held : []);
-    }
-
-    // The check an answer has to pass to be sent and to be applied: the shared validation, then the corrector's own
-    // rules. HeroUpdateModal and the session check with it before sending, and the command at every computer.
-    internal static bool CheckAnswer(
-        RulesetCharacterHero hero, IHeroCorrector corrector, IReadOnlyDictionary<string, string> answer)
-    {
-        if (ValidateAnswer(hero, corrector, answer) is { } refusal)
+        if (!_restOpen)
         {
-            Main.Info($"[HeroUpdate] {hero.Name}: {corrector.Key} answer refused: {refusal}");
-
-            return false;
-        }
-
-        return corrector.Check(hero, answer);
-    }
-
-    // The session's answers by due corrector, each checked as the command will check it. Null when the draft as a
-    // whole is refused by the shared validation (choices held twice across correctors included), or a corrector with
-    // steps in the draft has no answer it would accept now (the hero changed since the session opened).
-    internal static List<(IHeroCorrector Corrector, Dictionary<string, string> Answer)> SessionAnswers(
-        RulesetCharacterHero hero, HeroUpdateDraft draft)
-    {
-        var answers = new List<(IHeroCorrector, Dictionary<string, string>)>();
-
-        if (draft.Validate() is { } refusal)
-        {
-            Main.Info($"[HeroUpdate] {hero.Name}: session draft refused: {refusal}");
+            reason = "no open rest";
 
             return null;
         }
 
-        foreach (var corrector in Correctors.Where(x => draft.Steps.Any(step => step.CorrectorKey == x.Key)))
-        {
-            var answer = corrector.Answer(draft);
-
-            if (!corrector.IsDue(hero) || !CheckAnswer(hero, corrector, answer))
+        var due = Correctors.Where(x => x.IsDue(hero))
+            .Select(x => (Corrector: x, Due: new HeroUpdateAnswerCheck.Due
             {
-                Main.Info($"[HeroUpdate] {hero.Name}: {corrector.Key} answer not accepted: " +
-                          RangerFavoredRules.AnswerText(answer));
+                Key = x.Key, Revision = x.Revision(hero), Steps = CorrectorSteps(hero, x)
+            }))
+            .ToList();
 
-                return null;
+        if (HeroUpdateAnswerCheck.Check(answer, _restSerial, due.Select(x => x.Due).ToList()) is { } refusal)
+        {
+            reason = refusal.ToString();
+
+            return null;
+        }
+
+        PendingAutomatic.TryGetValue(hero, out var pending);
+
+        var changes = new List<IHeroChange>();
+
+        foreach (var corrector in Correctors)
+        {
+            IHeroChange change;
+
+            if (due.FirstOrDefault(x => x.Corrector == corrector) is { Due: not null } entry)
+            {
+                change = corrector.Prepare(hero, entry.Due.Steps, answer.Corrector(corrector.Key), out var why);
+
+                if (change == null)
+                {
+                    reason = $"{corrector.Key}: {why}";
+
+                    return null;
+                }
+            }
+            else if (pending?.Contains(corrector.Key) == true)
+            {
+                change = corrector.PrepareAutomatic(hero);
+            }
+            else
+            {
+                continue;
             }
 
-            answers.Add((corrector, answer));
+            if (change != null)
+            {
+                changes.Add(change);
+            }
         }
 
-        return answers;
+        return changes;
     }
 
-    // Runs on every computer at the command's tick: "<corrector>;<revision>;<answer>". Refused outside the open rest,
-    // when the shared validation refuses it against the steps derived afresh here (so an answer from any window is
-    // held to the same rules as the session's picker, a choice another source holds included), and when the
-    // corrector refuses it; the rest screen is rebuilt after an applied answer.
+    // Applies one hero's prepared changes in one transaction (HeroUpdateTransaction): the before-image of the hero and
+    // every corrector's record, every change's writes, the auto-prepared spells recomputed once, every record
+    // published, one refresh. Returns whether the changes stand.
+    private static bool Commit(RulesetCharacterHero hero, IReadOnlyList<IHeroChange> changes, string what)
+    {
+        var result = HeroUpdateTransaction.Run(
+            changes,
+            () => new HeroUpdateImage(hero, Correctors),
+            () => RecomputeAutoPreparedSpells(hero),
+            hero.RefreshAll,
+            out var error);
+
+        var keys = string.Join(", ", changes.Select(x => x.CorrectorKey));
+
+        switch (result)
+        {
+            case HeroUpdateTransaction.Result.Applied:
+                Main.Info($"[HeroUpdate] {hero.Name}: {what} applied ({keys})");
+
+                return true;
+            case HeroUpdateTransaction.Result.AppliedRefreshFailed:
+                Main.Error($"[HeroUpdate] {hero.Name}: {what} applied ({keys}), refresh failed: {error}");
+
+                return true;
+            case HeroUpdateTransaction.Result.Restored:
+                Main.Error($"[HeroUpdate] {hero.Name}: {what} failed ({keys}), hero restored: {error}");
+
+                return false;
+            default:
+                Main.Error($"[HeroUpdate] {hero.Name}: {what} failed ({keys}), restore failed too: {error}");
+
+                return false;
+        }
+    }
+
+    // The auto-prepared spells of every repertoire, computed again once after a transaction's writes: features such
+    // as the 2024 Favored Enemy set prepare spells through them, and the game computes them only when a repertoire is
+    // granted or upgraded (and at load)
+    private static void RecomputeAutoPreparedSpells(RulesetCharacterHero hero)
+    {
+        foreach (var repertoire in hero.SpellRepertoires)
+        {
+            hero.ComputeAutopreparedSpells(repertoire);
+        }
+    }
+
+    // The checks of an answer before sending, the same ones the command makes: true when it would be applied now
+    internal static bool CheckAnswer(RulesetCharacterHero hero, HeroUpdateAnswer answer)
+    {
+        if (Prepare(hero, answer, out var reason) != null)
+        {
+            return true;
+        }
+
+        Main.Info($"[HeroUpdate] {hero.Name}: answer refused: {reason}");
+
+        return false;
+    }
+
+    // Runs on every computer at the command's tick, the argument being the encoded answer: refused when it can't be
+    // read or isn't accepted now (Prepare), otherwise applied in one transaction with any automatic correction held
+    // back for the hero; the rest screen is rebuilt after an applied answer.
     private static bool ReceiveAnswer(RulesetCharacterHero hero, string argument)
     {
-        var parts = argument.Split([';'], 3);
-
-        if (!_restOpen || parts.Length != 3 || !int.TryParse(parts[1], out var revision) ||
-            Correctors.FirstOrDefault(x => x.Key == parts[0]) is not { } corrector ||
-            RangerFavoredRules.ParseAnswer(parts[2]) is not { } answer)
+        if (HeroUpdateAnswer.Decode(argument, out var error) is not { } answer)
         {
-            Main.Info($"[HeroUpdate] {hero.Name}: answer refused (rest open {_restOpen}): {argument}");
+            Main.Info($"[HeroUpdate] {hero.Name}: answer refused: {error}");
 
             return false;
         }
 
-        if (ValidateAnswer(hero, corrector, answer) is { } refusal)
+        if (Prepare(hero, answer, out var reason) is not { } changes)
         {
-            Main.Info($"[HeroUpdate] {hero.Name}: {corrector.Key} answer refused: {refusal}");
+            Main.Info($"[HeroUpdate] {hero.Name}: answer {answer.Nonce} refused: {reason}");
 
             return false;
         }
 
-        if (!corrector.HandleAnswer(hero, revision, answer))
+        if (!Commit(hero, changes, $"answer {answer.Nonce}"))
         {
             return false;
         }
 
+        PendingAutomatic.Remove(hero);
         LevelDownContext.RefreshRestScreen();
 
         return true;
+    }
+
+    #endregion
+
+    #region Outside rests
+
+    // LevelDownContext.RecordLevelUp, once a level-up is finalized and recorded
+    internal static void OnLevelUpRecorded(
+        RulesetCharacterHero hero,
+        CharacterClassDefinition gainedClass,
+        int classLevel,
+        IEnumerable<FeatDefinition> featsAdded,
+        IEnumerable<FeatDefinition> featsRemoved,
+        IEnumerable<InvocationDefinition> invocationsAdded)
+    {
+        foreach (var corrector in Correctors.OfType<IHeroCorrectorLifecycle>())
+        {
+            corrector.OnLevelUpRecorded(hero, gainedClass, classLevel, featsAdded, featsRemoved, invocationsAdded);
+        }
+    }
+
+    // LevelDownContext.LevelDown, after the class level is removed and before invocations and powers are rebuilt
+    internal static void AfterLevelDown(RulesetCharacterHero hero)
+    {
+        foreach (var corrector in Correctors.OfType<IHeroCorrectorLifecycle>())
+        {
+            corrector.AfterLevelDown(hero);
+        }
+    }
+
+    // ToolsContext.FinalizeRespec: the respec's new hero replaces the old one; neither keeps a corrector's record
+    internal static void OnRespec(RulesetCharacterHero oldHero, RulesetCharacterHero newHero)
+    {
+        PendingAutomatic.Remove(oldHero);
+        PendingAutomatic.Remove(newHero);
+
+        foreach (var corrector in Correctors.OfType<IHeroCorrectorLifecycle>())
+        {
+            corrector.Forget(oldHero);
+            corrector.Forget(newHero);
+        }
+    }
+
+    // RulesetCharacterHero.Serialize, last: every corrector's element in the correctors' order
+    internal static void Serialize(RulesetCharacterHero hero, IElementsSerializer serializer)
+    {
+        foreach (var corrector in Correctors.OfType<IHeroCorrectorLifecycle>())
+        {
+            corrector.Serialize(hero, serializer);
+        }
     }
 
     #endregion

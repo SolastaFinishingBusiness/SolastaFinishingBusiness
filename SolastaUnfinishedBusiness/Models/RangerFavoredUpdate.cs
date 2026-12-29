@@ -14,13 +14,15 @@ namespace SolastaUnfinishedBusiness.Models;
 // decided on with the rules in force when the rest started:
 // - in line: nothing changes;
 // - automatic (nothing to choose): its own favored grants are replaced during the rest, before the rest refills
-//   powers, so a Hunter's Mark power it gets starts full;
+//   powers, so a Hunter's Mark power it gets starts full (PrepareAutomatic);
 // - due (a choice or question open): it keeps exactly what it has, and Update Hero offers the choices; the answer
-//   comes back as one ordered command (HandleAnswer) and applies the whole change at once.
+//   comes back as one ordered command, and the change it makes (Prepare) is applied at once.
+// Changes are prepared here and applied by HeroUpdateContext, together with the hero's other correctors' changes, in
+// one transaction that puts the hero back as it was if any write fails.
 // Everything here runs on every computer from game state only: the rest is the game's ordered rest command, and the
 // answer is an ordered command, so all computers make the same decision. The record is saved with the hero
 // (Serialize) and sent with it over the network.
-internal sealed class RangerFavoredUpdate : IHeroCorrector
+internal sealed class RangerFavoredUpdate : IHeroCorrector, IHeroCorrectorLifecycle
 {
     internal const string RecordElement = "FbRangerFavoredRecord";
 
@@ -58,14 +60,17 @@ internal sealed class RangerFavoredUpdate : IHeroCorrector
         _rules = CurrentRules();
     }
 
-    // RulesetCharacter.ApplyRest of a real long rest, before the rest refills anything.
-    public void AtLongRest(RulesetCharacterHero hero)
+    // RulesetCharacter.ApplyRest of a real long rest, before the rest refills anything: gives a Ranger without a
+    // record one, and latches the outcome of this evaluation on the record (its due state, and a new revision, so an
+    // answer made in an earlier rest is refused). Changes nothing else: an automatic correction is made by
+    // HeroUpdateContext through PrepareAutomatic, in one transaction with the hero's other correctors.
+    public HeroUpdateEvaluation Evaluate(RulesetCharacterHero hero)
     {
         var state = ReadState(hero);
 
         if (state.RangerLevel <= 0)
         {
-            return;
+            return HeroUpdateEvaluation.InLine;
         }
 
         if (!Records.TryGetValue(hero, out var record))
@@ -77,17 +82,53 @@ internal sealed class RangerFavoredUpdate : IHeroCorrector
 
         var outcome = RangerFavoredRules.Decide(state, record, _rules);
 
-        // every evaluation raises the revision, so an answer made in an earlier rest is refused
         record.Revision++;
         record.Due = outcome == FavoredOutcome.Due;
+        Main.Info($"[HeroUpdate] {hero.Name}: Ranger {outcome} under {Describe(_rules)}");
 
-        if (outcome == FavoredOutcome.Automatic)
+        return outcome switch
         {
-            Apply(hero, state, record, _rules);
-            hero.RefreshAll();
+            FavoredOutcome.Automatic => HeroUpdateEvaluation.Automatic,
+            FavoredOutcome.Due => HeroUpdateEvaluation.Due,
+            _ => HeroUpdateEvaluation.InLine
+        };
+    }
+
+    // The automatic correction for the rules of the open rest, or null when the Ranger is in line or has a choice
+    // due. Worked out from the hero and its record as they are now, so it can be prepared again at an Update Hero
+    // answer in the same rest, when another corrector's choice held it back at the rest itself.
+    public IHeroChange PrepareAutomatic(RulesetCharacterHero hero)
+    {
+        if (!Records.TryGetValue(hero, out var record) || record.Due)
+        {
+            return null;
         }
 
-        Main.Info($"[HeroUpdate] {hero.Name}: Ranger {outcome} under {Describe(_rules)}");
+        var state = ReadState(hero);
+
+        if (state.RangerLevel <= 0 || RangerFavoredRules.Decide(state, record, _rules) != FavoredOutcome.Automatic)
+        {
+            return null;
+        }
+
+        return new Change(Key, () => Apply(hero, state, record, _rules), null);
+    }
+
+    // The record as it is now, put back by the returned action when an Update Hero transaction fails. A transaction
+    // only replaces records (Change.Publish), never changes one in place, so the object itself is what was there.
+    public Action CaptureRecord(RulesetCharacterHero hero)
+    {
+        Records.TryGetValue(hero, out var record);
+
+        return () =>
+        {
+            Records.Remove(hero);
+
+            if (record != null)
+            {
+                Records.Add(hero, record);
+            }
+        };
     }
 
     public bool IsDue(RulesetCharacterHero hero)
@@ -304,26 +345,6 @@ internal sealed class RangerFavoredUpdate : IHeroCorrector
         return result;
     }
 
-    // The session's answer for this corrector: each of its steps' pick by the row it answers, as the effect the chosen
-    // invocation grants, or "" for a step left empty (the same answer HeroUpdateModal sends for its rows).
-    public Dictionary<string, string> Answer(HeroUpdateDraft draft)
-    {
-        var answer = new Dictionary<string, string>();
-        var database = DatabaseRepository.GetDatabase<InvocationDefinition>();
-
-        foreach (var step in draft.Steps.Where(x => x.CorrectorKey == Key))
-        {
-            var pick = draft.Picks(step.Id).FirstOrDefault();
-
-            answer[step.AnswerKey] = pick != null && database.TryGetElement(pick, out var invocation) &&
-                                     invocation is InvocationDefinitionCustom { GrantedFeature: not null } custom
-                ? custom.GrantedFeature.Name
-                : string.Empty;
-        }
-
-        return answer;
-    }
-
     // The summary page's entries for a Ranger with a choice due:
     // - the setting: the 2024 Favored Enemy option and its value in force at this rest;
     // - added and removed: the main features the hero gains or loses, comparing the main features its own grants
@@ -434,55 +455,89 @@ internal sealed class RangerFavoredUpdate : IHeroCorrector
             Definitions.Title(kind, record.Get(slot)), slot.Level.ToString());
     }
 
-    // The same check the command makes, run before sending, so the window can say what is wrong.
-    public bool Check(RulesetCharacterHero hero, IReadOnlyDictionary<string, string> answer)
+    // The change an Update Hero answer makes for this corrector, or null with the reason when the Ranger's own rules
+    // refuse it (RangerFavoredRules.ApplyAnswer: the rows asked, the values each may take, D5 and D11). The shared
+    // checks (rest, revision, step membership, HeroUpdateValidation) have already passed. Each step takes one pick,
+    // read back into the row form the rules use: the row's answer key, holding the effect the pick's invocation
+    // grants (HeroUpdateStep.ChoiceOf), or "" for a step left empty. Nothing changes until the transaction runs the
+    // change: it trains the feat's new picks, brings the grants in line where the answer leaves nothing due, then
+    // publishes the new record, which clears the due state. Run with nothing changed, it is the check the sender makes
+    // before sending.
+    public IHeroChange Prepare(
+        RulesetCharacterHero hero,
+        IReadOnlyList<HeroUpdateStep> steps,
+        HeroUpdateAnswer.CorrectorAnswer answer,
+        out string reason)
     {
-        return Records.TryGetValue(hero, out var record) &&
-               RangerFavoredRules.ApplyAnswer(
-                   ReadState(hero), record, answer, x => Offered(x, _rules), _rules, out _) != null;
-    }
+        reason = null;
 
-    // Runs on every computer at the command's tick. Refused (false) when the record has changed since the window was
-    // filled (another answer came first, a new rest, a respec) or the answer isn't valid for the hero as it is now.
-    // Otherwise the record is replaced and published before the hero is changed and refreshed, so Update Hero's button
-    // goes and Level Up and Level Down come back with the refresh.
-    public bool HandleAnswer(RulesetCharacterHero hero, int revision, IReadOnlyDictionary<string, string> answer)
-    {
-        if (!Records.TryGetValue(hero, out var record) || !record.Due || record.Revision != revision)
+        if (!Records.TryGetValue(hero, out var record) || !record.Due || record.Revision != answer.Revision)
         {
-            Main.Info($"[HeroUpdate] {hero.Name}: answer for revision {revision} refused (record " +
-                      $"{(record == null ? "missing" : $"revision {record.Revision}, due {record.Due}")})");
+            reason = $"record {(record == null ? "missing" : $"revision {record.Revision}, due {record.Due}")}";
 
-            return false;
+            return null;
+        }
+
+        var rows = new Dictionary<string, string>();
+
+        foreach (var step in steps)
+        {
+            var picks = answer.PicksOf(step.Id) ?? [];
+
+            if (picks.Count > 1)
+            {
+                reason = $"{step.Id}: {picks.Count} picks for one choice";
+
+                return null;
+            }
+
+            rows[step.AnswerKey] = picks.Count == 0 ? string.Empty : step.ChoiceOf(picks[0]);
         }
 
         var state = ReadState(hero);
-        var result = RangerFavoredRules.ApplyAnswer(state, record, answer, x => Offered(x, _rules), _rules,
-            out var reason);
+        var result = RangerFavoredRules.ApplyAnswer(state, record, rows, x => Offered(x, _rules), _rules, out reason);
 
         if (result == null)
         {
-            Main.Info($"[HeroUpdate] {hero.Name}: answer refused: {reason}");
-
-            return false;
+            return null;
         }
 
         var outcome = RangerFavoredRules.Decide(state, result, _rules);
 
         result.Due = outcome == FavoredOutcome.Due;
-        Records.Remove(hero);
-        Records.Add(hero, result);
-        TrainNewFeatPicks(hero, record, result);
 
-        if (outcome == FavoredOutcome.Automatic)
+        return new Change(Key,
+            () =>
+            {
+                TrainNewFeatPicks(hero, record, result);
+
+                if (outcome == FavoredOutcome.Automatic)
+                {
+                    Apply(hero, state, result, _rules);
+                }
+            },
+            () =>
+            {
+                Records.Remove(hero);
+                Records.Add(hero, result);
+                Main.Info($"[HeroUpdate] {hero.Name}: Ranger answer applied ({outcome}): {result.ToText()}");
+            });
+    }
+
+    // A prepared change: what it writes to the hero, and how it publishes its record (null when the record stays)
+    private sealed class Change(string key, Action write, Action publish) : IHeroChange
+    {
+        public string CorrectorKey => key;
+
+        public void Write()
         {
-            Apply(hero, state, result, _rules);
+            write();
         }
 
-        hero.RefreshAll();
-        Main.Info($"[HeroUpdate] {hero.Name}: answer applied ({outcome}): {result.ToText()}");
-
-        return true;
+        public void Publish()
+        {
+            publish?.Invoke();
+        }
     }
 
     // A feat pick the answer gave Expand the Hunt in place of a Ranger choice is trained as an invocation, and recorded
@@ -528,7 +583,7 @@ internal sealed class RangerFavoredUpdate : IHeroCorrector
     // LevelDownContext.RecordLevelUp, once a level-up is finalized and recorded: a Ranger with a record remembers
     // the choice that level made and the picks Expand the Hunt brought or took. A Ranger without a record is left
     // alone; its first rest reads its history.
-    internal static void OnLevelUpRecorded(
+    public void OnLevelUpRecorded(
         RulesetCharacterHero hero,
         CharacterClassDefinition gainedClass,
         int classLevel,
@@ -550,7 +605,7 @@ internal sealed class RangerFavoredUpdate : IHeroCorrector
     // LevelDownContext.LevelDown, after the level's own changes are undone and its class level removed, before the
     // hero's invocations and powers are rebuilt from its lists: forgets the choices above the new Ranger level and
     // fixes the trained picker invocations to match (GrantInvocations then rebuilds the runtime ones).
-    internal static void AfterLevelDown(RulesetCharacterHero hero)
+    public void AfterLevelDown(RulesetCharacterHero hero)
     {
         if (!Records.TryGetValue(hero, out var record))
         {
@@ -584,6 +639,18 @@ internal sealed class RangerFavoredUpdate : IHeroCorrector
         }
 
         Main.Info($"[HeroUpdate] {hero.Name}: Level Down: {result?.ToText() ?? "no Ranger level left, record dropped"}");
+    }
+
+    // A respec makes a new hero object (ToolsContext.FinalizeRespec), which has no record, while the old one keeps its
+    // own until it is collected. Both are dropped here, so neither can be read for the rebuilt hero: the first rest of
+    // the new hero reads its history as it is.
+    public void Forget(RulesetCharacterHero hero)
+    {
+        if (Records.TryGetValue(hero, out _))
+        {
+            Records.Remove(hero);
+            Main.Info($"[HeroUpdate] {hero.Name}: respec, Ranger record dropped");
+        }
     }
 
     #endregion
@@ -739,12 +806,8 @@ internal sealed class RangerFavoredUpdate : IHeroCorrector
             }
         }
 
-        // Hunter's Mark is prepared through the 2024 set's auto-prepared spells, which the game computes per
-        // spell repertoire only when a repertoire is granted or upgraded (and at load)
-        foreach (var repertoire in hero.SpellRepertoires)
-        {
-            hero.ComputeAutopreparedSpells(repertoire);
-        }
+        // Hunter's Mark is prepared through the 2024 set's auto-prepared spells, which the transaction recomputes once
+        // after every corrector's writes (HeroUpdateContext.RecomputeAutoPreparedSpells)
 
         // a new power starts full; its number of uses follows the Ranger level (HasModifiedUses), which the game reads
         // through the 2024 set now in the hero's features
@@ -797,7 +860,7 @@ internal sealed class RangerFavoredUpdate : IHeroCorrector
     // hero that has one and read only when the next element has its name, so saves without it read as "never
     // processed" and nothing else is consumed; the game without the mod skips it. Over the network it is always
     // written and read by position, an empty text meaning no record.
-    internal static void Serialize(RulesetCharacterHero hero, IElementsSerializer serializer)
+    public void Serialize(RulesetCharacterHero hero, IElementsSerializer serializer)
     {
         if (serializer is not BinarySerializer binary)
         {

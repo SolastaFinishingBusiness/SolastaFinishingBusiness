@@ -80,7 +80,16 @@ internal sealed class HeroUpdateRefusal
         Unmet,
         Reserved,
         TakenByStep,
-        Count
+        Count,
+
+        // a due corrector or one of its steps has no entry in the answer
+        Missing,
+
+        // the answer was made in another rest, or against an older record revision
+        Stale,
+
+        // a corrector refused it by its own rules, or couldn't prepare its change
+        CorrectorRule
     }
 
     internal string Detail { get; set; }

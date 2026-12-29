@@ -1,4 +1,5 @@
-﻿using System.Collections;
+﻿using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -164,8 +165,8 @@ internal static class LevelDownContext
         history.Records.RemoveAll(x => x.Level >= record.Level);
         history.Records.Add(record);
 
-        // a Ranger with a favored choices record remembers what this level-up chose (#261)
-        RangerFavoredUpdate.OnLevelUpRecorded(hero, record.Class, record.ClassLevel,
+        // class corrections that remember choices (a Ranger's favored choices record, #261) learn what it chose
+        HeroUpdateContext.OnLevelUpRecorded(hero, record.Class, record.ClassLevel,
             record.Feats.Added, record.Feats.Removed, record.Invocations.Added);
     }
 
@@ -208,6 +209,28 @@ internal static class LevelDownContext
         }
 
         record.Invocations.Added.Add(invocation);
+    }
+
+    // The invocation lists of a hero's level records as they are now, for an Update Hero transaction to put back if it
+    // fails (HeroUpdateImage): the returned action refills each record's list in place. Nothing for a hero with no
+    // history.
+    internal static Action CaptureGrantedInvocations(RulesetCharacterHero hero)
+    {
+        if (!Histories.TryGetValue(hero, out var history))
+        {
+            return null;
+        }
+
+        var lists = history.Records.Select(x => (x.Invocations.Added, x.Invocations.Added.ToList())).ToList();
+
+        return () =>
+        {
+            foreach (var (list, contents) in lists)
+            {
+                list.Clear();
+                list.AddRange(contents);
+            }
+        };
     }
 
     // Records a feat's spell list made for a loaded hero that already had the feat
@@ -395,9 +418,9 @@ internal static class LevelDownContext
         history?.Records.Remove(record);
 
         hero.RemoveClassLevel();
-        // a Ranger's favored choices above the new level are forgotten and its picker invocations fixed before the
-        // invocations are rebuilt from the list (#261)
-        RangerFavoredUpdate.AfterLevelDown(hero);
+        // class corrections forget choices above the new level and fix their trained invocations before the
+        // invocations are rebuilt from the list (a Ranger's favored choices, #261)
+        HeroUpdateContext.AfterLevelDown(hero);
         hero.UpgradeSpellRepertoires();
         hero.GrantInvocations();
         // rebuilds and recharges every power; spell points spent before the level down stay spent

@@ -12,8 +12,8 @@ namespace SolastaUnfinishedBusiness.CustomUI;
 // correction asks for one hero, and Confirm and Cancel.
 //
 // Each row cycles through its options with two arrow buttons; a row with nothing chosen yet shows that and starts on
-// the first option. Confirm checks the answer as the command will (HeroUpdateContext.CheckAnswer: the shared
-// validation, then IHeroCorrector.Check), sends it as one ordered command and waits for its result here: the window
+// the first option. Confirm checks the answer as the command will (HeroUpdateContext.WindowAnswer: the shared
+// checks, then the corrector's own rules), sends it as one ordered command and waits for its result here: the window
 // then can't be closed, and the rest screen behind takes no clicks and doesn't close (RestModal.OnCloseCb). An applied
 // answer closes the window and the rest screen is rebuilt by the command itself; a refused one says so; one with no
 // result in time says the result isn't known and closes, and the rebuilt rest screen shows the hero as it is. Cancel
@@ -364,10 +364,10 @@ internal static class HeroUpdateModal
             return;
         }
 
-        var answer = Rows.ToDictionary(x => x.Key, x => x.Value);
+        // checked as the command will check it (the corrector decides which rows may stay empty)
+        var answer = HeroUpdateContext.WindowAnswer(_hero, _corrector, Rows.ToDictionary(x => x.Key, x => x.Value));
 
-        // the corrector decides which rows may stay empty
-        if (!HeroUpdateContext.CheckAnswer(_hero, _corrector, answer))
+        if (answer == null)
         {
             _status.text = Gui.Localize("ModUi/&HeroUpdateIncomplete");
 
@@ -377,7 +377,7 @@ internal static class HeroUpdateModal
         var hero = _hero;
 
         SetWaiting(true);
-        HeroUpdateContext.SendAnswer(hero, _corrector, answer, outcome =>
+        HeroUpdateContext.SendAnswer(hero, answer, outcome =>
         {
             // the window may have been closed meanwhile (the game left); a new window is another hero's
             if (!IsOpen || _hero != hero)

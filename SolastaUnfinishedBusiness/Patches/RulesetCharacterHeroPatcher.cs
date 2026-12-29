@@ -1620,8 +1620,8 @@ public static class RulesetCharacterHeroPatcher
             SpellPointsContext.SerializeChoice(__instance, serializer);
             // the spent counts of the hero's 2024 Channel Divinity pools and the rules they follow
             Tabletop2024Context.SerializeChannelDivinityCounts(__instance, serializer);
-            // last: a Ranger's remembered favored choices (#261)
-            RangerFavoredUpdate.Serialize(__instance, serializer);
+            // last: what class corrections keep on the hero (a Ranger's remembered favored choices, #261)
+            HeroUpdateContext.Serialize(__instance, serializer);
         }
     }
 

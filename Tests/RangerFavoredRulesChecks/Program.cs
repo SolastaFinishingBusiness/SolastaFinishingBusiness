@@ -1064,6 +1064,242 @@ namespace RangerFavoredRulesChecks
             return step;
         }
 
+        // An answer with two correctors, one step taking several picks, for HeroUpdateAnswerCheck
+        private static HeroUpdateAnswer TwoCorrectorAnswer(int serial, int revisionA, int revisionB)
+        {
+            var answer = new HeroUpdateAnswer { RestSerial = serial, Nonce = "2-7" };
+            var a = new HeroUpdateAnswer.CorrectorAnswer { Key = "A", Revision = revisionA };
+            var b = new HeroUpdateAnswer.CorrectorAnswer { Key = "B", Revision = revisionB };
+
+            a.Steps.Add(("a1", ["a.Beast"]));
+            b.Steps.Add(("b1", ["b.Fey", "b.Giant"]));
+            answer.Correctors.Add(a);
+            answer.Correctors.Add(b);
+
+            return answer;
+        }
+
+        private sealed class TestChange(string key, List<string> log, bool failWrite = false, bool failPublish = false)
+            : IHeroChange
+        {
+            public string CorrectorKey => key;
+
+            public void Write()
+            {
+                log.Add($"write {key}");
+
+                if (failWrite)
+                {
+                    throw new InvalidOperationException("write");
+                }
+            }
+
+            public void Publish()
+            {
+                log.Add($"publish {key}");
+
+                if (failPublish)
+                {
+                    throw new InvalidOperationException("publish");
+                }
+            }
+        }
+
+        private sealed class TestImage(List<string> log, bool failRestore = false) : IHeroImage
+        {
+            public void Restore()
+            {
+                log.Add("restore");
+
+                if (failRestore)
+                {
+                    throw new InvalidOperationException("restore");
+                }
+            }
+        }
+
+        // Step 4: Update Hero's own answer format, the checks before any corrector reads it, the all-or-nothing
+        // transaction and which automatic corrections a rest applies
+        private static void AnswersAndTransaction()
+        {
+            // the format: several picks per step, an empty step, and names holding the separators
+            var answer = new HeroUpdateAnswer { RestSerial = 3, Nonce = "1-42" };
+            var odd = new HeroUpdateAnswer.CorrectorAnswer { Key = "K|~;=,%", Revision = 9 };
+
+            odd.Steps.Add(("s|1", ["p~1", "p;2", "p=3"]));
+            odd.Steps.Add(("s,2", []));
+            answer.Correctors.Add(odd);
+            answer.Correctors.Add(new HeroUpdateAnswer.CorrectorAnswer { Key = "Other", Revision = 0 });
+
+            var read = HeroUpdateAnswer.Decode(answer.Encode(), out var error);
+
+            Check(error == null && read != null, "answer: round trip reads");
+            Check(read!.RestSerial == 3 && read.Nonce == "1-42" && read.Correctors.Count == 2,
+                "answer: round trip keeps serial, nonce and correctors");
+            Check(read.Corrector("K|~;=,%") is { Revision: 9 } k &&
+                  k.PicksOf("s|1").SequenceEqual(["p~1", "p;2", "p=3"]) && k.PicksOf("s,2").Count == 0 &&
+                  k.PicksOf("missing") == null,
+                "answer: round trip keeps several picks, an empty step and escaped names");
+            Check(read.Corrector("Other") is { Steps.Count: 0 }, "answer: a corrector with no steps");
+            Check(read.Encode() == answer.Encode(), "answer: encoding is stable");
+
+            Check(HeroUpdateAnswer.Decode("1|3|n|A~1~x=a|A~1~y=b", out _) == null,
+                "answer: repeated corrector refused");
+            Check(HeroUpdateAnswer.Decode("1|3|n|A~1~x=a;x=b", out _) == null, "answer: repeated step refused");
+            Check(HeroUpdateAnswer.Decode("2|3|n|A~1~x=a", out _) == null, "answer: other format refused");
+            Check(HeroUpdateAnswer.Decode("1|three|n", out _) == null, "answer: no serial refused");
+            Check(HeroUpdateAnswer.Decode("1|3|n|A~x~x=a", out _) == null, "answer: bad revision refused");
+            Check(HeroUpdateAnswer.Decode("1|3|n|A~1~x", out _) == null, "answer: malformed step refused");
+            Check(HeroUpdateAnswer.Decode(null, out _) == null, "answer: nothing refused");
+
+            // the membership check against two due correctors, one with a step taking two picks; both offer Fey, so
+            // the session holds it only once (choice keys across correctors)
+            var a1 = ChoiceStep("a1", "A", "a", ["Beast", "Fey"]);
+            var b1 = ChoiceStep("b1", "B", "b", ["Fey", "Giant", "Dragon"]);
+
+            b1.Count = 2;
+
+            var due = new List<HeroUpdateAnswerCheck.Due>
+            {
+                new() { Key = "A", Revision = 4, Steps = [a1] }, new() { Key = "B", Revision = 7, Steps = [b1] }
+            };
+
+            Check(HeroUpdateAnswerCheck.Check(TwoCorrectorAnswer(5, 4, 7), 5, due) == null,
+                "membership: a whole answer for two correctors accepted");
+            Check(HeroUpdateAnswerCheck.Check(TwoCorrectorAnswer(4, 4, 7), 5, due) is
+                    { Reason: HeroUpdateRefusal.Kind.Stale },
+                "membership: an answer from another rest refused");
+            Check(HeroUpdateAnswerCheck.Check(TwoCorrectorAnswer(5, 4, 6), 5, due) is
+                    { Reason: HeroUpdateRefusal.Kind.Stale, StepId: "B" },
+                "membership: an older revision refused, naming its corrector");
+
+            var missingCorrector = TwoCorrectorAnswer(5, 4, 7);
+
+            missingCorrector.Correctors.RemoveAt(1);
+            Check(HeroUpdateAnswerCheck.Check(missingCorrector, 5, due) is
+                    { Reason: HeroUpdateRefusal.Kind.Missing, StepId: "B" },
+                "membership: a due corrector left out refused");
+            Check(HeroUpdateAnswerCheck.Check(TwoCorrectorAnswer(5, 4, 7), 5, [due[0]]) is
+                    { Reason: HeroUpdateRefusal.Kind.UnexpectedEntry, StepId: "B" },
+                "membership: a corrector that isn't due refused");
+
+            var missingStep = TwoCorrectorAnswer(5, 4, 7);
+
+            missingStep.Corrector("A").Steps.Clear();
+            Check(HeroUpdateAnswerCheck.Check(missingStep, 5, due) is
+                    { Reason: HeroUpdateRefusal.Kind.Missing, StepId: "a1" },
+                "membership: a step left out refused");
+
+            var extraStep = TwoCorrectorAnswer(5, 4, 7);
+
+            extraStep.Corrector("A").Steps.Add(("a9", []));
+            Check(HeroUpdateAnswerCheck.Check(extraStep, 5, due) is
+                    { Reason: HeroUpdateRefusal.Kind.UnexpectedEntry, StepId: "a9" },
+                "membership: a step the corrector doesn't have refused");
+
+            var shortPick = TwoCorrectorAnswer(5, 4, 7);
+
+            shortPick.Corrector("B").Steps[0] = ("b1", ["b.Giant"]);
+            Check(HeroUpdateAnswerCheck.Check(shortPick, 5, due) is
+                    { Reason: HeroUpdateRefusal.Kind.Count, StepId: "b1" },
+                "membership: a step taking two refuses one pick");
+
+            var sameChoice = TwoCorrectorAnswer(5, 4, 7);
+
+            sameChoice.Corrector("A").Steps[0] = ("a1", ["a.Fey"]);
+            Check(HeroUpdateAnswerCheck.Check(sameChoice, 5, due) is
+                    { Reason: HeroUpdateRefusal.Kind.TakenByStep, StepId: "b1", Detail: "b.Fey held by a1" },
+                "membership: one choice from two correctors refused at the later step, naming the earlier");
+
+            // the answer's entries in another order give the same result
+            var reversed = TwoCorrectorAnswer(5, 4, 7);
+
+            reversed.Correctors.Reverse();
+            reversed.Corrector("B").Steps[0] = ("b1", ["b.Giant", "b.Fey"]);
+            Check(HeroUpdateAnswerCheck.Check(reversed, 5, due) == null,
+                "membership: the order of correctors and picks in the answer doesn't matter");
+
+            // the transaction: everything written, then recomputed, then published, then refreshed
+            var log = new List<string>();
+            var result = HeroUpdateTransaction.Run(
+                [new TestChange("A", log), new TestChange("B", log)],
+                () =>
+                {
+                    log.Add("capture");
+
+                    return new TestImage(log);
+                },
+                () => log.Add("recompute"),
+                () => log.Add("refresh"),
+                out var failure);
+
+            Check(result == HeroUpdateTransaction.Result.Applied && failure == null &&
+                  log.SequenceEqual([
+                      "capture", "write A", "write B", "recompute", "publish A", "publish B", "refresh"
+                  ]),
+                "transaction: writes, recompute, publishes and one refresh in order");
+
+            // the second corrector's write fails: the first one's write is undone by the before-image, nothing is
+            // published, and the hero is refreshed back to its old lists
+            log.Clear();
+            result = HeroUpdateTransaction.Run(
+                [new TestChange("A", log), new TestChange("B", log, failWrite: true)],
+                () => new TestImage(log), () => log.Add("recompute"), () => log.Add("refresh"), out failure);
+            Check(result == HeroUpdateTransaction.Result.Restored && failure is InvalidOperationException &&
+                  log.SequenceEqual(["write A", "write B", "restore", "refresh"]),
+                "transaction: a failed write restores and publishes nothing");
+
+            log.Clear();
+            result = HeroUpdateTransaction.Run(
+                [new TestChange("A", log), new TestChange("B", log, failPublish: true)],
+                () => new TestImage(log), null, () => log.Add("refresh"), out _);
+            Check(result == HeroUpdateTransaction.Result.Restored &&
+                  log.SequenceEqual(["write A", "write B", "publish A", "publish B", "restore", "refresh"]),
+                "transaction: a failed publish restores every record too");
+
+            log.Clear();
+            result = HeroUpdateTransaction.Run(
+                [new TestChange("A", log)], () => new TestImage(log), () => throw new InvalidOperationException("auto"),
+                () => log.Add("refresh"), out _);
+            Check(result == HeroUpdateTransaction.Result.Restored && !log.Contains("publish A"),
+                "transaction: a failure recomputing the auto-prepared spells restores before publishing");
+
+            log.Clear();
+            result = HeroUpdateTransaction.Run(
+                [new TestChange("A", log)], () => new TestImage(log), null,
+                () => throw new InvalidOperationException("refresh"), out failure);
+            Check(result == HeroUpdateTransaction.Result.AppliedRefreshFailed && failure != null &&
+                  log.SequenceEqual(["write A", "publish A"]),
+                "transaction: a failed final refresh keeps the change and says so");
+
+            log.Clear();
+            result = HeroUpdateTransaction.Run(
+                [new TestChange("A", log, failWrite: true)], () => new TestImage(log, failRestore: true), null,
+                null, out failure);
+            Check(result == HeroUpdateTransaction.Result.RestoreFailed && failure is AggregateException,
+                "transaction: a failed restore is reported with both errors");
+
+            log.Clear();
+            result = HeroUpdateTransaction.Run(
+                [new TestChange("A", log)], () => throw new InvalidOperationException("capture"), null,
+                () => log.Add("refresh"), out _);
+            Check(result == HeroUpdateTransaction.Result.Restored && !log.Contains("write A"),
+                "transaction: no write without a before-image");
+
+            // automatic corrections at a rest: all together when nothing is due, none when anything is
+            Check(HeroUpdateTransaction.AutomaticNow([
+                    ("A", HeroUpdateEvaluation.Automatic), ("B", HeroUpdateEvaluation.InLine),
+                    ("C", HeroUpdateEvaluation.Automatic)
+                ]).SequenceEqual(["A", "C"]),
+                "rest: every automatic correction applied together");
+            Check(HeroUpdateTransaction.AutomaticNow([
+                    ("A", HeroUpdateEvaluation.Automatic), ("B", HeroUpdateEvaluation.Due)
+                ]).Count == 0,
+                "rest: one corrector due holds back every automatic correction");
+            Check(HeroUpdateTransaction.AutomaticNow([("A", HeroUpdateEvaluation.InLine)]).Count == 0,
+                "rest: nothing to apply when in line");
+        }
+
         // HeroUpdateSourceLabels: the label shapes, the ancestry lookup through feature sets, and the one definition
         // chosen for a choice several give
         private static void SourceLabels()
@@ -1272,6 +1508,7 @@ namespace RangerFavoredRulesChecks
                 Draft();
                 SourceLabels();
                 SharedValidation();
+                AnswersAndTransaction();
             }
             catch (Exception e)
             {

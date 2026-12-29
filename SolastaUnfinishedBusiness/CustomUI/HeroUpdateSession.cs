@@ -28,10 +28,10 @@ namespace SolastaUnfinishedBusiness.CustomUI;
 // (HeroUpdateFeatureStepPanel), whose picks are kept in the session's draft (HeroUpdateDraft) while it is open, so
 // Previous and Next show every page as it was left. The steps and the summary come from the due correctors
 // (HeroUpdateContext.Steps, Summarize). Finish needs every step complete, earlier ones included, then sends the
-// draft's answer as the correctors' ordered commands (HeroUpdateContext.SendAnswer, the same command HeroUpdateModal
-// sends) and keeps the screen locked until the answer has run here; an applied answer closes the screen and shows the
-// rest screen again with the hero updated. The session is opened only from a development option
-// (OpenInLevelUpScreen); players still get HeroUpdateModal.
+// draft's answer for every due corrector as one ordered command (HeroUpdateContext.SendAnswer, the same command
+// HeroUpdateModal sends), applied on every computer in full or not at all, and keeps the screen locked until the
+// answer has run here; an applied answer closes the screen and shows the rest screen again with the hero updated.
+// The session is opened only from a development option (OpenInLevelUpScreen); players still get HeroUpdateModal.
 internal static class HeroUpdateSession
 {
 #if FB_DEVELOPMENT
@@ -270,9 +270,9 @@ internal static class HeroUpdateSession
         Submit();
     }
 
-    // Sends the draft's answer, one ordered command per corrector with steps, each only once the one before has run
-    // here. Every corrector checks its answer first (HeroUpdateContext.SessionAnswers), as the command will; an
-    // answer it wouldn't accept (the hero changed since the session opened) is reported and nothing is sent.
+    // Sends the draft's answer for every due corrector as one ordered command. It is checked first as the command will
+    // check it (HeroUpdateContext.SessionAnswer); an answer that wouldn't be accepted (the hero changed since the
+    // session opened) is reported and nothing is sent.
     // - Applied: the screen closes and the rest screen shows again, rebuilt, so Update Hero is gone and Level Up and
     //   Level Down work again.
     // - No result in time: it may still run later, alike on every computer, so the screen closes and says that the
@@ -282,9 +282,9 @@ internal static class HeroUpdateSession
     private static void Submit()
     {
         var hero = _hero;
-        var answers = HeroUpdateContext.SessionAnswers(hero, _draft);
+        var answer = HeroUpdateContext.SessionAnswer(hero, _draft);
 
-        if (answers == null)
+        if (answer == null)
         {
             ShowMessage(Gui.Localize("ModUi/&HeroUpdateFailed"));
 
@@ -296,31 +296,9 @@ internal static class HeroUpdateSession
         Submitted = true;
         _screen.finishButton.interactable = false;
         Main.Info($"[HeroUpdate] {hero.Name}: Finish sent");
-        SendFrom(0);
+        HeroUpdateContext.SendAnswer(hero, answer, Done);
 
         return;
-
-        void SendFrom(int index)
-        {
-            if (index >= answers.Count)
-            {
-                Done(RestCommandContext.Outcome.Ran);
-
-                return;
-            }
-
-            HeroUpdateContext.SendAnswer(hero, answers[index].Corrector, answers[index].Answer, outcome =>
-            {
-                if (outcome == RestCommandContext.Outcome.Ran && generation == _generation)
-                {
-                    SendFrom(index + 1);
-                }
-                else
-                {
-                    Done(outcome);
-                }
-            });
-        }
 
         void Done(RestCommandContext.Outcome outcome)
         {
