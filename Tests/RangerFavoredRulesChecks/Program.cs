@@ -548,6 +548,22 @@ namespace RangerFavoredRulesChecks
             }));
 
             Check(draft.IsComplete("FE"), "the question can be left on its start");
+            Check(!draft.IsComplete("E1"), "the step that gave its guess away needs a pick");
+
+            // the player picks every step left empty (Ranger 6's enemy, and the terrains, whose feat question took
+            // the one held terrain the same way) and finishes: the draft's answer is one Finish's check accepts
+            Check(draft.FirstIncomplete() is { Id: "T0" } && draft.Picks("FT").SequenceEqual(["Forest"]),
+                "the terrain question took the held terrain too");
+            Check(draft.Toggle("E1", "Undead") && draft.Toggle("T0", "Desert") && draft.Toggle("T1", "Swamp"),
+                "the empty steps picked");
+            Check(draft.FirstIncomplete() == null, "every step complete");
+
+            var finished = RangerFavoredRules.ApplyAnswer(used, usedRecord,
+                draft.Steps.ToDictionary(x => x.Id, x => draft.Picks(x.Id).FirstOrDefault() ?? ""),
+                Offered, RulesGame, out var refused);
+
+            Check(finished != null && finished.FeatEffects.Contains("Dragon") && finished.Enemy[1] == "Undead",
+                $"the session's answer is accepted ({refused})");
 
             // D1 under 2024: the Ranger's steps may stay empty, except the level holding two choices; the feat's
             // question may not
