@@ -26,7 +26,7 @@ internal sealed class HeroUpdateFeatureStepPanel : CharacterStagePanel
     private const float ScrollDuration = 0.3f;
     private const float SpellsByLevelMargin = 10.0f;
 
-    // the icon colour of a choice another step of the group holds
+    // the icon colour of a choice another step of the group, or another owner, holds
     private static readonly Color TakenTint = new(0.45f, 0.45f, 0.45f, 1f);
 
     // the allowed choices by the level they are listed under, levels in increasing order
@@ -259,7 +259,7 @@ internal sealed class HeroUpdateFeatureStepPanel : CharacterStagePanel
         _backdrop.sprite = null;
     }
 
-    // the step's own check: its picks made, or an optional step left empty; a displaced step must be picked again
+    // the step's own check: its picks made, or an optional step left empty
     public override bool CanProceedToNextStage(out string failureString)
     {
         if (_draft.IsComplete(_step.Id))
@@ -465,10 +465,10 @@ internal sealed class HeroUpdateFeatureStepPanel : CharacterStagePanel
     }
 
     // SpellsByLevelGroupExtensions.CustomFeatureBind with the draft in place of the hero's trained invocations: a
-    // tile shows selected when the step's draft holds it, and another step's pick has its icon dimmed. While the step
-    // has room every allowed tile can be clicked, another step's pick included (taking it clears that step); a
-    // reserved pick shows as already known and can't be. Once the step's picks are made the tiles are inactive, with
-    // the picks shown, until the row's CHANGE.
+    // tile shows selected when the step's draft holds it. While the step has room every free tile can be clicked;
+    // once its picks are made the tiles are inactive, with the picks shown, until the row's CHANGE. A choice another
+    // step of the group holds, or a reserved one, can never be clicked here (HeroUpdateDraft.Toggle refuses it): its
+    // icon is dimmed and its tooltip names what holds it.
     private void BindGroup(
         SpellsByLevelGroup group, RulesetCharacterHero hero, int level, List<InvocationDefinitionCustom> features)
     {
@@ -504,31 +504,38 @@ internal sealed class HeroUpdateFeatureStepPanel : CharacterStagePanel
             var feature = features[index];
             var box = child.GetComponent<SpellBox>();
             var selected = picks.Contains(feature.Name);
+            var heldBy = HeldBy(feature.Name, selected);
 
             box.CustomFeatureBind(feature, false, SpellBox.BindMode.Learning, OnChoiceClicked);
             PowerBundle.ValidatePrerequisites(hero, feature, feature.Validators, out var requirements);
+
+            // The reason goes where the level-up shows a feature's unmet requirements: the tooltip's prerequisites
+            // line (CustomTooltipProvider, shown by the game's TooltipFeaturePrerequisites)
+            if (heldBy != null)
+            {
+                requirements.Add(Gui.Format("ModUi/&HeroUpdateChoiceTaken", heldBy));
+            }
+
             box.SetupUI(hero, _pool.Sprite, requirements);
 
-            if (_step.Reserved.Contains(feature.Name))
+            if (_step.Reserved.ContainsKey(feature.Name))
             {
+                // another owner's pick shows as already known, as the level-up shows what the hero already has
                 box.RefreshLearningInactive(true);
+            }
+            else if (inProgress)
+            {
+                box.CustomRefreshLearningInProgress(heldBy == null, selected, false);
             }
             else
             {
-                if (inProgress)
-                {
-                    box.CustomRefreshLearningInProgress(true, selected, false);
-                }
-                else
-                {
-                    box.RefreshLearningInactive(selected);
-                }
+                box.RefreshLearningInactive(selected);
+            }
 
-                // CustomFeatureBind sets the icon back to white on every bind, and SpellBox.Refresh doesn't touch it
-                if (!selected && _draft.HolderOf(_step.Group, feature.Name) != null)
-                {
-                    box.spellImage.color = TakenTint;
-                }
+            // CustomFeatureBind sets the icon back to white on every bind, and SpellBox.Refresh doesn't touch it
+            if (heldBy != null)
+            {
+                box.spellImage.color = TakenTint;
             }
         }
 
@@ -538,6 +545,23 @@ internal sealed class HeroUpdateFeatureStepPanel : CharacterStagePanel
         spellsTable.sizeDelta = new Vector2(width, spellsTable.sizeDelta.y);
         group.RectTransform.sizeDelta = new Vector2(width, group.RectTransform.sizeDelta.y);
         group.slotStatusTable.Bind(null, level, false, null, false);
+    }
+
+    // What holds a choice this step can't take, already localized: the owner a reserved pick names, or the title of
+    // the other step of the group whose draft holds it. Null for a free choice or one of the step's own picks.
+    private string HeldBy(string name, bool selected)
+    {
+        if (_step.Reserved.TryGetValue(name, out var owner))
+        {
+            return owner;
+        }
+
+        if (selected || _draft.HolderOf(_step.Group, name) is not { } holder)
+        {
+            return null;
+        }
+
+        return _draft.Step(holder)?.Title;
     }
 
     private void LevelSelected(int level)

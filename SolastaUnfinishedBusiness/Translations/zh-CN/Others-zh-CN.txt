@@ -456,6 +456,7 @@ ModUi/&HeroUpdateRemovedHeader=移除
 ModUi/&HeroUpdateSettingOff=关闭
 ModUi/&HeroUpdateSettingOn=开启
 ModUi/&HeroUpdateStepIncomplete={0}仍需要做出选择。
+ModUi/&HeroUpdateChoiceTaken=已在{0}中选择。
 ModUi/&HeroUpdateUnclearNote=请检查此选择：它是根据英雄现在拥有的内容填写的。
 ModUi/&HeroUpdateUnknown=未及时收到回应，因此无法确定 {0} 是否已更新。休息界面现在显示英雄的当前状态。
 ModUi/&HeroUpdateWaiting=正在更新…

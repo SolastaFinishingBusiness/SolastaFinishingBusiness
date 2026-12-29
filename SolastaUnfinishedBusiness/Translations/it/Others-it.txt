@@ -456,6 +456,7 @@ ModUi/&HeroUpdateRemovedHeader=Rimosso
 ModUi/&HeroUpdateSettingOff=Disattivo
 ModUi/&HeroUpdateSettingOn=Attivo
 ModUi/&HeroUpdateStepIncomplete={0} richiede ancora una scelta.
+ModUi/&HeroUpdateChoiceTaken=Già scelto per {0}.
 ModUi/&HeroUpdateUnclearNote=Controlla questa scelta: è stata compilata in base a ciò che l'eroe ha ora.
 ModUi/&HeroUpdateUnknown=Nessuna risposta è arrivata in tempo, quindi non si sa se {0} è stato aggiornato. La schermata di riposo ora mostra l'eroe com'è.
 ModUi/&HeroUpdateWaiting=Aggiornamento…

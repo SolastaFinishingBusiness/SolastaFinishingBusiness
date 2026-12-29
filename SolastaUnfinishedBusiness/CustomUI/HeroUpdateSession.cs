@@ -232,10 +232,10 @@ internal static class HeroUpdateSession
     }
 
     // Finish, from the mouse button or the controller (its validate and fast forward both reach the screen's
-    // OnFinishCb on the last stage, checking only that stage). Every step is checked again here: one left behind can
-    // have been displaced by a later step's pick. Then the screen goes back to the first step that can't be left as
-    // it is, and the session stays open. With every step complete it ends the session like Cancel for now: nothing
-    // is sent or changed.
+    // OnFinishCb on the last stage, checking only that stage). Every step is checked again here, although each page's
+    // Next already needs its step complete and no step can take another's pick: should one still need a choice, the
+    // screen goes back to the first step that can't be left as it is, and the session stays open. With every
+    // step complete it ends the session like Cancel for now: nothing is sent or changed.
     internal static void Finish()
     {
         if (!IsOpen)
@@ -506,8 +506,8 @@ internal static class HeroUpdateSession
     // CharacterEditionScreen.RefreshStageButtons and HandleInputControlSchemeChangedForShow, after they ran: on the
     // session's last stage the game shows Next Level instead of Finish when the hero has the experience for a level
     // (it reads CanLevelUp), so Finish is shown in its place, with a tooltip of its own. Finish is enabled by the
-    // stage's own check; when an earlier step still needs a choice (a later step's pick displaced it), the tooltip
-    // names it, and Finish goes back to it (Finish).
+    // stage's own check; should an earlier step still need a choice (which each page's Next guards against), the
+    // tooltip names it, and Finish goes back to it (Finish).
     internal static void ShowFinishOnLastStage(CharacterEditionScreen screen)
     {
         var stage = screen.currentStagePanel;

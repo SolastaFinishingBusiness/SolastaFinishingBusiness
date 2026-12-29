@@ -456,6 +456,7 @@ ModUi/&HeroUpdateRemovedHeader=削除
 ModUi/&HeroUpdateSettingOff=オフ
 ModUi/&HeroUpdateSettingOn=オン
 ModUi/&HeroUpdateStepIncomplete={0}はまだ選択が必要です。
+ModUi/&HeroUpdateChoiceTaken={0}で選択済みです。
 ModUi/&HeroUpdateUnclearNote=この選択を確認してください：ヒーローが現在持っているものから入力されています。
 ModUi/&HeroUpdateUnknown=時間内に応答がなかったため、{0} が更新されたかどうか分かりません。休息画面には現在のヒーローの状態が表示されています。
 ModUi/&HeroUpdateWaiting=更新中…

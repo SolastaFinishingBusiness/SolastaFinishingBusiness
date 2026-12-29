@@ -786,7 +786,7 @@ namespace RangerFavoredRulesChecks
             return step;
         }
 
-        // Update Hero's draft: starting picks, taking another step's pick, the row's button, and what Finish needs
+        // Update Hero's draft: starting picks, another step's pick refused, the row's button, and what Finish needs
         private static void Draft()
         {
             // starting picks: the second step can't start with the first's pick, nor with one it doesn't allow
@@ -808,19 +808,24 @@ namespace RangerFavoredRulesChecks
                 "draft: a held pick is taken back and the step needs a pick again");
             Check(draft.Toggle("E1", "Beast") && draft.IsComplete("E1"), "draft: a new pick completes the step");
 
-            // D21: taking another step's pick clears and displaces that step
-            Check(draft.Toggle("E6", "Beast"), "draft: another step's pick can be taken");
-            Check(draft.Picks("E1").Count == 0 && draft.StateOf("E1") == HeroUpdateDraft.State.Displaced,
-                "draft: the step that held it is displaced");
-            Check(draft.HolderOf("Enemy", "Beast") == "E6", "draft: the pick moves to the taking step");
-            Check(draft.FirstIncomplete() == first, "draft: Finish names the displaced earlier step");
-            Check(draft.Toggle("E1", "Fey") && draft.FirstIncomplete() == null, "draft: picked again, all complete");
+            // another step's pick can't be taken, either way, and the holder keeps it
+            Check(!draft.Toggle("E6", "Beast"), "draft: another step's pick is refused");
+            Check(draft.Picks("E1").SequenceEqual(["Beast"]) && draft.IsComplete("E1") &&
+                  draft.HolderOf("Enemy", "Beast") == "E1", "draft: the holding step keeps its pick");
+            Check(draft.Toggle("E6", "Fey") && draft.FirstIncomplete() == null, "draft: a free pick, all complete");
+            Check(!draft.Toggle("E1", "Fey") && draft.HolderOf("Enemy", "Fey") == "E6",
+                "draft: an earlier step can't take a later step's pick either");
             Check(!draft.Toggle("E1", "Unknown"), "draft: a pick that isn't allowed is refused");
+
+            // swapping two picks: one step lets its pick go first
+            Check(draft.Toggle("E1", "Beast") && draft.Toggle("E6", "Fey") && draft.Toggle("E1", "Fey") &&
+                  draft.Toggle("E6", "Beast") && draft.HolderOf("Enemy", "Fey") == "E1" &&
+                  draft.HolderOf("Enemy", "Beast") == "E6", "draft: two picks swap once one is let go");
 
             // reserved picks
             var reserved = EnemyStep("R", "Giant");
 
-            reserved.Reserved.Add("Giant");
+            reserved.Reserved.Add("Giant", "Feat");
             Check(new HeroUpdateDraft([reserved]).Picks("R").Count == 0, "draft: a reserved starting pick is left out");
             Check(!new HeroUpdateDraft([reserved]).Toggle("R", "Giant"), "draft: a reserved pick can't be taken");
 
@@ -838,15 +843,13 @@ namespace RangerFavoredRulesChecks
             Check(new HeroUpdateDraft([EnemyStep("U", null, true)]).IsComplete("U"),
                 "draft: an untouched optional step with no start counts as empty");
 
-            // an optional step displaced must still be picked again, or chosen empty with its button
+            // an optional step's pick stays its own: another step can't take it
             var optional2 = EnemyStep("O2", "Dragon", true);
             var taker = EnemyStep("T");
-            var displaced = new HeroUpdateDraft([optional2, taker]);
+            var kept = new HeroUpdateDraft([optional2, taker]);
 
-            displaced.Toggle("T", "Dragon");
-            Check(!displaced.IsComplete("O2"), "draft: a displaced optional step isn't complete");
-            displaced.Clear("O2");
-            Check(displaced.IsComplete("O2"), "draft: a displaced optional step can be chosen empty");
+            Check(!kept.Toggle("T", "Dragon") && kept.IsComplete("O2") && !kept.IsComplete("T"),
+                "draft: an optional step keeps its pick");
         }
 
         private static int Main()
