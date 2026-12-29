@@ -5,8 +5,16 @@ We welcome fixes, features, translations, tests and documentation. You can submi
 ## Personal agent instructions
 
 Keep private instructions and personal preferences in `AGENTS.override.md` at the repository root.
-Git ignores this filename. Never force-add it or paste its contents into a commit or PR.
+Git ignores both `AGENTS.override.md` and `CLAUDE.local.md`. Never force-add either file
+or paste private instructions into a commit or PR.
 Keep credentials out of agent instructions.
+
+The shared `CLAUDE.md` imports `AGENTS.md`. To load your private override in Claude Code,
+create `CLAUDE.local.md` beside it with just this line:
+
+```text
+@AGENTS.override.md
+```
 
 Codex selects the override in place of the public `AGENTS.md` in the same directory.
 Include this line in your local override so the shared guidance still applies:
