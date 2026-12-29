@@ -26,7 +26,7 @@ internal sealed class HeroUpdateFeatureStepPanel : CharacterStagePanel
     private const float ScrollDuration = 0.3f;
     private const float SpellsByLevelMargin = 10.0f;
 
-    // the icon colour of a choice another step of the group, or another owner, holds
+    // the icon colour of a choice another step or another owner holds, or whose prerequisites aren't met
     private static readonly Color TakenTint = new(0.45f, 0.45f, 0.45f, 1f);
 
     // the allowed choices by the level they are listed under, levels in increasing order
@@ -474,8 +474,9 @@ internal sealed class HeroUpdateFeatureStepPanel : CharacterStagePanel
     // SpellsByLevelGroupExtensions.CustomFeatureBind with the draft in place of the hero's trained invocations: a
     // tile shows selected when the step's draft holds it. While the step has room every free tile can be clicked;
     // once its picks are made the tiles are inactive, with the picks shown, until the row's CHANGE. A choice another
-    // step of the group holds, or a reserved one, can never be clicked here (HeroUpdateDraft.Toggle refuses it): its
-    // icon is dimmed and its tooltip names what holds it.
+    // step holds, or a reserved one, can never be clicked here (HeroUpdateDraft.Toggle refuses it): its icon is dimmed
+    // and its tooltip names what holds it. A choice whose prerequisites the hero doesn't meet is refused the same way,
+    // its tooltip listing the game's unmet requirements.
     private void BindGroup(
         SpellsByLevelGroup group, RulesetCharacterHero hero, int level, List<InvocationDefinitionCustom> features)
     {
@@ -511,7 +512,8 @@ internal sealed class HeroUpdateFeatureStepPanel : CharacterStagePanel
             var feature = features[index];
             var box = child.GetComponent<SpellBox>();
             var selected = picks.Contains(feature.Name);
-            var heldBy = HeldBy(feature.Name, selected);
+            var heldBy = selected ? null : _draft.HeldBy(_step, feature.Name);
+            var unavailable = heldBy != null || (!selected && _step.Unmet.Contains(feature.Name));
 
             box.CustomFeatureBind(feature, false, SpellBox.BindMode.Learning, OnChoiceClicked);
             PowerBundle.ValidatePrerequisites(hero, feature, feature.Validators, out var requirements);
@@ -530,7 +532,7 @@ internal sealed class HeroUpdateFeatureStepPanel : CharacterStagePanel
                 provider.PrerequisitesAtDescriptionSize = true;
             }
 
-            if (heldBy != null)
+            if (unavailable)
             {
                 // Interactive but not learnable: SpellBox.Refresh then gives the tile the game's "unavailable" look
                 // in learning mode, and keeps its Selectable interactable, so a controller can still move to it and
@@ -552,7 +554,7 @@ internal sealed class HeroUpdateFeatureStepPanel : CharacterStagePanel
             }
 
             // CustomFeatureBind sets the icon back to white on every bind, and SpellBox.Refresh doesn't touch it
-            if (heldBy != null)
+            if (unavailable)
             {
                 box.spellImage.color = TakenTint;
             }
@@ -564,23 +566,6 @@ internal sealed class HeroUpdateFeatureStepPanel : CharacterStagePanel
         spellsTable.sizeDelta = new Vector2(width, spellsTable.sizeDelta.y);
         group.RectTransform.sizeDelta = new Vector2(width, group.RectTransform.sizeDelta.y);
         group.slotStatusTable.Bind(null, level, false, null, false);
-    }
-
-    // What holds a choice this step can't take, already localized: the owner a reserved pick names, or the title of
-    // the other step of the group whose draft holds it. Null for a free choice or one of the step's own picks.
-    private string HeldBy(string name, bool selected)
-    {
-        if (_step.Reserved.TryGetValue(name, out var owner))
-        {
-            return owner;
-        }
-
-        if (selected || _draft.HolderOf(_step.Group, name) is not { } holder)
-        {
-            return null;
-        }
-
-        return _draft.Step(holder)?.Title;
     }
 
     private void LevelSelected(int level)

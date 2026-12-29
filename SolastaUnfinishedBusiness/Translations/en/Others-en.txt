@@ -468,6 +468,7 @@ ModUi/&HeroUpdateConfirm=Confirm
 ModUi/&HeroUpdateDoubleNote=This level wrongly has two choices: {0} and {1}. Choose one again.
 ModUi/&HeroUpdateFailed=The update couldn't be applied: the hero has changed meanwhile. Cancel, then open Update Hero again.
 ModUi/&HeroUpdateFeatStepTitle={0}, {1}
+ModUi/&HeroUpdateSourceLevel={0} {1}
 ModUi/&HeroUpdateFavoredEnemyRow=Favored enemy (Ranger level {0})
 ModUi/&HeroUpdateFavoredTerrainRow=Favored terrain (Ranger level {0})
 ModUi/&HeroUpdateFeatEnemyRow=Favored enemy from %Feat/&FeatExpandTheHuntTitle%

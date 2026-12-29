@@ -534,7 +534,7 @@ namespace RangerFavoredRulesChecks
 
             var draft = new HeroUpdateDraft(usedPlans.Select(x =>
             {
-                var step = new HeroUpdateStep { Id = x.Row, Group = x.Kind.ToString(), MayStayEmpty = x.MayStayEmpty };
+                var step = new HeroUpdateStep { Id = x.Row, MayStayEmpty = x.MayStayEmpty };
 
                 step.Allowed.AddRange(x.Allowed);
                 step.Start.Add(x.Start);
@@ -962,7 +962,7 @@ namespace RangerFavoredRulesChecks
         // a feature step of one group, offering every effect in OfferedEnemies
         private static HeroUpdateStep EnemyStep(string id, string start = null, bool mayStayEmpty = false)
         {
-            var step = new HeroUpdateStep { Id = id, Group = "Enemy", PoolName = "Pool", MayStayEmpty = mayStayEmpty };
+            var step = new HeroUpdateStep { Id = id, PoolName = "Pool", MayStayEmpty = mayStayEmpty };
 
             step.Allowed.AddRange(OfferedEnemies);
 
@@ -999,16 +999,16 @@ namespace RangerFavoredRulesChecks
             // another step's pick can't be taken, either way, and the holder keeps it
             Check(!draft.Toggle("E6", "Beast"), "draft: another step's pick is refused");
             Check(draft.Picks("E1").SequenceEqual(["Beast"]) && draft.IsComplete("E1") &&
-                  draft.HolderOf("Enemy", "Beast") == "E1", "draft: the holding step keeps its pick");
+                  draft.HolderOf(draft.Steps[0], "Beast") == "E1", "draft: the holding step keeps its pick");
             Check(draft.Toggle("E6", "Fey") && draft.FirstIncomplete() == null, "draft: a free pick, all complete");
-            Check(!draft.Toggle("E1", "Fey") && draft.HolderOf("Enemy", "Fey") == "E6",
+            Check(!draft.Toggle("E1", "Fey") && draft.HolderOf(draft.Steps[0], "Fey") == "E6",
                 "draft: an earlier step can't take a later step's pick either");
             Check(!draft.Toggle("E1", "Unknown"), "draft: a pick that isn't allowed is refused");
 
             // swapping two picks: one step lets its pick go first
             Check(draft.Toggle("E1", "Beast") && draft.Toggle("E6", "Fey") && draft.Toggle("E1", "Fey") &&
-                  draft.Toggle("E6", "Beast") && draft.HolderOf("Enemy", "Fey") == "E1" &&
-                  draft.HolderOf("Enemy", "Beast") == "E6", "draft: two picks swap once one is let go");
+                  draft.Toggle("E6", "Beast") && draft.HolderOf(draft.Steps[0], "Fey") == "E1" &&
+                  draft.HolderOf(draft.Steps[0], "Beast") == "E6", "draft: two picks swap once one is let go");
 
             // reserved picks
             var reserved = EnemyStep("R", "Giant");
@@ -1040,6 +1040,215 @@ namespace RangerFavoredRulesChecks
                 "draft: an optional step keeps its pick");
         }
 
+        // a step of one synthetic corrector whose picks are invocation-like ids ("<prefix>.<effect>") granting effects
+        private static HeroUpdateStep ChoiceStep(
+            string id, string corrector, string prefix, IEnumerable<string> effects, string start = null,
+            bool mayStayEmpty = false)
+        {
+            var step = new HeroUpdateStep
+            {
+                Id = id, AnswerKey = id, CorrectorKey = corrector, Title = $"Title {id}", MayStayEmpty = mayStayEmpty
+            };
+
+            foreach (var effect in effects)
+            {
+                step.Allowed.Add($"{prefix}.{effect}");
+                step.Choices[$"{prefix}.{effect}"] = effect;
+            }
+
+            if (start != null)
+            {
+                step.Start.Add($"{prefix}.{start}");
+            }
+
+            return step;
+        }
+
+        // HeroUpdateSourceLabels: the label shapes, the ancestry lookup through feature sets, and the one definition
+        // chosen for a choice several give
+        private static void SourceLabels()
+        {
+            string Fake(string term, string[] args)
+            {
+                return $"{term}|{string.Join("|", args)}";
+            }
+
+            Check(HeroUpdateSourceLabels.Format(
+                    new HeroUpdateSource(HeroUpdateSourceKind.Class, "Ranger", 6, "Favored Enemy"), Fake) ==
+                  $"{HeroUpdateSourceLabels.LevelDetailTerm}|Ranger|6|Favored Enemy",
+                "label: a Ranger slot names class, level and pool");
+            Check(HeroUpdateSourceLabels.Format(
+                    new HeroUpdateSource(HeroUpdateSourceKind.Subclass, "Oath of Hatred", 3, "Elevated Hate"), Fake) ==
+                  $"{HeroUpdateSourceLabels.LevelDetailTerm}|Oath of Hatred|3|Elevated Hate",
+                "label: a subclass level with the listing feature set");
+            Check(HeroUpdateSourceLabels.Format(
+                    new HeroUpdateSource(HeroUpdateSourceKind.Class, "Paladin", 2), Fake) ==
+                  $"{HeroUpdateSourceLabels.LevelTerm}|Paladin|2",
+                "label: a class level with no feature set");
+            Check(HeroUpdateSourceLabels.Format(
+                    new HeroUpdateSource(HeroUpdateSourceKind.Feat, "Expand the Hunt", detail: "Favored Enemy"),
+                    Fake) == $"{HeroUpdateSourceLabels.DetailTerm}|Expand the Hunt|Favored Enemy",
+                "label: the feat's step names the feat and the pool");
+            Check(HeroUpdateSourceLabels.Format(
+                    new HeroUpdateSource(HeroUpdateSourceKind.Feat, "Expand the Hunt"), Fake) == "Expand the Hunt",
+                "label: a pick reserved by the feat names the feat alone");
+            Check(HeroUpdateSourceLabels.Format(
+                    new HeroUpdateSource(HeroUpdateSourceKind.Ancestry, "Marsh Halfling"), Fake) == "Marsh Halfling",
+                "label: the ancestry alone");
+            Check(HeroUpdateSourceLabels.Format(
+                    new HeroUpdateSource(HeroUpdateSourceKind.Background, "Occultist"), Fake) == "Occultist",
+                "label: the background alone");
+            Check(HeroUpdateSourceLabels.Format(
+                    new HeroUpdateSource(HeroUpdateSourceKind.Feature, "Terrain Affinity: Swamp"), Fake) ==
+                  "Terrain Affinity: Swamp",
+                "label: an unknown source is the feature's own title");
+
+            // a race's unlocks: a set holding Swamp and another set, which lists the first back (a cycle), a direct
+            // feature, and one that comes only at level 3
+            var members = new Dictionary<string, string[]>
+            {
+                ["SetA"] = ["Swamp", "SetB"],
+                ["SetB"] = ["SetA", "Deep"]
+            };
+            (string, int)[] unlocks = [("SetA", 1), ("Darkvision", 1), ("Late", 3)];
+
+            IEnumerable<string> Members(string x)
+            {
+                return members.TryGetValue(x, out var list) ? list : [];
+            }
+
+            Check(HeroUpdateSourceLabels.Unlocks(unlocks, "Darkvision", 1, Members), "ancestry: a direct unlock");
+            Check(HeroUpdateSourceLabels.Unlocks(unlocks, "Swamp", 1, Members), "ancestry: inside a feature set");
+            Check(HeroUpdateSourceLabels.Unlocks(unlocks, "Deep", 1, Members), "ancestry: inside a nested set");
+            Check(!HeroUpdateSourceLabels.Unlocks(unlocks, "Late", 2, Members) &&
+                  HeroUpdateSourceLabels.Unlocks(unlocks, "Late", 3, Members),
+                "ancestry: an unlock above the hero's level doesn't count");
+            Check(!HeroUpdateSourceLabels.Unlocks(unlocks, "SpellPointsPower", 20, Members),
+                "ancestry: a feature the race doesn't unlock (filed under its tag by something else)");
+
+            Check(HeroUpdateSourceLabels.FirstByName(["InvZ", "InvA"]) == "InvA" &&
+                  HeroUpdateSourceLabels.FirstByName(["InvA", "InvZ"]) == "InvA",
+                "one definition for a choice, whatever the listing order");
+
+            // the step's pick for a choice: an allowed one first, else the first by name of the picks giving it
+            var twoForOne = new HeroUpdateStep { Id = "S" };
+
+            twoForOne.Choices["InvZ"] = "Beast";
+            twoForOne.Choices["InvA"] = "Beast";
+            Check(twoForOne.PickOf("Beast") == "InvA", "pick for a choice: first by name when none is allowed");
+            twoForOne.Allowed.Add("InvZ");
+            Check(twoForOne.PickOf("Beast") == "InvZ", "pick for a choice: the allowed one");
+        }
+
+        // HeroUpdateValidation and the draft across correctors: choices keyed by what a pick gives, reserved choices,
+        // prerequisites, the receiver's check of an answer on its own, swaps, and the display order
+        private static void SharedValidation()
+        {
+            // two correctors offering the same effect through different picks: the second step can't take it
+            var fighter = ChoiceStep("A", "Barbarian", "Barb", ["Dueling", "Defense"]);
+            var monk = ChoiceStep("B", "Monk", "Monk", ["Dueling", "Archery"]);
+            var draft = new HeroUpdateDraft([fighter, monk]);
+
+            Check(draft.Toggle("A", "Barb.Dueling"), "cross: the first step takes Dueling");
+            Check(!draft.Toggle("B", "Monk.Dueling") && draft.HeldBy(monk, "Monk.Dueling") == "Title A",
+                "cross: the other corrector's step can't, and names the step holding it");
+
+            var both = new Dictionary<string, IReadOnlyList<string>>
+            {
+                ["A"] = ["Barb.Dueling"], ["B"] = ["Monk.Dueling"]
+            };
+            var refusal = HeroUpdateValidation.Validate([fighter, monk], x => both[x]);
+
+            Check(refusal is { StepId: "B", Reason: HeroUpdateRefusal.Kind.TakenByStep } &&
+                  refusal.Detail.Contains("A"), "cross: validation refuses the later step, naming the first");
+
+            // a choice another source holds (a Marsh Halfling's Swamp), refused by the picker, Finish's check and the
+            // receiver alone; a free choice accepted
+            var terrain = ChoiceStep("T0", "RangerFavored", "Inv", ["Forest", "Swamp", "Desert"]);
+
+            terrain.Reserved["Swamp"] = "Marsh Halfling";
+
+            var terrainDraft = new HeroUpdateDraft([terrain]);
+
+            Check(!terrainDraft.Toggle("T0", "Inv.Swamp") &&
+                  terrainDraft.HeldBy(terrain, "Inv.Swamp") == "Marsh Halfling",
+                "reserved: the picker refuses it, naming its source");
+            Check(HeroUpdateValidation.PicksFromAnswer([terrain], new Dictionary<string, string> { ["T0"] = "Swamp" },
+                      out var swampPicks) == null &&
+                  HeroUpdateValidation.Validate([terrain], x => swampPicks[x]) is
+                      { Reason: HeroUpdateRefusal.Kind.Reserved },
+                "reserved: an answer naming it (as the revision 8 window sends) is refused at the receiver");
+            Check(HeroUpdateValidation.PicksFromAnswer([terrain], new Dictionary<string, string> { ["T0"] = "Forest" },
+                      out var forestPicks) == null &&
+                  HeroUpdateValidation.Validate([terrain], x => forestPicks[x]) == null,
+                "reserved: a valid answer from the window is accepted");
+
+            // the hero's own held pick isn't reserved for another source's copy, but a step's own reservation of the
+            // same effect (a choice kept under D11) stays
+            var reserved = new Dictionary<string, string> { ["Giant"] = "Ranger 6, Favored Enemy" };
+
+            RangerFavoredRules.AddOtherSources(reserved,
+                new Dictionary<string, string>
+                {
+                    ["Giant"] = "Oath of Hatred 3, Elevated Hate",
+                    ["Beast"] = "Oath of Hatred 3, Elevated Hate",
+                    ["Fey"] = "Oath of Hatred 3, Elevated Hate"
+                }, x => x is "Giant" or "Beast");
+            Check(reserved["Giant"] == "Ranger 6, Favored Enemy" && !reserved.ContainsKey("Beast") &&
+                  reserved["Fey"] == "Oath of Hatred 3, Elevated Hate",
+                "other sources: own reservation kept, own held pick let through, a new pick reserved");
+
+            // prerequisites not met: refused by the picker and by validation
+            var unmet = ChoiceStep("U", "X", "Inv", ["Beast", "Fey"]);
+
+            unmet.Unmet.Add("Inv.Fey");
+            Check(!new HeroUpdateDraft([unmet]).Toggle("U", "Inv.Fey"), "prerequisites: the picker refuses it");
+            Check(HeroUpdateValidation.Validate([unmet], _ => ["Inv.Fey"]) is { Reason: HeroUpdateRefusal.Kind.Unmet },
+                "prerequisites: validation refuses it");
+
+            // a swap: two steps' starting picks exchanged in the answer are accepted as they end up
+            var first = ChoiceStep("E0", "RangerFavored", "Inv", OfferedEnemies, "Beast");
+            var second = ChoiceStep("E1", "RangerFavored", "Inv", OfferedEnemies, "Fey");
+            var swap = new Dictionary<string, string> { ["E0"] = "Fey", ["E1"] = "Beast" };
+
+            Check(HeroUpdateValidation.PicksFromAnswer([first, second], swap, out var swapPicks) == null &&
+                  HeroUpdateValidation.Validate([first, second], x => swapPicks[x]) == null,
+                "swap: picks exchanged between two steps are accepted");
+
+            // the answer's own shape: an entry no step reads, a missing pick, an optional step left empty
+            Check(HeroUpdateValidation.PicksFromAnswer([first], new Dictionary<string, string> { ["E9"] = "Beast" },
+                    out _) is { Reason: HeroUpdateRefusal.Kind.UnexpectedEntry },
+                "answer: an entry for no step is refused");
+            Check(HeroUpdateValidation.PicksFromAnswer([first], new Dictionary<string, string>(), out var none) ==
+                  null && HeroUpdateValidation.Validate([first], x => none[x]) is
+                      { Reason: HeroUpdateRefusal.Kind.Count },
+                "answer: a step with no pick is refused");
+
+            var optional = ChoiceStep("E2", "RangerFavored", "Inv", OfferedEnemies, mayStayEmpty: true);
+
+            Check(HeroUpdateValidation.PicksFromAnswer([optional], new Dictionary<string, string> { ["E2"] = "" },
+                      out var empty) == null && HeroUpdateValidation.Validate([optional], x => empty[x]) == null,
+                "answer: an optional step left empty is accepted");
+
+            // display order: the same steps listing their choices in reverse give the same results
+            var reversed = ChoiceStep("E0", "RangerFavored", "Inv", OfferedEnemies.Reverse(), "Beast");
+            var reversed2 = ChoiceStep("E1", "RangerFavored", "Inv", OfferedEnemies.Reverse(), "Fey");
+
+            foreach (var answer in new[]
+                     {
+                         swap, new Dictionary<string, string> { ["E0"] = "Beast", ["E1"] = "Beast" },
+                         new Dictionary<string, string> { ["E0"] = "Humanoid", ["E1"] = "Fey" }
+                     })
+            {
+                HeroUpdateValidation.PicksFromAnswer([first, second], answer, out var forward);
+                HeroUpdateValidation.PicksFromAnswer([reversed, reversed2], answer, out var backward);
+
+                Check(HeroUpdateValidation.Validate([first, second], x => forward[x])?.ToString() ==
+                      HeroUpdateValidation.Validate([reversed, reversed2], x => backward[x])?.ToString(),
+                    "display order never changes a result");
+            }
+        }
+
         private static int Main()
         {
             try
@@ -1061,6 +1270,8 @@ namespace RangerFavoredRulesChecks
                 LevelDown();
                 ReviewFindings();
                 Draft();
+                SourceLabels();
+                SharedValidation();
             }
             catch (Exception e)
             {

@@ -442,6 +442,7 @@ ModUi/&HeroUpdateConfirm=Bestätigen
 ModUi/&HeroUpdateDoubleNote=Diese Stufe hat fälschlich zwei Wahlen: {0} und {1}. Wähle erneut eine.
 ModUi/&HeroUpdateFailed=Die Aktualisierung konnte nicht angewendet werden: Der Held hat sich inzwischen geändert. Brich ab und öffne „Held aktualisieren“ erneut.
 ModUi/&HeroUpdateFeatStepTitle={0}, {1}
+ModUi/&HeroUpdateSourceLevel={0} {1}
 ModUi/&HeroUpdateFavoredEnemyRow=Bevorzugter Feind (Waldläuferstufe {0})
 ModUi/&HeroUpdateFavoredTerrainRow=Bevorzugtes Gelände (Waldläuferstufe {0})
 ModUi/&HeroUpdateFeatEnemyRow=Bevorzugter Feind durch %Feat/&FeatExpandTheHuntTitle%

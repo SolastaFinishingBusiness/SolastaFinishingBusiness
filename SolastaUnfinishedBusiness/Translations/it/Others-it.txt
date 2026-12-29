@@ -442,6 +442,7 @@ ModUi/&HeroUpdateConfirm=Conferma
 ModUi/&HeroUpdateDoubleNote=Questo livello ha per errore due scelte: {0} e {1}. Scegline di nuovo una.
 ModUi/&HeroUpdateFailed=Impossibile applicare l'aggiornamento: nel frattempo l'eroe è cambiato. Annulla, poi riapri Aggiorna eroe.
 ModUi/&HeroUpdateFeatStepTitle={0}, {1}
+ModUi/&HeroUpdateSourceLevel={0} {1}
 ModUi/&HeroUpdateFavoredEnemyRow=Nemico prescelto (livello da ranger {0})
 ModUi/&HeroUpdateFavoredTerrainRow=Terreno prescelto (livello da ranger {0})
 ModUi/&HeroUpdateFeatEnemyRow=Nemico prescelto da %Feat/&FeatExpandTheHuntTitle%

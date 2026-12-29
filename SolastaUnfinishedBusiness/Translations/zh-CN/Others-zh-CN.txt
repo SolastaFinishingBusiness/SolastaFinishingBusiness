@@ -442,6 +442,7 @@ ModUi/&HeroUpdateConfirm=确认
 ModUi/&HeroUpdateDoubleNote=此等级错误地有两个选择：{0} 和 {1}。请重新选择一个。
 ModUi/&HeroUpdateFailed=无法应用更新：英雄在此期间已发生变化。请取消，然后重新打开“更新英雄”。
 ModUi/&HeroUpdateFeatStepTitle={0},{1}
+ModUi/&HeroUpdateSourceLevel={0} {1}
 ModUi/&HeroUpdateFavoredEnemyRow=宿敌（游侠等级 {0}）
 ModUi/&HeroUpdateFavoredTerrainRow=偏好地形（游侠等级 {0}）
 ModUi/&HeroUpdateFeatEnemyRow=来自%Feat/&FeatExpandTheHuntTitle%的宿敌

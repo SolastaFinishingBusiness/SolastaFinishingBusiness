@@ -442,6 +442,7 @@ ModUi/&HeroUpdateConfirm=확인
 ModUi/&HeroUpdateDoubleNote=이 레벨에 선택이 잘못 두 개 있습니다: {0}, {1}. 하나를 다시 고르세요.
 ModUi/&HeroUpdateFailed=업데이트를 적용할 수 없습니다: 그 사이에 영웅이 바뀌었습니다. 취소한 뒤 영웅 업데이트를 다시 여세요.
 ModUi/&HeroUpdateFeatStepTitle={0}, {1}
+ModUi/&HeroUpdateSourceLevel={0} {1}
 ModUi/&HeroUpdateFavoredEnemyRow=선호하는 적 (레인저 레벨 {0})
 ModUi/&HeroUpdateFavoredTerrainRow=선호하는 지형 (레인저 레벨 {0})
 ModUi/&HeroUpdateFeatEnemyRow=%Feat/&FeatExpandTheHuntTitle%의 선호하는 적

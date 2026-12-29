@@ -177,11 +177,12 @@ internal sealed class RangerFavoredUpdate : IHeroCorrector
 
     // The Update Hero session's steps for a Ranger with a choice due, from RangerFavoredRules.StepPlan (their order,
     // starting picks, what each may take and the picks reserved by the feat or the Ranger's other choices), as the
-    // pool invocations the level-up's picker shows for those choices. Each step is named where its choice is made
-    // ("Ranger 6, Preferred Enemy", or "Expand the Hunt, Preferred Enemy" for the feat's rows), and the steps of one
-    // kind are one group, so they never share a pick. The same effects granted by features other than the Ranger's
-    // levels (Oath of Hatred's Elevated Hate, for one) are reserved too for new picks, as the hero would otherwise
-    // hold them twice.
+    // pool invocations the level-up's picker shows for those choices. Each pick's choice key is the effect its
+    // invocation grants, which is also what the answer and the record name, so no two steps of the session hold one
+    // effect. Each step is named where its choice is made ("Ranger 6, Favored Enemy", or "Expand the Hunt, Favored
+    // Enemy" for the feat's rows), through HeroUpdateSourceLabels. The same effects granted by features other than the
+    // Ranger's levels (Oath of Hatred's Elevated Hate, or a Marsh Halfling's Swamp) are reserved too for new picks, as
+    // the hero would otherwise hold them twice.
     public List<HeroUpdateStep> Steps(RulesetCharacterHero hero)
     {
         var steps = new List<HeroUpdateStep>();
@@ -194,7 +195,7 @@ internal sealed class RangerFavoredUpdate : IHeroCorrector
         var defs = Definitions;
         var state = ReadState(hero);
         var others = OtherSourceEffects(hero);
-        var rangerTitle = Gui.Localize(Ranger.GuiPresentation.Title);
+        var rangerTitle = Ranger.FormatTitle();
         var featTitle = Gui.Localize("Feat/&FeatExpandTheHuntTitle");
 
         foreach (var plan in RangerFavoredRules.StepPlan(state, record, _rules, x => Offered(x, _rules),
@@ -207,44 +208,44 @@ internal sealed class RangerFavoredUpdate : IHeroCorrector
                 Id = $"HeroUpdate{Key}{plan.Row}",
                 AnswerKey = plan.Row,
                 CorrectorKey = Key,
-                Group = $"{Key}{kind}",
                 MayStayEmpty = plan.MayStayEmpty,
                 PoolName = kind == FavoredKind.Enemy
                     ? InvocationPoolTypeCustom.Pools.RangerPreferredEnemy.Name
                     : InvocationPoolTypeCustom.Pools.RangerTerrainTypeAffinity.Name,
                 Title = FavoredSlot.TryParse(plan.Row, out var slot)
                     ? SlotTitle(slot, rangerTitle, poolTitle)
-                    : Gui.Format("ModUi/&HeroUpdateFeatStepTitle", featTitle, poolTitle)
+                    : HeroUpdateSourceLabels.Label(
+                        new HeroUpdateSource(HeroUpdateSourceKind.Feat, featTitle, detail: poolTitle))
             };
 
-            step.Allowed.AddRange(defs.Ordered(kind)
-                .Where(plan.Allowed.Contains)
-                .Select(x => defs.Invocation(kind, x)?.Name)
-                .Where(x => x != null));
+            foreach (var effect in defs.Ordered(kind).Where(plan.Allowed.Contains))
+            {
+                if (defs.Invocation(kind, effect) is { } invocation)
+                {
+                    step.Allowed.Add(invocation.Name);
+                    step.Choices[invocation.Name] = effect;
+                }
+            }
 
             if (defs.Invocation(kind, plan.Start) is { } start)
             {
                 step.Start.Add(start.Name);
+                step.Choices[start.Name] = plan.Start;
             }
 
+            // reserved choices by effect, the step's choice key: the feat's picks name the feat, a Ranger choice
+            // without a step names its slot
             var reserved = plan.Reserved.ToDictionary(
                 x => x.Key,
-                x => x.Value is { } holder ? SlotTitle(holder, rangerTitle, poolTitle) : featTitle);
+                x => x.Value is { } holder
+                    ? SlotTitle(holder, rangerTitle, poolTitle)
+                    : HeroUpdateSourceLabels.Label(new HeroUpdateSource(HeroUpdateSourceKind.Feat, featTitle)));
 
-            // only for new picks: a pick the hero already holds as its own Ranger or feat choice stays on offer,
-            // as the level-up's picker allows that overlap (it checks only the hero's own trained invocations), so
-            // a held pick can be confirmed and the feat's question always has its held picks to choose from
-            foreach (var pair in others[(int)kind].Where(x => !reserved.ContainsKey(x.Key) && !HoldsOwn(x.Key)))
-            {
-                reserved[pair.Key] = pair.Value;
-            }
+            RangerFavoredRules.AddOtherSources(reserved, others[(int)kind], HoldsOwn);
 
             foreach (var pair in reserved)
             {
-                if (defs.Invocation(kind, pair.Key) is { } invocation)
-                {
-                    step.Reserved[invocation.Name] = pair.Value;
-                }
+                step.Reserved[pair.Key] = pair.Value;
             }
 
             steps.Add(step);
@@ -258,40 +259,22 @@ internal sealed class RangerFavoredUpdate : IHeroCorrector
         }
     }
 
-    // "Ranger 6, Preferred Enemy": where a Ranger choice was made
+    // "Ranger 6, Favored Enemy": where a Ranger choice was made
     private static string SlotTitle(FavoredSlot slot, string rangerTitle, string poolTitle)
     {
-        return Gui.Format("ModUi/&HeroUpdateClashGroupTitle", rangerTitle, slot.Level.ToString(), poolTitle);
+        return HeroUpdateSourceLabels.Label(
+            new HeroUpdateSource(HeroUpdateSourceKind.Class, rangerTitle, slot.Level, poolTitle));
     }
 
     // The favored enemy and terrain effects the hero has from features other than its Ranger levels, by kind, each
-    // with the source that grants it: the class or subclass and level whose tag holds it, with the feature set there
-    // that lists it ("Oath of Hatred 3, Elevated Hate"), or the kind's own title where the source isn't a class or
-    // subclass level. Trained invocations aren't in the hero's tagged features (the game adds their features when it
+    // with the label of the source that grants it (HeroUpdateSourceLabels: "Oath of Hatred 3, Elevated Hate", "Marsh
+    // Halfling"). Trained invocations aren't in the hero's tagged features (the game adds their features when it
     // browses the hero's features, RulesetCharacterHero.EnumerateFeaturesToBrowse), so the Ranger's and Expand the
     // Hunt's picker picks aren't read here; the 2024 set's members aren't choices and are left out.
     private static Dictionary<string, string>[] OtherSourceEffects(RulesetCharacterHero hero)
     {
         var defs = Definitions;
         var result = new Dictionary<string, string>[] { [], [] };
-        var owners = new Dictionary<string, (string Title, int Level)>();
-
-        foreach (var pair in hero.ClassesAndLevels)
-        {
-            hero.ClassesAndSubclasses.TryGetValue(pair.Key, out var subclass);
-
-            for (var level = 1; level <= pair.Value; level++)
-            {
-                owners[AttributeDefinitions.GetClassTag(pair.Key, level)] =
-                    (Gui.Localize(pair.Key.GuiPresentation.Title), level);
-
-                if (subclass)
-                {
-                    owners[AttributeDefinitions.GetSubclassTag(pair.Key, level, subclass)] =
-                        (Gui.Localize(subclass.GuiPresentation.Title), level);
-                }
-            }
-        }
 
         hero.ClassesAndLevels.TryGetValue(Ranger, out var rangerLevel);
 
@@ -314,15 +297,7 @@ internal sealed class RangerFavoredUpdate : IHeroCorrector
                     continue;
                 }
 
-                var poolTitle = Gui.Localize(defs.Pool(kind).GuiPresentation.Title);
-                var set = pair.Value.OfType<FeatureDefinitionFeatureSet>()
-                    .FirstOrDefault(x => x.FeatureSet.Contains(feature));
-                var featureTitle = set ? set.FormatTitle() : poolTitle;
-
-                result[(int)kind][feature.Name] = owners.TryGetValue(pair.Key, out var owner)
-                    ? Gui.Format("ModUi/&HeroUpdateClashGroupTitle", owner.Title, owner.Level.ToString(),
-                        featureTitle)
-                    : featureTitle;
+                result[(int)kind][feature.Name] = HeroUpdateSourceLabels.Label(hero, pair.Key, feature);
             }
         }
 
@@ -381,9 +356,7 @@ internal sealed class RangerFavoredUpdate : IHeroCorrector
             var kind = twice.Slot.Kind;
             var group = new HeroUpdateSummary.ClashGroup
             {
-                Title = Gui.Format("ModUi/&HeroUpdateClashGroupTitle",
-                    Gui.Localize(Ranger.GuiPresentation.Title), twice.Slot.Level.ToString(),
-                    Gui.Localize(defs.Pool(kind).GuiPresentation.Title))
+                Title = SlotTitle(twice.Slot, Ranger.FormatTitle(), Gui.Localize(defs.Pool(kind).GuiPresentation.Title))
             };
 
             group.Lines.Add((defs.Title(kind, twice.First), EffectDescription(kind, twice.First), true));
@@ -889,7 +862,14 @@ internal sealed class RangerFavoredUpdate : IHeroCorrector
                 var effect = invocation.GrantedFeature.Name;
 
                 _effects[(int)kind][effect] = invocation.GrantedFeature;
-                _invocations[(int)kind][effect] = invocation;
+
+                // where two invocations grant one effect, the one first by name stands for it, whatever order the
+                // database lists them in, so every computer maps an effect to the same invocation
+                if (!_invocations[(int)kind].TryGetValue(effect, out var known) ||
+                    HeroUpdateSourceLabels.FirstByName([known.Name, invocation.Name]) == invocation.Name)
+                {
+                    _invocations[(int)kind][effect] = invocation;
+                }
             }
 
             foreach (var kind in RangerFavoredRules.Kinds)

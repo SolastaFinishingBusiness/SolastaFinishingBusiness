@@ -442,6 +442,7 @@ ModUi/&HeroUpdateConfirm=Подтвердить
 ModUi/&HeroUpdateDoubleNote=На этом уровне ошибочно два выбора: {0} и {1}. Выберите один заново.
 ModUi/&HeroUpdateFailed=Не удалось применить обновление: герой тем временем изменился. Нажмите «Отмена» и снова откройте «Обновить героя».
 ModUi/&HeroUpdateFeatStepTitle={0}, {1}
+ModUi/&HeroUpdateSourceLevel={0} {1}
 ModUi/&HeroUpdateFavoredEnemyRow=Избранный враг (уровень следопыта {0})
 ModUi/&HeroUpdateFavoredTerrainRow=Избранная местность (уровень следопыта {0})
 ModUi/&HeroUpdateFeatEnemyRow=Избранный враг от %Feat/&FeatExpandTheHuntTitle%

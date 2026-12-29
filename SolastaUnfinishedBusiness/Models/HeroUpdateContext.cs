@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using SolastaUnfinishedBusiness.Api;
+using SolastaUnfinishedBusiness.Behaviors.Specific;
 using SolastaUnfinishedBusiness.Builders;
 using SolastaUnfinishedBusiness.CustomUI;
 using UnityEngine;
@@ -38,10 +39,13 @@ internal interface IHeroCorrector
     // the Update Hero session's steps for this corrector's due choice, in their order (none when none is due)
     List<HeroUpdateStep> Steps(RulesetCharacterHero hero);
 
-    // the answer the session's draft gives for this corrector's steps, in the form Check and HandleAnswer read
+    // the answer the session's draft gives for this corrector's steps, in the form Check and HandleAnswer read: one
+    // entry per step under its answer key, holding the choice key of its pick, or "" for none
+    // (HeroUpdateValidation.PicksFromAnswer reads it back)
     Dictionary<string, string> Answer(HeroUpdateDraft draft);
 
-    // whether the answer would be accepted now (the same check the command makes)
+    // whether the answer would be accepted now by the corrector's own rules, on top of the shared validation of its
+    // steps (HeroUpdateContext.CheckAnswer runs both, as the command does)
     bool Check(RulesetCharacterHero hero, IReadOnlyDictionary<string, string> answer);
 
     // runs on every computer at the command's tick: applies the answer, or refuses it (false)
@@ -289,10 +293,34 @@ internal static class HeroUpdateContext
         return summary;
     }
 
-    // the session's steps: every due corrector's, in the correctors' order
+    // the session's steps: every due corrector's, in the correctors' order, each corrector keeping its own order
     internal static List<HeroUpdateStep> Steps(RulesetCharacterHero hero)
     {
-        return Correctors.Where(x => x.IsDue(hero)).SelectMany(x => x.Steps(hero)).ToList();
+        return Correctors.Where(x => x.IsDue(hero)).SelectMany(x => CorrectorSteps(hero, x)).ToList();
+    }
+
+    // One corrector's steps, with the picks whose prerequisites the hero doesn't meet marked, as the level-up's
+    // picker greys them out (CustomInvocationSelectionPanel takes PowerBundle.ValidatePrerequisites' result as
+    // whether a choice can be learned). Prerequisites read only the hero, so every computer marks the same picks.
+    private static List<HeroUpdateStep> CorrectorSteps(RulesetCharacterHero hero, IHeroCorrector corrector)
+    {
+        var steps = corrector.Steps(hero);
+        var database = DatabaseRepository.GetDatabase<InvocationDefinition>();
+
+        foreach (var step in steps)
+        {
+            foreach (var pick in step.Allowed)
+            {
+                if (database.TryGetElement(pick, out var invocation) &&
+                    invocation is InvocationDefinitionCustom custom &&
+                    !PowerBundle.ValidatePrerequisites(hero, custom, custom.Validators, out _))
+                {
+                    step.Unmet.Add(pick);
+                }
+            }
+        }
+
+        return steps;
     }
 
     // RestModal.CanAnyCharacterLevelUp, in place of each hero's CanLevelUp: a hero with Update Hero due can't take its
@@ -348,18 +376,53 @@ internal static class HeroUpdateContext
         }
     }
 
-    // The session's answers by due corrector, each checked as the command will check it. Null when a corrector with
+    // The shared validation of an answer for one corrector (HeroUpdateValidation), against the corrector's steps
+    // derived afresh from the hero as it is now on this computer, never from a screen's state: the answer's entries
+    // are turned back into picks of those steps and the whole set is checked at once. Null when it is acceptable.
+    internal static HeroUpdateRefusal ValidateAnswer(
+        RulesetCharacterHero hero, IHeroCorrector corrector, IReadOnlyDictionary<string, string> answer)
+    {
+        var steps = corrector.IsDue(hero) ? CorrectorSteps(hero, corrector) : [];
+
+        return HeroUpdateValidation.PicksFromAnswer(steps, answer, out var picks) ??
+               HeroUpdateValidation.Validate(steps, x => picks.TryGetValue(x, out var held) ? held : []);
+    }
+
+    // The check an answer has to pass to be sent and to be applied: the shared validation, then the corrector's own
+    // rules. HeroUpdateModal and the session check with it before sending, and the command at every computer.
+    internal static bool CheckAnswer(
+        RulesetCharacterHero hero, IHeroCorrector corrector, IReadOnlyDictionary<string, string> answer)
+    {
+        if (ValidateAnswer(hero, corrector, answer) is { } refusal)
+        {
+            Main.Info($"[HeroUpdate] {hero.Name}: {corrector.Key} answer refused: {refusal}");
+
+            return false;
+        }
+
+        return corrector.Check(hero, answer);
+    }
+
+    // The session's answers by due corrector, each checked as the command will check it. Null when the draft as a
+    // whole is refused by the shared validation (choices held twice across correctors included), or a corrector with
     // steps in the draft has no answer it would accept now (the hero changed since the session opened).
     internal static List<(IHeroCorrector Corrector, Dictionary<string, string> Answer)> SessionAnswers(
         RulesetCharacterHero hero, HeroUpdateDraft draft)
     {
         var answers = new List<(IHeroCorrector, Dictionary<string, string>)>();
 
+        if (draft.Validate() is { } refusal)
+        {
+            Main.Info($"[HeroUpdate] {hero.Name}: session draft refused: {refusal}");
+
+            return null;
+        }
+
         foreach (var corrector in Correctors.Where(x => draft.Steps.Any(step => step.CorrectorKey == x.Key)))
         {
             var answer = corrector.Answer(draft);
 
-            if (!corrector.IsDue(hero) || !corrector.Check(hero, answer))
+            if (!corrector.IsDue(hero) || !CheckAnswer(hero, corrector, answer))
             {
                 Main.Info($"[HeroUpdate] {hero.Name}: {corrector.Key} answer not accepted: " +
                           RangerFavoredRules.AnswerText(answer));
@@ -373,8 +436,10 @@ internal static class HeroUpdateContext
         return answers;
     }
 
-    // Runs on every computer at the command's tick: "<corrector>;<revision>;<answer>". Refused outside the open rest
-    // and when the corrector refuses it; the rest screen is rebuilt after an applied answer.
+    // Runs on every computer at the command's tick: "<corrector>;<revision>;<answer>". Refused outside the open rest,
+    // when the shared validation refuses it against the steps derived afresh here (so an answer from any window is
+    // held to the same rules as the session's picker, a choice another source holds included), and when the
+    // corrector refuses it; the rest screen is rebuilt after an applied answer.
     private static bool ReceiveAnswer(RulesetCharacterHero hero, string argument)
     {
         var parts = argument.Split([';'], 3);
@@ -384,6 +449,13 @@ internal static class HeroUpdateContext
             RangerFavoredRules.ParseAnswer(parts[2]) is not { } answer)
         {
             Main.Info($"[HeroUpdate] {hero.Name}: answer refused (rest open {_restOpen}): {argument}");
+
+            return false;
+        }
+
+        if (ValidateAnswer(hero, corrector, answer) is { } refusal)
+        {
+            Main.Info($"[HeroUpdate] {hero.Name}: {corrector.Key} answer refused: {refusal}");
 
             return false;
         }

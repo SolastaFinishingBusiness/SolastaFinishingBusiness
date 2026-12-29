@@ -788,6 +788,23 @@ internal static class RangerFavoredRules
         return allowed;
     }
 
+    // Adds to a step's reserved choices the effects other sources give the hero (other classes' features, its
+    // ancestry), each with its source's label. A step's own reservations (the feat's picks, a Ranger choice without a
+    // step, a choice kept under D11) come first and are never replaced. An effect the hero already holds as its own
+    // Ranger or feat pick (holdsOwn) isn't reserved for another source: the level-up's picker allows that overlap (it
+    // checks only the hero's own trained invocations), so a held pick can be confirmed and the feat's question always
+    // has its held picks to choose from. This only lets the other source's copy through; the step's own reservation of
+    // that effect stays.
+    internal static void AddOtherSources(
+        Dictionary<string, string> reserved, IEnumerable<KeyValuePair<string, string>> others,
+        Func<string, bool> holdsOwn)
+    {
+        foreach (var pair in others.Where(x => !reserved.ContainsKey(x.Key) && !holdsOwn(x.Key)))
+        {
+            reserved[pair.Key] = pair.Value;
+        }
+    }
+
     // The Update Hero session's steps, one per row AskedRows asks, in the order the session shows them:
     // - first, the feat rows asking which held pick is the feat's (AskedFeatKinds), each starting on a held pick no
     //   Ranger step starts on (see the end);
@@ -799,7 +816,7 @@ internal static class RangerFavoredRules
     // rows aren't asked (their slot), the one the feat gives up included, which stays the Ranger's. A Ranger step
     // whose own remembered choice the feat also holds keeps it on offer: under 2014 the feat picks again in its own
     // step, and under 2024 the choice is dormant and may stay as it is (IsKeptDormant). Picks the session's other
-    // steps hold aren't reserved: steps of one kind never share a pick (HeroUpdateDraft). kindOf names an effect's
+    // steps hold aren't reserved: no two steps of a session share a choice (HeroUpdateDraft). kindOf names an effect's
     // kind, as the record keeps effect names only.
     internal static List<FavoredStepPlan> StepPlan(
         RangerFavoredState state,

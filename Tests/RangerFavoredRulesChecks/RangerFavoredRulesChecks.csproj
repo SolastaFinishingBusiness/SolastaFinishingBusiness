@@ -8,6 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../SolastaUnfinishedBusiness/Models/HeroUpdateSteps.cs" Link="HeroUpdateSteps.cs" />
+    <Compile Include="../../SolastaUnfinishedBusiness/Models/HeroUpdateSourceLabels.cs" Link="HeroUpdateSourceLabels.cs" />
     <Compile Include="../../SolastaUnfinishedBusiness/Models/RangerFavoredChoiceSchedule.cs" Link="RangerFavoredChoiceSchedule.cs" />
     <Compile Include="../../SolastaUnfinishedBusiness/Models/RangerFavoredRules.cs" Link="RangerFavoredRules.cs" />
   </ItemGroup>
