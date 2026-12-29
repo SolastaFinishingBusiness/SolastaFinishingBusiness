@@ -14,8 +14,8 @@ namespace SolastaUnfinishedBusiness.Models;
 ///     <para>
 ///         For an allied summon whose hit points depend on its summoner, the standard hit points are a placeholder:
 ///         its real base comes from conditions the summoning adds, worked out from the summoner when it is summoned.
-///         For the summons listed in <see cref="Families" /> the map tooltip adds those conditions' hit point bonus,
-///         read from the creature on the map.
+///         For the summons listed in <see cref="Families" /> the creature's map and portrait tooltips add those
+///         conditions' hit point bonus, read from the creature in the location.
 ///     </para>
 ///     Enemies, and cards that aren't about a creature in the location (the bestiary), keep the game's value.
 /// </summary>
@@ -68,9 +68,9 @@ internal static class SummonHitPointsContext
     ///     friendly creatures).
     ///     <list type="bullet">
     ///         <item>
-    ///             A creature's tooltip on the map, when its data is that creature's own definition, the creature is
-    ///             on the party's side, is not a hero in another form, and carries one of the family tags above: the
-    ///             definition's standard hit points plus the family's conditions.
+    ///             A creature's tooltip on the map or on its portrait, when its data is that creature's own
+    ///             definition, the creature is on the party's side, is not a hero in another form, and carries one of
+    ///             the family tags above: the definition's standard hit points plus the family's conditions.
     ///         </item>
     ///         <item>
     ///             Any other creature in the location that is not an enemy, on the map or on its portrait: the
@@ -137,10 +137,16 @@ internal static class SummonHitPointsContext
         monster = null;
         conditions = null;
 
-        // only the tooltip of a creature on the map: the game's world tooltip component sits on the creature's
-        // WorldLocationCharacter, and its context is the creature
-        if (tooltip is not GraphicsTooltip graphicsTooltip ||
-            !graphicsTooltip.GetComponent<WorldLocationCharacter>() ||
+        // Only the tooltip of the creature on the map or on its portrait, both of which have the creature as their
+        // context. On the map the game's world tooltip component sits on the creature's WorldLocationCharacter.
+        // A portrait is a CharacterPlateGame or one of its subclasses (the initiative bar's among them), and its
+        // tooltip component is on the plate itself or on a child of it, so the plate is looked for upwards.
+        var isMapTooltip = tooltip is GraphicsTooltip graphicsTooltip &&
+                           graphicsTooltip.GetComponent<WorldLocationCharacter>();
+        var isPortraitTooltip = tooltip is GuiTooltip guiTooltip &&
+                                guiTooltip.GetComponentInParent<CharacterPlateGame>();
+
+        if ((!isMapTooltip && !isPortraitTooltip) ||
             tooltip.Context is not GameLocationCharacter { Side: RuleDefinitions.Side.Ally } character ||
             character.RulesetCharacter is not RulesetCharacterMonster rulesetMonster ||
             // a hero in another form (Wild Shape, Polymorph, Shapechange) is a monster substitute linked to the hero
