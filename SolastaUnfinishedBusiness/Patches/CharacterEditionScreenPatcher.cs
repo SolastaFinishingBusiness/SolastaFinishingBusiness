@@ -123,15 +123,29 @@ public static class CharacterEditionScreenPatcher
         public static bool Prefix([NotNull] CharacterEditionScreen __instance)
         {
             //PATCH: Cancel and Escape in an Update Hero session end it at once, without the "abort the level up?"
-            //question, and back to the rest screen
+            //question, and back to the rest screen; while its answer is on its way they do nothing
             if (!HeroUpdateSession.Owns(__instance))
             {
                 return true;
             }
 
-            HeroUpdateSession.Close(true);
+            HeroUpdateSession.Abort();
 
             return false;
+        }
+    }
+
+    [HarmonyPatch(typeof(CharacterEditionScreen), nameof(CharacterEditionScreen.OnPreviousStageCb))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class OnPreviousStageCb_Patch
+    {
+        [UsedImplicitly]
+        public static bool Prefix([NotNull] CharacterEditionScreen __instance)
+        {
+            //PATCH: Previous does nothing in an Update Hero session whose answer is on its way, so the pages it was
+            //made from stay as they were sent
+            return !HeroUpdateSession.Owns(__instance) || !HeroUpdateSession.Submitted;
         }
     }
 

@@ -387,6 +387,144 @@ namespace RangerFavoredRulesChecks
                   twice.Contains("twice"), "the feat's known terrain can't also be a Ranger choice");
         }
 
+        // D1 for one kind and D11 for the other together: the enemy feat pick isn't known, while the feat's known
+        // terrain pick is also a remembered Ranger terrain choice under 2014. Each kind's feat row answers its own
+        // question: FE which held enemy is the feat's, FT the feat's terrain picked again.
+        private static void AskFeatAndRepickOfTheOtherKind()
+        {
+            var state = new RangerFavoredState { RangerLevel = 16, HasFeat = true, HasPower = true };
+
+            state.Set2024Levels.Add(1);
+            state.Members.Add((14, Enemy, "Fey"));
+            state.PoolMarkers.Add((14, Enemy));
+            state.PoolEffects.Add((Enemy, "Giant"));
+            state.PoolEffects.Add((Enemy, "Dragon"));
+            state.PoolEffects.Add((Terrain, "Swamp"));
+
+            var record = RangerFavoredRules.BuildRecord(state);
+
+            record.Terrain[0] = "Swamp";
+
+            Check(RangerFavoredRules.AskedFeatKinds(state, record).SequenceEqual([Enemy]), "enemy feat pick asked");
+            Check(RangerFavoredRules.FeatRepickKinds(state, record, RulesGame).SequenceEqual([Terrain]),
+                "the terrain repick is kept while the enemy question is open");
+            Check(string.Join(",", RangerFavoredRules.AskedRows(state, record, RulesGame)) ==
+                  "FE,FT,E0,E1,E2,T0,T1,T2", "both feat rows asked");
+            Check(RangerFavoredRules.AllowedValues(state, record, "FE", Offered(Enemy)).SetEquals(["Giant", "Dragon"]),
+                "FE offers only the held enemies");
+            Check(RangerFavoredRules.AllowedValues(state, record, "FT", Offered(Terrain))
+                .SetEquals(OfferedTerrains), "FT offers every terrain");
+            Check(RangerFavoredRules.FeatRepickKinds(state, record, Rules2024).Count == 0, "no repick under 2024");
+
+            var answer = new Dictionary<string, string>
+            {
+                ["FE"] = "Dragon", ["FT"] = "Arctic", ["E0"] = "Undead", ["E1"] = "Beast", ["E2"] = "Giant",
+                ["T0"] = "Swamp", ["T1"] = "Desert", ["T2"] = "Forest"
+            };
+            var answered = RangerFavoredRules.ApplyAnswer(state, record, answer, Offered, RulesGame, out var why);
+
+            Check(answered != null && !answered.HasQuestions, $"answer accepted ({why})");
+            Check(answered.FeatEffects.OrderBy(x => x).SequenceEqual(["Arctic", "Dragon"]),
+                "the feat's enemy from the question, its terrain picked again");
+            Check(answered.Terrain[0] == "Swamp", "the Ranger keeps its terrain choice");
+            Check(RangerFavoredRules.Decide(state, answered, RulesGame) != FavoredOutcome.Due, "nothing left to ask");
+
+            answer["T2"] = "Arctic";
+            Check(RangerFavoredRules.ApplyAnswer(state, record, answer, Offered, RulesGame, out var twice) == null &&
+                  twice.Contains("twice"), "the feat's new terrain can't also be a Ranger choice");
+        }
+
+        private static string PlanOrder(List<FavoredStepPlan> plans)
+        {
+            return string.Join(",", plans.Select(x => x.Row));
+        }
+
+        // The Update Hero session's steps for the Ranger cases: their order, starting picks, what each offers, which
+        // may stay empty and which picks each finds reserved
+        private static void StepPlans()
+        {
+            // D1 for enemies and D11 for terrains: the feat's question first, the Ranger's rows by level, the feat's
+            // repick last
+            var state = new RangerFavoredState { RangerLevel = 16, HasFeat = true, HasPower = true };
+
+            state.Set2024Levels.Add(1);
+            state.Members.Add((14, Enemy, "Fey"));
+            state.PoolMarkers.Add((14, Enemy));
+            state.PoolEffects.Add((Enemy, "Giant"));
+            state.PoolEffects.Add((Enemy, "Dragon"));
+            state.PoolEffects.Add((Terrain, "Swamp"));
+
+            var record = RangerFavoredRules.BuildRecord(state);
+
+            record.Terrain[0] = "Swamp";
+
+            var plans = RangerFavoredRules.StepPlan(state, record, RulesGame, Offered, KindOf);
+            var fe = plans.First(x => x.Row == "FE");
+            var ft = plans.First(x => x.Row == "FT");
+            var t0 = plans.First(x => x.Row == "T0");
+
+            Check(PlanOrder(plans) == "FE,E0,T0,E1,T1,T2,E2,FT", "D1 first, levels in order, D11 last");
+            Check(fe.Start == "" && fe.Allowed.SetEquals(["Giant", "Dragon"]) && !fe.MayStayEmpty,
+                "D1 starts empty and offers the held picks");
+            Check(ft.Start == "" && ft.Allowed.SetEquals(OfferedTerrains) && !ft.MayStayEmpty,
+                "D11 starts empty and offers every terrain");
+            Check(t0.Start == "Swamp" && !t0.Reserved.ContainsKey("Swamp"),
+                "the Ranger step keeps the choice the feat gives up");
+            Check(ft.Reserved.Count == 0, "the given-up choice isn't reserved as the feat's on the repick");
+            Check(record.Doubles.Any(x => x.Slot.Key == "E2") && plans.First(x => x.Row == "E2").Start == "Fey",
+                "Ranger 14's double starts on its first choice");
+
+            // D11 alone: the kept Ranger choice is reserved for its slot on the feat's repick
+            var game = GameForm(1, ["Undead"], ["Forest"]);
+
+            game.HasFeat = true;
+            game.PoolEffects.Add((Terrain, "Forest"));
+
+            var kept = RangerFavoredRules.BuildRecord(game);
+            var repick = RangerFavoredRules.StepPlan(game, kept, RulesGame, Offered, KindOf);
+
+            Check(PlanOrder(repick) == "FT", "D11 alone asks only the feat's terrain");
+            Check(repick[0].Reserved.TryGetValue("Forest", out var holder) && holder is { Key: "T0" },
+                "the kept choice is reserved for Ranger 1");
+            Check(RangerFavoredRules.StepPlan(game, kept, Rules2024, Offered, KindOf).Count == 0,
+                "nothing asked for the overlap under 2024");
+
+            // a known feat pick is reserved on the Ranger steps of its kind
+            var known = PickerForm(6, ["Undead", "Beast"], ["Forest"]);
+
+            known.HasFeat = true;
+            known.PoolEffects.Add((Enemy, "Giant"));
+            known.History = [new FavoredHistoryStep { FeatAdded = true, EffectsAdded = { (Enemy, "Giant") } }];
+
+            var knownRecord = RangerFavoredRules.BuildRecord(known);
+            var knownPlans = RangerFavoredRules.StepPlan(known, knownRecord, RulesGame, Offered, KindOf);
+
+            Check(knownRecord.FeatEffects.Contains("Giant"), "the feat's pick known from the history");
+            Check(knownPlans.Where(x => x.Kind == Enemy).All(x => x.Reserved.TryGetValue("Giant", out var h) &&
+                                                                   h == null),
+                "the feat's known enemy is reserved on every enemy step");
+
+            // D5: the level's step starts on the first of its two choices and may not stay empty, even under 2024
+            var doubled = GameForm(1, ["Undead"], ["Forest"]);
+
+            doubled.Members.Add((1, Enemy, "Beast"));
+
+            var doubleRecord = RangerFavoredRules.BuildRecord(doubled);
+            var doublePlans = RangerFavoredRules.StepPlan(doubled, doubleRecord, Rules2024, Offered, KindOf);
+
+            Check(PlanOrder(doublePlans) == "E0" && doublePlans[0].Start == "Undead" && !doublePlans[0].MayStayEmpty,
+                "D5 starts on the first choice and needs a pick");
+
+            // D1 under 2024: the Ranger's steps may stay empty, except the level holding two choices; the feat's
+            // question may not
+            var plans2024 = RangerFavoredRules.StepPlan(state, record, Rules2024, Offered, KindOf);
+
+            Check(plans2024.Where(x => x.Row is not ("FE" or "FT" or "E2")).All(x => x.MayStayEmpty) &&
+                  plans2024.Where(x => x.Row is "FE" or "FT" or "E2").All(x => !x.MayStayEmpty),
+                "under 2024 the Ranger's steps may stay empty, but not the double or the feat's question");
+            Check(!plans2024.Any(x => x.Row == "FT"), "no repick under 2024");
+        }
+
         // D5: two picks for one level are asked again
         private static void Doubles()
         {
@@ -863,6 +1001,8 @@ namespace RangerFavoredRulesChecks
                 Elimination();
                 AskFeat();
                 AskFeatOneKindKnown();
+                AskFeatAndRepickOfTheOtherKind();
+                StepPlans();
                 Doubles();
                 Unclear();
                 AnswerChecks();

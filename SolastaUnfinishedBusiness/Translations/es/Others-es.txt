@@ -441,6 +441,7 @@ ModUi/&HeroUpdateClashHeader=Conflicto
 ModUi/&HeroUpdateConfirm=Confirmar
 ModUi/&HeroUpdateDoubleNote=Este nivel tiene por error dos elecciones: {0} y {1}. Vuelve a elegir una.
 ModUi/&HeroUpdateFailed=No se pudo aplicar la actualización: el héroe ha cambiado mientras tanto. Cancela y vuelve a abrir Actualizar héroe.
+ModUi/&HeroUpdateFeatStepTitle={0}, {1}
 ModUi/&HeroUpdateFavoredEnemyRow=Enemigo predilecto (nivel de explorador {0})
 ModUi/&HeroUpdateFavoredTerrainRow=Terreno predilecto (nivel de explorador {0})
 ModUi/&HeroUpdateFeatEnemyRow=Enemigo predilecto de %Feat/&FeatExpandTheHuntTitle%

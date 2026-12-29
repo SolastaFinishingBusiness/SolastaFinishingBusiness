@@ -379,9 +379,14 @@ internal sealed class HeroUpdateFeatureStepPanel : CharacterStagePanel
     }
 
     // CHANGE on a completed row and reset on a row in progress: both clear the step's picks, which marks an
-    // optional step chosen empty (HeroUpdateDraft.Clear)
+    // optional step chosen empty (HeroUpdateDraft.Clear). Nothing changes while the session's answer is on its way.
     private void OnRowButton()
     {
+        if (HeroUpdateSession.Submitted)
+        {
+            return;
+        }
+
         _draft.Clear(_step.Id);
         OnPreRefresh();
         RefreshNow();
@@ -391,11 +396,12 @@ internal sealed class HeroUpdateFeatureStepPanel : CharacterStagePanel
 
     #region The choices
 
+    // a click on a choice changes the step's draft (HeroUpdateDraft.Toggle), except while the answer is on its way
     private void OnChoiceClicked(SpellBox box)
     {
         var feature = box.GetFeature();
 
-        if (feature == null || !_draft.Toggle(_step.Id, feature.Name))
+        if (HeroUpdateSession.Submitted || feature == null || !_draft.Toggle(_step.Id, feature.Name))
         {
             return;
         }

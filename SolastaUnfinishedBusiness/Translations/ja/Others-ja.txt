@@ -441,6 +441,7 @@ ModUi/&HeroUpdateClashHeader=競合
 ModUi/&HeroUpdateConfirm=確定
 ModUi/&HeroUpdateDoubleNote=このレベルには誤って2つの選択があります：{0} と {1}。もう一度1つを選んでください。
 ModUi/&HeroUpdateFailed=更新を適用できませんでした：その間にヒーローが変わりました。キャンセルして、もう一度「ヒーローを更新」を開いてください。
+ModUi/&HeroUpdateFeatStepTitle={0}、{1}
 ModUi/&HeroUpdateFavoredEnemyRow=得意な敵（レンジャーレベル {0}）
 ModUi/&HeroUpdateFavoredTerrainRow=得意な地形（レンジャーレベル {0}）
 ModUi/&HeroUpdateFeatEnemyRow=%Feat/&FeatExpandTheHuntTitle% による得意な敵

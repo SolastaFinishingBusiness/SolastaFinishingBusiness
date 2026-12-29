@@ -145,7 +145,7 @@ internal sealed class RangerFavoredUpdate : IHeroCorrector
                 row.Title = Gui.Localize(kind == FavoredKind.Enemy
                     ? "ModUi/&HeroUpdateFeatEnemyRow"
                     : "ModUi/&HeroUpdateFeatTerrainRow");
-                row.Note = record.AskFeat
+                row.Note = RangerFavoredRules.AskedFeatKinds(state, record).Contains(kind)
                     ? Gui.Localize("ModUi/&HeroUpdateFeatNote")
                     : FeatRepickNote(record, kind, state.RangerLevel);
             }
@@ -173,6 +173,171 @@ internal sealed class RangerFavoredUpdate : IHeroCorrector
         }
 
         return rows;
+    }
+
+    // The Update Hero session's steps for a Ranger with a choice due, from RangerFavoredRules.StepPlan (their order,
+    // starting picks, what each may take and the picks reserved by the feat or the Ranger's other choices), as the
+    // pool invocations the level-up's picker shows for those choices. Each step is named where its choice is made
+    // ("Ranger 6, Preferred Enemy", or "Expand the Hunt, Preferred Enemy" for the feat's rows), and the steps of one
+    // kind are one group, so they never share a pick. The same effects granted by features other than the Ranger's
+    // levels (Oath of Hatred's Elevated Hate, for one) are reserved too, as the hero would otherwise hold them twice.
+    public List<HeroUpdateStep> Steps(RulesetCharacterHero hero)
+    {
+        var steps = new List<HeroUpdateStep>();
+
+        if (!Records.TryGetValue(hero, out var record) || !record.Due)
+        {
+            return steps;
+        }
+
+        var defs = Definitions;
+        var state = ReadState(hero);
+        var others = OtherSourceEffects(hero);
+        var rangerTitle = Gui.Localize(Ranger.GuiPresentation.Title);
+        var featTitle = Gui.Localize("Feat/&FeatExpandTheHuntTitle");
+
+        foreach (var plan in RangerFavoredRules.StepPlan(state, record, _rules, x => Offered(x, _rules),
+                     defs.KindOfEffect))
+        {
+            var kind = plan.Kind;
+            var poolTitle = Gui.Localize(defs.Pool(kind).GuiPresentation.Title);
+            var step = new HeroUpdateStep
+            {
+                Id = $"HeroUpdate{Key}{plan.Row}",
+                AnswerKey = plan.Row,
+                CorrectorKey = Key,
+                Group = $"{Key}{kind}",
+                MayStayEmpty = plan.MayStayEmpty,
+                PoolName = kind == FavoredKind.Enemy
+                    ? InvocationPoolTypeCustom.Pools.RangerPreferredEnemy.Name
+                    : InvocationPoolTypeCustom.Pools.RangerTerrainTypeAffinity.Name,
+                Title = FavoredSlot.TryParse(plan.Row, out var slot)
+                    ? SlotTitle(slot, rangerTitle, poolTitle)
+                    : Gui.Format("ModUi/&HeroUpdateFeatStepTitle", featTitle, poolTitle)
+            };
+
+            step.Allowed.AddRange(defs.Ordered(kind)
+                .Where(plan.Allowed.Contains)
+                .Select(x => defs.Invocation(kind, x)?.Name)
+                .Where(x => x != null));
+
+            if (defs.Invocation(kind, plan.Start) is { } start)
+            {
+                step.Start.Add(start.Name);
+            }
+
+            var reserved = plan.Reserved.ToDictionary(
+                x => x.Key,
+                x => x.Value is { } holder ? SlotTitle(holder, rangerTitle, poolTitle) : featTitle);
+
+            foreach (var pair in others[(int)kind].Where(x => !reserved.ContainsKey(x.Key)))
+            {
+                reserved[pair.Key] = pair.Value;
+            }
+
+            foreach (var pair in reserved)
+            {
+                if (defs.Invocation(kind, pair.Key) is { } invocation)
+                {
+                    step.Reserved[invocation.Name] = pair.Value;
+                }
+            }
+
+            steps.Add(step);
+        }
+
+        return steps;
+    }
+
+    // "Ranger 6, Preferred Enemy": where a Ranger choice was made
+    private static string SlotTitle(FavoredSlot slot, string rangerTitle, string poolTitle)
+    {
+        return Gui.Format("ModUi/&HeroUpdateClashGroupTitle", rangerTitle, slot.Level.ToString(), poolTitle);
+    }
+
+    // The favored enemy and terrain effects the hero has from features other than its Ranger levels, by kind, each
+    // with the source that grants it: the class or subclass and level whose tag holds it, with the feature set there
+    // that lists it ("Oath of Hatred 3, Elevated Hate"), or the kind's own title where the source isn't a class or
+    // subclass level. Trained invocations aren't in the hero's tagged features (the game adds their features when it
+    // browses the hero's features, RulesetCharacterHero.EnumerateFeaturesToBrowse), so the Ranger's and Expand the
+    // Hunt's picker picks aren't read here; the 2024 set's members aren't choices and are left out.
+    private static Dictionary<string, string>[] OtherSourceEffects(RulesetCharacterHero hero)
+    {
+        var defs = Definitions;
+        var result = new Dictionary<string, string>[] { [], [] };
+        var owners = new Dictionary<string, (string Title, int Level)>();
+
+        foreach (var pair in hero.ClassesAndLevels)
+        {
+            hero.ClassesAndSubclasses.TryGetValue(pair.Key, out var subclass);
+
+            for (var level = 1; level <= pair.Value; level++)
+            {
+                owners[AttributeDefinitions.GetClassTag(pair.Key, level)] =
+                    (Gui.Localize(pair.Key.GuiPresentation.Title), level);
+
+                if (subclass)
+                {
+                    owners[AttributeDefinitions.GetSubclassTag(pair.Key, level, subclass)] =
+                        (Gui.Localize(subclass.GuiPresentation.Title), level);
+                }
+            }
+        }
+
+        hero.ClassesAndLevels.TryGetValue(Ranger, out var rangerLevel);
+
+        var rangerTags = new HashSet<string>(Enumerable.Range(1, rangerLevel)
+            .Select(x => AttributeDefinitions.GetClassTag(Ranger, x)));
+
+        foreach (var pair in hero.ActiveFeatures)
+        {
+            // the Ranger's own levels are the corrector's to read (ReadState)
+            if (rangerTags.Contains(pair.Key))
+            {
+                continue;
+            }
+
+            foreach (var feature in pair.Value)
+            {
+                if (defs.Set2024Members.Contains(feature) || defs.KindOfEffect(feature.Name) is not { } kind ||
+                    result[(int)kind].ContainsKey(feature.Name))
+                {
+                    continue;
+                }
+
+                var poolTitle = Gui.Localize(defs.Pool(kind).GuiPresentation.Title);
+                var set = pair.Value.OfType<FeatureDefinitionFeatureSet>()
+                    .FirstOrDefault(x => x.FeatureSet.Contains(feature));
+                var featureTitle = set ? set.FormatTitle() : poolTitle;
+
+                result[(int)kind][feature.Name] = owners.TryGetValue(pair.Key, out var owner)
+                    ? Gui.Format("ModUi/&HeroUpdateClashGroupTitle", owner.Title, owner.Level.ToString(),
+                        featureTitle)
+                    : featureTitle;
+            }
+        }
+
+        return result;
+    }
+
+    // The session's answer for this corrector: each of its steps' pick by the row it answers, as the effect the chosen
+    // invocation grants, or "" for a step left empty (the same answer HeroUpdateModal sends for its rows).
+    public Dictionary<string, string> Answer(HeroUpdateDraft draft)
+    {
+        var answer = new Dictionary<string, string>();
+        var database = DatabaseRepository.GetDatabase<InvocationDefinition>();
+
+        foreach (var step in draft.Steps.Where(x => x.CorrectorKey == Key))
+        {
+            var pick = draft.Picks(step.Id).FirstOrDefault();
+
+            answer[step.AnswerKey] = pick != null && database.TryGetElement(pick, out var invocation) &&
+                                     invocation is InvocationDefinitionCustom { GrantedFeature: not null } custom
+                ? custom.GrantedFeature.Name
+                : string.Empty;
+        }
+
+        return answer;
     }
 
     // The summary page's entries for a Ranger with a choice due:

@@ -18,6 +18,9 @@ internal sealed class HeroUpdateStep
     // the picks the page starts with: guesses from what the hero has, never ownership
     internal readonly List<string> Start = [];
 
+    // the key the corrector reads this step's answer under
+    internal string AnswerKey { get; set; }
+
     // the corrector the step belongs to
     internal string CorrectorKey { get; set; }
 

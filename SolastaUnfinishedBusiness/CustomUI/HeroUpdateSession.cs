@@ -26,9 +26,12 @@ namespace SolastaUnfinishedBusiness.CustomUI;
 //
 // The stages are the summary (HeroUpdateSummaryPanel), then one feature step per choice due
 // (HeroUpdateFeatureStepPanel), whose picks are kept in the session's draft (HeroUpdateDraft) while it is open, so
-// Previous and Next show every page as it was left. Finish needs every step complete, earlier ones included, and for
-// now ends the session like Cancel: nothing is sent or changed. The session is opened only from a development option
-// (OpenInLevelUpScreen), with two test steps (HeroUpdateContext.TestSteps); players still get HeroUpdateModal.
+// Previous and Next show every page as it was left. The steps and the summary come from the due correctors
+// (HeroUpdateContext.Steps, Summarize). Finish needs every step complete, earlier ones included, then sends the
+// draft's answer as the correctors' ordered commands (HeroUpdateContext.SendAnswer, the same command HeroUpdateModal
+// sends) and keeps the screen locked until the answer has run here; an applied answer closes the screen and shows the
+// rest screen again with the hero updated. The session is opened only from a development option
+// (OpenInLevelUpScreen); players still get HeroUpdateModal.
 internal static class HeroUpdateSession
 {
 #if FB_DEVELOPMENT
@@ -57,6 +60,10 @@ internal static class HeroUpdateSession
     private static CharacterLevelUpScreen _screen;
 
     internal static bool IsOpen => _screen;
+
+    // Finish has sent the answer and it hasn't come back yet: the screen's Finish, Previous, Cancel, Escape and the
+    // pages' choices do nothing meanwhile, so the answer can't be changed or the session left while it is on its way
+    internal static bool Submitted { get; private set; }
 
     internal static bool Owns(CharacterEditionScreen screen)
     {
@@ -234,11 +241,11 @@ internal static class HeroUpdateSession
     // Finish, from the mouse button or the controller (its validate and fast forward both reach the screen's
     // OnFinishCb on the last stage, checking only that stage). Every step is checked again here, although each page's
     // Next already needs its step complete and no step can take another's pick: should one still need a choice, the
-    // screen goes back to the first step that can't be left as it is, and the session stays open. With every
-    // step complete it ends the session like Cancel for now: nothing is sent or changed.
+    // screen goes back to the first step that can't be left as it is, and the session stays open. With every step
+    // complete the answer is sent (Submit).
     internal static void Finish()
     {
-        if (!IsOpen)
+        if (!IsOpen || Submitted)
         {
             return;
         }
@@ -260,7 +267,107 @@ internal static class HeroUpdateSession
             return;
         }
 
-        Close(true);
+        Submit();
+    }
+
+    // Sends the draft's answer, one ordered command per corrector with steps, each only once the one before has run
+    // here. Every corrector checks its answer first (HeroUpdateContext.SessionAnswers), as the command will; an
+    // answer it wouldn't accept (the hero changed since the session opened) is reported and nothing is sent.
+    // - Applied: the screen closes and the rest screen shows again, rebuilt, so Update Hero is gone and Level Up and
+    //   Level Down work again.
+    // - No result in time: it may still run later, alike on every computer, so the screen closes and says that the
+    //   result isn't known; the rest screen shows the hero as it is.
+    // - Refused: the screen stays open with the draft as it was, and says so.
+    // A result that comes back after the session ended (the rest ended meanwhile) changes nothing on screen.
+    private static void Submit()
+    {
+        var hero = _hero;
+        var answers = HeroUpdateContext.SessionAnswers(hero, _draft);
+
+        if (answers == null)
+        {
+            ShowMessage(Gui.Localize("ModUi/&HeroUpdateFailed"));
+
+            return;
+        }
+
+        var generation = _generation;
+
+        Submitted = true;
+        _screen.finishButton.interactable = false;
+        Main.Info($"[HeroUpdate] {hero.Name}: Finish sent");
+        SendFrom(0);
+
+        return;
+
+        void SendFrom(int index)
+        {
+            if (index >= answers.Count)
+            {
+                Done(RestCommandContext.Outcome.Ran);
+
+                return;
+            }
+
+            HeroUpdateContext.SendAnswer(hero, answers[index].Corrector, answers[index].Answer, outcome =>
+            {
+                if (outcome == RestCommandContext.Outcome.Ran && generation == _generation)
+                {
+                    SendFrom(index + 1);
+                }
+                else
+                {
+                    Done(outcome);
+                }
+            });
+        }
+
+        void Done(RestCommandContext.Outcome outcome)
+        {
+            if (generation != _generation || !IsOpen)
+            {
+                return;
+            }
+
+            Main.Info($"[HeroUpdate] {hero.Name}: Finish result {outcome}");
+
+            switch (outcome)
+            {
+                case RestCommandContext.Outcome.Ran:
+                    Close(true);
+                    LevelDownContext.RefreshRestScreen();
+                    break;
+                case RestCommandContext.Outcome.TimedOut:
+                    Close(true);
+                    ShowMessage(Gui.Format("ModUi/&HeroUpdateUnknown", hero.Name));
+                    LevelDownContext.RefreshRestScreen();
+                    break;
+                default:
+                    Submitted = false;
+                    ShowFinishOnLastStage(_screen);
+                    ShowMessage(Gui.Localize("ModUi/&HeroUpdateFailed"));
+                    break;
+            }
+        }
+    }
+
+    private static void ShowMessage(string text)
+    {
+        Gui.GuiService.ShowMessage(
+            MessageModal.Severity.Informative1,
+            "RestActivity/&RestActivityHeroUpdateTitle",
+            text,
+            "Message/&MessageOkTitle", string.Empty,
+            null, null);
+    }
+
+    // Cancel and Escape: end the session and go back to the rest screen, unless an answer is on its way
+    internal static void Abort()
+    {
+        if (!Submitted)
+        {
+            Close(true);
+        }
     }
 
     // The frames allowed for going back to a step, a guard against a back button that never becomes usable
@@ -477,6 +584,7 @@ internal static class HeroUpdateSession
         _screen = null;
         _hero = null;
         _draft = null;
+        Submitted = false;
         _savedStages = null;
         _savedBuildingService = null;
         _generation++;
@@ -529,7 +637,7 @@ internal static class HeroUpdateSession
 
         screen.continueButton.gameObject.SetActive(false);
         screen.finishButton.gameObject.SetActive(!Gui.GamepadActive);
-        screen.finishButton.interactable = canFinish;
+        screen.finishButton.interactable = canFinish && !Submitted;
         screen.finishButtonTooltip.Content = tooltip;
 
         if (screen.commonData.NextValidationGroup)

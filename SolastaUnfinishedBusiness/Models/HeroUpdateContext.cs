@@ -35,6 +35,12 @@ internal interface IHeroCorrector
     // adds what the Update Hero summary page shows for this corrector's due choice (nothing when none is due)
     void Summarize(RulesetCharacterHero hero, HeroUpdateSummary summary);
 
+    // the Update Hero session's steps for this corrector's due choice, in their order (none when none is due)
+    List<HeroUpdateStep> Steps(RulesetCharacterHero hero);
+
+    // the answer the session's draft gives for this corrector's steps, in the form Check and HandleAnswer read
+    Dictionary<string, string> Answer(HeroUpdateDraft draft);
+
     // whether the answer would be accepted now (the same check the command makes)
     bool Check(RulesetCharacterHero hero, IReadOnlyDictionary<string, string> answer);
 
@@ -253,7 +259,7 @@ internal static class HeroUpdateContext
         // development builds only: the level-up screen session in place of the window (HeroUpdateSession)
         if (HeroUpdateSession.OpenInLevelUpScreen)
         {
-            HeroUpdateSession.Open(hero, Summarize(hero), TestSteps(hero));
+            HeroUpdateSession.Open(hero, Summarize(hero), Steps(hero));
 
             return false;
         }
@@ -263,46 +269,6 @@ internal static class HeroUpdateContext
 
         return false;
     }
-
-#if FB_DEVELOPMENT
-    // Development builds only, until the correctors give their own steps: two favored enemy steps of one group, as a
-    // Ranger's levels 1 and 6 would have, offering every favored enemy, the first starting with the hero's first
-    // favored enemy and the second with its second (or nothing). They exercise the session's feature steps: the step
-    // bar, Previous and Next keeping the picks, a pick taken from the other step, and Finish needing both.
-    private static List<HeroUpdateStep> TestSteps(RulesetCharacterHero hero)
-    {
-        const string Key = "Test";
-
-        var pool = InvocationPoolTypeCustom.Pools.RangerPreferredEnemy;
-        var allowed = DatabaseRepository.GetDatabase<InvocationDefinition>()
-            .OfType<InvocationDefinitionCustom>()
-            .Where(x => x.PoolType == pool)
-            .Select(x => x.Name)
-            .ToList();
-        var held = hero.TrainedInvocations.Select(x => x.Name).Where(allowed.Contains).ToList();
-        var ranger = Gui.Localize(DatabaseHelper.CharacterClassDefinitions.Ranger.GuiPresentation.Title);
-        var feature = pool.FormatTitle(false);
-
-        return [Step(1, held.Take(1)), Step(6, held.Skip(1).Take(1))];
-
-        HeroUpdateStep Step(int level, IEnumerable<string> start)
-        {
-            var step = new HeroUpdateStep
-            {
-                Id = $"HeroUpdate{Key}Enemy{level}",
-                CorrectorKey = Key,
-                Group = $"{Key}Enemy",
-                PoolName = pool.Name,
-                Title = Gui.Format("ModUi/&HeroUpdateClashGroupTitle", ranger, level.ToString(), feature)
-            };
-
-            step.Allowed.AddRange(allowed);
-            step.Start.AddRange(start);
-
-            return step;
-        }
-    }
-#endif
 
     // Update Hero can be opened for this hero now: a choice is due in the open rest and this computer controls it
     internal static bool CanOpenSession(RulesetCharacterHero hero)
@@ -321,6 +287,12 @@ internal static class HeroUpdateContext
         }
 
         return summary;
+    }
+
+    // the session's steps: every due corrector's, in the correctors' order
+    internal static List<HeroUpdateStep> Steps(RulesetCharacterHero hero)
+    {
+        return Correctors.Where(x => x.IsDue(hero)).SelectMany(x => x.Steps(hero)).ToList();
     }
 
     // RestModal.CanAnyCharacterLevelUp, in place of each hero's CanLevelUp: a hero with Update Hero due can't take its
@@ -374,6 +346,31 @@ internal static class HeroUpdateContext
 
             done(outcome);
         }
+    }
+
+    // The session's answers by due corrector, each checked as the command will check it. Null when a corrector with
+    // steps in the draft has no answer it would accept now (the hero changed since the session opened).
+    internal static List<(IHeroCorrector Corrector, Dictionary<string, string> Answer)> SessionAnswers(
+        RulesetCharacterHero hero, HeroUpdateDraft draft)
+    {
+        var answers = new List<(IHeroCorrector, Dictionary<string, string>)>();
+
+        foreach (var corrector in Correctors.Where(x => draft.Steps.Any(step => step.CorrectorKey == x.Key)))
+        {
+            var answer = corrector.Answer(draft);
+
+            if (!corrector.IsDue(hero) || !corrector.Check(hero, answer))
+            {
+                Main.Info($"[HeroUpdate] {hero.Name}: {corrector.Key} answer not accepted: " +
+                          RangerFavoredRules.AnswerText(answer));
+
+                return null;
+            }
+
+            answers.Add((corrector, answer));
+        }
+
+        return answers;
     }
 
     // Runs on every computer at the command's tick: "<corrector>;<revision>;<answer>". Refused outside the open rest
