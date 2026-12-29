@@ -789,7 +789,8 @@ internal static class RangerFavoredRules
     }
 
     // The Update Hero session's steps, one per row AskedRows asks, in the order the session shows them:
-    // - first, the feat rows asking which held pick is the feat's (AskedFeatKinds), starting empty;
+    // - first, the feat rows asking which held pick is the feat's (AskedFeatKinds), each starting on a held pick no
+    //   Ranger step starts on (see the end);
     // - then the Ranger's own rows by Ranger level, a favored enemy before a favored terrain of the same level, as a
     //   level-up makes them, each starting on its remembered choice or guess, a double on its first choice;
     // - last, the feat rows picking the feat's choice again (FeatRepickKinds), starting empty.
@@ -865,6 +866,34 @@ internal static class RangerFavoredRules
             }
 
             plans.Add(plan);
+        }
+
+        // A feat question starts on a held pick that no Ranger step starts on, so it always has a choice to make
+        // and Next takes it as it is (D22). Guesses can use up every held pick (two open slots and two held picks
+        // with no history), which would leave the question first in the session with every choice greyed by later
+        // steps; the last Ranger step of that kind starting on a held pick then gives its guess to the question and
+        // starts empty, to be picked again.
+        foreach (var question in plans.Where(x => askedFeat.Contains(x.Kind) && x.Row is "FE" or "FT"))
+        {
+            var held = state.PoolEffects.Where(x => x.Kind == question.Kind).Select(x => x.Effect).Distinct().ToList();
+            var ranger = plans.Where(x => x.Kind == question.Kind && x != question && x.Row is not ("FE" or "FT"))
+                .ToList();
+            var free = held.FirstOrDefault(x => ranger.All(step => step.Start != x));
+
+            if (free != null)
+            {
+                question.Start = free;
+
+                continue;
+            }
+
+            var giver = ranger.LastOrDefault(x => held.Contains(x.Start));
+
+            if (giver != null)
+            {
+                question.Start = giver.Start;
+                giver.Start = string.Empty;
+            }
         }
 
         return plans;

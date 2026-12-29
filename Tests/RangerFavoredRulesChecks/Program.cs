@@ -464,8 +464,9 @@ namespace RangerFavoredRulesChecks
             var t0 = plans.First(x => x.Row == "T0");
 
             Check(PlanOrder(plans) == "FE,E0,T0,E1,T1,T2,E2,FT", "D1 first, levels in order, D11 last");
-            Check(fe.Start == "" && fe.Allowed.SetEquals(["Giant", "Dragon"]) && !fe.MayStayEmpty,
-                "D1 starts empty and offers the held picks");
+            Check(fe.Allowed.SetEquals(["Giant", "Dragon"]) && !fe.MayStayEmpty, "D1 offers the held picks");
+            Check(fe.Start.Length > 0 && plans.Where(x => x.Kind == Enemy && x != fe).All(x => x.Start != fe.Start),
+                "D1 starts on a held pick no Ranger step starts on");
             Check(ft.Start == "" && ft.Allowed.SetEquals(OfferedTerrains) && !ft.MayStayEmpty,
                 "D11 starts empty and offers every terrain");
             Check(t0.Start == "Swamp" && !t0.Reserved.ContainsKey("Swamp"),
@@ -514,6 +515,39 @@ namespace RangerFavoredRulesChecks
 
             Check(PlanOrder(doublePlans) == "E0" && doublePlans[0].Start == "Undead" && !doublePlans[0].MayStayEmpty,
                 "D5 starts on the first choice and needs a pick");
+
+            // D1 where the guesses use up every held pick (two open slots, two held picks, no history): the last
+            // Ranger step gives its guess to the question and starts empty, so the question has a choice to make
+            var used = PickerForm(6, ["Giant", "Dragon"], ["Forest"]);
+
+            used.HasFeat = true;
+
+            var usedRecord = RangerFavoredRules.BuildRecord(used);
+            var usedPlans = RangerFavoredRules.StepPlan(used, usedRecord, RulesGame, Offered, KindOf);
+            var question = usedPlans.First(x => x.Row == "FE");
+
+            Check(usedRecord.AskFeat && usedRecord.Enemy[0] == "Giant" && usedRecord.Enemy[1] == "Dragon",
+                "both held picks guessed for the Ranger");
+            Check(question.Start == "Dragon" && usedPlans.First(x => x.Row == "E1").Start == "" &&
+                  usedPlans.First(x => x.Row == "E0").Start == "Giant",
+                "the last Ranger guess moves to the question");
+
+            var draft = new HeroUpdateDraft(usedPlans.Select(x =>
+            {
+                var step = new HeroUpdateStep { Id = x.Row, Group = x.Kind.ToString(), MayStayEmpty = x.MayStayEmpty };
+
+                step.Allowed.AddRange(x.Allowed);
+                step.Start.Add(x.Start);
+
+                foreach (var pair in x.Reserved)
+                {
+                    step.Reserved[pair.Key] = pair.Key;
+                }
+
+                return step;
+            }));
+
+            Check(draft.IsComplete("FE"), "the question can be left on its start");
 
             // D1 under 2024: the Ranger's steps may stay empty, except the level holding two choices; the feat's
             // question may not

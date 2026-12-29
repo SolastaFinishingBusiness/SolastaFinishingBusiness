@@ -180,7 +180,8 @@ internal sealed class RangerFavoredUpdate : IHeroCorrector
     // pool invocations the level-up's picker shows for those choices. Each step is named where its choice is made
     // ("Ranger 6, Preferred Enemy", or "Expand the Hunt, Preferred Enemy" for the feat's rows), and the steps of one
     // kind are one group, so they never share a pick. The same effects granted by features other than the Ranger's
-    // levels (Oath of Hatred's Elevated Hate, for one) are reserved too, as the hero would otherwise hold them twice.
+    // levels (Oath of Hatred's Elevated Hate, for one) are reserved too for new picks, as the hero would otherwise
+    // hold them twice.
     public List<HeroUpdateStep> Steps(RulesetCharacterHero hero)
     {
         var steps = new List<HeroUpdateStep>();
@@ -230,7 +231,10 @@ internal sealed class RangerFavoredUpdate : IHeroCorrector
                 x => x.Key,
                 x => x.Value is { } holder ? SlotTitle(holder, rangerTitle, poolTitle) : featTitle);
 
-            foreach (var pair in others[(int)kind].Where(x => !reserved.ContainsKey(x.Key)))
+            // only for new picks: a pick the hero already holds as its own Ranger or feat choice stays on offer,
+            // as the level-up's picker allows that overlap (it checks only the hero's own trained invocations), so
+            // a held pick can be confirmed and the feat's question always has its held picks to choose from
+            foreach (var pair in others[(int)kind].Where(x => !reserved.ContainsKey(x.Key) && !HoldsOwn(x.Key)))
             {
                 reserved[pair.Key] = pair.Value;
             }
@@ -247,6 +251,11 @@ internal sealed class RangerFavoredUpdate : IHeroCorrector
         }
 
         return steps;
+
+        bool HoldsOwn(string effect)
+        {
+            return state.Members.Any(x => x.Effect == effect) || state.PoolEffects.Any(x => x.Effect == effect);
+        }
     }
 
     // "Ranger 6, Preferred Enemy": where a Ranger choice was made
