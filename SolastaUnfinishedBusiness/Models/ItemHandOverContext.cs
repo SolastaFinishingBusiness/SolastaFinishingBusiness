@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using JetBrains.Annotations;
 
 namespace SolastaUnfinishedBusiness.Models;
@@ -212,6 +213,17 @@ internal static class ItemHandOverContext
         holder.DraggedItem = item;
 
         return (holder, item);
+    }
+
+    /// <summary>
+    ///     Whether a cancelled drag puts the item back in the slot it was taken from: the slot takes this kind of item,
+    ///     or it is one of the hero's own equipment slots, where the item was worn until the drag.
+    /// </summary>
+    internal static bool CanGoBackToSlot(List<string> slotTypes, string slotType, InventoryPanel panel)
+    {
+        return slotTypes.Contains(slotType) ||
+               panel.GuiCharacter?.RulesetCharacterHero?.CharacterInventory?.InventorySlotsByName
+                   .ContainsValue(panel.PreviousSlot) == true;
     }
 
     internal static void EndCancelDrag((RulesetCharacterHero, RulesetItem)? marked)

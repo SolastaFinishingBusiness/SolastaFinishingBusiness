@@ -3129,6 +3129,16 @@ internal static class OtherFeats
 
     #region Spell Sniper
 
+    // The feat teaches a cantrip that requires an attack roll; only those that make a spell attack and deal damage count,
+    // so not the ones that go with a weapon attack. The class lists don't have the mod's cantrips yet when the
+    // feats are built, so SpellsContext uses this too when it adds them later, and one rule decides about all cantrips.
+    internal static bool IsSpellSniperCantrip([NotNull] SpellDefinition spell)
+    {
+        return spell.SpellLevel == 0 &&
+               spell.EffectDescription.RangeType is RangeType.MeleeHit or RangeType.RangeHit &&
+               spell.EffectDescription.HasDamageForm();
+    }
+
     private static FeatDefinition BuildSpellSniper([NotNull] List<FeatDefinition> feats)
     {
         const string NAME = "FeatSpellSniper";
@@ -3148,10 +3158,7 @@ internal static class OtherFeats
         {
             var spellSniperSpells = castSpell.SpellListDefinition.SpellsByLevel
                 .SelectMany(x => x.Spells)
-                .Where(x =>
-                    x.SpellLevel == 0 &&
-                    x.EffectDescription.RangeType is RangeType.MeleeHit or RangeType.RangeHit &&
-                    x.EffectDescription.HasDamageForm())
+                .Where(IsSpellSniperCantrip)
                 .ToArray();
 
             if (spellSniperSpells.Length == 0)

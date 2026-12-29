@@ -1,6 +1,9 @@
-﻿using System.Diagnostics.CodeAnalysis;
+﻿using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
+using System.Reflection.Emit;
 using HarmonyLib;
 using JetBrains.Annotations;
+using SolastaUnfinishedBusiness.Api.Helpers;
 using SolastaUnfinishedBusiness.Behaviors;
 using SolastaUnfinishedBusiness.Models;
 using UnityEngine;
@@ -164,6 +167,19 @@ public static class InventoryPanelPatcher
         public static void Prefix(InventoryPanel __instance, out (RulesetCharacterHero, RulesetItem)? __state)
         {
             __state = ItemHandOverContext.BeginCancelDrag(__instance);
+        }
+
+        //PATCH: a worn item goes back to the slot it was taken from, also when an option that let it in there was
+        // turned off since. The game puts such an item in the other open container, which is the ground if no other is.
+        [UsedImplicitly]
+        public static IEnumerable<CodeInstruction> Transpiler([NotNull] IEnumerable<CodeInstruction> instructions)
+        {
+            return instructions.ReplaceCalls(
+                AccessTools.Method(typeof(List<string>), nameof(List<string>.Contains)),
+                "InventoryPanel.CancelDrag",
+                new CodeInstruction(OpCodes.Ldarg_0),
+                new CodeInstruction(OpCodes.Call,
+                    AccessTools.Method(typeof(ItemHandOverContext), nameof(ItemHandOverContext.CanGoBackToSlot))));
         }
 
         [UsedImplicitly]

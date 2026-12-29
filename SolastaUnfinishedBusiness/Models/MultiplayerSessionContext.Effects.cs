@@ -415,6 +415,9 @@ internal static partial class MultiplayerSessionContext
         SpellsContext.RefreshShockArcanistSchools();
         WizardAbjuration.RefreshSavantSpells();
         WizardEvocation.RefreshSavantSpells();
+        // These subclasses raise the level of spells by their school, so they follow the final schools too.
+        CollegeOfLife.RefreshHeightenedSpells();
+        SorcerousFieldManipulator.RefreshHeightenedSpells();
 
         // Local display failures must not prevent the remaining shared rule switches.
         MultiplayerContext.Guarded("refreshing room displays", () => RefreshRoomDisplays(before, after));

@@ -5,6 +5,7 @@ using HarmonyLib;
 using JetBrains.Annotations;
 using SolastaUnfinishedBusiness.Api.GameExtensions;
 using SolastaUnfinishedBusiness.Api.LanguageExtensions;
+using SolastaUnfinishedBusiness.Builders;
 using SolastaUnfinishedBusiness.CustomUI;
 using SolastaUnfinishedBusiness.Feats;
 using SolastaUnfinishedBusiness.Interfaces;
@@ -643,22 +644,23 @@ internal static class LevelUpHelper
                 return 1;
             }
 
-            var title1 = a.SpellCastingClass
-                ? a.SpellCastingClass.FormatTitle()
-                : a.SpellCastingSubclass
-                    ? a.SpellCastingSubclass.FormatTitle()
-                    : a.SpellCastingRace.FormatTitle();
-
-            var title2 = b.SpellCastingClass
-                ? b.SpellCastingClass.FormatTitle()
-                : b.SpellCastingSubclass
-                    ? b.SpellCastingSubclass.FormatTitle()
-                    : b.SpellCastingRace.FormatTitle();
-
+            // The game names a spell list to the other computers by its place in this list, and every computer sorts it
+            // at a level-up, so the order can't follow the player's language.
             return a.SaveDC == b.SaveDC
-                ? string.Compare(title1, title2, StringComparison.CurrentCultureIgnoreCase)
+                ? Sorting.CompareSharedOrder(CastingOrigin(a), CastingOrigin(b))
                 : a.SaveDC.CompareTo(b.SaveDC);
         });
+
+        return;
+
+        static BaseDefinition CastingOrigin(RulesetSpellRepertoire repertoire)
+        {
+            return repertoire.SpellCastingClass
+                ? repertoire.SpellCastingClass
+                : repertoire.SpellCastingSubclass
+                    ? repertoire.SpellCastingSubclass
+                    : repertoire.SpellCastingRace;
+        }
     }
 
 #if false

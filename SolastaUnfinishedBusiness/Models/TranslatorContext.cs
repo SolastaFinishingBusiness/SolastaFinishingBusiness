@@ -342,6 +342,40 @@ internal static class TranslatorContext
         return GetTermsDict(English, IsModTerm);
     }
 
+    // The mod's English texts and its corrections of the game's. Kept, as sorting asks for thousands of them.
+    private static readonly Lazy<Dictionary<string, string>> EnglishTexts = new(() =>
+    {
+        var texts = GetEnglishTerms();
+
+        foreach (var pair in GetTermsDict(English, IsFixedTerm))
+        {
+            texts[pair.Key] = pair.Value;
+        }
+
+        return texts;
+    });
+
+    // The English text of a term, the same on every computer whatever language is loaded there. The mod's own files come
+    // first: only a game that runs in English has them in the game's English texts too. Null for a text that isn't a term.
+    [CanBeNull]
+    internal static string GetEnglishText([CanBeNull] string term)
+    {
+        if (string.IsNullOrEmpty(term) || !term.Contains("/&"))
+        {
+            return null;
+        }
+
+        if (EnglishTexts.Value.TryGetValue(term, out var text))
+        {
+            return text;
+        }
+
+        var source = LocalizationManager.Sources[0];
+        var index = source.GetLanguageIndexFromCode(English);
+
+        return index < 0 ? null : source.GetTermData(term)?.Languages[index];
+    }
+
     // English mod terms whose text contains the given marker, e.g. "Requires Restart" on settings labels
     internal static HashSet<string> GetEnglishTermsContaining(string marker)
     {

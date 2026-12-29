@@ -131,6 +131,9 @@ internal static class BootContext
             Tabletop2024Context.LateLoad();
 
             SubclassesContext.LateLoad();
+
+            // goes over all items, so after everything that makes unarmed weapons
+            ClassesContext.LateLoad();
             InventorClass.LateLoadSpellStoringItem();
             LightingAndObscurementContext.LateLoad();
             // after every context that changes the forms of the spells it marks

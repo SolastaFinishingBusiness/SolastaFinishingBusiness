@@ -69,7 +69,6 @@ internal static class CustomWeaponsContext
         BuildThunderGauntlet();
         BuildLightningLauncher();
         BuildUnarmedStrikeClaws();
-        LoadMonkHandwrapsOnGauntletSlot();
     }
 
     [NotNull]
@@ -863,30 +862,6 @@ internal static class CustomWeaponsContext
         );
     }
 
-    private static void LoadMonkHandwrapsOnGauntletSlot()
-    {
-        foreach (var item in DatabaseRepository.GetDatabase<ItemDefinition>())
-        {
-            if (item is not { WeaponDescription.weaponType: EquipmentDefinitions.WeaponTypeUnarmedStrike })
-            {
-                continue;
-            }
-
-            if (item == ItemDefinitions.UnarmedStrikeBase) { continue; }
-
-            if (Main.Settings.EnableMonkHandwrapsOnGauntletSlot)
-            {
-                item.SlotTypes.Add(EquipmentDefinitions.SlotTypeGloves);
-                item.SlotsWhereActive.Add(EquipmentDefinitions.SlotTypeGloves);
-            }
-            else
-            {
-                item.SlotTypes.Remove(EquipmentDefinitions.SlotTypeGloves);
-                item.SlotsWhereActive.Remove(EquipmentDefinitions.SlotTypeGloves);
-            }
-        }
-    }
-
     internal static void ModifyUnarmedAttackWithGauntlet(
         RulesetCharacterHero hero,
         ref ItemDefinition itemDefinition,
@@ -939,7 +914,10 @@ internal static class CustomWeaponsContext
         var item = hero.CharacterInventory.InventorySlotsByType[EquipmentDefinitions.SlotTypeGloves][0]?.EquipedItem;
         var definition = item?.ItemDefinition;
 
-        if (item is not { ItemDefinition.WeaponDescription.WeaponType: EquipmentDefinitions.WeaponTypeUnarmedStrike })
+        //handwraps and gauntlets can still be worn there after the option was turned off, as nothing takes them off the
+        //hero: they are then treated as an empty slot, so the option decides alone whether they attack
+        if (!Main.Settings.EnableMonkHandwrapsOnGauntletSlot
+            || item is not { ItemDefinition.WeaponDescription.WeaponType: EquipmentDefinitions.WeaponTypeUnarmedStrike })
         {
             item = null;
             definition = null;

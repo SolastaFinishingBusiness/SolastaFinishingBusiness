@@ -7,6 +7,7 @@ using SolastaUnfinishedBusiness.Builders;
 using SolastaUnfinishedBusiness.Builders.Features;
 using SolastaUnfinishedBusiness.CustomUI;
 using SolastaUnfinishedBusiness.Interfaces;
+using SolastaUnfinishedBusiness.Models;
 using SolastaUnfinishedBusiness.Properties;
 using static RuleDefinitions;
 using static SolastaUnfinishedBusiness.Api.DatabaseHelper.CharacterClassDefinitions;
@@ -14,7 +15,6 @@ using static SolastaUnfinishedBusiness.Api.DatabaseHelper.ConditionDefinitions;
 using static SolastaUnfinishedBusiness.Api.DatabaseHelper.FeatureDefinitionDamageAffinitys;
 using static SolastaUnfinishedBusiness.Api.DatabaseHelper.FeatureDefinitionSavingThrowAffinitys;
 using static SolastaUnfinishedBusiness.Api.DatabaseHelper.SpellDefinitions;
-using static SolastaUnfinishedBusiness.Api.DatabaseHelper.SpellListDefinitions;
 using static SolastaUnfinishedBusiness.Builders.Features.AutoPreparedSpellsGroupBuilder;
 
 namespace SolastaUnfinishedBusiness.Subclasses;
@@ -27,6 +27,10 @@ public sealed class CircleOfTheLife : AbstractSubclass
     private const string ConditionSeedOfLife = $"Condition{Name}SeedOfLife";
     private const string ConditionVerdancy = $"Condition{Name}Verdancy";
     private const string ConditionVerdancy14 = $"Condition{Name}Verdancy14";
+
+    // These spells heal through their own code after the cast and have no healing effect to be found by. Both work out
+    // the healing from the level they are cast at. Aura of Vitality isn't here, as it heals the same at every level.
+    private static readonly string[] HealingSpellsWithoutHealingForm = ["VitalityTransfer", "WitherAndBloom"];
 
     private static readonly FeatureDefinitionMagicAffinity MagicAffinityHarmoniousBloom =
         FeatureDefinitionMagicAffinityBuilder
@@ -145,11 +149,11 @@ public sealed class CircleOfTheLife : AbstractSubclass
 
     internal static void LateLoad()
     {
-        foreach (var spellDefinition in SpellListAllSpells
-                     .SpellsByLevel
-                     .SelectMany(x => x.Spells)
-                     .Where(x => x.EffectDescription.EffectForms
-                         .Any(y => y.FormType == EffectForm.EffectFormType.Healing)))
+        // Filled once: no option gives a spell a healing effect or takes it away, so the list can't become outdated.
+        foreach (var spellDefinition in SpellsContext.EnumerateAllSpells()
+                     .Where(x => HealingSpellsWithoutHealingForm.Contains(x.Name) ||
+                                 x.EffectDescription.EffectForms
+                                     .Any(y => y.FormType == EffectForm.EffectFormType.Healing)))
         {
             if (spellDefinition.SpellsBundle)
             {

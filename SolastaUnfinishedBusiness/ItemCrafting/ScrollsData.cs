@@ -74,8 +74,12 @@ internal static class ScrollsData
 
     internal static void LateLoad()
     {
+        // Treasure is rolled along the list of scrolls with the same random number on every computer, so its order can't
+        // follow the player's language, or players in two languages would find different scrolls.
         foreach (var spell in SpellsContext.Spells
-                     .Where(s => s.SpellLevel > 0 && s.ContentPack == CeContentPackContext.CeContentPack))
+                     .Where(s => s.SpellLevel > 0 && s.ContentPack == CeContentPackContext.CeContentPack)
+                     .OrderBy(s => s.SpellLevel)
+                     .ThenBy(s => s, Comparer<SpellDefinition>.Create(Sorting.CompareSharedOrder)))
         {
             BuildScroll(spell);
         }

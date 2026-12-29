@@ -5,6 +5,7 @@ using SolastaUnfinishedBusiness.Behaviors.Specific;
 using SolastaUnfinishedBusiness.Builders;
 using SolastaUnfinishedBusiness.Builders.Features;
 using SolastaUnfinishedBusiness.CustomUI;
+using SolastaUnfinishedBusiness.Models;
 using SolastaUnfinishedBusiness.Properties;
 using static RuleDefinitions;
 using static SolastaUnfinishedBusiness.Api.DatabaseHelper;
@@ -190,11 +191,16 @@ public sealed class CollegeOfLife : AbstractSubclass
 
     internal static void LateLoad()
     {
-        var allSpells = SpellListDefinitions.SpellListAllSpells
-            .SpellsByLevel
-            .SelectMany(x => x.Spells);
+        RefreshHeightenedSpells();
+    }
 
-        AddSpells(allSpells);
+    // The 2024 smite and healing options move spells to another school, so the list is built again after a change.
+    // It starts empty, as a spell that left the schools below must lose the bonus.
+    internal static void RefreshHeightenedSpells()
+    {
+        MagicAffinityCollegeOfLifeHeightened.WarListSpells.Clear();
+
+        AddSpells(SpellsContext.EnumerateAllSpells());
         AddSpells(WizardDeadMaster.DeadMasterSpells);
 
         return;
