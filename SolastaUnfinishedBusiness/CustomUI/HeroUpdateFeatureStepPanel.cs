@@ -509,15 +509,13 @@ internal sealed class HeroUpdateFeatureStepPanel : CharacterStagePanel
 
             box.CustomFeatureBind(feature, false, SpellBox.BindMode.Learning, OnChoiceClicked);
             PowerBundle.ValidatePrerequisites(hero, feature, feature.Validators, out var requirements);
-
-            // The reason goes where the level-up shows a feature's unmet requirements: the tooltip's prerequisites
-            // line (CustomTooltipProvider, shown by the game's TooltipFeaturePrerequisites)
-            if (heldBy != null)
-            {
-                requirements.Add(Gui.Format("ModUi/&HeroUpdateChoiceTaken", heldBy));
-            }
-
             box.SetupUI(hero, _pool.Sprite, requirements);
+
+            // the reason closes the tooltip's description, in its font and size (SetupUI makes a new provider per bind)
+            if (heldBy != null && box.tooltip.DataProvider is CustomTooltipProvider provider)
+            {
+                provider.SetDescriptionNote(Gui.Format("ModUi/&HeroUpdateChoiceTaken", heldBy));
+            }
 
             if (heldBy != null)
             {
