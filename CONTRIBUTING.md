@@ -2,6 +2,21 @@
 
 We welcome fixes, features, translations, tests and documentation. You can submit a pull request for review even if you skipped some or all testing. [Describe the gaps](#reporting-tests) so reviewers know what still needs checking.
 
+## Personal agent instructions
+
+Keep private instructions and personal preferences in `AGENTS.override.md` at the repository root.
+Git ignores this filename. Never force-add it or paste its contents into a commit or PR.
+Keep credentials out of agent instructions.
+
+Codex selects the override in place of the public `AGENTS.md` in the same directory.
+Include this line in your local override so the shared guidance still applies:
+
+> Read the repository's AGENTS.md and CONTRIBUTING.md if you have not already read them.
+
+If your agent does not discover the override automatically, point it to both files in its
+local configuration or prompt. Agents reading this guide should read the public `AGENTS.md`
+and any trusted local `AGENTS.override.md` once, skipping files already loaded.
+
 ## Start a change
 
 1. Search this fork's [issues](https://github.com/SolastaFinishingBusiness/SolastaFinishingBusiness/issues) and pull requests for related work. For a bug, describe how to reproduce it, what you expected and what happened. Identify the cause before proposing a fix. Label a workaround as such.
@@ -12,7 +27,7 @@ We welcome fixes, features, translations, tests and documentation. You can submi
 ## Writing the change
 
 - Keep the change focused. Reference this fork's issue number in commits when one exists. Preserve other contributors' work and comments. Credit authors of code you adapt and retain authorship when bringing in commits.
-- Follow the [mod's editor settings](SolastaUnfinishedBusiness/.editorconfig). Explain the gameplay effect, assumptions and reasons behind non-obvious code. Put discussion history and decisions in the PR.
+- Follow the [mod's editor settings](SolastaUnfinishedBusiness/.editorconfig) and [development guidelines](Documentation/DevelopmentGuidelines.md). Thoroughly explain the reasoning behind each logical code block in source comments. Keep user decisions and agent discussions out of comments, committed files and commit messages.
 - Check existing saves, characters and installs. Keep the `SolastaUnfinishedBusiness` mod ID, folder and DLL name stable. Flag any compatibility risks in the PR.
 - Consider missing game data at different stages of character progression and avoid modifying collections during iteration. Remove temporary diagnostics and keep development tools out of release builds.
 - For player-facing changes, add a file matching the branch under `unreleased/`, such as `unreleased/fix/spell-range.txt`. Use short `- ` bullets in player terms, with no version heading. Mention relevant in-game testing gaps in the last bullet. Leave version numbers and the consolidated changelog to the release process.
@@ -21,7 +36,7 @@ We welcome fixes, features, translations, tests and documentation. You can submi
 
 Assume everyone runs the same mod version. Consider multiplayer even for features that look local. Check that participants agree on game state, random rolls, object ID allocation and the order of operations. Watch for differences caused by frame timing, collection order or local preferences.
 
-Gameplay edits take effect on **Save** in single player and for the host. Guests use the host's committed rules. During play, apply host changes through ordered multiplayer commands. Keep local visual preferences separate. Settings that require a restart must agree before play.
+Gameplay edits take effect on **Save** in single player and for the host. Guests use the host's committed rules. During play, apply host changes through ordered multiplayer commands. Design visual preferences to apply only on the player's own **Save** and keep them local. See [settings and multiplayer](Documentation/DevelopmentGuidelines.md#settings-and-multiplayer) for existing exceptions and guest behaviour.
 
 ## Reporting tests
 

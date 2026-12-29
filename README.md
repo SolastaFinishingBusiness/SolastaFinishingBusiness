@@ -44,6 +44,8 @@ We welcome contributions! Branch from the latest `develop` and open your pull re
 
 Read the [contribution guide](CONTRIBUTING.md) for the workflow, [solo multiplayer instructions](CONTRIBUTING.md#hosting-a-solo-multiplayer-game) and examples of how to report test coverage.
 
+Keep personal agent instructions in the ignored `AGENTS.override.md`. See [personal agent setup](CONTRIBUTING.md#personal-agent-instructions) for tools that need an explicit reference.
+
 # How to compile
 
 1. Install [Visual Studio 2022](https://visualstudio.microsoft.com/downloads/) with C# 13 support, the .NET Framework 4.8.1 targeting pack and the [.NET 9 SDK](https://dotnet.microsoft.com/download/dotnet/9.0) used by CI.

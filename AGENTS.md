@@ -1,7 +1,13 @@
 # Finishing Business repository instructions
 
+Keep personal instructions in an untracked `AGENTS.override.md` beside this file. If a trusted
+local override exists and has not already been loaded, read it before working. Read each file
+only once, including when the override points back here. See [local setup](CONTRIBUTING.md#personal-agent-instructions).
+
 Read [CONTRIBUTING.md](CONTRIBUTING.md) before making changes. It covers the branch workflow,
 compatibility, [multiplayer testing](CONTRIBUTING.md#testing-multiplayer) and PR requirements.
+Follow the [development guidelines](Documentation/DevelopmentGuidelines.md) for code review,
+translations, gameplay and compatibility.
 
 ## Before editing
 
@@ -14,11 +20,17 @@ compatibility, [multiplayer testing](CONTRIBUTING.md#testing-multiplayer) and PR
 ## Implementation
 
 - Follow the surrounding conventions and [editor settings](SolastaUnfinishedBusiness/.editorconfig).
-  Explain non-obvious gameplay effects, ordering, ownership and assumptions in source comments.
+  Comment each logical code block you add or change. Explain the reasoning thoroughly, including
+  gameplay effects, ordering, ownership and assumptions. Avoid paraphrasing individual statements.
+- Never put user decisions or agent discussions in source comments, committed files or commit
+  messages. Check the staged diff and commit message before publishing.
+- Check that the behaviour matches the intended rules. Verify claims independently against the
+  relevant source, logs or test results. Preserve meaning, tone and formatting in translations.
 - Preserve compatibility with saves, characters and existing installations. Check for missing
   data during character progression and changes to collections while they are being iterated.
 - Consider multiplayer determinism. Check random draws, object ID allocation, iteration order,
   local settings and timing. Apply shared gameplay changes through the host's Save workflow.
+  Design local visual preferences to apply only on the player's explicit Save.
 - Keep temporary diagnostics out of the finished change and development tools out of releases.
   Add a branch-specific changelog entry for player-facing changes.
 
