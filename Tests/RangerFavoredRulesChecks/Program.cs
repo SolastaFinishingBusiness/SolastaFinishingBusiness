@@ -596,7 +596,7 @@ namespace RangerFavoredRulesChecks
             Check(gone == null, "no Ranger level, no record");
         }
 
-        // review findings on the first build
+        // a Ranger choice the feat also picked: who keeps it under each rule set, what is asked, and the feat undone
         private static void ReviewFindings()
         {
             // a dormant Ranger choice the feat picked again under 2024 stays the Ranger's; under 2014 the feat's pick

@@ -274,8 +274,9 @@ internal sealed class HeroUpdateFeatureStepPanel : CharacterStagePanel
         return false;
     }
 
-    // As the game's spell selection stage does: with a controller and nothing focused, the first selectable tile gets
-    // the focus, and the screen's Next or Finish only when no tile can be selected.
+    // As the game's spell selection stage does: with a controller and nothing focused, the first tile that can be
+    // picked gets the focus (or else the first one that can be focused, such as a choice another step holds), and the
+    // screen's Next or Finish only when no tile can be focused.
     public override void SelectDefaultControlImpl()
     {
         if (!Gui.GamepadActive || Gui.InputService.CurrentSelectedGameObject)
@@ -283,14 +284,14 @@ internal sealed class HeroUpdateFeatureStepPanel : CharacterStagePanel
             return;
         }
 
-        foreach (var box in _spellsByLevelTable.GetComponentsInChildren<SpellBox>())
-        {
-            if (box.gameObject.activeSelf && box.Interactive)
-            {
-                Gui.InputService.SelectCurrentSelectable(box.Selectable);
+        var boxes = _spellsByLevelTable.GetComponentsInChildren<SpellBox>()
+            .Where(x => x.gameObject.activeSelf && x.Interactive)
+            .ToList();
+        var first = boxes.FirstOrDefault(x => x.canLearn) ?? boxes.FirstOrDefault();
 
-                break;
-            }
+        if (first)
+        {
+            Gui.InputService.SelectCurrentSelectable(first.Selectable);
         }
 
         if (!Gui.InputService.CurrentSelectedGameObject)
@@ -518,14 +519,21 @@ internal sealed class HeroUpdateFeatureStepPanel : CharacterStagePanel
 
             box.SetupUI(hero, _pool.Sprite, requirements);
 
-            if (_step.Reserved.ContainsKey(feature.Name))
+            if (heldBy != null)
             {
-                // another owner's pick shows as already known, as the level-up shows what the hero already has
-                box.RefreshLearningInactive(true);
+                // Interactive but not learnable: SpellBox.Refresh then gives the tile the game's "unavailable" look
+                // in learning mode, and keeps its Selectable interactable, so a controller can still move to it and
+                // read its tooltip (an inactive tile can't be focused). A click reaches OnChoiceClicked, whose
+                // HeroUpdateDraft.Toggle refuses the pick, so nothing changes.
+                box.interactive = true;
+                box.canLearn = false;
+                box.selectedToLearn = false;
+                box.known = false;
+                box.Refresh();
             }
             else if (inProgress)
             {
-                box.CustomRefreshLearningInProgress(heldBy == null, selected, false);
+                box.CustomRefreshLearningInProgress(true, selected, false);
             }
             else
             {
