@@ -346,3 +346,7 @@ ASALocalRun/
 
 /SolastaUnfinishedBusiness.7z
 /SolastaUnfinishedBusiness/Assembly-CSharp.dll
+
+# Personal agent instructions, including directory-specific overrides
+AGENTS.override.md
+CLAUDE.local.md

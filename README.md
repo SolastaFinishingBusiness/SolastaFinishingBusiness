@@ -40,14 +40,11 @@ any mod content used by that save.
 
 # How to contribute
 
-Do you have a mod you want to see included here? We are happy to take new contributions! The best way to get involved is to:
+We welcome contributions! Branch from the latest `develop` and open your pull request against `develop`. You can submit a change with partial testing or no testing if you explicitly state what you skipped.
 
-1. Make a branch off of the `Dev` branch, name it something related to the changes you are making.
-2. Commit your edits to your branch.
-3. Make sure to test your changes. This is a good opportunity to take screen shots so you can show off the changes.
-4. Make a pull request to merge your branch into `Dev`. You can help this process by sharing screen shots to show off the change as well as including an english description of what the change does.
-5. Wait for a review. We try to stay on top of this, but it's a hobby.
-6. Once the review is done, the changes will get merged in to the `Dev` branch. The `Dev` branch will periodically be tested and merged in to `master` to build releases.
+See the [contribution guide](CONTRIBUTING.md) for the workflow and examples of how to report test coverage.
+
+Keep personal agent instructions in the ignored `AGENTS.override.md`. See [personal agent setup](CONTRIBUTING.md#personal-agent-instructions) for tools that need an explicit reference.
 
 # How to compile
 
