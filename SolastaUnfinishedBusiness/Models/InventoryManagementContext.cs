@@ -277,9 +277,11 @@ internal static class InventoryManagementContext
         var categoryA = categoryDefinitions.GetElement(itemA.ItemDefinition.MerchantCategory).FormatTitle();
         var categoryB = categoryDefinitions.GetElement(itemB.ItemDefinition.MerchantCategory).FormatTitle();
 
+        // Categories go by their translated names, as the filter list next to it does. The names of both items' categories
+        // have to be compared, or items of different categories count as equal and stay mixed.
         return categoryA == categoryB
             ? SortByName(itemA, itemB)
-            : string.Compare(categoryB, categoryB, StringComparison.CurrentCultureIgnoreCase);
+            : string.Compare(categoryA, categoryB, StringComparison.CurrentCultureIgnoreCase);
     }
 
     private static int SortByCost([NotNull] RulesetItem itemA, [NotNull] RulesetItem itemB)

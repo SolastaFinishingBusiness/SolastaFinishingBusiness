@@ -1,0 +1,2 @@
+- **Sorting the inventory by "Category":** items are now sorted by category, and by name within a category. Before, this choice put items of different categories in no particular order.
+- Tested in game in single player with five heroes, in both directions, with one of them in all 12 languages, the mod's own included, and with items made in user content; and on two computers (host and one player). Not tested: three or more players, and a gamepad.
