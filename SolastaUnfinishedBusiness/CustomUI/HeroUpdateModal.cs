@@ -415,7 +415,7 @@ internal static class HeroUpdateModal
             // Applied closes the window (the command rebuilt the rest screen). No result yet closes it with that
             // said, so the rest screen can be closed again; a later result only rebuilds the rest screen, as the
             // window has gone. Beaten closes it with that said. A failure that froze the hero closed it already (the
-            // failure message says why); a failure that put the hero back keeps it open, its message already shown.
+            // failure message says why); any other failure keeps it open, its message already shown.
             // Refused, or a command that never ran, keeps it open to try again.
             switch (outcome)
             {
@@ -437,7 +437,7 @@ internal static class HeroUpdateModal
                     Close();
                     break;
                 case HeroUpdateOutcome.Failed:
-                    // the hero was put back and the failure's own message says so
+                    // the failure's own message has said whether the hero was put back
                     SetWaiting(false);
                     _status.text = string.Empty;
                     break;
