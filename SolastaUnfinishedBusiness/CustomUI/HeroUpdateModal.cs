@@ -12,11 +12,12 @@ namespace SolastaUnfinishedBusiness.CustomUI;
 // correction asks for one hero, and Confirm and Cancel.
 //
 // Each row cycles through its options with two arrow buttons; a row with nothing chosen yet shows that and starts on
-// the first option. Confirm checks the answer as the command will (IHeroCorrector.Check), sends it as one ordered
-// command and waits for its result here: the window then can't be closed, and the rest screen behind takes no clicks
-// and doesn't close (RestModal.OnCloseCb). An applied answer closes the window and the rest screen is rebuilt by the
-// command itself; a refused one says so; one with no result in time says the result isn't known and closes, and the
-// rebuilt rest screen shows the hero as it is. Cancel only closes, changing nothing.
+// the first option. Confirm checks the answer as the command will (HeroUpdateContext.CheckAnswer: the shared
+// validation, then IHeroCorrector.Check), sends it as one ordered command and waits for its result here: the window
+// then can't be closed, and the rest screen behind takes no clicks and doesn't close (RestModal.OnCloseCb). An applied
+// answer closes the window and the rest screen is rebuilt by the command itself; a refused one says so; one with no
+// result in time says the result isn't known and closes, and the rebuilt rest screen shows the hero as it is. Cancel
+// only closes, changing nothing.
 //
 // Built like DungeonMakerCommandsPopup, from the same pieces: the game has no window of rows of choices outside a
 // level-up, so this is a panel of the mod's own in the tooltip's look over the rest screen.
