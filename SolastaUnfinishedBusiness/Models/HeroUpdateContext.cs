@@ -580,7 +580,7 @@ internal static class HeroUpdateContext
 
         if (!runner)
         {
-            report(HeroUpdateOutcome.Failed);
+            report(HeroUpdateOutcome.NotRun);
 
             return;
         }
@@ -647,7 +647,7 @@ internal static class HeroUpdateContext
                 {
                     HeroUpdateOutcomes.Drop(hero, answer.Nonce);
                     Main.Info($"[HeroUpdate] {hero.Name}: answer {answer.Nonce} never ran");
-                    report(HeroUpdateOutcome.Failed);
+                    report(HeroUpdateOutcome.NotRun);
 
                     yield break;
                 }

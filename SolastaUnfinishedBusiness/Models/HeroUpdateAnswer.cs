@@ -250,8 +250,12 @@ internal enum HeroUpdateOutcome
     // another answer for the same hero and rest was applied first
     Beaten,
 
-    // its transaction failed here, or the hero was frozen by a failure, or the command never ran
+    // its correction failed here, or the hero was frozen by a failure; the failure has shown its own message
     Failed,
+
+    // the command never ran (it couldn't be sent, or skipped alike on every computer): nothing changed, and nothing
+    // has told the player yet
+    NotRun,
 
     // the rest ended before it ran, so it will be refused when it does
     NotApplied,

@@ -289,8 +289,9 @@ internal static class HeroUpdateSession
     //   screen shows the hero as it is and can be closed again. The answer stays in flight (the hero's Update Hero
     //   button disabled) until it is settled, and its later result rebuilds the rest screen.
     // - Beaten: another answer was applied first; the screen closes and says so.
-    // - Failed: a failure that froze the hero has ended the session already (its message says why); a command that
-    //   never ran unlocks the screen to try again, as Refused does (the draft kept, and a message).
+    // - Failed: a failure that froze the hero has ended the session already (its message says why); otherwise the
+    //   hero was put back and the failure's message says so, and the screen unlocks to try again (the draft kept).
+    // - NotRun or Refused: the screen unlocks to try again (the draft kept), with a message.
     // - NotApplied: the rest ended first, which ended the session.
     // A result that comes back after the session ended only rebuilds the rest screen.
     private static void Submit()
@@ -354,6 +355,12 @@ internal static class HeroUpdateSession
                 case HeroUpdateOutcome.NotApplied:
                     Close(true);
                     LevelDownContext.RefreshRestScreen();
+                    break;
+                case HeroUpdateOutcome.Failed:
+                    // the hero was put back (single player never freezes) and the failure's own message says so: the
+                    // screen unlocks to try again without a second message over it
+                    Submitted = false;
+                    ShowFinishOnLastStage(_screen);
                     break;
                 default:
                     Submitted = false;
