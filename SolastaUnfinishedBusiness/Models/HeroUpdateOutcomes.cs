@@ -51,8 +51,8 @@ internal enum HeroUpdateFailure
 // (not applied: the answer, ordered later, will be refused); the game replaced (dropped). Until then the answer is
 // in flight: this computer sends no second answer for that hero, so a retry can't race a late original.
 //
-// Failure. A correction that fails on one computer (its evaluation, preparation or transaction throws) leaves computers disagreeing about the hero, and the mod
-// doesn't repair that in play. The computer where it failed blocks the hero at once (no Update Hero, Level Up or
+// Failure. A correction that fails on one computer (its evaluation, preparation or transaction throws) leaves
+// computers disagreeing about the hero, and the mod doesn't repair that in play. The computer where it failed blocks the hero at once (no Update Hero, Level Up or
 // Level Down there, no answer or automatic correction accepted for it), and sends a "failed" message through the
 // ordered command stream. When the message runs, every computer blocks the hero the same way and also sets the
 // ordered cutoff: level commands that run after it (a level-up start, Next Level, a queued Level Down) are refused at

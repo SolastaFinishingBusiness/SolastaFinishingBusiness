@@ -1238,7 +1238,8 @@ namespace RangerFavoredRulesChecks
                 "membership: an answer with nothing due any more is refused");
 
             // an unreadable answer's nonce is still read, so its refusal reaches the sender
-            Check(HeroUpdateAnswer.ReadNonce("1|x|2-9|A~4~broken") == "2-9" && HeroUpdateAnswer.ReadNonce("junk") == null,
+            Check(HeroUpdateAnswer.ReadNonce("1|x|2-9|A~4~broken") == "2-9" &&
+                  HeroUpdateAnswer.ReadNonce("junk") == null,
                 "answer: the nonce of an unreadable answer is read");
 
             // the transaction: everything written, then recomputed, then published, then refreshed
