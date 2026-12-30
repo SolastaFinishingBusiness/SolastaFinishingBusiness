@@ -39,6 +39,7 @@ and any trusted local `AGENTS.override.md` once, skipping files already loaded.
 - Check existing saves, characters and installs. Keep the `SolastaUnfinishedBusiness` mod ID, folder and DLL name stable. Flag any compatibility risks in the PR.
 - Consider missing game data at different stages of character progression and avoid modifying collections during iteration. Remove temporary diagnostics and keep development tools out of release builds.
 - For player-facing changes, add a file matching the branch under `unreleased/`, such as `unreleased/fix/spell-range.txt`. Use short `- ` bullets in player terms, with no version heading. Mention relevant in-game testing gaps in the last bullet. Leave version numbers and the consolidated changelog to the release process.
+- [Prevent duplicate input](Documentation/DevelopmentGuidelines.md#prevent-duplicate-input) while a screen loads or applies changes. Check both rapid input and repeated choices after the screen is ready.
 
 ## Multiplayer behaviour
 

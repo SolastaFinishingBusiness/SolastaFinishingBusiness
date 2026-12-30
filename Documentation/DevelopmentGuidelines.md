@@ -45,6 +45,23 @@ durations against the source. Keep localization keys, placeholders and formattin
 Reorder placeholders as the language requires while preserving what each represents. Flag ambiguous
 wording for review instead of silently changing the rule.
 
+## Prevent duplicate input
+
+While a screen loads or applies a change, disable all dropdowns, buttons and selections on that
+screen, including Back and Next. For a shared operation, wait for the multiplayer result.
+Guard the action itself so a mouse click, keyboard shortcut or controller command cannot submit
+it twice. Discard repeated input instead of replaying it later.
+
+Keep a separate confirmation or safe cancellation dialog usable while the screen behind it
+stays locked. Only offer cancellation when the operation can safely stop.
+On completion, failure or cancellation, refresh which controls are available under the current
+rules. Keep unavailable choices disabled. A late response must not unlock a different screen
+or a newer operation.
+
+Check rapid input during the change and deliberate reselection after it finishes. For example,
+switching from one class feature to another and back must remove the abandoned choice's temporary
+grants and apply the selected benefit exactly once from that choice. Preserve other sources.
+
 ## Settings and multiplayer
 
 - Keep edits pending until the player selects **Save**. Closing and reopening the menu retains
