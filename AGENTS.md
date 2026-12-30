@@ -33,6 +33,8 @@ translations, gameplay and compatibility.
   Design local visual preferences to apply only on the player's explicit Save.
 - Keep temporary diagnostics out of the finished change and development tools out of releases.
   Add a branch-specific changelog entry for player-facing changes.
+- [Prevent duplicate input](Documentation/DevelopmentGuidelines.md#prevent-duplicate-input)
+  while a screen loads or applies changes. Cover mouse, keyboard and controller input.
 
 ## Verification and handoff
 
