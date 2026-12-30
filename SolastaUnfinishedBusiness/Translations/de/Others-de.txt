@@ -465,6 +465,7 @@ ModUi/&HeroUpdateUnknownWaiting=Für {0} ist noch keine Antwort zurückgekommen.
 ModUi/&HeroUpdateBeaten=Die Aktualisierung eines anderen Spielers für {0} wurde zuerst angewendet.
 ModUi/&HeroUpdateFrozenDescription=„Held aktualisieren“ ist für diesen Helden fehlgeschlagen. Lade einen Spielstand, sobald die Rast beendet ist.
 ModUi/&HeroUpdateWaitingDescription=Warte auf das Ergebnis des vorherigen „Held aktualisieren“ für diesen Helden.
+ModUi/&HeroUpdateWaitingLevelChangeDescription=Warte auf die Mehrspieler-Bestätigung von „Held aktualisieren“ für diesen Helden.
 ModUi/&HeroUpdateFailedRestored=„Held aktualisieren“ ist für {0} fehlgeschlagen. Der Held wurde wieder so hergestellt, wie er war.
 ModUi/&HeroUpdateFailedRefresh=„Held aktualisieren“ wurde für {0} angewendet, aber die anschließende Aktualisierung des Helden ist fehlgeschlagen. Es wird empfohlen, einen Spielstand zu laden.
 ModUi/&HeroUpdateFailedNotRestored=„Held aktualisieren“ ist für {0} fehlgeschlagen, und der Held konnte nicht wieder so hergestellt werden, wie er war. Lade einen Spielstand, sobald die Rast beendet ist.

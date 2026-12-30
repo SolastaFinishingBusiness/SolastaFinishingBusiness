@@ -465,6 +465,7 @@ ModUi/&HeroUpdateUnknownWaiting={0} の応答がまだ戻っていません。�
 ModUi/&HeroUpdateBeaten={0} には別のプレイヤーの更新が先に適用されました。
 ModUi/&HeroUpdateFrozenDescription=このヒーローの「ヒーローを更新」は失敗しました。休息が終わったらセーブデータをロードしてください。
 ModUi/&HeroUpdateWaitingDescription=このヒーローの前回の「ヒーローを更新」の結果を待っています。
+ModUi/&HeroUpdateWaitingLevelChangeDescription=このヒーローの「ヒーローを更新」のマルチプレイ確認を待っています。
 ModUi/&HeroUpdateFailedRestored={0} の「ヒーローを更新」は失敗しました。ヒーローは元の状態に戻されました。
 ModUi/&HeroUpdateFailedRefresh={0} の「ヒーローを更新」は適用されましたが、その後のヒーローの再計算に失敗しました。セーブデータのロードをお勧めします。
 ModUi/&HeroUpdateFailedNotRestored={0} の「ヒーローを更新」は失敗し、ヒーローを元の状態に戻せませんでした。休息が終わったらセーブデータをロードしてください。

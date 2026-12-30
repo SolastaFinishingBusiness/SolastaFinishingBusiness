@@ -329,6 +329,9 @@ internal static class HeroUpdateSession
         {
             Main.Info($"[HeroUpdate] {hero.Name}: Finish result {outcome}");
 
+            // a result has come, so a message saying none had is out of date, whether or not the session is still open
+            CloseNoResultMessage();
+
             if (generation != _generation || !IsOpen)
             {
                 LevelDownContext.RefreshRestScreen();
@@ -343,7 +346,7 @@ internal static class HeroUpdateSession
                     LevelDownContext.RefreshRestScreen();
                     break;
                 case HeroUpdateOutcome.Unknown:
-                    ShowMessage(Gui.Format("ModUi/&HeroUpdateUnknownWaiting", hero.Name));
+                    ShowNoResultMessage(Gui.Format("ModUi/&HeroUpdateUnknownWaiting", hero.Name));
                     _screen.StartCoroutine(CloseAfterUnknownLimit(generation, submission, hero));
                     break;
                 case HeroUpdateOutcome.Beaten:
@@ -390,7 +393,7 @@ internal static class HeroUpdateSession
 
         Main.Info($"[HeroUpdate] {hero.Name}: no result after the long limit, session closed");
         Close(true);
-        ShowMessage(Gui.Format("ModUi/&HeroUpdateUnknown", hero.Name));
+        ShowNoResultMessage(Gui.Format("ModUi/&HeroUpdateUnknown", hero.Name));
         LevelDownContext.RefreshRestScreen();
     }
 
@@ -422,6 +425,38 @@ internal static class HeroUpdateSession
             text,
             "Message/&MessageOkTitle", string.Empty,
             null, null);
+    }
+
+    // The text of the last message saying an answer has no result yet (the wait's and the time limit's), or null
+    private static string _noResultMessage;
+
+    private static void ShowNoResultMessage(string text)
+    {
+        _noResultMessage = text;
+        ShowMessage(text);
+    }
+
+    // Takes down the message saying an answer has no result yet, once a result has come. The game has one message
+    // window for every message, and MessageModal.Show replaces what it shows, so it is closed only while it still
+    // shows that text: a message shown over it since (such as the result's own) is left for the player. The message
+    // has no button handlers, so hiding it runs nothing (MessageModal.OnEndHide calls only the handlers it was given).
+    private static void CloseNoResultMessage()
+    {
+        var text = _noResultMessage;
+
+        _noResultMessage = null;
+
+        if (text == null)
+        {
+            return;
+        }
+
+        var modal = Gui.GuiService?.GetScreen<MessageModal>();
+
+        if (modal && modal.Visible && !modal.Hiding && modal.contentLabel.Text == text)
+        {
+            modal.Hide();
+        }
     }
 
     // Cancel and Escape: end the session and go back to the rest screen, unless an answer is on its way

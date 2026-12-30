@@ -465,6 +465,7 @@ ModUi/&HeroUpdateUnknownWaiting={0} 的回应尚未返回。它仍可能被应�
 ModUi/&HeroUpdateBeaten=另一名玩家对 {0} 的更新已先被应用。
 ModUi/&HeroUpdateFrozenDescription=此英雄的“更新英雄”失败了。请在休息结束后读取存档。
 ModUi/&HeroUpdateWaitingDescription=正在等待此英雄上一次“更新英雄”的结果。
+ModUi/&HeroUpdateWaitingLevelChangeDescription=正在等待此英雄“更新英雄”的多人游戏确认。
 ModUi/&HeroUpdateFailedRestored={0} 的“更新英雄”失败了。英雄已恢复原样。
 ModUi/&HeroUpdateFailedRefresh={0} 的“更新英雄”已应用，但之后刷新英雄失败。建议读取存档。
 ModUi/&HeroUpdateFailedNotRestored={0} 的“更新英雄”失败了，且无法将英雄恢复原样。请在休息结束后读取存档。

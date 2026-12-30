@@ -465,6 +465,7 @@ ModUi/&HeroUpdateUnknownWaiting=Non è ancora tornata nessuna risposta per {0}. 
 ModUi/&HeroUpdateBeaten=L'aggiornamento di un altro giocatore per {0} è stato applicato per primo.
 ModUi/&HeroUpdateFrozenDescription=Aggiorna eroe non è riuscito per questo eroe. Carica un salvataggio quando il riposo è terminato.
 ModUi/&HeroUpdateWaitingDescription=In attesa del risultato del precedente Aggiorna eroe per questo eroe.
+ModUi/&HeroUpdateWaitingLevelChangeDescription=In attesa della conferma multigiocatore di Aggiorna eroe per questo eroe.
 ModUi/&HeroUpdateFailedRestored=Aggiorna eroe non è riuscito per {0}. L'eroe è stato riportato com'era.
 ModUi/&HeroUpdateFailedRefresh=Aggiorna eroe è stato applicato per {0}, ma l'aggiornamento dell'eroe subito dopo non è riuscito. Si consiglia di caricare un salvataggio.
 ModUi/&HeroUpdateFailedNotRestored=Aggiorna eroe non è riuscito per {0} e non è stato possibile riportare l'eroe com'era. Carica un salvataggio quando il riposo è terminato.

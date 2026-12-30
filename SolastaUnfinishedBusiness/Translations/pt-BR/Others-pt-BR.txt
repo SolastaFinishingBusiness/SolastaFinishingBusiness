@@ -465,6 +465,7 @@ ModUi/&HeroUpdateUnknownWaiting=Ainda não voltou nenhuma resposta para {0}. Ela
 ModUi/&HeroUpdateBeaten=A atualização de outro jogador para {0} foi aplicada primeiro.
 ModUi/&HeroUpdateFrozenDescription=Atualizar herói falhou para este herói. Carregue um jogo salvo quando o descanso terminar.
 ModUi/&HeroUpdateWaitingDescription=Aguardando o resultado do Atualizar herói anterior para este herói.
+ModUi/&HeroUpdateWaitingLevelChangeDescription=Aguardando a confirmação multijogador do Atualizar herói deste herói.
 ModUi/&HeroUpdateFailedRestored=Atualizar herói falhou para {0}. O herói voltou a ficar como estava.
 ModUi/&HeroUpdateFailedRefresh=Atualizar herói foi aplicado para {0}, mas a atualização do herói logo depois falhou. É recomendável carregar um jogo salvo.
 ModUi/&HeroUpdateFailedNotRestored=Atualizar herói falhou para {0}, e não foi possível deixar o herói como estava. Carregue um jogo salvo quando o descanso terminar.

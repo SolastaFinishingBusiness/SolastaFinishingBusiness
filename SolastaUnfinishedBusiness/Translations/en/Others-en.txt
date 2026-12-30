@@ -491,6 +491,7 @@ ModUi/&HeroUpdateUnknownWaiting=No answer has come back yet for {0}. It may stil
 ModUi/&HeroUpdateBeaten=Another player's update for {0} was applied first.
 ModUi/&HeroUpdateFrozenDescription=Update Hero failed for this hero. Load a save once the rest has ended.
 ModUi/&HeroUpdateWaitingDescription=Waiting for the result of the earlier Update Hero for this hero.
+ModUi/&HeroUpdateWaitingLevelChangeDescription=Waiting for the multiplayer confirmation of this hero's Update Hero.
 ModUi/&HeroUpdateFailedRestored=Update Hero failed for {0}. The hero was put back as it was.
 ModUi/&HeroUpdateFailedRefresh=Update Hero was applied for {0}, but refreshing the hero afterwards failed. Loading a save is recommended.
 ModUi/&HeroUpdateFailedNotRestored=Update Hero failed for {0}, and the hero couldn't be put back as it was. Load a save once the rest has ended.

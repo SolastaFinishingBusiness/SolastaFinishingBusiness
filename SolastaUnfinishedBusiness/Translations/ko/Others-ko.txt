@@ -465,6 +465,7 @@ ModUi/&HeroUpdateUnknownWaiting={0}에 대한 응답이 아직 오지 않았습�
 ModUi/&HeroUpdateBeaten={0}에 대한 다른 플레이어의 업데이트가 먼저 적용되었습니다.
 ModUi/&HeroUpdateFrozenDescription=이 영웅의 영웅 업데이트가 실패했습니다. 휴식이 끝나면 저장 파일을 불러오세요.
 ModUi/&HeroUpdateWaitingDescription=이 영웅의 이전 영웅 업데이트 결과를 기다리는 중입니다.
+ModUi/&HeroUpdateWaitingLevelChangeDescription=이 영웅의 영웅 업데이트에 대한 멀티플레이 확인을 기다리는 중입니다.
 ModUi/&HeroUpdateFailedRestored={0}의 영웅 업데이트가 실패했습니다. 영웅은 원래 상태로 되돌려졌습니다.
 ModUi/&HeroUpdateFailedRefresh={0}의 영웅 업데이트는 적용되었지만, 그 뒤 영웅을 다시 계산하는 데 실패했습니다. 저장 파일을 불러오는 것을 권장합니다.
 ModUi/&HeroUpdateFailedNotRestored={0}의 영웅 업데이트가 실패했으며, 영웅을 원래 상태로 되돌리지 못했습니다. 휴식이 끝나면 저장 파일을 불러오세요.

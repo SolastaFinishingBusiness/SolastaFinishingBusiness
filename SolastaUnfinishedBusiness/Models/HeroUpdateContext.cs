@@ -323,6 +323,9 @@ internal static class HeroUpdateContext
     // Why an after-rest button of this hero is shown disabled, as its tooltip, or null when it isn't:
     // - every Update Hero, Level Up and Level Down button of a hero frozen by a failed correction;
     // - Update Hero while this computer's earlier answer for the hero is still on its way;
+    // - Level Up and Level Down while that answer is on its way: it may still apply, and only its result says whether
+    //   the hero is still due, so the level-up screen stays closed to the hero until then (the answer's screen can
+    //   close before the result, at its time limit);
     // - Level Up and Level Down while the hero has Update Hero due.
     private static string BlockReason(RestActivityDefinition activity, RulesetCharacterHero hero)
     {
@@ -338,9 +341,14 @@ internal static class HeroUpdateContext
             return "ModUi/&HeroUpdateFrozenDescription";
         }
 
+        if (HeroUpdateOutcomes.IsInFlight(hero))
+        {
+            return isUpdate ? "ModUi/&HeroUpdateWaitingDescription" : "ModUi/&HeroUpdateWaitingLevelChangeDescription";
+        }
+
         if (isUpdate)
         {
-            return HeroUpdateOutcomes.IsInFlight(hero) ? "ModUi/&HeroUpdateWaitingDescription" : null;
+            return null;
         }
 
         return IsDue(hero) ? "Message/&HeroUpdateBlocksLevelChangeDescription" : null;
