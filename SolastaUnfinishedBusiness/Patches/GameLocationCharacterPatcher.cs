@@ -281,6 +281,9 @@ public static class GameLocationCharacterPatcher
         [UsedImplicitly]
         public static void Prefix(GameLocationCharacter __instance)
         {
+            // Expire abandoned reactions even for unconscious defenders skipped by the turn listeners.
+            ShieldMasterProtection.Reset(__instance.RulesetCharacter);
+
             //PATCH: acts as a callback for the character's before combat turn started event
             CharacterBattleListenersPatch.OnCharacterBeforeTurnStarted(__instance);
         }

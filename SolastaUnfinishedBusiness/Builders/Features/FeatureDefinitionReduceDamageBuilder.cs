@@ -57,6 +57,13 @@ internal class FeatureDefinitionReduceDamageBuilder
         return this;
     }
 
+    [NotNull]
+    internal FeatureDefinitionReduceDamageBuilder SetOnlyFromAttacks()
+    {
+        Definition.OnlyFromAttacks = true;
+        return this;
+    }
+
     #region Constructors
 
     protected FeatureDefinitionReduceDamageBuilder(string name, Guid namespaceGuid) : base(name,

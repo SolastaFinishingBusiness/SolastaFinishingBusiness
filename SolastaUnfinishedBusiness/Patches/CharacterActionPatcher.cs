@@ -317,6 +317,13 @@ public static class CharacterActionPatcher
             }
             finally
             {
+                // The normal effect cleanup precedes finish callbacks. Discard any unclaimed Infusion bonus
+                // here, and close protection even if the action aborted before reaching normal cleanup.
+                if (__instance is CharacterActionMagicEffect or CharacterActionSpendPower)
+                {
+                    ShieldMasterProtection.End(__instance.ActionParams?.RulesetEffect);
+                }
+
                 ForcedMovementFallContext.ActionEnded(__instance);
             }
         }

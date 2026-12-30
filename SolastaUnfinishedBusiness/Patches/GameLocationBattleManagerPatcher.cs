@@ -420,6 +420,14 @@ public static class GameLocationBattleManagerPatcher
                     continue;
                 }
 
+                // a weapon attack has an attack mode; a spell or power is an attack if it rolls to hit
+                if (feature.OnlyFromAttacks &&
+                    attackMode == null &&
+                    rulesetEffect?.EffectDescription?.NeedsToRollDie() != true)
+                {
+                    continue;
+                }
+
                 var canReact = defender.CanReact();
 
                 //TODO: add ability to specify whether this feature can reduce magic damage

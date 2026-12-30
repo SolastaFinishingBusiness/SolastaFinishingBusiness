@@ -517,7 +517,7 @@ public sealed class InnovationVitriolist : AbstractSubclass
 
             if (damagedTargets.Count > 0)
             {
-                InflictDamage(attacker, damagedTargets);
+                InflictDamage(attacker, damagedTargets, action.ActionParams.RulesetEffect);
             }
         }
 
@@ -589,9 +589,17 @@ public sealed class InnovationVitriolist : AbstractSubclass
 
             var rulesetAttacker = EffectHelpers.GetCharacterByGuid(sourceGuid);
 
+            if (rulesetAttacker == null)
+            {
+                return;
+            }
+
+            // An unrelated acid hit may have marked this creature already. Record the protected hit
+            // independently, including a zero-damage event that still triggers Infusion.
+            ShieldMasterProtection.RecordInfusion(rulesetDefender, sourceGuid);
+
             // the creature that took the acid damage is marked once for this attack or effect
-            if (rulesetAttacker == null ||
-                rulesetDefender.HasConditionOfCategoryAndType(
+            if (rulesetDefender.HasConditionOfCategoryAndType(
                     AttributeDefinitions.TagEffect, conditionVitriolicInfusionMark.Name))
             {
                 return;
@@ -612,13 +620,38 @@ public sealed class InnovationVitriolist : AbstractSubclass
                 0);
         }
 
-        private void InflictDamage(GameLocationCharacter attacker, List<GameLocationCharacter> targets)
+        private void InflictDamage(
+            GameLocationCharacter attacker, List<GameLocationCharacter> targets, RulesetEffect parent = null)
         {
             var rulesetAttacker = attacker.RulesetCharacter;
             var usablePower = PowerProvider.Get(powerVitriolicInfusion, rulesetAttacker);
 
             // vitriolic infusion damage is a use at will power
-            attacker.MyExecuteActionSpendPower(usablePower, [.. targets]);
+            if (parent == null)
+            {
+                attacker.MyExecuteActionSpendPower(usablePower, [.. targets]);
+            }
+            else
+            {
+                // The bonus runs as a separate power after the parent has finished dealing damage. Bind
+                // only this bonus to the protected recipients before the action service can execute it.
+                var implementation = ServiceRepository.GetService<IRulesetImplementationService>();
+                var bonus = implementation.InstantiateEffectPower(rulesetAttacker, usablePower, false);
+                var actionParams = new CharacterActionParams(attacker, ActionDefinitions.Id.SpendPower)
+                {
+                    StringParameter = usablePower.PowerDefinition.Name,
+                    RulesetEffect = bonus,
+                    UsablePower = usablePower,
+                    targetCharacters = [.. targets]
+                };
+
+                foreach (var target in targets)
+                {
+                    ShieldMasterProtection.TransferInfusion(target.RulesetActor, parent, bonus);
+                }
+
+                ServiceRepository.GetService<IGameLocationActionService>().ExecuteInstantSingleAction(actionParams);
+            }
 
             // the mark is used up by the bonus damage, so a later attack in the same turn needs new acid damage
             foreach (var rulesetTarget in targets.Select(x => x.RulesetActor))
