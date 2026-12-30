@@ -223,14 +223,14 @@ public static class RulesetActorPatcher
             ref int rolledDamage,
             string damageType,
             RulesetImplementationDefinitions.ApplyFormsParams formsParams,
-            RollInfo rollInfo)
+            RulesetActor target,
+            ulong sourceGuid,
+            out (RulesetActor Target, RulesetEffect Effect, ulong Source) __state)
         {
-            // supports Shield Techniques feat
-            // no check on the side: the mark is only ever on a hero who took the reaction, and heroes change sides while
-            // the players control the enemies
-            if (formsParams.targetCharacter != null &&
-                formsParams.targetCharacter.HasConditionOfCategoryAndType(
-                    AttributeDefinitions.TagEffect, "ConditionFeatShieldTechniquesMark"))
+            // No side check: only a defender who accepted is registered, and heroes change sides while
+            // the players control the enemies. Another effect hitting the same defender gets no reduction.
+            if (ShieldMasterProtection.BeginDamage(target, formsParams.activeEffect, sourceGuid,
+                    damageType == DamageTypeAcid, out __state))
             {
                 var before = rolledDamage;
                 rolledDamage /= 2;
@@ -243,6 +243,13 @@ public static class RulesetActorPatcher
 
             rolledDamage -= reduction;
             DamageBreakdownContext.StartAffinity(rolledDamage);
+        }
+
+        [UsedImplicitly]
+        public static void Finalizer((RulesetActor Target, RulesetEffect Effect, ulong Source) __state)
+        {
+            // InflictDamage is synchronous. Restore the outer hit even if a damage listener throws.
+            ShieldMasterProtection.EndDamage(__state);
         }
     }
 

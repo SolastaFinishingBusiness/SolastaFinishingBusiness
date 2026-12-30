@@ -113,7 +113,8 @@ internal static class ArmorFeats
     {
         const string Name = "FeatShieldTechniques";
 
-        var conditionMark = ConditionDefinitionBuilder
+        // Keep the definition resolvable in saves containing a mark. A mark cannot identify a particular cast.
+        ConditionDefinitionBuilder
             .Create($"Condition{Name}Mark")
             .SetGuiPresentationNoContent(true)
             .SetSilent(Silent.WhenAddedOrRemoved)
@@ -136,7 +137,7 @@ internal static class ArmorFeats
 
         powerShieldTechniques.AddCustomSubFeatures(
             ModifyPowerVisibility.Hidden,
-            new CustomBehaviorShieldTechniques(powerShieldTechniques, conditionMark));
+            new CustomBehaviorShieldTechniques(powerShieldTechniques));
 
         return FeatDefinitionBuilder
             .Create(Name)
@@ -147,12 +148,10 @@ internal static class ArmorFeats
     }
 
     private sealed class CustomBehaviorShieldTechniques(
-        FeatureDefinitionPower powerShieldTechniques,
-        // ReSharper disable once SuggestBaseTypeForParameterInConstructor
-        ConditionDefinition conditionMark)
+        FeatureDefinitionPower powerShieldTechniques)
         : IRollSavingThrowInitiated, ITryAlterOutcomeAttack, IMagicEffectBeforeHitConfirmedOnMe
     {
-        // halve any damage taken
+        // Offer one reaction against this effect, regardless of the saving throw outcome.
         public IEnumerator OnMagicEffectBeforeHitConfirmedOnMe(
             GameLocationBattleManager battleManager,
             GameLocationCharacter attacker,
@@ -192,45 +191,10 @@ internal static class ArmorFeats
             {
                 defender.SpendActionType(ActionType.Reaction);
 
-                // the mark alone halves the damage (RulesetActorPatcher.InflictDamage_Patch). DefenderDamageMultiplier
+                // Halve each immediate component in RulesetActorPatcher.InflictDamage_Patch. DefenderDamageMultiplier
                 // can't: a successful save overwrites it, and on a failed save it would halve the damage again (#230)
+                ShieldMasterProtection.Protect(rulesetDefender, rulesetEffect);
                 rulesetDefender.DamageHalved(rulesetDefender, powerShieldTechniques);
-
-                var activeCondition = rulesetDefender.InflictCondition(
-                    conditionMark.Name,
-                    DurationType.Round,
-                    0,
-                    TurnOccurenceType.StartOfTurn,
-                    AttributeDefinitions.TagEffect,
-                    rulesetDefender.guid,
-                    rulesetDefender.CurrentFaction.Name,
-                    1,
-                    conditionMark.Name,
-                    0,
-                    0,
-                    0);
-
-                if (activeCondition == null)
-                {
-                    return;
-                }
-
-                // the mark lasts as long as the effect it was used against: an attack roll in that effect must not end
-                // it before the damage, and a legendary action has no end of turn to end it after. If the caster dies
-                // before the effect finishes, it ends at the start of the hero's turn. Matched by its id, as the game
-                // pools condition objects
-                var markGuid = activeCondition.Guid;
-
-                EffectFinishedCleanup.Add(rulesetEffect, () =>
-                {
-                    var mark = rulesetDefender.AllConditions.Find(x =>
-                        x.Guid == markGuid && x.ConditionDefinition == conditionMark);
-
-                    if (mark != null)
-                    {
-                        rulesetDefender.RemoveCondition(mark);
-                    }
-                });
             }
         }
 
