@@ -461,6 +461,13 @@ internal static class HeroUpdateSession
         }
     }
 
+    // The game is left or reloaded: an answer still waiting then never reports (its wait stops with the game), so its
+    // hero's entry would only keep that game's hero object alive
+    internal static void ForgetNoResultMessages()
+    {
+        NoResultMessages.Clear();
+    }
+
     // Cancel and Escape: end the session and go back to the rest screen, unless an answer is on its way
     internal static void Abort()
     {

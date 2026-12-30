@@ -289,6 +289,7 @@ internal static class HeroUpdateContext
         HeroUpdateOutcomes.Reset();
         HeroUpdateModal.Close();
         HeroUpdateSession.EndWithRest();
+        HeroUpdateSession.ForgetNoResultMessages();
     }
 
     #endregion
