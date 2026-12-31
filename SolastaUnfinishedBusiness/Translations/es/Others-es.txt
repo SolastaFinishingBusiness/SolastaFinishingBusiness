@@ -441,6 +441,7 @@ ModUi/&HeroUpdateFailed=No se pudo aplicar la actualización: el héroe ha cambi
 ModUi/&HeroUpdateFeatStepTitle={0}, {1}
 ModUi/&HeroUpdateSourceLevel={0} {1}
 ModUi/&HeroUpdateFinishDescription=Terminar de actualizar al héroe.
+ModUi/&HeroUpdateNextDescription=Ir al siguiente paso de la actualización del héroe.
 ModUi/&HeroUpdatePurposeText=Esta pantalla sirve para hacer las elecciones que necesitan los rasgos.
 ModUi/&HeroUpdateRemovedHeader=Eliminado
 ModUi/&HeroUpdateSettingOff=Desactivado

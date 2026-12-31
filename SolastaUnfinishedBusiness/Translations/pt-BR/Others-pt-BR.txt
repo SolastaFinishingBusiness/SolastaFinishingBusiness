@@ -441,6 +441,7 @@ ModUi/&HeroUpdateFailed=Não foi possível aplicar a atualização: o herói mud
 ModUi/&HeroUpdateFeatStepTitle={0}, {1}
 ModUi/&HeroUpdateSourceLevel={0} {1}
 ModUi/&HeroUpdateFinishDescription=Concluir a atualização do herói.
+ModUi/&HeroUpdateNextDescription=Ir para a próxima etapa da atualização do herói.
 ModUi/&HeroUpdatePurposeText=Esta tela serve para fazer as escolhas de que as características precisam.
 ModUi/&HeroUpdateRemovedHeader=Removido
 ModUi/&HeroUpdateSettingOff=Desativado

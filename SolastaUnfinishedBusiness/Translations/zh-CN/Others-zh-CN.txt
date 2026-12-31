@@ -441,6 +441,7 @@ ModUi/&HeroUpdateFailed=无法应用更新：英雄在此期间已发生变化�
 ModUi/&HeroUpdateFeatStepTitle={0},{1}
 ModUi/&HeroUpdateSourceLevel={0} {1}
 ModUi/&HeroUpdateFinishDescription=完成英雄更新。
+ModUi/&HeroUpdateNextDescription=进入英雄更新的下一步。
 ModUi/&HeroUpdatePurposeText=此界面用于做出特性所需的选择。
 ModUi/&HeroUpdateRemovedHeader=移除
 ModUi/&HeroUpdateSettingOff=关闭

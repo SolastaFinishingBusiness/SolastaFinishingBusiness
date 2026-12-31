@@ -441,6 +441,7 @@ ModUi/&HeroUpdateFailed=Die Aktualisierung konnte nicht angewendet werden: Der H
 ModUi/&HeroUpdateFeatStepTitle={0}, {1}
 ModUi/&HeroUpdateSourceLevel={0} {1}
 ModUi/&HeroUpdateFinishDescription=Die Aktualisierung des Helden abschließen.
+ModUi/&HeroUpdateNextDescription=Zum nächsten Schritt der Aktualisierung des Helden wechseln.
 ModUi/&HeroUpdatePurposeText=Dieser Bildschirm dient dazu, die Wahlen zu treffen, die Merkmale erfordern.
 ModUi/&HeroUpdateRemovedHeader=Entfernt
 ModUi/&HeroUpdateSettingOff=Aus

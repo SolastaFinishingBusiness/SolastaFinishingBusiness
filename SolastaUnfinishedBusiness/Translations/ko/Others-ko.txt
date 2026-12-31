@@ -441,6 +441,7 @@ ModUi/&HeroUpdateFailed=업데이트를 적용할 수 없습니다: 그 사이�
 ModUi/&HeroUpdateFeatStepTitle={0}, {1}
 ModUi/&HeroUpdateSourceLevel={0} {1}
 ModUi/&HeroUpdateFinishDescription=영웅 업데이트를 마칩니다.
+ModUi/&HeroUpdateNextDescription=영웅 업데이트의 다음 단계로 넘어갑니다.
 ModUi/&HeroUpdatePurposeText=이 화면에서는 특성에 필요한 선택을 합니다.
 ModUi/&HeroUpdateRemovedHeader=제거됨
 ModUi/&HeroUpdateSettingOff=꺼짐

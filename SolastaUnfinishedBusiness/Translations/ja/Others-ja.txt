@@ -441,6 +441,7 @@ ModUi/&HeroUpdateFailed=更新を適用できませんでした：その間に�
 ModUi/&HeroUpdateFeatStepTitle={0}、{1}
 ModUi/&HeroUpdateSourceLevel={0} {1}
 ModUi/&HeroUpdateFinishDescription=ヒーローの更新を完了します。
+ModUi/&HeroUpdateNextDescription=ヒーローの更新の次のステップに進みます。
 ModUi/&HeroUpdatePurposeText=この画面では、特徴に必要な選択を行います。
 ModUi/&HeroUpdateRemovedHeader=削除
 ModUi/&HeroUpdateSettingOff=オフ

@@ -467,6 +467,7 @@ ModUi/&HeroUpdateFailed=The update couldn't be applied: the hero has changed mea
 ModUi/&HeroUpdateFeatStepTitle={0}, {1}
 ModUi/&HeroUpdateSourceLevel={0} {1}
 ModUi/&HeroUpdateFinishDescription=Finish updating the hero.
+ModUi/&HeroUpdateNextDescription=Go to the next step of updating the hero.
 ModUi/&HeroUpdatePurposeText=This screen is for making the choices that features need.
 ModUi/&HeroUpdateRemovedHeader=Removed
 ModUi/&HeroUpdateSettingOff=Off

@@ -441,6 +441,7 @@ ModUi/&HeroUpdateFailed=Не удалось применить обновлен�
 ModUi/&HeroUpdateFeatStepTitle={0}, {1}
 ModUi/&HeroUpdateSourceLevel={0} {1}
 ModUi/&HeroUpdateFinishDescription=Завершить обновление героя.
+ModUi/&HeroUpdateNextDescription=Перейти к следующему шагу обновления героя.
 ModUi/&HeroUpdatePurposeText=Этот экран нужен, чтобы сделать выбор, которого требуют умения.
 ModUi/&HeroUpdateRemovedHeader=Удалено
 ModUi/&HeroUpdateSettingOff=Выкл.

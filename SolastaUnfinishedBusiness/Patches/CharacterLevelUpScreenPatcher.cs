@@ -197,6 +197,24 @@ public static class CharacterLevelUpScreenPatcher
         }
     }
 
+    [HarmonyPatch(typeof(CharacterLevelUpScreen), nameof(CharacterLevelUpScreen.NextButtonDescription))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class NextButtonDescription_Patch
+    {
+        [UsedImplicitly]
+        public static void Postfix([NotNull] CharacterLevelUpScreen __instance, ref string __result)
+        {
+            //PATCH: an Update Hero session's Next tooltip speaks of updating the hero, not of a level up step.
+            //CharacterEditionScreen.RefreshStageButtons builds both the mouse and the controller Next tooltips from
+            //this text, adding the stage's failure reason to it when Next is disabled.
+            if (HeroUpdateSession.Owns(__instance))
+            {
+                __result = Gui.Localize("ModUi/&HeroUpdateNextDescription");
+            }
+        }
+    }
+
     [HarmonyPatch(typeof(CharacterLevelUpScreen), nameof(CharacterLevelUpScreen.InitiateLevelUpInGame))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
     [UsedImplicitly]
