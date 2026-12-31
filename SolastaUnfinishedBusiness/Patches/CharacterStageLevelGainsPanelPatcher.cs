@@ -18,6 +18,16 @@ public static class CharacterStageLevelGainPanelPatcher
     [UsedImplicitly]
     public static class EnterStage_Patch
     {
+        //PATCH: a quick second click on Next can't finish the level-up before the level's features are granted
+        // The screen asks CanProceedToNextStage as soon as the stage is entered, while the stage before it is still
+        // fading out, but the game only sets CanProceed back when this one is shown. Until then it still holds the yes
+        // of the last time, and the stages for the level's choices aren't known yet, so Finish or Next Level would be live.
+        [UsedImplicitly]
+        public static void Prefix([NotNull] CharacterStageLevelGainsPanel __instance)
+        {
+            __instance.CanProceed = false;
+        }
+
         // ReSharper disable once UnusedMember.Global
         public static void GetLastAssignedClassAndLevel(
             ICharacterBuildingService characterBuildingService,

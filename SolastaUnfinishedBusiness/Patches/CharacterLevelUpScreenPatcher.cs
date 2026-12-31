@@ -41,6 +41,8 @@ public static class CharacterLevelUpScreenPatcher
     /// <remarks>
     ///     CharacterStageLevelGainsPanel.EnterStage assigns the level and its CancelStage (Back) undoes it. That
     ///     panel's RefreshCharacter sends an undo and a new assignment together, which changes nothing here.
+    ///     Finish, Next Level and a confirmed Cancel clear it too, once they have been sent: the level is then final or
+    ///     its undo is on its way.
     /// </remarks>
     internal static bool HasPendingClassLevel { get; set; }
 
