@@ -82,7 +82,7 @@ public static partial class Tabletop2024Context
         LoadMonkStunningStrike();
         LoadOneDndSpellGuidanceSubspells();
         LoadOneDndSpellSpareTheDying();
-        LoadOneDndSpellTrueStrike();
+        SwitchOneDndSpellTrueStrike();
         LoadPaladinRestoringTouch();
         LoadPaladinRestoreLevel20Features();
         LoadRogueCunningStrike();

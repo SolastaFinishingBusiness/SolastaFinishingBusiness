@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.Linq;
 using HarmonyLib;
 using JetBrains.Annotations;
@@ -87,7 +88,7 @@ internal static class RacesContext
             .Do(x => x.FeatureUnlocks.Sort(Sorting.CompareFeatureUnlock));
 
         // final bootstrap
-        LoadVision();
+        SwitchVision();
         SwitchDarknessPerceptive();
         SwitchDragonbornElementalBreathUsages();
         FlexibleBackgroundsContext.Load();
@@ -167,28 +168,74 @@ internal static class RacesContext
         UpdateSubraceVisibility(characterRaceDefinition);
     }
 
-    private static void LoadVision()
+    // The darkvision unlocks the two "Disable ... darkvision from all races" settings took out, with their race and
+    // their place in its list, so turning a setting off puts them back without a restart (issue #27). Heroes already
+    // made keep the senses they have. Race selection builds a hero's racial features from these lists when a race is
+    // picked, so a change made while a character-building screen is open is applied when the next one opens
+    // (CharacterEditionScreenPatcher) instead of under the open screen.
+    private static readonly List<(CharacterRaceDefinition Race, FeatureUnlockByLevel Unlock, int Index)>
+        RemovedDarkvision = [];
+
+    private static readonly List<(CharacterRaceDefinition Race, FeatureUnlockByLevel Unlock, int Index)>
+        RemovedSuperiorDarkvision = [];
+
+    private static readonly DeferredDefinitionSwitch DarkvisionSwitch = new();
+    private static readonly DeferredDefinitionSwitch SuperiorDarkvisionSwitch = new();
+
+    internal static void SwitchVision()
     {
-        if (Main.Settings.DisableSenseDarkVisionFromAllRaces)
+        ReconcileVision(ClassesContext.IsCharacterBuildingScreenOpen());
+    }
+
+    /// <summary>Called as a character-building screen opens, before it builds its stage panels.</summary>
+    internal static void ReconcileVisionOnScreenOpening()
+    {
+        ReconcileVision(false);
+    }
+
+    private static void ReconcileVision(bool blocked)
+    {
+        // Half-orcs have a different darkvision.
+        DarkvisionSwitch.Reconcile(Main.Settings.DisableSenseDarkVisionFromAllRaces, blocked,
+            disable => SwitchVisionUnlocks(RemovedDarkvision, disable, SenseDarkvision, SenseDarkvision12));
+        SuperiorDarkvisionSwitch.Reconcile(Main.Settings.DisableSenseSuperiorDarkVisionFromAllRaces, blocked,
+            disable => SwitchVisionUnlocks(RemovedSuperiorDarkvision, disable, SenseSuperiorDarkvision));
+    }
+
+    private static void SwitchVisionUnlocks(
+        List<(CharacterRaceDefinition Race, FeatureUnlockByLevel Unlock, int Index)> removed,
+        bool disable,
+        params FeatureDefinition[] senses)
+    {
+        if (disable)
         {
-            foreach (var featureUnlocks in DatabaseRepository.GetDatabase<CharacterRaceDefinition>()
-                         .Select(crd => crd.FeatureUnlocks))
+            foreach (var race in DatabaseRepository.GetDatabase<CharacterRaceDefinition>())
             {
-                featureUnlocks.RemoveAll(x => x.FeatureDefinition == SenseDarkvision);
-                // Half-orcs have a different darkvision.
-                featureUnlocks.RemoveAll(x => x.FeatureDefinition == SenseDarkvision12);
+                // from the last, so each index is the one the unlock had before any of this race's were taken out
+                for (var index = race.FeatureUnlocks.Count - 1; index >= 0; index--)
+                {
+                    var unlock = race.FeatureUnlocks[index];
+
+                    if (!senses.Contains(unlock.FeatureDefinition))
+                    {
+                        continue;
+                    }
+
+                    race.FeatureUnlocks.RemoveAt(index);
+                    removed.Add((race, unlock, index));
+                }
             }
+
+            return;
         }
 
-        // ReSharper disable once InvertIf
-        if (Main.Settings.DisableSenseSuperiorDarkVisionFromAllRaces)
+        // each back in its own place, from the first, so unlocks other code added since keep theirs
+        foreach (var (race, unlock, index) in removed.OrderBy(x => x.Index))
         {
-            foreach (var featureUnlocks in DatabaseRepository.GetDatabase<CharacterRaceDefinition>()
-                         .Select(crd => crd.FeatureUnlocks))
-            {
-                featureUnlocks.RemoveAll(x => x.FeatureDefinition == SenseSuperiorDarkvision);
-            }
+            race.FeatureUnlocks.Insert(Math.Min(index, race.FeatureUnlocks.Count), unlock);
         }
+
+        removed.Clear();
     }
 
     internal static void SwitchDarknessPerceptive()

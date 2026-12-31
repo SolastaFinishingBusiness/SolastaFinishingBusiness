@@ -219,6 +219,12 @@ internal static class InventoryManagementContext
 
     internal static void RefreshControlsVisibility()
     {
+        // Load creates the controls in one go and this label last, so without it there is nothing to show or hide.
+        if (!UnidentifiedText)
+        {
+            return;
+        }
+
         FilterGuiDropdown.gameObject.SetActive(Enabled);
         BySortGroup.gameObject.SetActive(Enabled);
         SortGuiDropdown.gameObject.SetActive(Enabled);

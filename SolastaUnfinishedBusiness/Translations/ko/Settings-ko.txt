@@ -114,13 +114,13 @@ ModUi/&AccountForAllDiceOnFollowUpStrike=기본 무기의 모든 추가 효과�
 ModUi/&AccountForAllDiceOnSavageAttack=기본 무기 데미지를 추가하는 기능에는 1개의 주사위만 추가하는 대신 기본 무기 데미지를 추가하는 모든 주사위를 추가합니다. <i><color=#F0DAA0>[야만적 공격, 2H 무기 등]</color></i>
 ModUi/&AddAllToStore=아래를 상점에 추가하세요 <i><color=#F0DAA0>[이것은 다른 무기 카테고리에서 재사용된 게임 레시피입니다]</color></i>
 ModUi/&AddBleedingToLesserRestoration=<color=#D89555>상위</color> 및 <color=#D89555>하위 회복</color>으로 제거된 상태에 <color=#D89555>출혈</color> 상태를 추가합니다.
-ModUi/&AddCustomIconsToOfficialItems=공식 게임 아이템에 사용자 지정 아이콘 추가 <i><color=#F0DAA0>[탄약, 레시피, 키트 등]</color></i> <b><i><color=#C04040E0>[재시작 필요]</color></i></b>
+ModUi/&AddCustomIconsToOfficialItems=공식 게임 아이템에 사용자 지정 아이콘 추가 <i><color=#F0DAA0>[탄약, 레시피, 키트 등]</color></i>
 ModUi/&AddDarknessPerceptiveToDarkRaces=<color=#D89555>다크엘프</color>, <color=#D89555>다크 코볼드</color>, <color=#D89555>그레이 드워프</color>에게 <color=#D89555>어둠 지각</color>을 활성화합니다. <i><color=#F0DAA0>\n[조명이 없거나 마법적 어둠에 있을 때 지각 검사에 유리합니다]</color></i>
 ModUi/&AddDexModifierToEnemiesInitiativeRoll=적에게 DEX 수정치를 추가합니다 <color=#D89555>이니셔티브 롤</color>
 ModUi/&AddHumanoidFavoredEnemyToRanger=<color=#D89555>인간형</color> 선호 적 활성화
 ModUi/&AddNewScrollsToShops=적절한 상점에 ​​새 주문에 대한 두루마리를 추가하십시오.
-ModUi/&AddNewScrollsToTreasure=적절한 보물 팩에 새 주문에 대한 두루마리를 추가하십시오 <b> <i> <color =#c04040e0> [다시 시작해야합니다] </color> </i> </b>
-ModUi/&AddNewWeaponsAndRecipesToShops=상점에 새로운 무기와 제조법을 추가하세요 <i><color=#F0DAA0>[손가락 묶는 무기, 도끼창, 창, 긴 메이스, 손 석궁]</color></i> <b><i><color=#C04040E0>[재시작 필요]</color></i></b>
+ModUi/&AddNewScrollsToTreasure=적절한 보물 팩에 새 주문에 대한 두루마리를 추가하십시오
+ModUi/&AddNewWeaponsAndRecipesToShops=상점에 새로운 무기와 제조법을 추가하세요 <i><color=#F0DAA0>[손가락 묶는 무기, 도끼창, 창, 긴 메이스, 손 석궁]</color></i>
 ModUi/&AddPaladinSmiteToggle=<color=#D89555>성기사</color>가 치명타에만 스마이트를 사용할 수 있도록 토글을 추가합니다. <i><color=#F0DAA0>[반응 프롬프트를 최소화하는 데 유용함]</color></i>
 ModUi/&AddPickPocketableLoot=주머니털이 가능한 전리품 추가 <i><color=#F0DAA0>[<color=#D89555>주머니털이</color> 특기가 활성화된 경우 추천]</color></i>
 ModUi/&AddToStore={0} 추가
@@ -179,13 +179,13 @@ ModUi/&CriticalOption2=<color=#D89555><b>2</b></color>: 가능한 가장 높은 
 ModUi/&CriticalOption3=<color=#D89555><b>3</b></color>: 추가 주사위를 굴리는 대신 공격의 총 데미지를 두 배로 늘립니다. <i><color=#F0DAA0>[(XdY+Z)*2]</color></i>
 ModUi/&DeferFallDuringEldritchBlastMoves=한 번의 행동으로 인한 모든 강제 이동이 끝난 뒤에만 크리처가 떨어지게 하기 <i><color=#F0DAA0>[하나의 주문, 능력, 공격 또는 밀치기의 밀기와 끌기로 허공 위로 옮겨진 크리처는 그중 마지막 이동이 끝난 위치에서 떨어집니다. 그 전에 이후의 끌기로 되돌릴 수도 있습니다. 끄면 이동으로 발 디딜 곳을 잃는 즉시 떨어집니다]</color></i>
 ModUi/&DisableAutoEquip=인벤토리에 있는 아이템의 자동 장착을 비활성화합니다.
-ModUi/&DisableCastSpellPreRequisitesOnModFeats=<color=#D89555>특기</color> 모드에서 주문 시전 전제 조건 비활성화 <b><i><color=#C04040E0>[재시작 필요]</color></i></b>
+ModUi/&DisableCastSpellPreRequisitesOnModFeats=<color=#D89555>특기</color> 모드에서 주문 시전 전제 조건 비활성화
 ModUi/&DisableClassPrerequisitesOnModFeats=<color=#D89555>특기</color>에 레벨 전제 조건 비활성화
 ModUi/&CastingPanelSlotsRowAtBottom=공유 주문 슬롯과 주문 포인트 줄을 주문 시전 패널 아래쪽에 표시 <i><color=#F0DAA0>[끄면: 위쪽]</color></i>
 ModUi/&DisableMultilineSpellOffering=액션 바에서 다중 줄 주문 제공 비활성화 <i><color=#F0DAA0>[주로 멀티캐스터 영웅을 사용하지 않는 컨트롤러 사용자를 위해]</color></i>
 ModUi/&DisableRacePrerequisitesOnModFeats=<color=#D89555>특기</color>에 대한 종족 전제 조건 비활성화
-ModUi/&DisableSenseDarkVisionFromAllRaces=모든 플레이 가능 종족의 <color=#D89555>어둠의 시야 감지</color>를 비활성화합니다. <b><i><color=#C04040E0>[재시작 필요]</color></i></b>
-ModUi/&DisableSenseSuperiorDarkVisionFromAllRaces=모든 플레이 가능 종족의 <color=#D89555>Superior Sense Dark Vision</color> 비활성화 <b><i><color=#C04040E0>[재시작 필요]</color></i></b>
+ModUi/&DisableSenseDarkVisionFromAllRaces=모든 플레이 가능 종족의 <color=#D89555>어둠의 시야 감지</color>를 비활성화합니다.
+ModUi/&DisableSenseSuperiorDarkVisionFromAllRaces=모든 플레이 가능 종족의 <color=#D89555>Superior Sense Dark Vision</color> 비활성화
 ModUi/&DisableUnofficialTranslations=비공식 번역 지원을 비활성화하여 모드 속도를 높이세요 <i><color=#F0DAA0>[중국어, 이탈리아어, 일본어, 한국어 또는 스페인어를 하지 않는 한]</color></i>
 ModUi/&DisplayAllKnownSpellsDuringLevelUp=<i>+ 레벨업 중 다른 클래스의 알려진 모든 주문을 표시합니다.</i>
 ModUi/&DisplayPactSlotsOnSpellSelectionPanel=<i>+ 캐릭터 패널 대신 주문 선택에 <color=#D89555>워록</color> 계약 슬롯을 표시합니다.</i>
@@ -255,7 +255,7 @@ ModUi/&EnableDruidWildResurgence2024=레벨 5에서 ​​<color=#D89555>야생�
 ModUi/&EnableDruidWildshape2024=<color=#D89555>와일드 셰이프</color>를 2024년 버전 <i><color=#F0DAA0>[보너스 액션, 다양한 용도, 임시 생명력]</color></i>과 교환하세요
 ModUi/&EnableDungeonMakerModdedContent=Dungeon Maker Pro 활성화\n<i><color=#F0DAA0>[평평한 방, 150x150 및 200x200 던전 크기, 모든 환경의 자산을 혼합한 단순함 포함]</color></i>
 ModUi/&EnableElevationCameraToStayAtPosition=<i>+ 전투 중 고도 카메라를 활성화하여 비활성화 후에도 위치를 유지하고 범위를 3배로 늘립니다.</i>
-ModUi/&EnableEpicPointsAndArray=35포인트의 장대한 구매 시스템과 배열을 활성화하세요 <i><color=#F0DAA0>[17,15,13,12,10,8]</color></i> <b><i><color=#C04040E0>[재시작 필요]</color></i></b>
+ModUi/&EnableEpicPointsAndArray=35포인트의 장대한 구매 시스템과 배열을 활성화하세요 <i><color=#F0DAA0>[17,15,13,12,10,8]</color></i>
 ModUi/&EnableExtendedProficienciesPanelDisplay=확장된 숙련도 패널 표시 활성화 <i><color=#F0DAA0>[{0}]</color></i>\n<b><i><color=#C04040E0>[캐릭터 검사 시 성능 저하. 사용 시 모든 위험을 감수해야 함]</color></i></b>
 ModUi/&EnableFeatsAtEvenLevels=레벨 2, 10, 18에서 <color=#D89555>특기</color> 선택 활성화
 ModUi/&EnableFeatsAtEvenLevelsMiddle=레벨 6과 14에서 <color=#D89555>특기</color> 선택 활성화
@@ -310,7 +310,7 @@ ModUi/&EnableOneDndPowerWordStunSpell=<color=#D89555>파워워드 스턴</color>
 ModUi/&EnableOneDndSpareTheDyingSpell=<color=#D89555>죽음을 막아라</color> 5e 2024 주문 버전 활성화 <i><color=#F0DAA0>[5, 11, 17레벨에서 범위가 두 배가 됨]</color></i>
 ModUi/&EnableOneDndSpiderClimbSpell=<color=#D89555>거미 등반</color> 5e 2024 주문 버전 활성화 <i><color=#F0DAA0>[업캐스트당 대상 +1개]</color></i>
 ModUi/&EnableOneDndStoneSkinSpell=<color=#D89555>스톤 스킨</color> 5e 2024 주문 버전을 활성화합니다. <i><color=#F0DAA0>[마법 B/P/S에 대한 저항력도 제공]</color></i>
-ModUi/&EnableOneDndTrueStrikeCantrip=<color=#D89555>True Strike</color> 5e 2024 캔트립 버전 사용 <b><i><color=#C04040E0>[재시작 필요]</color></i></b>\n<i><color=#F0DAA0>[공격 시 공격 굴림과 피해 보너스에 주문 시전 능력을 사용하고, 레벨 5부터 추가 방사형 피해]</color></i>
+ModUi/&EnableOneDndTrueStrikeCantrip=<color=#D89555>True Strike</color> 5e 2024 캔트립 버전 사용\n<i><color=#F0DAA0>[공격 시 공격 굴림과 피해 보너스에 주문 시전 능력을 사용하고, 레벨 5부터 추가 방사형 피해]</color></i>
 ModUi/&EnableOneDndWitchBoltSpell=<color=#D89555>Witch Bolt</color> 5e 2024 주문 버전 활성화 <i><color=#F0DAA0>[피해를 다시 적용하는 보너스 액션]</color></i>
 ModUi/&EnableOutOfCombatTargetingSightLines=비전투 대상을 지정할 때 눈에 보이는 적에 대한 시선 활성화
 ModUi/&EnablePaladinAbjureFoes2024=레벨 9에서 <color=#D89555>적을 배척</color>할 수 있습니다.
@@ -409,7 +409,7 @@ ModUi/&FeatGroups=<color=#F0DAA0>특기 그룹</color>
 ModUi/&FeatGroupsHelp=• 각 그룹은 유사한 <color=#D89555>특기</color>의 통합입니다. <i><color=#F0DAA0>[예: 신조, 전투 스타일, 메타매직 등]</color></i>\n• 이러한 그룹의 특기는 더 이상 숙련도 선택 단계에서 직접 볼 수 없습니다.\n• 그룹을 선택하면 게임 화면을 정리하기 위해 드롭다운 목록에 특기가 제공됩니다.
 ModUi/&Feats=<color=#F0DAA0>특기</color>
 ModUi/&FightingStyles=<color=#F0DAA0>격투 스타일</color>
-ModUi/&FixAsianLanguagesTextWrap=아시아 언어 게임 UI 텍스트 줄바꿈 수정 <b><i><color=#C04040E0>[재시작 필요]</color></i></b>
+ModUi/&FixAsianLanguagesTextWrap=아시아 언어 게임 UI 텍스트 줄바꿈 수정
 ModUi/&FixEldritchBlastRange=<color=#D89555>Eldritch Blast</color>에 24개 셀 범위를 사용하세요. <i><color=#F0DAA0>[12개 대신]</color></i>
 ModUi/&FixRingOfRegenerationHealRate=<color=#D89555>재생의 반지</color> 회복 속도를 3분당 1HP로 설정합니다.
 ModUi/&FlightSuspendWingedBoots=<i>+ Winged Boots 공식 규칙 사용 <color=#F0DAA0>[비행 중단 시 남은 시간은 계산되지 않음]</color></i>
@@ -458,8 +458,8 @@ ModUi/&MulticlassKeyHelp=계약 슬롯 레벨로 시전하는 주문을 <color=#
 ModUi/&Multiplayer=<color=#F0DAA0>멀티플레이어:</color>
 ModUi/&MultiplyTheExperienceGainedBy=<color=white>획득한 경험치를 </color> <color=#C04040E0>[%]</color> 곱합니다.
 ModUi/&NeverMoveCameraOnEnemyTurn=<i>+ 적의 턴 동안 카메라는 절대 움직이지 않습니다.</i>
-ModUi/&NewWeaponsAndRecipesBaseInsteadOfPrimed=<i>+ 프라임 버전 대신 기본 무기와 방어구를 재료로 사용</i> <b><i><color=#C04040E0>[재시작 필요]</color></i></b>
-ModUi/&NewWeaponsAndRecipesSimplified=<i>+ 간단한 올인원 제작법 사용 <color=#F0DAA0>[기본 재료만, 캠페인 사용자 정의 아이템에는 영향 없음]</color></i> <b><i><color=#C04040E0>[재시작 필요]</color></i></b>
+ModUi/&NewWeaponsAndRecipesBaseInsteadOfPrimed=<i>+ 프라임 버전 대신 기본 무기와 방어구를 재료로 사용</i>
+ModUi/&NewWeaponsAndRecipesSimplified=<i>+ 간단한 올인원 제작법 사용 <color=#F0DAA0>[기본 재료만, 캠페인 사용자 정의 아이템에는 영향 없음]</color></i>
 ModUi/&NoExperienceOnLevelUp=레벨업에 경험치는 필요하지 않습니다.
 ModUi/&OfficialObscurementRulesCancelAdvDisPairs=<i>+ <color=#D89555>이점 / 단점</color>을 취소합니다. 보이지 않는 쌍, 보이지 않는 쌍, 인식된 쌍 <color=#F0DAA0>[공식 <color=#D89555>이점 / 단점</color> 규칙과 함께 사용하면 유용함]</color></i>
 ModUi/&OfficialObscurementRulesHeavilyObscuredAsProjectileBlocker=<i>+ <color=#D89555>매우 가려진</color> 영역을 투사체 차단 장치로 변경 <color=#F0DAA0>[<color=#D89555>죽음의 구름</color>, <color=#D89555>안개 구름</color>, <color=#D89555>방화 구름</color>, <color=#D89555>꽃잎 폭풍</color>, <color=#D89555>진눈깨비 폭풍</color>, <color=#D89555>악취 나는 구름</color>]</color></i>
@@ -495,9 +495,9 @@ ModUi/&RecipeCost=<color=white>레시피 비용</color>
 ModUi/&RefreshLightingWhenObscurementChanges=<color=#D89555>암흑</color>, <color=#D89555>안개 구름</color>, 연기 등 크리처를 완전히 가리는 구름이 나타나거나 움직이거나 끝나면 즉시 크리처의 조명을 갱신합니다\n<i><color=#F0DAA0>[근처에 횃불이나 등불이 없으면 크리처가 움직일 때까지 게임이 이전 조명 상태와 햇빛 민감성 같은 빛 감도를 유지하는 문제를 수정합니다. 기본값: 켜짐]</color></i>
 ModUi/&RefreshVoice=음성 목록 새로 고침
 ModUi/&RelicForgeries=유물 위조
-ModUi/&RemoveAttunementRequirements=조율 요구 사항 제거 <b><i><color=#C04040E0>[재시작 필요]</color></i></b>
+ModUi/&RemoveAttunementRequirements=조율 요구 사항 제거
 ModUi/&RemoveBardSongOfRest2024=레벨 2에서 <color=#D89555>휴식의 노래</color>를 제거합니다.
-ModUi/&RemoveBugVisualModels=게임에서 거미와 유사한 모델을 곰과 유사한 모델로 교체 <i><color=#F0DAA0>[거미공포증]</color></i> <b><i><color=#C04040E0>[재시작 필요]</color></i></b>
+ModUi/&RemoveBugVisualModels=게임에서 거미와 유사한 모델을 곰과 유사한 모델로 교체 <i><color=#F0DAA0>[거미공포증]</color></i>
 ModUi/&RemoveHumanoidFilterOnHideousLaughter=<color=#D89555>끔찍한 웃음</color>에서 인간형 필터를 제거하세요
 ModUi/&RemoveRangerPrimevalAwareness2024=레벨 3에서 <color=#D89555>원시적 인식</color>을 제거합니다.
 ModUi/&RemoveRecurringEffectOnEntangle=시전 시에만 <color=#D89555>얽힘</color> 효과를 적용하고 덩굴에서 벗어나기 위해 힘 검사를 강제로 시행합니다.
@@ -561,8 +561,8 @@ ModUi/&StealthBreaksWhenCastingVerbose=<color=#D89555>구두</color> 시전 시 
 ModUi/&StealthBreaksWhenMoving=움직일 때 스텔스 손실을 가능하게합니다. 은밀한 업적은 유리할 것입니다. 정상적인 적은 단점
 ModUi/&StealthDoesNotBreakWithSubtle=<color=#D89555>미묘한 메타매직</color>과 <b>재료</b> 구성 요소가 없는 경우 스텔스 활성화 굴리기
 ModUi/&StealthRollForBreak=휴식을위한 스텔스 롤링 활성화 (위에서 스텔스 손실이 가능하면)
-ModUi/&StockGorimStoreWithAllNonMagicalClothing=고림의 상점에 마법이 아닌 모든 의류를 비치하세요 <b><i><color=#C04040E0>[재시작 필요]</color></i></b>
-ModUi/&StockGorimStoreWithAllNonMagicalInstruments=고림의 상점에 마법이 아닌 모든 악기를 채워 넣으세요 <b><i><color=#C04040E0>[재시작 필요]</color></i></b>
+ModUi/&StockGorimStoreWithAllNonMagicalClothing=고림의 상점에 마법이 아닌 모든 의류를 비치하세요
+ModUi/&StockGorimStoreWithAllNonMagicalInstruments=고림의 상점에 마법이 아닌 모든 악기를 채워 넣으세요
 ModUi/&StockHugoStoreWithAdditionalFoci=<color=#D89555>비전 지팡이</color>, <color=#D89555>드루이드 목</color>, <color=#D89555>지팡이</color> 및 <color=#D89555>클럽</color> 세트를 초점 아이템으로 휴고의 상점에 비축하세요.
 ModUi/&Subclasses=<color=#F0DAA0>서브클래스</color>
 ModUi/&Subraces=<color=#F0DAA0>아종</color>
@@ -729,7 +729,7 @@ ModUi/&MultiplayerSecondsBeforeLowerTickBuffer=<color=white>지연을 낮추기 
 ModUi/&MultiplayerShowFpsOverlay=멀티플레이 세션 중 왼쪽 위에 볼 수 있는 프레임 속도와 핑을 표시하는 작은 오버레이를 표시
 ModUi/&MultiplayerSpreadOverlappedCharacters=같은 칸에 있는 캐릭터를 조금 떨어뜨려 그려 각각 가리킬 수 있게 함 <i><color=#F0DAA0>[시각 효과만: 둘은 나란히, 셋은 삼각형, 그 이상은 더 넓은 원. 이동하면 중앙으로 돌아옴]</color></i>
 ModUi/&MultiplayerTimeTitle=<color=#F0DAA0>시간과 휴식:</color>
-ModUi/&PickPocketNonHostiles=많은 비적대 NPC에게도 소매치기할 전리품 추가 <i><color=#F0DAA0>[실패하면 평판에 영향]</color></i> <b><i><color=#C04040E0>[재시작 필요]</color></i></b>
+ModUi/&PickPocketNonHostiles=많은 비적대 NPC에게도 소매치기할 전리품 추가 <i><color=#F0DAA0>[실패하면 평판에 영향]</color></i>
 ModUi/&SearchClear=지우기
 ModUi/&SearchNoResults="{0}"와(과) 일치하는 설정이 없습니다.
 ModUi/&SearchSettings=설정 검색:

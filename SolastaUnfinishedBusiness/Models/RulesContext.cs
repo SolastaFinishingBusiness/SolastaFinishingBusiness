@@ -125,7 +125,7 @@ internal static class RulesContext
     internal static void LateLoad()
     {
         LoadAdditionalNames();
-        LoadEpicArray();
+        SwitchEpicArray();
         LoadSenseNormalVisionRangeMultiplier();
         LoadVisuals();
         LoadSorcererQuickened();
@@ -305,11 +305,49 @@ internal static class RulesContext
         }
     }
 
-    private static void LoadEpicArray()
+    // "Enable epic points and array" changes the standard array, the point buy total, the highest score and the cost
+    // of 15 to 17 (AttributeDefinitionsPatcher). The ability scores step reads them while it is open and keeps the
+    // points already spent, so a change made while a character-building screen is open is applied when the next one
+    // opens (CharacterEditionScreenPatcher) instead of under the open screen, where lowering a score bought at an epic
+    // cost would add the game's "can't buy" cost back (issue #27). Everything reads the applied value, never the setting.
+    private static readonly DeferredDefinitionSwitch EpicPointsSwitch = new();
+
+    internal static bool IsEpicPointsAndArrayApplied => EpicPointsSwitch.Applied == true;
+
+    internal static void SwitchEpicArray()
     {
-        AttributeDefinitions.PredeterminedRollScores = Main.Settings.EnableEpicPointsAndArray
+        EpicPointsSwitch.Reconcile(Main.Settings.EnableEpicPointsAndArray,
+            ClassesContext.IsCharacterBuildingScreenOpen(), ApplyEpicArray);
+    }
+
+    /// <summary>Called as a character-building screen opens, before it builds its stage panels.</summary>
+    internal static void ReconcileEpicArrayOnScreenOpening()
+    {
+        EpicPointsSwitch.Reconcile(Main.Settings.EnableEpicPointsAndArray, false, ApplyEpicArray);
+    }
+
+    private static void ApplyEpicArray(bool epic)
+    {
+        AttributeDefinitions.PredeterminedRollScores = epic
             ? [17, 15, 13, 12, 10, 8]
             : [15, 14, 13, 12, 10, 8];
+    }
+
+    // The point buy total and the highest score the ability scores panel allows. Its patches call these each time
+    // instead of using fixed numbers; with the option not applied they are the game's own numbers.
+    internal static int BuyPoints()
+    {
+        return IsEpicPointsAndArrayApplied ? ModBuyPoints : GameBuyPoints;
+    }
+
+    internal static float BuyPointsAsFloat()
+    {
+        return BuyPoints();
+    }
+
+    internal static int MaxAttribute()
+    {
+        return IsEpicPointsAndArrayApplied ? ModMaxAttribute : GameMaxAttribute;
     }
 
 

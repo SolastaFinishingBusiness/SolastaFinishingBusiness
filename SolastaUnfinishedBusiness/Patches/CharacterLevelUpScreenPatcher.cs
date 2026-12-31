@@ -5,6 +5,7 @@ using System.Reflection.Emit;
 using HarmonyLib;
 using JetBrains.Annotations;
 using SolastaUnfinishedBusiness.Api.Helpers;
+using SolastaUnfinishedBusiness.Models;
 
 namespace SolastaUnfinishedBusiness.Patches;
 
@@ -164,6 +165,15 @@ public static class CharacterLevelUpScreenPatcher
 
             return false;
         }
+
+        //PATCH: the level up is no longer on its way (MULTIPLAYER). GuiPanel.Show makes the screen Visible before it
+        //builds its stages, so from here its visibility alone keeps a host's settings change waiting. A finalizer
+        //also runs when the prefix keeps the screen closed or the game's method throws
+        [UsedImplicitly]
+        public static void Finalizer()
+        {
+            MultiplayerSessionContext.LevelUpStarting = false;
+        }
     }
 
     [HarmonyPatch(typeof(NetworkingManager), nameof(NetworkingManager.ExecuteAllLocalActionReceivedCallbacks))]
@@ -199,6 +209,24 @@ public static class CharacterLevelUpScreenPatcher
             if (Main.Settings.DisableStreamlinedMultiLevelUp)
             {
                 canUnlearn = true;
+            }
+
+            //PATCH: in an online room the level up command runs a few ticks after it is sent, and only its
+            //acknowledgement (OnInitiateLevelUpInGameDone) shows the screen. A host's settings change must not start
+            //in between. Set before sending, as a local command service acknowledges inside this method
+            if (MultiplayerSessionContext.IsOnlineRoom)
+            {
+                MultiplayerSessionContext.LevelUpStarting = true;
+            }
+        }
+
+        // A command that couldn't be sent has no acknowledgement to clear the mark
+        [UsedImplicitly]
+        public static void Finalizer(Exception __exception)
+        {
+            if (__exception != null)
+            {
+                MultiplayerSessionContext.LevelUpStarting = false;
             }
         }
     }

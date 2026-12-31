@@ -116,17 +116,11 @@ internal static class CraftingContext
         }
     }
 
-    internal static void AddToStore(string key)
+    // Every book's manuals are registered for shops at startup, and ShopStockContext lists a book's manuals while its
+    // "Add ... to store" switch is on, so a switch takes effect without a restart (issue #27).
+    internal static void SwitchBooksInStore()
     {
-        if (!Main.Settings.CraftingInStore.Contains(key))
-        {
-            return;
-        }
-
-        foreach (var item in RecipeBooks[key])
-        {
-            MerchantContext.AddItem(item, ShopItemType.ShopCrafting);
-        }
+        ShopStockContext.Sync();
     }
 
     private static void LoadFilteringAndSorting()

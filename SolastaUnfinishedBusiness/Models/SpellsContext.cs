@@ -226,16 +226,59 @@ internal static class SpellsContext
         }
     }
 
-    internal static void RecalculateDisplayedSpells()
+    // Works out again which spells the menu lists, from the settings the menu shows unless others are given
+    internal static void RecalculateDisplayedSpells(Settings settings = null)
     {
+        settings ??= MenuDraft.Shared;
+
         foreach (var spellListContext in SpellListContextTab.Values)
         {
-            spellListContext.CalculateDisplayedSpellsInternal();
+            spellListContext.CalculateDisplayedSpellsInternal(settings);
+        }
+    }
+
+    // Wizard selections can add Evocations to Shock Arcanist, but removing a selection
+    // must never remove a spell the subclass already had independently, such as Flame Strike.
+    private static readonly HashSet<SpellDefinition> OriginalShockArcanistSpells = [];
+
+    private static void SyncShockArcanistSpell(SpellDefinition spell, bool onWizardList)
+    {
+        if (OriginalShockArcanistSpells.Contains(spell))
+        {
+            return;
+        }
+
+        if (onWizardList && spell.SchoolOfMagic == SchoolEvocation)
+        {
+            SpellListShockArcanist.AddSpell(spell);
+            return;
+        }
+
+        foreach (var level in SpellListShockArcanist.SpellsByLevel)
+        {
+            level.Spells.RemoveAll(x => x == spell);
+        }
+    }
+
+    internal static void RefreshShockArcanistSchools()
+    {
+        SpellDefinition[] changingSchools =
+        [
+            AuraOfVitality, CureWounds, Heal, HealingWord, MassCureWounds, MassHealingWord,
+            PrayerOfHealing, WrathfulSmite
+        ];
+
+        foreach (var spell in changingSchools)
+        {
+            SyncShockArcanistSpell(spell, SpellListWizard.ContainsSpell(spell));
         }
     }
 
     internal static void LateLoad()
     {
+        // Registration below already replays deselections from the saved Wizard list.
+        OriginalShockArcanistSpells.UnionWith(SpellListShockArcanist.SpellsByLevel.SelectMany(x => x.Spells));
+
         // init collections
         foreach (var spellList in SpellLists.Values)
         {
@@ -434,7 +477,7 @@ internal static class SpellsContext
             var spellListContext = kvp.Value;
 
             spellListContext.CalculateAllSpells();
-            spellListContext.CalculateDisplayedSpellsInternal();
+            spellListContext.CalculateDisplayedSpellsInternal(Main.Settings);
 
             // settings paring
             var spellListName = kvp.Key.Name;
@@ -840,7 +883,8 @@ internal static class SpellsContext
             TabletopSpells = [];
         }
 
-        private List<string> SelectedSpells => Main.Settings.SpellListSpellEnabled[SpellList.Name];
+        // what the menu shows as selected: its draft, or the active settings where it has none
+        private List<string> SelectedSpells => MenuDraft.Shared.SpellListSpellEnabled[SpellList.Name];
         private SpellListDefinition SpellList { get; }
         private HashSet<SpellDefinition> AllSpells { get; }
         internal HashSet<SpellDefinition> DisplayedSpells { get; }
@@ -886,7 +930,8 @@ internal static class SpellsContext
             }
         }
 
-        internal void CalculateDisplayedSpellsInternal()
+        // Works out which spells the menu lists, from the display filters of the given settings
+        internal void CalculateDisplayedSpellsInternal(Settings settings)
         {
             DisplayedSpells.Clear();
             DisplayedSuggestedSpells.Clear();
@@ -903,13 +948,13 @@ internal static class SpellsContext
                     continue;
                 }
 
-                if (!Main.Settings.AllowDisplayingOfficialSpells &&
+                if (!settings.AllowDisplayingOfficialSpells &&
                     spell.ContentPack != CeContentPackContext.CeContentPack)
                 {
                     continue;
                 }
 
-                if (!Main.Settings.AllowDisplayingNonSuggestedSpells &&
+                if (!settings.AllowDisplayingNonSuggestedSpells &&
                     spell.ContentPack == CeContentPackContext.CeContentPack &&
                     !SuggestedSpells.Contains(spell))
                 {
@@ -942,7 +987,7 @@ internal static class SpellsContext
         {
             foreach (var spell in DisplayedSpells)
             {
-                Switch(spell, toggle);
+                SwitchFromMenu(spell, toggle);
             }
         }
 
@@ -955,7 +1000,7 @@ internal static class SpellsContext
 
             foreach (var spell in DisplayedSpells.Intersect(SuggestedSpells))
             {
-                Switch(spell, toggle);
+                SwitchFromMenu(spell, toggle);
             }
         }
 
@@ -968,11 +1013,40 @@ internal static class SpellsContext
 
             foreach (var spell in DisplayedSpells.Intersect(TabletopSpells))
             {
-                Switch(spell, toggle);
+                SwitchFromMenu(spell, toggle);
             }
         }
 
+        // A selection made in the mod menu. While it waits for Save only the draft's list changes, for the
+        // spells Switch would accept; the spell lists then follow when Switch runs for the saved settings.
+        internal void SwitchFromMenu([NotNull] SpellDefinition spellDefinition, bool active)
+        {
+            if (!MenuDraft.IsPending)
+            {
+                Switch(spellDefinition, active);
+
+                return;
+            }
+
+            if ((!SpellList.HasCantrips && spellDefinition.SpellLevel == 0) ||
+                (!MenuDraft.Shared.AllowDisplayingOfficialSpells &&
+                 spellDefinition.ContentPack != CeContentPackContext.CeContentPack))
+            {
+                return;
+            }
+
+            MenuDraft.SetSelected(SelectedSpells, spellDefinition.Name, active);
+        }
+
+        // Changes the active settings and the definitions built from them
         internal void Switch([NotNull] SpellDefinition spellDefinition, bool active)
+        {
+            ApplySelection(spellDefinition, active, true);
+        }
+
+        // A saved selection can include an official spell even after the host hides official
+        // spells again. The display filter limits new edits, not replay of accepted choices.
+        internal void ApplySelection([NotNull] SpellDefinition spellDefinition, bool active, bool filterOfficial)
         {
             var spellListName = SpellList.Name;
             var spellName = spellDefinition.Name;
@@ -988,21 +1062,20 @@ internal static class SpellsContext
                 InventorClass.SwitchSpellStoringItemSubPower(spellDefinition, active);
             }
 
-            if (!Main.Settings.AllowDisplayingOfficialSpells &&
+            if (filterOfficial && !Main.Settings.AllowDisplayingOfficialSpells &&
                 spellDefinition.ContentPack != CeContentPackContext.CeContentPack)
             {
                 return;
             }
 
+            if (SpellList == SpellListWizard)
+            {
+                SyncShockArcanistSpell(spellDefinition, active);
+            }
+
             if (active)
             {
                 SpellList.AddSpell(spellDefinition);
-
-                // sync shock arcanist list with wizard
-                if (SpellList == SpellListWizard && spellDefinition.SchoolOfMagic == SchoolEvocation)
-                {
-                    SpellListShockArcanist.AddSpell(spellDefinition);
-                }
 
                 Main.Settings.SpellListSpellEnabled[spellListName].TryAdd(spellName);
             }
@@ -1011,15 +1084,6 @@ internal static class SpellsContext
                 foreach (var spellsByLevel in SpellList.SpellsByLevel)
                 {
                     spellsByLevel.Spells.RemoveAll(x => x == spellDefinition);
-                }
-
-                // sync shock arcanist list with wizard
-                if (SpellList == SpellListWizard && spellDefinition.SchoolOfMagic == SchoolEvocation)
-                {
-                    foreach (var spellsByLevel in SpellListShockArcanist.SpellsByLevel)
-                    {
-                        spellsByLevel.Spells.RemoveAll(x => x == spellDefinition);
-                    }
                 }
 
                 Main.Settings.SpellListSpellEnabled[spellListName].Remove(spellName);

@@ -10,50 +10,50 @@ internal static class RoleplayDisplay
         UI.Label();
         UI.Label(Gui.Localize("ModUI/&RoleplaySettingsDescription"));
         UI.Label();
-        toggle = Main.Settings.EnableCriticalHitsMissesAt10;
+        toggle = MenuDraft.Shared.EnableCriticalHitsMissesAt10;
         if (UI.Toggle(Gui.Localize("ModUI/&EnableCriticalHitsMissesAt10"), ref toggle,
                 UI.AutoWidth()))
         {
-            Main.Settings.EnableCriticalHitsMissesAt10 = toggle;
+            MenuDraft.Shared.EnableCriticalHitsMissesAt10 = toggle;
         }
 
-        toggle = Main.Settings.ModifyJumpRulesForArmorAndEncumberance;
+        toggle = MenuDraft.Shared.ModifyJumpRulesForArmorAndEncumberance;
         if (UI.Toggle(Gui.Localize("ModUI/&ModifyJumpRulesForArmorAndEncumberance"), ref toggle,
                 UI.AutoWidth()))
         {
-            Main.Settings.ModifyJumpRulesForArmorAndEncumberance = toggle;
+            MenuDraft.Shared.ModifyJumpRulesForArmorAndEncumberance = toggle;
         }
 
-        toggle = Main.Settings.EnableDamageOnFailedJumpCheck;
+        toggle = MenuDraft.Shared.EnableDamageOnFailedJumpCheck;
         if (UI.Toggle(Gui.Localize("ModUI/&EnableDamageOnFailedJumpCheck"), ref toggle,
                 UI.AutoWidth()))
         {
-            Main.Settings.EnableDamageOnFailedJumpCheck = toggle;
+            MenuDraft.Shared.EnableDamageOnFailedJumpCheck = toggle;
         }
 
-        toggle = Main.Settings.ModifyThrowingRulesForStrength;
+        toggle = MenuDraft.Shared.ModifyThrowingRulesForStrength;
         if (UI.Toggle(Gui.Localize("ModUI/&ModifyThrowingRulesForStrength"), ref toggle,
                 UI.AutoWidth()))
         {
-            Main.Settings.ModifyThrowingRulesForStrength = toggle;
+            MenuDraft.Shared.ModifyThrowingRulesForStrength = toggle;
         }
 
-        toggle = Main.Settings.StealthBreaksWhenMoving;
+        toggle = MenuDraft.Shared.StealthBreaksWhenMoving;
         if (UI.Toggle(Gui.Localize("ModUi/&StealthBreaksWhenMoving"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.StealthBreaksWhenMoving = toggle;
+            MenuDraft.Shared.StealthBreaksWhenMoving = toggle;
         }
 
-        toggle = Main.Settings.StealthRollForBreak;
+        toggle = MenuDraft.Shared.StealthRollForBreak;
         if (UI.Toggle(Gui.Localize("ModUi/&StealthRollForBreak"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.StealthRollForBreak = toggle;
+            MenuDraft.Shared.StealthRollForBreak = toggle;
         }
 
-        toggle = Main.Settings.EnableChanceToPerceiveCloseRange;
+        toggle = MenuDraft.Shared.EnableChanceToPerceiveCloseRange;
         if (UI.Toggle(Gui.Localize("ModUI/&EnableChanceToPerceiveCloseRange"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.EnableChanceToPerceiveCloseRange = toggle;
+            MenuDraft.Shared.EnableChanceToPerceiveCloseRange = toggle;
         }
     }
 }

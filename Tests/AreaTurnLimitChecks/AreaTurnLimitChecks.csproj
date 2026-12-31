@@ -11,6 +11,10 @@
   <ItemGroup>
     <Compile Include="../../SolastaUnfinishedBusiness/Models/AreaTurnLimitRecord.cs" Link="AreaTurnLimitRecord.cs" />
     <Compile Include="../../SolastaUnfinishedBusiness/Models/SaveDependencyClassifier.cs" Link="SaveDependencyClassifier.cs" />
+    <!-- The classifier reads area record element names, and the shade record uses the colour rules. -->
+    <Compile Include="../../SolastaUnfinishedBusiness/Models/LastingAreaRevealRecord.cs" Link="LastingAreaRevealRecord.cs" />
+    <Compile Include="../../SolastaUnfinishedBusiness/Models/LastingAreaShadeRecord.cs" Link="LastingAreaShadeRecord.cs" />
+    <Compile Include="../../SolastaUnfinishedBusiness/Models/LastingAreaColourRules.cs" Link="LastingAreaColourRules.cs" />
     <Compile Include="../../SolastaUnfinishedBusiness/Models/SaveDependencyLayouts.cs" Link="SaveDependencyLayouts.cs" />
   </ItemGroup>
   <ItemGroup>

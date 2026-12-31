@@ -1018,6 +1018,13 @@ internal static class MultiplayerDesyncContext
     private static void StartResync()
     {
         // lines stay in the log after the host role moved to someone else
+        // A reload cannot rebuild damaged definitions. Do not announce or write a
+        // recovery save when the next file synchronization must be refused.
+        if (MultiplayerSessionContext.SettingsRestartRequired)
+        {
+            return;
+        }
+
         if (!PhotonNetwork.IsMasterClient || Time.realtimeSinceStartup < _resyncWaitUntil ||
             ServiceRepository.GetService<INetworkingService>() is not NetworkingManager networking ||
             ServiceRepository.GetService<IGameSerializationService>() is not GameSerializationManager serialization)
@@ -1072,6 +1079,14 @@ internal static class MultiplayerDesyncContext
     {
         // lets the message box close first
         yield return null;
+
+        if (MultiplayerSessionContext.SettingsRestartRequired)
+        {
+            _resyncWaitUntil = 0f;
+            PhotonNetwork.RaiseEvent(EventCode, new object[] { ResyncCancelledKind },
+                new RaiseEventOptions { Receivers = ReceiverGroup.Others }, SendOptions.SendReliable);
+            yield break;
+        }
 
         var previous = UsableLastRecoverySave();
         var save = MakeRecoverySave(out var reason);

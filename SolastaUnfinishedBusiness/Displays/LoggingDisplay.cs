@@ -1,4 +1,5 @@
 ﻿using SolastaUnfinishedBusiness.Api.ModKit;
+using SolastaUnfinishedBusiness.Models;
 
 namespace SolastaUnfinishedBusiness.Displays;
 
@@ -15,72 +16,72 @@ internal static class LoggingDisplay
         UI.Label(Gui.Localize("ModUi/&LoggingHostWarning"));
         UI.Label();
 
-        var toggle = Main.Settings.EnableAdditionalLogging;
+        var toggle = MenuDraft.Shared.EnableAdditionalLogging;
         if (UI.Toggle(Gui.Localize("ModUi/&EnableAdditionalLogging"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.EnableAdditionalLogging = toggle;
+            MenuDraft.Shared.EnableAdditionalLogging = toggle;
         }
 
-        if (!Main.Settings.EnableAdditionalLogging)
+        if (!MenuDraft.Shared.EnableAdditionalLogging)
         {
             return;
         }
 
         UI.Label();
 
-        toggle = Main.Settings.LogObjectIdRecords;
+        toggle = MenuDraft.Shared.LogObjectIdRecords;
         if (UI.Toggle(Gui.Localize("ModUi/&LogObjectIdRecords"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.LogObjectIdRecords = toggle;
+            MenuDraft.Shared.LogObjectIdRecords = toggle;
         }
 
-        toggle = Main.Settings.LogStaleEffectChecks;
+        toggle = MenuDraft.Shared.LogStaleEffectChecks;
         if (UI.Toggle(Gui.Localize("ModUi/&LogStaleEffectChecks"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.LogStaleEffectChecks = toggle;
+            MenuDraft.Shared.LogStaleEffectChecks = toggle;
         }
 
-        toggle = Main.Settings.LogPerception;
+        toggle = MenuDraft.Shared.LogPerception;
         if (UI.Toggle(Gui.Localize("ModUi/&LogPerception"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.LogPerception = toggle;
+            MenuDraft.Shared.LogPerception = toggle;
         }
 
         // what AI characters do with cells in a multiplayer battle, for comparing logs (AiMoveLogContext)
-        toggle = Main.Settings.LogAiMoves;
+        toggle = MenuDraft.Shared.LogAiMoves;
         if (UI.Toggle(Gui.Localize("ModUi/&LogAiMoves"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.LogAiMoves = toggle;
+            MenuDraft.Shared.LogAiMoves = toggle;
         }
 
         // the travel encounter popup and what ends a game while it's up (issue 11, EncounterPopupContext)
-        toggle = Main.Settings.LogEncounterPopup;
+        toggle = MenuDraft.Shared.LogEncounterPopup;
         if (UI.Toggle(Gui.Localize("ModUi/&LogEncounterPopup"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.LogEncounterPopup = toggle;
+            MenuDraft.Shared.LogEncounterPopup = toggle;
         }
 
         // the cells a push or pull goes through and what the areas there did (issue #29, ForcedMovementContext)
-        toggle = Main.Settings.LogForcedMovement;
+        toggle = MenuDraft.Shared.LogForcedMovement;
         if (UI.Toggle(Gui.Localize("ModUi/&LogForcedMovement"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.LogForcedMovement = toggle;
+            MenuDraft.Shared.LogForcedMovement = toggle;
         }
 
         // each application of a once-per-turn area effect in battle, allowed or suppressed (issue #154,
         // AreaTurnLimitContext)
-        toggle = Main.Settings.LogAreaTurnLimit;
+        toggle = MenuDraft.Shared.LogAreaTurnLimit;
         if (UI.Toggle(Gui.Localize("ModUi/&LogAreaTurnLimit"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.LogAreaTurnLimit = toggle;
+            MenuDraft.Shared.LogAreaTurnLimit = toggle;
         }
 
         // each lasting area shade granted, released or migrated, to compare the shades between players
         // (LastingAreaShades)
-        toggle = Main.Settings.LogAreaShades;
+        toggle = MenuDraft.Shared.LogAreaShades;
         if (UI.Toggle(Gui.Localize("ModUi/&LogAreaShades"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.LogAreaShades = toggle;
+            MenuDraft.Shared.LogAreaShades = toggle;
         }
 
 #if FB_DEVELOPMENT
