@@ -20,6 +20,8 @@ internal static class CustomReactionsContext
         MakeReactDefinition(ReactionRequestSelectSmiteSpell.Name);
         MakeReactDefinition(ReactionRequestSelectSmiteSlot.Name);
         MakeReactDefinition(ReactionRequestEldritchBlastMove.Name);
+        // the prompt for a place on the map (MapPositionContext)
+        MakeReactDefinition(ReactionRequestMapPosition.Name);
     }
 
     private static void MakeReactDefinition(string name)

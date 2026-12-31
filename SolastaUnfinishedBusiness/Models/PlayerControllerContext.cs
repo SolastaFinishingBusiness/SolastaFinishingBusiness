@@ -61,6 +61,18 @@ internal static class PlayerControllerContext
 
     private static bool SideFlipped { get; set; }
 
+    /// <summary>
+    ///     Whether this hero is counted as the computer's because its player plays the enemies' turn.
+    /// </summary>
+    internal static bool IsLentHero(GameLocationCharacter character)
+    {
+        return SideFlipped &&
+               Gui.Battle?.PlayerContenders.Contains(character) == true &&
+               (!Main.Settings.EnableHeroesControlledByComputer ||
+                !ControllersChoices.TryGetValue(character, out var choice) ||
+                choice == 0);
+    }
+
     internal static void RefreshGuiState()
     {
         if (!Gui.GameCampaign)

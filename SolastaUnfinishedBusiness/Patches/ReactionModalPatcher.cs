@@ -4,6 +4,8 @@ using System.Diagnostics.CodeAnalysis;
 using HarmonyLib;
 using JetBrains.Annotations;
 using SolastaUnfinishedBusiness.Api.GameExtensions;
+using SolastaUnfinishedBusiness.CustomUI;
+using SolastaUnfinishedBusiness.Models;
 
 namespace SolastaUnfinishedBusiness.Patches;
 
@@ -43,8 +45,18 @@ public static class ReactionModalPatcher
             GameLocationActionManagerPatcher.ExecuteReactionRequestGroupAsync_Patch.ReactionTimestamp;
 
         [UsedImplicitly]
-        public static void Prefix(CharacterReactionItem item)
+        public static bool Prefix(ReactionModal __instance, CharacterReactionItem item)
         {
+            //PATCH: a prompt for a place on the map isn't answered yet: the window closes and the map cursor opens,
+            // which answers with the place (MapPositionContext)
+            if (item.ReactionRequest is ReactionRequestMapPosition mapPositionRequest)
+            {
+                mapPositionRequest.IsOnMap = true;
+                __instance.CheckPanelRelevance();
+
+                return false;
+            }
+
             var caster = item.ReactionRequest.Character;
 
             //PATCH: register on acting character if SHIFT is pressed on reaction confirmations
@@ -53,7 +65,7 @@ public static class ReactionModalPatcher
             //PATCH: the timestamp is only read in single player and would make character state differ (MULTIPLAYER)
             if (Global.IsMultiplayer)
             {
-                return;
+                return true;
             }
 
             //PATCH: ensure whoever reacts first will get the reaction handled first by game
@@ -63,6 +75,8 @@ public static class ReactionModalPatcher
             {
                 caster.UsedSpecialFeatures[ReactionTimestamp] = timestamp;
             }
+
+            return true;
         }
     }
 }

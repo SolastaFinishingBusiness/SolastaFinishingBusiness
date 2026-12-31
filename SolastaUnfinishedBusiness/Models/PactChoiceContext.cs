@@ -221,7 +221,8 @@ internal static class PactChoiceContext
         return PactPaysAnswer(request, subOption) ? subOption + PactAnswerOffset : subOption;
     }
 
-    // sub options are row indexes or -1, so anything above half the offset carries it
+    // sub options are row indexes, -1 or a prompt's own packed answer, which stays below half the offset
+    // (ReactionRequestMapPosition), so anything above that carries it
     internal static int DecodeAnswer([CanBeNull] ReactionRequest request, int subOption)
     {
         var pact = subOption >= PactAnswerOffset / 2;

@@ -402,7 +402,8 @@ public sealed class SorcerousWildMagic : AbstractSubclass
 
         rulesetAttacker.ShowDieRoll(DieType.D20, wildSurgeDie1, title: PowerWildMagicSurge.GuiPresentation.Title);
 
-        ApplyWildSurge(attacker, wildSurgeDie1, PowerWildMagicSurge, selectedPower, "Feedback/&WidSurgeDieRoll");
+        // the text is also used by the Path of the Wild Magic
+        ApplyWildSurge(attacker, wildSurgeDie1, PowerWildMagicSurge, selectedPower, "Feedback/&WildSurgeDieRoll");
     }
 
     //
@@ -571,7 +572,7 @@ public sealed class SorcerousWildMagic : AbstractSubclass
                 rulesetAttacker.ShowDieRoll(DieType.D20, chanceDie, title: PowerWildMagicSurge.GuiPresentation.Title);
                 rulesetAttacker.LogCharacterActivatesAbility(
                     PowerWildMagicSurge.GuiPresentation.Title,
-                    "Feedback/&WidSurgeChanceDieRoll",
+                    "Feedback/&WildSurgeChanceDieRoll",
                     tooltipContent: PowerWildMagicSurge.Name,
                     tooltipClass: "PowerDefinition",
                     extra:
@@ -1588,7 +1589,7 @@ public sealed class SorcerousWildMagic : AbstractSubclass
     {
         public IEnumerator OnPowerOrSpellInitiatedByMe(CharacterActionMagicEffect action, BaseDefinition baseDefinition)
         {
-            yield return CampaignsContext.SelectPosition(action, PowerTeleport);
+            yield return CampaignsContext.SelectPosition(action, PowerTeleport, PowerTeleport);
         }
     }
 

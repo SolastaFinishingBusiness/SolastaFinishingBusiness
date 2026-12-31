@@ -495,6 +495,29 @@ public static class GameLocationActionManagerPatcher
         }
     }
 
+    //PATCH: finds a prompt for a place that is waiting below another one, so that its answer isn't lost in multiplayer
+    // (MapPositionContext). The game only looks at the prompts on top and drops an answer to any other
+    [HarmonyPatch(typeof(GameLocationActionManager), nameof(GameLocationActionManager.TryGetReactionRequest))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class TryGetReactionRequest_Patch
+    {
+        [UsedImplicitly]
+        public static void Postfix(
+            GameLocationActionManager __instance,
+            ulong reactionRequestGuid,
+            ref ReactionRequest request,
+            ref bool __result)
+        {
+            if (!__result &&
+                MapPositionContext.TryFindCovered(__instance, reactionRequestGuid, out var covered))
+            {
+                request = covered;
+                __result = true;
+            }
+        }
+    }
+
     //PATCH: a reaction confirmed with a choice that can't be paid for is handled as a pass (#129): a spell list or
     // level that can't pay, the free 2024 Divine Smite already used, an Eldritch Smite with no pact slot left. Every
     // answer arrives here: the player's through the reaction command on every computer, the AI's and the

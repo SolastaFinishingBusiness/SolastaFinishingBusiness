@@ -100,6 +100,21 @@ public static class LocalCommandManagerPatcher
         }
     }
 
+    [HarmonyPatch(typeof(LocalCommandManager), nameof(LocalCommandManager.ProcessReactionRequest))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class HoldMapPositionAnswer_Patch
+    {
+        //PATCH: the answer to a prompt for a place counts even when another prompt is on top of it, and only once
+        // (MapPositionContext). Last, so that the number is decoded already (MultiplayerPatcher, first priority)
+        [HarmonyPriority(Priority.Last)]
+        [UsedImplicitly]
+        public static bool Prefix(ReactionRequest reactionRequest, bool validated, int subOption)
+        {
+            return !MapPositionContext.TryHold(reactionRequest, validated, subOption);
+        }
+    }
+
     [HarmonyPatch(typeof(LocalCommandManager), nameof(LocalCommandManager.TogglePermanentInvocation))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
     [UsedImplicitly]

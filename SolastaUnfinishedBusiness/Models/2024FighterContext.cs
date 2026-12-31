@@ -311,7 +311,8 @@ public static partial class Tabletop2024Context
                 yield break;
             }
 
-            yield return CampaignsContext.SelectPosition(action, powerDummyTargeting);
+            yield return CampaignsContext.SelectPosition(
+                action, powerDummyTargeting, FeatureFighterTacticalShift);
 
             var position = action.ActionParams.Positions[0];
 

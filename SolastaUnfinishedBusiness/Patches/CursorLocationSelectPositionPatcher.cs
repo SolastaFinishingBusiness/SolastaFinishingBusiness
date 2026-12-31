@@ -17,6 +17,20 @@ namespace SolastaUnfinishedBusiness.Patches;
 [UsedImplicitly]
 public static class CursorLocationSelectPositionPatcher
 {
+    //PATCH: a place chosen for a prompt is sent as its answer, not executed by the cursor (MapPositionContext)
+    [HarmonyPatch(typeof(CursorLocationSelectPosition), nameof(CursorLocationSelectPosition.ProcessAction))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class ProcessAction_Patch
+    {
+        [UsedImplicitly]
+        public static bool Prefix(CursorLocationSelectPosition __instance)
+        {
+            return !MapPositionContext.TryConfirm(
+                __instance, __instance.HoveredLocation, false);
+        }
+    }
+
     [HarmonyPatch(typeof(CursorLocationSelectPosition), nameof(CursorLocationSelectPosition.Activate))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
     [UsedImplicitly]

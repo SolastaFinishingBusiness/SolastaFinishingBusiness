@@ -1,6 +1,7 @@
 ﻿using System.Diagnostics.CodeAnalysis;
 using HarmonyLib;
 using JetBrains.Annotations;
+using SolastaUnfinishedBusiness.Models;
 using UnityEngine;
 
 namespace SolastaUnfinishedBusiness.Patches;
@@ -36,6 +37,36 @@ public static class CursorManagerPatcher
             //PATCH: while the Mod UI is open, the game doesn't work out what is under the mouse, so the cursor and
             // tooltips don't show what a click would do in the world behind the window (the Mod UI takes the clicks)
             return !UnityModManagerUIPatcher.ModManagerUI.IsOpen;
+        }
+    }
+
+    [HarmonyPatch(typeof(CursorManager), nameof(CursorManager.OnClickSecondaryPointer))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class OnClickSecondaryPointer_Patch
+    {
+        [UsedImplicitly]
+        public static bool Prefix()
+        {
+            //PATCH: a right-click passes while a prompt's place is being chosen (MapPositionContext). The panel that
+            // cancels a cursor on a right-click only listens on the hero's own turn
+            return !MapPositionContext.TryDecline();
+        }
+    }
+
+    [HarmonyPatch(typeof(CursorManager), nameof(CursorManager.ShowCurrentCursor))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class ShowCurrentCursor_Patch
+    {
+        [UsedImplicitly]
+        public static bool Prefix(CursorManager __instance)
+        {
+            //PATCH: the cursor of a prompt's place can't come back without its parameters after the character sheet
+            // closes: the prompt opens it again itself (MapPositionContext). So does the choice without a prompt, for
+            // Instinctive Pounce and others in single player (CampaignsContext.SelectPosition)
+            return !MapPositionContext.IsReopening(__instance.CurrentCursor) &&
+                   !CampaignsContext.IsReopening(__instance.CurrentCursor);
         }
     }
 

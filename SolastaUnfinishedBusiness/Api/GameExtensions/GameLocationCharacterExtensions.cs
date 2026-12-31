@@ -353,7 +353,8 @@ public static class GameLocationCharacterExtensions
         string stringParameter2 = "",
         Action<ReactionRequestSpendBundlePower> reactionValidated = null,
         Action<ReactionRequestSpendBundlePower> reactionNotValidated = null,
-        GameLocationBattleManager battleManager = null)
+        GameLocationBattleManager battleManager = null,
+        Action requestBuilt = null)
     {
         var actionManager = ServiceRepository.GetService<IGameLocationActionService>() as GameLocationActionManager;
 
@@ -377,6 +378,10 @@ public static class GameLocationCharacterExtensions
         };
         var reactionRequest =
             new ReactionRequestSpendBundlePower(reactionParams, reactionValidated, reactionNotValidated);
+
+        // the offered sub-powers are fixed from here on: a caller that changed the character's powers to limit the
+        // offer puts them back now, not after the wait, which may never end
+        requestBuilt?.Invoke();
 
         // A bundle with no sub-power left to use (each one owned, allowed by its validators and with a use left,
         // ReactionRequestSpendBundlePower.BuildSuboptions) is never shown: the reaction counts as declined, the

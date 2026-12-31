@@ -18,6 +18,20 @@ namespace SolastaUnfinishedBusiness.Patches;
 [UsedImplicitly]
 public static class CursorLocationGeometricShapePatcher
 {
+    //PATCH: a place chosen for a prompt is sent as its answer, not executed by the cursor (MapPositionContext)
+    [HarmonyPatch(typeof(CursorLocationGeometricShape), nameof(CursorLocationGeometricShape.ProcessAction))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class ProcessAction_Patch
+    {
+        [UsedImplicitly]
+        public static bool Prefix(CursorLocationGeometricShape __instance)
+        {
+            return !MapPositionContext.TryConfirm(
+                __instance, __instance.aimedPosition, __instance.hasMagneticTargeting);
+        }
+    }
+
     //PATCH: UseHeightOneCylinderEffect
     [HarmonyPatch(typeof(CursorLocationGeometricShape), nameof(CursorLocationGeometricShape.UpdateGeometricShape))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]

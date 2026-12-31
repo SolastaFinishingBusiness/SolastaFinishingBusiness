@@ -120,14 +120,21 @@ internal static class CampaignsContext
         cameraService.DebugCameraEnabled = IsVttCameraEnabled;
     }
 
-    internal static IEnumerator SelectPosition(CharacterAction action, FeatureDefinitionPower power)
+    internal static IEnumerator SelectPosition(
+        CharacterAction action, FeatureDefinitionPower power, BaseDefinition feature)
     {
         var character = action.ActingCharacter;
 
-        // disable this feature in MP as we cannot offer selections during power execution
+        // every computer runs this in multiplayer: only the character's player is asked, and the place reaches all
+        // of them (MapPositionContext). without one the character stays where it is
         if (Global.IsMultiplayer)
         {
-            action.actionParams.Positions.SetRange(character.LocationPosition);
+            int3? place = null;
+
+            yield return MapPositionContext.Ask(character, power, feature, (chosen, _) => place = chosen);
+
+            // where it is now: it may have been moved while the place was chosen
+            action.actionParams.Positions.SetRange(place ?? character.LocationPosition);
 
             yield break;
         }
@@ -144,24 +151,40 @@ internal static class CampaignsContext
 
         ResetCamera();
 
-        var position = int3.zero;
-
         try
         {
-            ActorMoveSelection.SetTarget(actionParams);
-            cursorService.ActivateCursor<CursorLocationSelectPosition>(actionParams);
+            MarkActorMoveSelection(actionParams);
+            OpenSelection.SetTarget(actionParams);
 
-            while (cursorService.CurrentCursor is CursorLocationSelectPosition cursorLocationSelectPosition)
+            // The character sheet can be open already, or be opened during the choice. It hides the cursor or replaces
+            // it, depending on how it was opened, and brings back one that isn't aiming anymore. So the choice opens
+            // when no sheet is in the way, and again after each sheet. Anything else that ends the cursor ends the choice
+            var isWaiting = true;
+
+            while (true)
             {
-                position = cursorLocationSelectPosition.hasValidPosition
-                    ? cursorLocationSelectPosition.HoveredLocation
-                    : actionParams.ActingCharacter.LocationPosition;
+                if (IsCharacterSheetOpen())
+                {
+                    isWaiting = true;
+                }
+                else if (isWaiting)
+                {
+                    isWaiting = false;
+                    cursorService.ActivateCursor<CursorLocationSelectPosition>(actionParams);
+                }
+                else if (cursorService.CurrentCursor is not CursorLocationSelectPosition cursor ||
+                         cursor.ActionParams != actionParams)
+                {
+                    break;
+                }
 
                 yield return null;
             }
         }
         finally
         {
+            OpenSelection.SetTarget(null);
+
             // when the coroutine is disposed; a coroutine dropped without disposal leaves only the weak reference
             if (ActorMoveSelection.TryGetTarget(out var current) && current == actionParams)
             {
@@ -169,15 +192,31 @@ internal static class CampaignsContext
             }
         }
 
-        action.actionParams.Positions.SetRange(position);
+        // Only a click puts a place in this list, which the cursor empties when it opens. It stays empty when the player
+        // cancels or the game closes the cursor, and the character then stays where it is. The place under the mouse
+        // can't tell the two apart: it is there without a click too.
+        var selectedPositions = cursorService.GetCursor<CursorLocationSelectPosition>().selectedPositions;
+
+        action.actionParams.Positions.SetRange(
+            selectedPositions.Count > 0 ? selectedPositions[0] : character.LocationPosition);
     }
 
     // the position cursor's parameters while SelectPosition is choosing where the acting character moves; weak, so
     // an interrupted selection doesn't keep the action and its effect alive
     private static readonly WeakReference<CharacterActionParams> ActorMoveSelection = new(null);
 
+    // the same, for SelectPosition's own cursor only: MapPositionContext marks its cursors above too, and opens them
+    // again itself
+    private static readonly WeakReference<CharacterActionParams> OpenSelection = new(null);
+
+    /// <summary>These position cursor parameters choose where the acting character moves or teleports.</summary>
+    internal static void MarkActorMoveSelection(CharacterActionParams actionParams)
+    {
+        ActorMoveSelection.SetTarget(actionParams);
+    }
+
     /// <summary>
-    ///     Whether these position cursor parameters are SelectPosition's: every caller moves or teleports the acting
+    ///     Whether these position cursor parameters are SelectPosition's or MapPositionContext's: every caller moves or teleports the acting
     ///     character to the chosen cell. Read by the lasting area panels to know whose destination is chosen.
     /// </summary>
     internal static bool IsActorMoveSelection(CharacterActionParams actionParams)
@@ -187,6 +226,26 @@ internal static class CampaignsContext
                current == actionParams;
     }
 
+    /// <summary>
+    ///     The character sheet hides the cursor, which clears what it aims with, and brings it back without. True when
+    ///     that is <see cref="SelectPosition" />'s cursor, which it opens again itself.
+    /// </summary>
+    internal static bool IsReopening(Cursor cursor)
+    {
+        // the choice is part of an action that is still running. without one it was dropped, and the cursor is another's
+        return cursor is CursorLocationSelectPosition { ActionParams: null } &&
+               OpenSelection.TryGetTarget(out var actionParams) &&
+               (ServiceRepository.GetService<IGameLocationActionService>() as GameLocationActionManager)
+               .TryGetRunningActionChain(actionParams.ActingCharacter, out _);
+    }
+
+    private static bool IsCharacterSheetOpen()
+    {
+        var screen = Gui.GuiService.GetScreen<CharacterInspectionScreen>();
+
+        return screen && (screen.Visible || screen.Showing);
+    }
+
     internal static void ResetCamera()
     {
         var viewLocationContextualManager =
@@ -194,6 +253,19 @@ internal static class CampaignsContext
 
         if (!viewLocationContextualManager)
         {
+            return;
+        }
+
+        // An attack camera ends when the attacker's action does, or after 10 seconds, and then the cursor of the turn is
+        // activated. Stopping only the camera leaves that end pending. It would come while the player is choosing a
+        // place in that same action, and take the choice away. So the wait goes too, and the camera ends here, once
+        if (viewLocationContextualManager.IsActive)
+        {
+            viewLocationContextualManager.currentCoroutine.Reset();
+            viewLocationContextualManager.rangeAttackDirector.Stop();
+            viewLocationContextualManager.meleeAttackDirector.Stop();
+            viewLocationContextualManager.ContextualSequenceEnd?.Invoke();
+
             return;
         }
 
