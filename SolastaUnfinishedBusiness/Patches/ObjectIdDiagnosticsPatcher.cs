@@ -125,6 +125,7 @@ public static class ObjectIdDiagnosticsPatcher
         [UsedImplicitly]
         public static void Prefix(string locationDefinitionName, bool fromSavedGame)
         {
+            GadgetFlowDiagnostics.Visit(locationDefinitionName);
             ObjectIdDiagnosticsContext.Transition($"map load {locationDefinitionName} fromSave={fromSavedGame}");
         }
     }

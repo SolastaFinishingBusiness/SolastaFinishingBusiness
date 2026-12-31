@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics.CodeAnalysis;
+using System.Collections.Generic;
 using HarmonyLib;
 using JetBrains.Annotations;
 using SolastaUnfinishedBusiness.Models;
@@ -79,8 +80,11 @@ public static class GameGadgetPatcher
     public static class SavePersistentData_Patch
     {
         [UsedImplicitly]
-        public static void Prefix(GameGadget __instance)
+        public static void Prefix(GameGadget __instance, out Dictionary<string, GameGadget.FlowSaveData> __state)
         {
+            // Capture the old cache before Clear. The rebuild creates fresh entries, so a
+            // shallow copy preserves the previous values without running listeners twice.
+            __state = GadgetFlowDiagnostics.BeforeDeparture(__instance);
             __instance.flowsSaveData.Clear();
 
             foreach (var listener in __instance.activeListeners)
@@ -97,6 +101,17 @@ public static class GameGadgetPatcher
 
                 listener.PrepareSaveData(flowSaveData);
                 __instance.flowsSaveData[listener.FlowId] = flowSaveData;
+            }
+        }
+
+        [UsedImplicitly]
+        public static void Postfix(GameGadget __instance, GameGadgetPersistentData __result,
+            Dictionary<string, GameGadget.FlowSaveData> __state)
+        {
+            // Compare with what the game actually returned for travel, including removed flows.
+            if (__state != null && __result != null)
+            {
+                GadgetFlowDiagnostics.Depart(__instance, __state, __result.FlowsSaveData);
             }
         }
     }

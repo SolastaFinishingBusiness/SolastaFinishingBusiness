@@ -225,6 +225,9 @@ internal static partial class MultiplayerSessionContext
 
     internal static void OnJoinedRoom()
     {
+        // A new room has unrelated gadget IDs. Travel inside a room keeps the trace intact.
+        GadgetFlowDiagnostics.Reset();
+
         if (!IsOnlineRoom)
         {
             return;
