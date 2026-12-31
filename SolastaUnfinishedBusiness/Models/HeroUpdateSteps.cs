@@ -57,16 +57,6 @@ internal sealed class HeroUpdateStep
     {
         return pick != null && Choices.TryGetValue(pick, out var choice) ? choice : pick;
     }
-
-    // the pick of this step that gives the choice: an allowed one first (in their order), else any pick known to give
-    // it, else the choice key itself, which no step allows, so validation refuses it
-    internal string PickOf(string choice)
-    {
-        return Allowed.FirstOrDefault(x => ChoiceOf(x) == choice) ??
-               Choices.Where(x => x.Value == choice).Select(x => x.Key).OrderBy(x => x, StringComparer.Ordinal)
-                   .FirstOrDefault() ??
-               choice;
-    }
 }
 
 // Why a set of picks for a session's steps can't be accepted: the step it concerns and a reason for the log (English,
@@ -86,10 +76,7 @@ internal sealed class HeroUpdateRefusal
         Missing,
 
         // the answer was made in another rest, or against an older record revision
-        Stale,
-
-        // a corrector refused it by its own rules, or couldn't prepare its change
-        CorrectorRule
+        Stale
     }
 
     internal string Detail { get; set; }
@@ -318,12 +305,6 @@ internal sealed class HeroUpdateDraft
     internal HeroUpdateStep FirstIncomplete()
     {
         return _steps.FirstOrDefault(x => !IsComplete(x.Id));
-    }
-
-    // the shared check of every step's draft as it stands (HeroUpdateValidation), or null when it is acceptable
-    internal HeroUpdateRefusal Validate()
-    {
-        return HeroUpdateValidation.Validate(_steps, Picks);
     }
 
     private static bool IsUnavailable(HeroUpdateStep step, string pick)

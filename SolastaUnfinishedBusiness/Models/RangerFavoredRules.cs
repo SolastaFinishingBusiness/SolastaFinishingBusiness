@@ -526,7 +526,7 @@ internal static class RangerFavoredRules
                     break;
                 }
 
-                // the feat's question decides the left-over pick; the guess only pre-fills the window
+                // the feat's question decides the left-over pick; the guess is only the step's starting pick
                 assigned[slot] = left[0];
                 left.RemoveAt(0);
             }
@@ -743,18 +743,6 @@ internal static class RangerFavoredRules
             .Where(kind => state.PoolEffects.Any(x => x.Kind == kind) &&
                            !state.PoolEffects.Any(x => x.Kind == kind && record.FeatEffects.Contains(x.Effect)))
             .ToList();
-    }
-
-    // The value a row starts with in the window: the remembered pick or guess; nothing for a double (it must be picked
-    // again) or for the feat's rows (the player says which pick is the feat's, or picks the feat's choice again).
-    internal static string Prefill(RangerFavoredRecord record, string row)
-    {
-        if (!FavoredSlot.TryParse(row, out var slot) || record.Doubles.Any(x => x.Slot.Equals(slot)))
-        {
-            return string.Empty;
-        }
-
-        return record.Get(slot);
     }
 
     internal static FavoredKind RowKind(string row)
@@ -1073,31 +1061,6 @@ internal static class RangerFavoredRules
         copy.Doubles.AddRange(record.Doubles);
 
         return copy;
-    }
-
-    // "E0=name,E1=name": the answer as sent in the ordered command
-    internal static string AnswerText(IReadOnlyDictionary<string, string> answer)
-    {
-        return string.Join(",", answer.OrderBy(x => x.Key, StringComparer.Ordinal).Select(x => $"{x.Key}={x.Value}"));
-    }
-
-    internal static Dictionary<string, string> ParseAnswer(string text)
-    {
-        var answer = new Dictionary<string, string>();
-
-        foreach (var entry in (text ?? string.Empty).Split(',').Where(x => x.Length > 0))
-        {
-            var equals = entry.IndexOf('=');
-
-            if (equals < 1)
-            {
-                return null;
-            }
-
-            answer[entry.Substring(0, equals)] = entry.Substring(equals + 1);
-        }
-
-        return answer;
     }
 
     #endregion

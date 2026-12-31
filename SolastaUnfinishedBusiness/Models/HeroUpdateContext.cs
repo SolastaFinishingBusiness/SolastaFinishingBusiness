@@ -778,19 +778,6 @@ internal static class HeroUpdateContext
         }
     }
 
-    // The checks of an answer before sending, the same ones the command makes: true when it would be applied now
-    internal static bool CheckAnswer(RulesetCharacterHero hero, HeroUpdateAnswer answer)
-    {
-        if (Prepare(hero, answer, out var reason) != null)
-        {
-            return true;
-        }
-
-        Main.Info($"[HeroUpdate] {hero.Name}: answer refused: {reason}");
-
-        return false;
-    }
-
     // Runs on every computer at the command's tick, the argument being the encoded answer. Refused when it can't be
     // read, the hero is frozen here, or it isn't accepted now (Prepare); otherwise applied in one transaction with
     // any automatic correction held back for the hero. Every path that knows the nonce leaves its note

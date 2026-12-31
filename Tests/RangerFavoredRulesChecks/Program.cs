@@ -326,7 +326,6 @@ namespace RangerFavoredRulesChecks
                 "the question is due under 2024 too");
             Check(string.Join(",", RangerFavoredRules.AskedRows(state, record, RulesGame)) == "FE,FT,E0,E1,T0,T1",
                 "feat rows then every earned slot");
-            Check(RangerFavoredRules.Prefill(record, "FE") == "", "feat rows start empty");
 
             var allowed = RangerFavoredRules.AllowedValues(state, record, "FE", OfferedEnemies);
 
@@ -368,8 +367,6 @@ namespace RangerFavoredRulesChecks
             Check(record.AskFeat && record.FeatEffects.SequenceEqual(["Swamp"]), "terrain settled, enemy asked");
             Check(string.Join(",", RangerFavoredRules.AskedRows(state, record, RulesGame)) == "FE,E0,E1,E2,T0,T1,T2",
                 "no feat terrain row when the feat's terrain is known");
-            Check(RangerFavoredRules.Prefill(record, "E0") == "" && RangerFavoredRules.Prefill(record, "E2") == "",
-                "empty slots and the double start empty");
 
             var answer = new Dictionary<string, string>
             {
@@ -588,7 +585,6 @@ namespace RangerFavoredRulesChecks
             Check(record.Doubles[0].First == "Undead" && record.Doubles[0].Second == "Beast", "both picks named");
             Check(RangerFavoredRules.Decide(state, record, RulesGame) == FavoredOutcome.Due, "a double is due");
             Check(string.Join(",", RangerFavoredRules.AskedRows(state, record, RulesGame)) == "E0", "only E0 asked");
-            Check(RangerFavoredRules.Prefill(record, "E0") == "", "a double starts empty");
 
             var answered = RangerFavoredRules.ApplyAnswer(state, record,
                 new Dictionary<string, string> { ["E0"] = "Beast" }, Offered, RulesGame, out _);
@@ -609,8 +605,10 @@ namespace RangerFavoredRulesChecks
             var record = RangerFavoredRules.BuildRecord(state);
 
             Check(record.Unclear && !record.AskFeat, "two picks for two slots without history: unclear");
-            Check(RangerFavoredRules.Prefill(record, "E0") == "Undead" && RangerFavoredRules.Prefill(record, "E1") ==
-                "Beast", "guesses pre-filled");
+            var unclearPlans = RangerFavoredRules.StepPlan(state, record, RulesGame, Offered, KindOf);
+
+            Check(unclearPlans.First(x => x.Row == "E0").Start == "Undead" &&
+                  unclearPlans.First(x => x.Row == "E1").Start == "Beast", "the guesses are the starting picks");
             Check(string.Join(",", RangerFavoredRules.AskedRows(state, record, RulesGame)) == "E0,E1,T0,T1",
                 "every earned slot asked");
 
@@ -648,14 +646,6 @@ namespace RangerFavoredRulesChecks
             Check(RangerFavoredRules.AllowedValues(held, RangerFavoredRules.BuildRecord(held), "E0", OfferedEnemies)
                 .Contains("Humanoid"), "a held pick stays allowed");
 
-            var text = RangerFavoredRules.AnswerText(good);
-
-            Check(text == "E0=Undead,T0=Forest", "answer text");
-            Check(RangerFavoredRules.ParseAnswer(text).Count == 2 && RangerFavoredRules.ParseAnswer(text)["T0"] ==
-                "Forest", "answer parsed");
-            Check(RangerFavoredRules.ParseAnswer("E0") == null && RangerFavoredRules.ParseAnswer("=x") == null,
-                "bad answer text");
-            Check(RangerFavoredRules.ParseAnswer("").Count == 0, "empty answer text");
         }
 
         private static void SavedText()
@@ -815,7 +805,7 @@ namespace RangerFavoredRulesChecks
                 "overlap: no feat row under 2024");
             Check(string.Join(",", RangerFavoredRules.AskedRows(state, record, RulesGame)) == "FE,E1,T1",
                 "overlap: the feat's enemy asked again with the missing level 6 rows");
-            Check(RangerFavoredRules.Prefill(record, "FE") == "", "overlap: the feat row starts empty");
+
             Check(RangerFavoredRules.AllowedValues(state, record, "FE", OfferedEnemies).SetEquals(OfferedEnemies),
                 "overlap: the feat row offers every enemy the rules offer");
             Check(RangerFavoredRules.ApplyAnswer(state, record,
@@ -1430,14 +1420,6 @@ namespace RangerFavoredRulesChecks
                   HeroUpdateSourceLabels.FirstByName(["InvA", "InvZ"]) == "InvA",
                 "one definition for a choice, whatever the listing order");
 
-            // the step's pick for a choice: an allowed one first, else the first by name of the picks giving it
-            var twoForOne = new HeroUpdateStep { Id = "S" };
-
-            twoForOne.Choices["InvZ"] = "Beast";
-            twoForOne.Choices["InvA"] = "Beast";
-            Check(twoForOne.PickOf("Beast") == "InvA", "pick for a choice: first by name when none is allowed");
-            twoForOne.Allowed.Add("InvZ");
-            Check(twoForOne.PickOf("Beast") == "InvZ", "pick for a choice: the allowed one");
         }
 
         // HeroUpdateValidation and the draft across correctors: choices keyed by what a pick gives, reserved choices,
