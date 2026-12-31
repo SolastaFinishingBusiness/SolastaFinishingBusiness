@@ -158,33 +158,6 @@ internal static class HeroUpdateValidation
         return null;
     }
 
-    // The picks an answer gives a session's steps, from the answer's form: one entry per step, under the step's
-    // answer key, holding the choice key of its pick, or "" for none. A choice is turned back into the step's pick for
-    // it (HeroUpdateStep.PickOf). An entry no step reads is refused, as an answer made for other steps; a step with no
-    // entry has no pick.
-    internal static HeroUpdateRefusal PicksFromAnswer(
-        IReadOnlyList<HeroUpdateStep> steps,
-        IReadOnlyDictionary<string, string> answer,
-        out Dictionary<string, IReadOnlyList<string>> picks)
-    {
-        picks = [];
-
-        foreach (var key in answer.Keys.Where(key => steps.All(step => step.AnswerKey != key)))
-        {
-            return new HeroUpdateRefusal { StepId = key, Reason = HeroUpdateRefusal.Kind.UnexpectedEntry };
-        }
-
-        foreach (var step in steps)
-        {
-            picks[step.Id] = answer.TryGetValue(step.AnswerKey ?? string.Empty, out var choice) &&
-                             !string.IsNullOrEmpty(choice)
-                ? [step.PickOf(choice)]
-                : [];
-        }
-
-        return null;
-    }
-
     private static HeroUpdateRefusal Refuse(HeroUpdateStep step, HeroUpdateRefusal.Kind reason, string detail)
     {
         return new HeroUpdateRefusal { StepId = step.Id, Reason = reason, Detail = detail };

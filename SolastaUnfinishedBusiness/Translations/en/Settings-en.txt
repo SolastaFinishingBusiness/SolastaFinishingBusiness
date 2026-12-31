@@ -67,7 +67,6 @@ ModUi/&DungeonMakerCommandsPopupClose=Close
 ModUi/&DungeonMakerCommandsPopupHide=Hide this from now on
 ModUi/&DungeonMakerCommandsMenuButton=Campaign commands
 ModUi/&DungeonMakerCommandsMenuShowPopup=Show the list of campaign commands when a location, dialogue or quest editor is opened for the first time <i><color=#F0DAA0>[once each time the game starts; the editors' ? button opens it at any time]</color></i>
-ModUi/&HeroUpdateOpenInLevelUpScreen=Open Update Hero in the level-up screen (development preview)
 ModUi/&HeroUpdateDevFailNext=Make the next Update Hero correction fail after its changes (development test)
 ModUi/&HeroUpdateDevDelayNext=Send the next Update Hero answer only after its wait has run out (development test)
 ModUi/&HeroUpdateDevDropNext=Never send the next Update Hero answer (development test)

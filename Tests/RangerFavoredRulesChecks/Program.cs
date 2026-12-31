@@ -1473,15 +1473,11 @@ namespace RangerFavoredRulesChecks
             Check(!terrainDraft.Toggle("T0", "Inv.Swamp") &&
                   terrainDraft.HeldBy(terrain, "Inv.Swamp") == "Marsh Halfling",
                 "reserved: the picker refuses it, naming its source");
-            Check(HeroUpdateValidation.PicksFromAnswer([terrain], new Dictionary<string, string> { ["T0"] = "Swamp" },
-                      out var swampPicks) == null &&
-                  HeroUpdateValidation.Validate([terrain], x => swampPicks[x]) is
-                      { Reason: HeroUpdateRefusal.Kind.Reserved },
-                "reserved: an answer naming it (as the revision 8 window sends) is refused at the receiver");
-            Check(HeroUpdateValidation.PicksFromAnswer([terrain], new Dictionary<string, string> { ["T0"] = "Forest" },
-                      out var forestPicks) == null &&
-                  HeroUpdateValidation.Validate([terrain], x => forestPicks[x]) == null,
-                "reserved: a valid answer from the window is accepted");
+            Check(HeroUpdateValidation.Validate([terrain], _ => ["Inv.Swamp"]) is
+                    { Reason: HeroUpdateRefusal.Kind.Reserved },
+                "reserved: an answer naming it is refused at the receiver");
+            Check(HeroUpdateValidation.Validate([terrain], _ => ["Inv.Forest"]) == null,
+                "reserved: a free choice is accepted");
 
             // the hero's own held pick isn't reserved for another source's copy, but a step's own reservation of the
             // same effect (a choice kept under D11) stays
@@ -1509,25 +1505,16 @@ namespace RangerFavoredRulesChecks
             // a swap: two steps' starting picks exchanged in the answer are accepted as they end up
             var first = ChoiceStep("E0", "RangerFavored", "Inv", OfferedEnemies, "Beast");
             var second = ChoiceStep("E1", "RangerFavored", "Inv", OfferedEnemies, "Fey");
-            var swap = new Dictionary<string, string> { ["E0"] = "Fey", ["E1"] = "Beast" };
-
-            Check(HeroUpdateValidation.PicksFromAnswer([first, second], swap, out var swapPicks) == null &&
-                  HeroUpdateValidation.Validate([first, second], x => swapPicks[x]) == null,
+            Check(HeroUpdateValidation.Validate([first, second], x => x == "E0" ? ["Inv.Fey"] : ["Inv.Beast"]) == null,
                 "swap: picks exchanged between two steps are accepted");
 
-            // the answer's own shape: an entry no step reads, a missing pick, an optional step left empty
-            Check(HeroUpdateValidation.PicksFromAnswer([first], new Dictionary<string, string> { ["E9"] = "Beast" },
-                    out _) is { Reason: HeroUpdateRefusal.Kind.UnexpectedEntry },
-                "answer: an entry for no step is refused");
-            Check(HeroUpdateValidation.PicksFromAnswer([first], new Dictionary<string, string>(), out var none) ==
-                  null && HeroUpdateValidation.Validate([first], x => none[x]) is
-                      { Reason: HeroUpdateRefusal.Kind.Count },
+            // a missing pick, an optional step left empty
+            Check(HeroUpdateValidation.Validate([first], _ => []) is { Reason: HeroUpdateRefusal.Kind.Count },
                 "answer: a step with no pick is refused");
 
             var optional = ChoiceStep("E2", "RangerFavored", "Inv", OfferedEnemies, mayStayEmpty: true);
 
-            Check(HeroUpdateValidation.PicksFromAnswer([optional], new Dictionary<string, string> { ["E2"] = "" },
-                      out var empty) == null && HeroUpdateValidation.Validate([optional], x => empty[x]) == null,
+            Check(HeroUpdateValidation.Validate([optional], _ => []) == null,
                 "answer: an optional step left empty is accepted");
 
             // display order: the same steps listing their choices in reverse give the same results
@@ -1536,15 +1523,18 @@ namespace RangerFavoredRulesChecks
 
             foreach (var answer in new[]
                      {
-                         swap, new Dictionary<string, string> { ["E0"] = "Beast", ["E1"] = "Beast" },
+                         new Dictionary<string, string> { ["E0"] = "Fey", ["E1"] = "Beast" },
+                         new Dictionary<string, string> { ["E0"] = "Beast", ["E1"] = "Beast" },
                          new Dictionary<string, string> { ["E0"] = "Humanoid", ["E1"] = "Fey" }
                      })
             {
-                HeroUpdateValidation.PicksFromAnswer([first, second], answer, out var forward);
-                HeroUpdateValidation.PicksFromAnswer([reversed, reversed2], answer, out var backward);
+                IReadOnlyList<string> Picks(string step)
+                {
+                    return ["Inv." + answer[step]];
+                }
 
-                Check(HeroUpdateValidation.Validate([first, second], x => forward[x])?.ToString() ==
-                      HeroUpdateValidation.Validate([reversed, reversed2], x => backward[x])?.ToString(),
+                Check(HeroUpdateValidation.Validate([first, second], Picks)?.ToString() ==
+                      HeroUpdateValidation.Validate([reversed, reversed2], Picks)?.ToString(),
                     "display order never changes a result");
             }
         }

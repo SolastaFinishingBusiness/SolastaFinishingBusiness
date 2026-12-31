@@ -37,9 +37,6 @@ internal interface IHeroCorrector
     // changes with every evaluation and answer, so an answer made against an older state is refused
     int Revision(RulesetCharacterHero hero);
 
-    // the rows the Update Hero window asks (HeroUpdateModal)
-    List<HeroUpdateRow> Rows(RulesetCharacterHero hero);
-
     // adds what the Update Hero summary page shows for this corrector's due choice (nothing when none is due)
     void Summarize(RulesetCharacterHero hero, HeroUpdateSummary summary);
 
@@ -84,26 +81,17 @@ internal interface IHeroCorrectorLifecycle
     void Serialize(RulesetCharacterHero hero, IElementsSerializer serializer);
 }
 
-// One choice in the Update Hero window: the options by id and title, and the value it starts with ("" for none).
-internal sealed class HeroUpdateRow
-{
-    internal string Key;
-    internal string Note;
-    internal List<(string Id, string Title)> Options = [];
-    internal string Title;
-    internal string Value = string.Empty;
-}
-
 // Class corrections at long rests, handled like a level-up: "Update Hero".
 //
 // At every real long rest (in a location or on the world map) each corrector checks every hero the rest is applied to.
 // A hero with nothing to choose is corrected during the rest. A hero with a choice due keeps what it has: the rest
 // screen shows its own "Update Hero" after-rest button for that hero, to the player who controls it, and the hero's
 // Level Up and Level Down buttons are shown disabled, with a tooltip saying Update Hero comes first, until it is
-// finished. The button opens HeroUpdateModal with only the choices due; Confirm sends the answer as one ordered command
-// (RestCommandContext, HeroUpdateAnswer), which every computer checks against the hero and applies for every due
-// corrector in one transaction (HeroUpdateTransaction), or not at all. Closing the window, or never opening it,
-// changes nothing: the button comes back at every later long rest.
+// finished. The button opens an Update Hero session in the game's level-up screen (HeroUpdateSession) with only the
+// choices due; Finish sends the answer as one ordered command (RestCommandContext, HeroUpdateAnswer), which every
+// computer checks against the hero and applies for every due corrector in one transaction (HeroUpdateTransaction), or
+// not at all. Cancelling the session, or never opening it, changes nothing: the button comes back at every later long
+// rest.
 //
 // The rest is the game's own ordered rest (GameRestingManager.ExecuteLocationRest, or ExecuteWorldMapRest during
 // travel), run on every computer. Its corrections happen in RulesetCharacter.ApplyRest while that call runs, for long
@@ -151,7 +139,7 @@ internal static class HeroUpdateContext
 
     internal static void Load()
     {
-        // the button's click opens the window instead (OnAfterRestItemClicked); the functor is never run
+        // the button's click opens the session instead (OnAfterRestItemClicked); the functor is never run
         ServiceRepository.GetService<IFunctorService>()
             .RegisterFunctor(ActivityName, new SpellPointsRestChoiceContext.FunctorNothing());
         RestCommandContext.Register(AnswerCommand, ReceiveAnswer);
@@ -287,7 +275,6 @@ internal static class HeroUpdateContext
         _restSerial = 0;
         PendingAutomatic.Clear();
         HeroUpdateOutcomes.Reset();
-        HeroUpdateModal.Close();
         HeroUpdateSession.EndWithRest();
         HeroUpdateSession.ForgetNoResultMessages();
     }
@@ -379,7 +366,7 @@ internal static class HeroUpdateContext
         }
     }
 
-    // AfterRestActionItem.OnExecuteCb, before anything else: Update Hero opens its window; a button BlockReason names
+    // AfterRestActionItem.OnExecuteCb, before anything else: Update Hero opens its session; a button BlockReason names
     // is refused (it is shown disabled, this also covers a click on a stale one). Returns false when the game's click
     // must not run.
     internal static bool OnAfterRestItemClicked(AfterRestActionItem item)
@@ -407,17 +394,7 @@ internal static class HeroUpdateContext
             return false;
         }
 
-#if FB_DEVELOPMENT
-        // development builds only: the level-up screen session in place of the window (HeroUpdateSession)
-        if (HeroUpdateSession.OpenInLevelUpScreen)
-        {
-            HeroUpdateSession.Open(hero, Summarize(hero), Steps(hero));
-
-            return false;
-        }
-#endif
-
-        HeroUpdateModal.Open(hero, Correctors.First(x => x.IsDue(hero)));
+        HeroUpdateSession.Open(hero, Summarize(hero), Steps(hero));
 
         return false;
     }
@@ -546,28 +523,6 @@ internal static class HeroUpdateContext
         RulesetCharacterHero hero, IReadOnlyDictionary<string, int> revisions, HeroUpdateDraft draft)
     {
         var answer = BuildAnswer(hero, revisions, draft.Picks);
-
-        return Prepare(hero, answer, out _) == null ? null : answer;
-    }
-
-    // The answer HeroUpdateModal's rows give for its corrector, or null when it doesn't fit that corrector's steps.
-    // The window answers by row (the step's answer key, holding the choice), so each row is turned back into the
-    // step's pick for it (HeroUpdateValidation.PicksFromAnswer). It answers only the corrector it shows, so it is
-    // refused while another corrector is due too.
-    internal static HeroUpdateAnswer WindowAnswer(
-        RulesetCharacterHero hero, IHeroCorrector corrector, IReadOnlyDictionary<string, int> revisions,
-        IReadOnlyDictionary<string, string> rows)
-    {
-        var steps = corrector.IsDue(hero) ? CorrectorSteps(hero, corrector) : [];
-
-        if (HeroUpdateValidation.PicksFromAnswer(steps, rows, out var picks) is { } refusal)
-        {
-            Main.Info($"[HeroUpdate] {hero.Name}: window answer refused: {refusal}");
-
-            return null;
-        }
-
-        var answer = BuildAnswer(hero, revisions, x => picks.TryGetValue(x, out var held) ? held : []);
 
         return Prepare(hero, answer, out _) == null ? null : answer;
     }

@@ -260,18 +260,4 @@ public static class RestModalPatcher
             }
         }
     }
-
-    //PATCH: the rest screen doesn't close under the Update Hero window: Escape closes the window instead, and nothing
-    // closes while the window waits for its answer
-    [HarmonyPatch(typeof(RestModal), nameof(RestModal.OnCloseCb))]
-    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
-    [UsedImplicitly]
-    public static class OnCloseCb_Patch
-    {
-        [UsedImplicitly]
-        public static bool Prefix()
-        {
-            return HeroUpdateModal.LetRestScreenClose();
-        }
-    }
 }

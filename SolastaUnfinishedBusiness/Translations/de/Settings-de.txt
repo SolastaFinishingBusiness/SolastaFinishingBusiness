@@ -57,7 +57,6 @@ ModUi/&DungeonMakerCommandsPopupClose=Schließen
 ModUi/&DungeonMakerCommandsPopupHide=Ab jetzt ausblenden
 ModUi/&DungeonMakerCommandsMenuButton=Kampagnenbefehle
 ModUi/&DungeonMakerCommandsMenuShowPopup=Liste der Kampagnenbefehle anzeigen, wenn ein Orts-, Dialog- oder Quest-Editor zum ersten Mal geöffnet wird <i><color=#F0DAA0>[einmal pro Spielstart; die Schaltfläche ? der Editoren öffnet sie jederzeit]</color></i>
-ModUi/&HeroUpdateOpenInLevelUpScreen=Held aktualisieren im Stufenaufstiegsbildschirm öffnen (Entwicklungsvorschau)
 ModUi/&HeroUpdateDevFailNext=Die nächste Korrektur von „Held aktualisieren“ nach ihren Änderungen fehlschlagen lassen (Entwicklungstest)
 ModUi/&HeroUpdateDevDelayNext=Die nächste Antwort von „Held aktualisieren“ erst nach Ablauf ihrer Wartezeit senden (Entwicklungstest)
 ModUi/&HeroUpdateDevDropNext=Die nächste Antwort von „Held aktualisieren“ nie senden (Entwicklungstest)

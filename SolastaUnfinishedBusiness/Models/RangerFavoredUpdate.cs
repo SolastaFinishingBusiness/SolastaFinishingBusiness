@@ -146,77 +146,11 @@ internal sealed class RangerFavoredUpdate : IHeroCorrector, IHeroCorrectorLifecy
 
     #endregion
 
-    #region Update Hero window and answer
+    #region Update Hero steps and answer
 
     public int Revision(RulesetCharacterHero hero)
     {
         return Records.TryGetValue(hero, out var record) ? record.Revision : -1;
-    }
-
-    public List<HeroUpdateRow> Rows(RulesetCharacterHero hero)
-    {
-        var rows = new List<HeroUpdateRow>();
-
-        if (!Records.TryGetValue(hero, out var record) || !record.Due)
-        {
-            return rows;
-        }
-
-        var state = ReadState(hero);
-
-        foreach (var key in RangerFavoredRules.AskedRows(state, record, _rules))
-        {
-            var kind = RangerFavoredRules.RowKind(key);
-            var allowed = RangerFavoredRules.AllowedValues(state, record, key, Offered(kind, _rules));
-            var row = new HeroUpdateRow
-            {
-                Key = key,
-                Value = RangerFavoredRules.Prefill(record, key),
-                Options = Definitions.Ordered(kind)
-                    .Where(x => allowed.Contains(x))
-                    .Select(x => (x, Definitions.Title(kind, x)))
-                    .ToList()
-            };
-
-            // a slot that may stay empty offers "not chosen" first
-            if (RangerFavoredRules.MayStayEmpty(record, key, _rules))
-            {
-                row.Options.Insert(0, (string.Empty, Gui.Localize("ModUi/&HeroUpdateNotChosen")));
-            }
-
-            if (key is "FE" or "FT")
-            {
-                row.Title = Gui.Localize(kind == FavoredKind.Enemy
-                    ? "ModUi/&HeroUpdateFeatEnemyRow"
-                    : "ModUi/&HeroUpdateFeatTerrainRow");
-                row.Note = RangerFavoredRules.AskedFeatKinds(state, record).Contains(kind)
-                    ? Gui.Localize("ModUi/&HeroUpdateFeatNote")
-                    : FeatRepickNote(record, kind, state.RangerLevel);
-            }
-            else if (FavoredSlot.TryParse(key, out var slot))
-            {
-                row.Title = Gui.Format(kind == FavoredKind.Enemy
-                    ? "ModUi/&HeroUpdateFavoredEnemyRow"
-                    : "ModUi/&HeroUpdateFavoredTerrainRow", slot.Level.ToString());
-
-                var twice = record.Doubles.FirstOrDefault(x => x.Slot.Equals(slot));
-
-                if (twice.First != null)
-                {
-                    row.Note = Gui.Format("ModUi/&HeroUpdateDoubleNote",
-                        Definitions.Title(kind, twice.First), Definitions.Title(kind, twice.Second));
-                }
-                // the note asks the player to check a guess, so a row that starts empty has nothing to check
-                else if ((record.Unclear || record.AskFeat) && row.Value.Length > 0)
-                {
-                    row.Note = Gui.Localize("ModUi/&HeroUpdateUnclearNote");
-                }
-            }
-
-            rows.Add(row);
-        }
-
-        return rows;
     }
 
     // The Update Hero session's steps for a Ranger with a choice due, from RangerFavoredRules.StepPlan (their order,
@@ -446,16 +380,6 @@ internal sealed class RangerFavoredUpdate : IHeroCorrector, IHeroCorrectorLifecy
         return Definitions.Invocation(kind, effect) is { } invocation
             ? Gui.Localize(invocation.GuiPresentation.Description)
             : string.Empty;
-    }
-
-    // The note on a feat row picked again: which Ranger choice the feat's pick was, and at which Ranger level.
-    private static string FeatRepickNote(RangerFavoredRecord record, FavoredKind kind, int rangerLevel)
-    {
-        var slot = RangerFavoredRules.EarnedSlots(rangerLevel)
-            .FirstOrDefault(x => x.Kind == kind && RangerFavoredRules.IsClaimedByFeat(record, x));
-
-        return Gui.Format("ModUi/&HeroUpdateFeatOverlapNote",
-            Definitions.Title(kind, record.Get(slot)), slot.Level.ToString());
     }
 
     // The change an Update Hero answer makes for this corrector, or null with the reason when the Ranger's own rules

@@ -57,7 +57,6 @@ ModUi/&DungeonMakerCommandsPopupClose=閉じる
 ModUi/&DungeonMakerCommandsPopupHide=今後は表示しない
 ModUi/&DungeonMakerCommandsMenuButton=キャンペーンコマンド
 ModUi/&DungeonMakerCommandsMenuShowPopup=ロケーション・会話・クエストのエディターを初めて開いたときにキャンペーンコマンドの一覧を表示する <i><color=#F0DAA0>[ゲームを起動するたびに一度。エディターの ? ボタンでいつでも開けます]</color></i>
-ModUi/&HeroUpdateOpenInLevelUpScreen=ヒーローを更新をレベルアップ画面で開く(開発用プレビュー)
 ModUi/&HeroUpdateDevFailNext=次の「ヒーローを更新」の修正を、変更の後で失敗させる(開発用テスト)
 ModUi/&HeroUpdateDevDelayNext=次の「ヒーローを更新」の回答を、待ち時間が過ぎてから送る(開発用テスト)
 ModUi/&HeroUpdateDevDropNext=次の「ヒーローを更新」の回答を送らない(開発用テスト)

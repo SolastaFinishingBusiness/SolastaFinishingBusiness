@@ -20,7 +20,7 @@ public static class AfterRestActionItemPatcher
         [UsedImplicitly]
         public static bool Prefix(AfterRestActionItem __instance)
         {
-            //PATCH: Update Hero opens its window; Level Up and Level Down are refused while it is due
+            //PATCH: Update Hero opens its session; Level Up and Level Down are refused while it is due
             //PATCH: the spell points choice switches its draft instead of running a functor
             //PATCH: replaces callback execution for bundled powers to show sub-power selection
             return HeroUpdateContext.OnAfterRestItemClicked(__instance) &&

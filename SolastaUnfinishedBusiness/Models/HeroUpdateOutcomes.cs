@@ -273,7 +273,6 @@ internal static class HeroUpdateOutcomes
         try
         {
             HeroUpdateSession.DropFor(hero);
-            HeroUpdateModal.DropFor(hero);
             LevelDownContext.RefreshRestScreen();
         }
         catch (System.Exception e)

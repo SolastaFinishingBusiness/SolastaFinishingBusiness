@@ -28,16 +28,11 @@ namespace SolastaUnfinishedBusiness.CustomUI;
 // (HeroUpdateFeatureStepPanel), whose picks are kept in the session's draft (HeroUpdateDraft) while it is open, so
 // Previous and Next show every page as it was left. The steps and the summary come from the due correctors
 // (HeroUpdateContext.Steps, Summarize). Finish needs every step complete, earlier ones included, then sends the
-// draft's answer for every due corrector as one ordered command (HeroUpdateContext.SendAnswer, the same command
-// HeroUpdateModal sends), applied on every computer in full or not at all, and keeps the screen locked until the
-// answer has run here; an applied answer closes the screen and shows the rest screen again with the hero updated.
-// The session is opened only from a development option (OpenInLevelUpScreen); players still get HeroUpdateModal.
+// draft's answer for every due corrector as one ordered command (HeroUpdateContext.SendAnswer), applied on every
+// computer in full or not at all, and keeps the screen locked until the answer has run here; an applied answer closes
+// the screen and shows the rest screen again with the hero updated.
 internal static class HeroUpdateSession
 {
-#if FB_DEVELOPMENT
-    // development builds only, in memory: Update Hero opens a session instead of the window
-    internal static bool OpenInLevelUpScreen { get; set; }
-#endif
 
     private static RulesetCharacterHero _hero;
 

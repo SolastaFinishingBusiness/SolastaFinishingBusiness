@@ -620,13 +620,6 @@ internal static class ClassesDisplay
         }
 
 #if FB_DEVELOPMENT
-        // development builds only, not saved: Update Hero opens in the level-up screen (HeroUpdateSession)
-        toggle = HeroUpdateSession.OpenInLevelUpScreen;
-        if (UI.Toggle(Gui.Localize("ModUi/&HeroUpdateOpenInLevelUpScreen"), ref toggle, UI.AutoWidth()))
-        {
-            HeroUpdateSession.OpenInLevelUpScreen = toggle;
-        }
-
         // development builds only, not saved: each arms one forced outcome for the next Update Hero answer
         toggle = HeroUpdateContext.DevFailNextCorrection;
         if (UI.Toggle(Gui.Localize("ModUi/&HeroUpdateDevFailNext"), ref toggle, UI.AutoWidth()))
