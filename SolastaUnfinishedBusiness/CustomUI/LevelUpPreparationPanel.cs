@@ -28,6 +28,10 @@ internal class LevelUpPreparationPanel : CharacterStagePanel
     private int _currentStep;
     private List<LevelUpPreparationContext.Step> _steps = [];
 
+    // whether the steps of this level-up are known yet: the screen asks CanProceedToNextStage as soon as the stage is
+    // entered, while the stage before it is still fading out, and the steps are only built when this one is shown
+    private bool _stepsBuilt;
+
     private bool IsFinalStep => _currentStep >= _steps.Count;
 
     #region Fields from CharacterStageSpellSelectionPanel
@@ -157,6 +161,7 @@ internal class LevelUpPreparationPanel : CharacterStagePanel
         _rightFeaturesLabel.Text = "UI/&LevelUpPrepareSpellsStageFeatures";
         _rightFeaturesDescription.Text = Description;
         LayoutRightColumn();
+        _stepsBuilt = false;
         OnEnterStageDone();
     }
 
@@ -239,6 +244,7 @@ internal class LevelUpPreparationPanel : CharacterStagePanel
 
         // worked out afresh each time the stage is shown: the earlier stages may have changed since
         _steps = LevelUpPreparationContext.BuildSteps(currentHero);
+        _stepsBuilt = true;
         _currentStep = FirstOpenStep(0);
 
         BuildLearnSteps();
@@ -283,10 +289,11 @@ internal class LevelUpPreparationPanel : CharacterStagePanel
         _backdrop.sprite = null;
     }
 
-    // Finish and Next Level stay disabled, with this reason as their tooltip, while a step has a new slot unfilled.
+    // Finish and Next Level stay disabled, with this reason as their tooltip, while a step has a new slot unfilled,
+    // and until the stage is shown: a quick second click on Next would otherwise finish the level-up without it.
     public override bool CanProceedToNextStage(out string failureString)
     {
-        if (_steps.Any(x => !x.Done))
+        if (!_stepsBuilt || _steps.Any(x => !x.Done))
         {
             failureString = Gui.Localize("UI/&LevelUpPrepareSpellsStageNotDone");
 

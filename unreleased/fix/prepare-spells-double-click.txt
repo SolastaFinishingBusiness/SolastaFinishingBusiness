@@ -1,0 +1,2 @@
+- Clicking Next twice quickly at a level-up no longer skips the Prepare Spells step. The second click could land on Finish or Next Level before the step was on screen, so the new prepared spells were never chosen and an error followed (#246).
+- Tested in game in single player: a Wizard to levels 2 and 3 and a Cleric to level 3, with Finish and with Next Level. A second click after 0.07 to 0.45 seconds no longer skipped the step, and the level-up could be finished normally afterwards. Not tested: a gamepad, multiplayer and other classes.
