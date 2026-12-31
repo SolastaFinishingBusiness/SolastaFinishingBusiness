@@ -186,7 +186,51 @@ public sealed class CircleOfTheLife : AbstractSubclass
         var hasHealingForm =
             effectDescription.EffectForms.Any(x => x.FormType == EffectForm.EffectFormType.Healing);
 
-        return hasHealingForm || spellDefinition == LesserRestoration || spellDefinition == GreaterRestoration;
+        // Vitality Transfer's target is the creature it heals, so Verdancy and Revitalizing Boon can go with the spell.
+        // Wither and Bloom's targets are the enemies it hurts: see OnHealedByWitherAndBloom
+        return hasHealingForm ||
+               spellDefinition == LesserRestoration ||
+               spellDefinition == GreaterRestoration ||
+               spellDefinition.Name == "VitalityTransfer";
+    }
+
+    // Verdancy and Revitalizing Boon for the creature that Wither and Bloom has just healed. The spell calls this itself, as
+    // by then its list of targets only has the enemies around that creature.
+    internal static void OnHealedByWitherAndBloom(RulesetCharacter caster, RulesetCharacter healed, int slotLevel)
+    {
+        var subclassLevel = caster.GetSubclassLevel(Druid, Name);
+
+        if (subclassLevel < 2)
+        {
+            return;
+        }
+
+        AddCondition(DatabaseHelper.GetDefinition<ConditionDefinition>(
+            subclassLevel >= 14 ? ConditionVerdancy14 : ConditionVerdancy));
+
+        if (subclassLevel >= 10)
+        {
+            AddCondition(DatabaseHelper.GetDefinition<ConditionDefinition>(ConditionRevitalizingBoon));
+        }
+
+        return;
+
+        void AddCondition(ConditionDefinition condition)
+        {
+            healed.InflictCondition(
+                condition.Name,
+                condition.DurationType,
+                condition.DurationParameter,
+                condition.TurnOccurence,
+                AttributeDefinitions.TagEffect,
+                caster.Guid,
+                caster.CurrentFaction.Name,
+                slotLevel,
+                "WitherAndBloom",
+                0,
+                0,
+                0);
+        }
     }
 
     private static void RemoveRevitalizingBoonIfRequired(RulesetActor removedFrom)

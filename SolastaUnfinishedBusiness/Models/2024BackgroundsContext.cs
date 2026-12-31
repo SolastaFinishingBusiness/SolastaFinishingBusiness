@@ -356,19 +356,17 @@ public static partial class Tabletop2024Context
     {
         var allClasses = DatabaseRepository.GetDatabase<CharacterClassDefinition>();
 
+        // The automatic choice goes down this list, so in a multiplayer game it has to be the same for everyone, order
+        // included. This runs twice at startup and after every change, so it always starts from the list without these
+        // feats: adding them on top left a second copy behind, which stayed when the option was turned off.
         foreach (var characterClass in allClasses)
         {
+            characterClass.featAutolearnPreference.RemoveAll(originFeats.Contains);
+
             if (Main.Settings.EnableBackgroundBonusFeats &&
                     Main.Settings.AddOriginFeatsToAutoLearn)
             {
                 characterClass.featAutolearnPreference.AddRange(originFeats);
-            }
-            else
-            {
-                foreach (var feat in originFeats)
-                {
-                    characterClass.featAutolearnPreference.Remove(feat);
-                }
             }
         }
     }

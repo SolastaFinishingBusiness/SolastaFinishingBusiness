@@ -13,6 +13,7 @@ using SolastaUnfinishedBusiness.CustomUI;
 using SolastaUnfinishedBusiness.Interfaces;
 using SolastaUnfinishedBusiness.Models;
 using SolastaUnfinishedBusiness.Properties;
+using SolastaUnfinishedBusiness.Subclasses;
 using SolastaUnfinishedBusiness.Validators;
 using UnityEngine.AddressableAssets;
 using static RuleDefinitions;
@@ -1066,6 +1067,7 @@ internal static partial class SpellBuilders
 
             var attacker = action.ActingCharacter;
             var hasHealed = false;
+            var hitPoints = rulesetTarget.CurrentHitPoints;
             var effectLevel = rulesetEffectSpell.EffectLevel;
             var passed = false;
 
@@ -1099,6 +1101,13 @@ internal static partial class SpellBuilders
             if (hasHealed)
             {
                 EffectHelpers.StartVisualEffect(attacker, _target, CureWounds, EffectHelpers.EffectType.Effect);
+            }
+
+            if (rulesetTarget.CurrentHitPoints > hitPoints)
+            {
+                // the slot's level, as the game gives the conditions of any spell: Verdancy adds Harmonious Bloom's 1 itself
+                CircleOfTheLife.OnHealedByWitherAndBloom(
+                    attacker.RulesetCharacter, _target.RulesetCharacter, rulesetEffectSpell.SlotLevel);
             }
 
             yield break;

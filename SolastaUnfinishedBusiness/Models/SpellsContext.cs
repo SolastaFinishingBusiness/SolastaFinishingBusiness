@@ -578,8 +578,8 @@ internal static class SpellsContext
     // Some features don't choose from a class list itself. Their lists follow the class lists here, after every change of
     // one, at startup too. So a saved menu change or a host's settings offer the same spells as a restart would, on all
     // computers in a game. Only the order can differ, as a spell that comes back goes to the end:
-    // SpellLearnPriorityComparerPatcher keeps automatic picks the same. A spell that isn't registered here, like the 2024
-    // Divine Smite, is put on its class list elsewhere and doesn't reach these lists.
+    // SpellLearnPriorityComparerPatcher keeps automatic picks the same. The 2024 Divine Smite isn't registered here:
+    // Tabletop2024Context.SwitchPaladinDivineSmite puts it on the Paladin's list and on the list of all spells itself.
     private static void SyncDependentSpellLists(SpellDefinition spellDefinition)
     {
         SyncSpellSniperLists(spellDefinition);
@@ -627,7 +627,7 @@ internal static class SpellsContext
     }
 
     // Puts the spell on the list once, or takes it off on every level, so repeating a change leaves no second entry.
-    private static void SetOnSpellList(SpellListDefinition spellList, SpellDefinition spellDefinition, bool active)
+    internal static void SetOnSpellList(SpellListDefinition spellList, SpellDefinition spellDefinition, bool active)
     {
         if (active)
         {
