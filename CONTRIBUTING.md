@@ -25,9 +25,17 @@ If your agent does not discover the override automatically, point it to both fil
 local configuration or prompt. Agents reading this guide should read the public `AGENTS.md`
 and any trusted local `AGENTS.override.md` once, skipping files already loaded.
 
+## Check for related work
+
+Before planning a change or writing code, search this fork's [issues](https://github.com/SolastaFinishingBusiness/SolastaFinishingBusiness/issues) and [pull requests](https://github.com/SolastaFinishingBusiness/SolastaFinishingBusiness/pulls?q=is%3Apr). Include open and draft PRs from all contributors, plus closed and merged PRs. Check every page of results.
+
+Search titles, descriptions and linked issues by issue number and symptoms. Feature names and affected code can help you find candidates. Inspect likely matches and their diffs. Changes to the same feature or method alone do not require a duplicate-work alert.
+
+Only flag a PR if it addresses the same issue or the same symptoms. Share the link, status, what it covers and what remains with the maintainer or person requesting the change. Agree on how to proceed before starting competing work. If you cannot complete the search, explain what you could not check before proceeding.
+
 ## Start a change
 
-1. Search this fork's [issues](https://github.com/SolastaFinishingBusiness/SolastaFinishingBusiness/issues) and pull requests for related work. For a bug, describe how to reproduce it, what you expected and what happened. Identify the cause before proposing a fix. Label a workaround as such.
+1. [Check for related work](#check-for-related-work). For a bug, describe how to reproduce it, what you expected and what happened. Identify the cause before proposing a fix. Label a workaround as such.
 2. For a community report or a change from another fork, open a tracking issue here first. Link the original report or PR where public, explain how it applies here and credit the author. Track separate reports individually and cross-link them. We use `community` for player reports and `upstream` for work from other repositories.
 3. Branch from the latest `develop` in this repository. Use a descriptive name such as `fix/spell-range`, `feature/extra-feats`, `test/save-loading`, `refactor/conditions`, `docs/build-guide` or `chore/update-tools`. Reserve `release/` for release work.
 4. Follow the [build instructions](README.md#how-to-compile). Keep personal install paths and local build overrides out of Git.
@@ -74,6 +82,7 @@ A solo room exercises the host's multiplayer code. It cannot show whether anothe
 
 ## Submitting a pull request
 
+- Repeat the [related work check](#check-for-related-work) just before opening your PR. If another PR now addresses the same issue or symptoms, agree on how to proceed before publishing.
 - Target **`develop`**. In the [PR template](.github/pull_request_template.md), use `Issue: #123` or `Issues: #123, #456` when applicable. Avoid automatic closing keywords. Most issues stay open until release. Sub-issues close at merge.
 - Explain the problem, resulting behaviour, gameplay differences, risks and test coverage in English. Keep the description current after revisions.
 - Use a draft for work in progress. Resolve blocking findings and merge conflicts before requesting a merge. You only need to bring in newer `develop` commits when there is a conflict. Resolve it on your branch without rewriting shared history.
