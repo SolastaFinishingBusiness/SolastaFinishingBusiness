@@ -187,6 +187,23 @@ public static class CharacterStageClassSelectionPanelPatcher
     }
 
     [HarmonyPatch(typeof(CharacterStageClassSelectionPanel),
+        nameof(CharacterStageClassSelectionPanel.OnClassValueChanged))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class OnClassValueChanged_Patch
+    {
+        //PATCH: a class can't be picked any more once Next has left this page
+        // At a level-up a pick changes nothing on the hero until Next (IsClassSelectionStage). After it, a pick would
+        // swap the hero's class level directly, on this computer only, while the level of the first class is already
+        // on its way to every computer
+        [UsedImplicitly]
+        public static bool Prefix([NotNull] CharacterStageClassSelectionPanel __instance)
+        {
+            return !__instance.parentScreen || __instance.parentScreen.currentStagePanel == __instance;
+        }
+    }
+
+    [HarmonyPatch(typeof(CharacterStageClassSelectionPanel),
         nameof(CharacterStageClassSelectionPanel.RefreshCharacter))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
     [UsedImplicitly]
