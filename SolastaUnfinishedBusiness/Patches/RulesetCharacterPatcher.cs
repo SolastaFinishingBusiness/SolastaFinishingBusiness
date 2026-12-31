@@ -2942,6 +2942,9 @@ public static class RulesetCharacterPatcher
             //PATCH: support for 2024 Smite spells
             Tabletop2024Context.UpdatePaladinSmite(hero);
 
+            //PATCH: a Dragonborn saved with the other setting for the breath's uses gets them back at a rest
+            RacesContext.RefreshDragonbornBreathUses(hero);
+
             //PATCH: Artificers made before Active Infusions existed get the power
             InfusionTrackingContext.GrantActiveInfusionsIfMissing(hero);
 
