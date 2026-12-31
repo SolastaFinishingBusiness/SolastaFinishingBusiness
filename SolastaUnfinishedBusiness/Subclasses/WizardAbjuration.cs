@@ -11,6 +11,7 @@ using SolastaUnfinishedBusiness.Builders;
 using SolastaUnfinishedBusiness.Builders.Features;
 using SolastaUnfinishedBusiness.CustomUI;
 using SolastaUnfinishedBusiness.Interfaces;
+using SolastaUnfinishedBusiness.Models;
 using static RuleDefinitions;
 using static SolastaUnfinishedBusiness.Api.DatabaseHelper;
 using static SolastaUnfinishedBusiness.Api.DatabaseHelper.SpellDefinitions;
@@ -373,6 +374,28 @@ public sealed class WizardAbjuration : AbstractSubclass
             PowerArcaneWard.usesDetermination = UsesDetermination.AbilityBonusPlusFixed;
             PowerArcaneWard.GuiPresentation.Description = $"Feature/&{PowerArcaneWard.Name}Description";
             ConditionArcaneWard.silentWhenAdded = false;
+        }
+
+        BindArcaneWardAttribute();
+    }
+
+    // Without the BG3 option the ward's strength counts the wizard's Intelligence. A wizard who got the ward while the option
+    // was on has no attribute with it, as the game only looks it up then for a power that uses one. Loading a save fills
+    // it in (ForceUsesAttributeDeserialization), so this does the same for the heroes already in the game. The game reads
+    // it at every turn start, and without it that wizard's turn start stopped with an error.
+    private static void BindArcaneWardAttribute()
+    {
+        if (Gui.Game == null)
+        {
+            return;
+        }
+
+        foreach (var hero in SpellPointsContext.EnumerateHeroesWithGuests())
+        {
+            foreach (var usablePower in hero.UsablePowers.Where(x => x.PowerDefinition == PowerArcaneWard))
+            {
+                usablePower.UsesAttribute = hero.GetAttribute(PowerArcaneWard.UsesAbilityScoreName);
+            }
         }
     }
 
