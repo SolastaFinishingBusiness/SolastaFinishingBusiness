@@ -8,6 +8,29 @@ namespace SolastaUnfinishedBusiness.Patches;
 [UsedImplicitly]
 public static class GameGadgetPatcher
 {
+    //PATCH: SaveLocationData runs before the map shuts down. Only replace the outgoing
+    // record, so saving to disk and loading previously stored areas stay vanilla.
+    [HarmonyPatch(typeof(GameGadget), nameof(GameGadget.SavePersistentData))]
+    [UsedImplicitly]
+    public static class SavePersistentData_Patch
+    {
+        [UsedImplicitly]
+        public static void Postfix(GameGadget __instance, GameGadgetPersistentData __result)
+        {
+            if (__result == null)
+            {
+                return;
+            }
+
+            var cached = __result.FlowsSaveData;
+            var online = MultiplayerSessionContext.IsOnlineRoom;
+
+            GadgetFlowSnapshot.Apply(__result, __instance.ActiveListeners, online,
+                reason => GadgetFlowDiagnostics.Warn(__instance.GadgetGuid, reason));
+            GadgetFlowDiagnostics.Depart(__instance, cached, __result.FlowsSaveData, online);
+        }
+    }
+
     [HarmonyPatch(typeof(GameGadget), nameof(GameGadget.ComputeIsRevealed))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
     [UsedImplicitly]

@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net481</TargetFramework>
+    <LangVersion>13</LangVersion>
+    <SolastaManaged Condition="'$(SolastaManaged)' == ''">$(MSBuildThisFileDirectory)../../SolastaFiles/Solasta_Data/Managed</SolastaManaged>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../SolastaUnfinishedBusiness/Models/GadgetFlowSnapshot.cs" Link="GadgetFlowSnapshot.cs" />
+    <Reference Include="Assembly-CSharp" HintPath="$(SolastaManaged)/Assembly-CSharp.dll" />
+    <Reference Include="Assembly-CSharp-firstpass" HintPath="$(SolastaManaged)/Assembly-CSharp-firstpass.dll" />
+    <Reference Include="UnityEngine" HintPath="$(SolastaManaged)/UnityEngine.dll" />
+    <Reference Include="UnityEngine.CoreModule" HintPath="$(SolastaManaged)/UnityEngine.CoreModule.dll" />
+  </ItemGroup>
+</Project>

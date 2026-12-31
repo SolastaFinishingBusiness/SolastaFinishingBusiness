@@ -121,7 +121,7 @@ internal static class ObjectIdDiagnosticsContext
 
     private static ulong Counter => ServiceRepository.GetService<IRulesetEntityService>()?.CurrentGuid ?? 0;
 
-    private static long Tick =>
+    internal static long Tick =>
         (long)((ServiceRepository.GetService<INetworkingService>() as NetworkingManager)?.tick?.LocalTick ?? 0);
 
     #region Recording
@@ -174,6 +174,7 @@ internal static class ObjectIdDiagnosticsContext
     {
         if (mode == "Read")
         {
+            GadgetFlowDiagnostics.Reset();
             Transition("counter read from save");
 
             // the value every computer starts this load from: the comparison lines the inventory records up from here
@@ -919,6 +920,8 @@ internal static class ObjectIdDiagnosticsContext
             }
 
             Directory.CreateDirectory(folder);
+            // Include the preceding departure even when this file covers only the return.
+            GadgetFlowDiagnostics.AppendTo(text);
             File.WriteAllText(file, text.ToString());
             _filesWritten++;
             Main.Info($"[ObjectIds] {records.Count} records and {inventory.Count} inventory records ({label}) " +

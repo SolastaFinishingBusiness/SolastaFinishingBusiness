@@ -1,0 +1,2 @@
+- Fixed a possible multiplayer desync when the party returned to a map it had left earlier: harvestable resources, such as Abyss Moss, could refill for some players but not for others. In multiplayer, a map now keeps its refill timers as they were when the party left, whether or not the game was saved there.
+- Not tested in game: that all players' computers agree after returning to a map, and the encounter in which the desync was reported.
