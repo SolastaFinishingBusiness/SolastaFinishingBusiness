@@ -1,0 +1,2 @@
+- **Ashardalon's Stride:** a College of Life bard can now cast it with a level 8 or 9 spell slot. The subclass casts it 2 levels higher, which was more than the spell had speeds for: the cast stopped with an error and the bard could no longer end the turn. At these levels the speed keeps growing by 5 feet per level.
+- Tested in game in single player with a level 17 College of Life bard and level 8 and 9 slots. Not tested: moving with the spell on at these levels, and multiplayer.
