@@ -554,6 +554,7 @@ Item/&Rapier_Warden_Description=这把附魔武器由马纳卡隆的铁匠大师
 Item/&Rapier_Warden_Title=监督刺剑
 Item/&Rapier_Whiteburn_Description=这把附魔武器由马纳卡隆的铁匠大师的古老知识铸成。白燃是由第一个达南塔尔创造的，目的是对抗来自他领地南部西奥塔芬河和斯卡拉芬河之间的沼泽地的巨魔入侵。
 Item/&Rapier_Whiteburn_Title=白燃刺剑
+Item/&RingDetectInvisibleUnidentifiedTitle=未鉴定的戒指
 Item/&ScaleMail_Deflection_Description=这件附魔护甲由马纳卡隆的军械大师的古老知识制成。伊杜瑞尔·强手为皇帝的贴身卫队打造了第一件护甲。
 Item/&ScaleMail_Deflection_Title=偏转鳞甲
 Item/&ScaleMail_FlameDancing_Description=这件附魔护甲由马纳卡隆的军械大师的古老知识制成。伊杜瑞尔·强手为皇帝的贴身卫队打造了第一件护甲。

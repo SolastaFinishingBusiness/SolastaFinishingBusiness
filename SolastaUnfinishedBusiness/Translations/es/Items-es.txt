@@ -554,6 +554,7 @@ Item/&Rapier_Warden_Description=Esta arma encantada fue forjada utilizando el co
 Item/&Rapier_Warden_Title=Estoque del guardián
 Item/&Rapier_Whiteburn_Description=Esta arma encantada fue creada utilizando el conocimiento ancestral de los maestros herreros de Manacalon. Whiteburn fue creada por el primer Danantar para luchar contra una invasión de trolls que provenía de los pantanos al sur de su dominio, entre Sioltafin y Scarafin.
 Item/&Rapier_Whiteburn_Title=Estoque de Whiteburn
+Item/&RingDetectInvisibleUnidentifiedTitle=Anillo (sin identificar)
 Item/&ScaleMail_Deflection_Description=Esta armadura encantada fue creada utilizando el conocimiento ancestral de los maestros armeros de Manacalon. Ildurial Stronghand forjó la primera de esas armaduras para la guardia personal del Emperador.
 Item/&ScaleMail_Deflection_Title=Malla de escala de desviación
 Item/&ScaleMail_FlameDancing_Description=Esta armadura encantada fue creada utilizando el conocimiento ancestral de los maestros armeros de Manacalon. Ildurial Stronghand forjó la primera de esas armaduras para la guardia personal del Emperador.

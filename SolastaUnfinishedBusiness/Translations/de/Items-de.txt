@@ -554,6 +554,7 @@ Item/&Rapier_Warden_Description=Diese verzauberte Waffe wurde mit dem uralten Wi
 Item/&Rapier_Warden_Title=Wächter-Rapier
 Item/&Rapier_Whiteburn_Description=Diese verzauberte Waffe wurde unter Verwendung des alten Wissens der Schmiedemeister von Manacalon hergestellt. Whiteburn wurde vom ersten Danantar erschaffen, um eine Trollinvasion zu bekämpfen, die aus den Sümpfen im Süden seines Reiches zwischen den Sioltafin und den Scarafin kam.
 Item/&Rapier_Whiteburn_Title=Whiteburn-Rapier
+Item/&RingDetectInvisibleUnidentifiedTitle=Ring (nicht identifiziert)
 Item/&ScaleMail_Deflection_Description=Diese verzauberte Rüstung wurde unter Verwendung des uralten Wissens der Waffenmeister von Manacalon hergestellt. Ildurial Stronghand schmiedete die erste dieser Rüstungen für die Leibwache des Kaisers.
 Item/&ScaleMail_Deflection_Title=Schuppenpanzer der Ablenkung
 Item/&ScaleMail_FlameDancing_Description=Diese verzauberte Rüstung wurde unter Verwendung des uralten Wissens der Waffenmeister von Manacalon hergestellt. Ildurial Stronghand schmiedete die erste dieser Rüstungen für die Leibwache des Kaisers.

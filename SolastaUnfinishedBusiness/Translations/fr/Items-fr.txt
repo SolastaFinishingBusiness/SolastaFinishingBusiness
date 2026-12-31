@@ -554,6 +554,7 @@ Item/&Rapier_Warden_Description=Cette arme enchantée a été forgée à l'aide 
 Item/&Rapier_Warden_Title=Rapière du gardien
 Item/&Rapier_Whiteburn_Description=Cette arme enchantée a été créée en utilisant le savoir ancestral des maîtres forgerons de Manacalon. Whiteburn a été créée par le premier Danantar pour combattre une invasion de trolls provenant des marais au sud de son domaine entre le Sioltafin et le Scarafin.
 Item/&Rapier_Whiteburn_Title=Rapière Whiteburn
+Item/&RingDetectInvisibleUnidentifiedTitle=Anneau (non identifié)
 Item/&ScaleMail_Deflection_Description=Cette armure enchantée a été créée en utilisant les connaissances anciennes des maîtres armuriers de Manacalon. Ildurial Stronghand a forgé la première de ces armures pour la garde personnelle de l'Empereur.
 Item/&ScaleMail_Deflection_Title=Échelle de courrier de déviation
 Item/&ScaleMail_FlameDancing_Description=Cette armure enchantée a été créée à partir des connaissances ancestrales des maîtres armuriers de Manacalon. Ildurial Stronghand a forgé la première de ces armures pour la garde personnelle de l'Empereur.

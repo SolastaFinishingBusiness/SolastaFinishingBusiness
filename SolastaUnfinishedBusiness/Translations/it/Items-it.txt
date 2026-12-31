@@ -554,6 +554,7 @@ Item/&Rapier_Warden_Description=Questa arma incantata è stata forgiata usando l
 Item/&Rapier_Warden_Title=Spadino da guardia
 Item/&Rapier_Whiteburn_Description=Questa arma incantata è stata creata utilizzando l'antica conoscenza dei maestri fabbri di Manacalon. Whiteburn è stata creata dal primo Danantar per combattere un'invasione di troll proveniente dalle paludi a sud del suo dominio tra i Sioltafin e gli Scarafin.
 Item/&Rapier_Whiteburn_Title=Spadone Whiteburn
+Item/&RingDetectInvisibleUnidentifiedTitle=Anello (non identificato)
 Item/&ScaleMail_Deflection_Description=Questa armatura incantata è stata creata utilizzando l'antica conoscenza dei maestri armaioli di Manacalon. Ildurial Stronghand ha forgiato la prima di queste armature per la guardia personale dell'Imperatore.
 Item/&ScaleMail_Deflection_Title=Maglia di deflessione a scaglie
 Item/&ScaleMail_FlameDancing_Description=Questa armatura incantata è stata creata utilizzando l'antica conoscenza dei maestri armaioli di Manacalon. Ildurial Stronghand ha forgiato la prima di queste armature per la guardia personale dell'Imperatore.
