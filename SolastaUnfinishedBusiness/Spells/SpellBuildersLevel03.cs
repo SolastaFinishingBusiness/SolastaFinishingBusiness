@@ -1,4 +1,5 @@
-﻿using System.Collections;
+﻿using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using SolastaUnfinishedBusiness.Api.GameExtensions;
@@ -428,7 +429,9 @@ internal static partial class SpellBuilders
 
         var conditions = new List<ConditionDefinition>();
 
-        for (var effectLevel = 3; effectLevel <= 9; effectLevel++)
+        // One condition for each level the spell can take effect at, as each gives another speed. The College of Life counts
+        // its necromancy and transmutation spells as 2 levels higher, so a level 9 slot reaches 11.
+        for (var effectLevel = 3; effectLevel <= 11; effectLevel++)
         {
             var movementAffinity = FeatureDefinitionMovementAffinityBuilder
                 .Create($"MovementAffinity{Name}{effectLevel}")
@@ -546,7 +549,9 @@ internal static partial class SpellBuilders
         public IEnumerator OnPowerOrSpellInitiatedByMe(CharacterActionMagicEffect action, BaseDefinition baseDefinition)
         {
             action.ActionParams.RulesetEffect.EffectDescription.EffectForms[0].ConditionForm.conditionDefinition =
-                conditions[action.ActionParams.RulesetEffect.EffectLevel - 3];
+                // a level beyond the last condition gives the most speed there is. Without a limit the cast stopped with an
+                // error before the slot was spent, and the hero could no longer end the turn
+                conditions[Math.Min(action.ActionParams.RulesetEffect.EffectLevel - 3, conditions.Length - 1)];
 
             yield break;
         }
