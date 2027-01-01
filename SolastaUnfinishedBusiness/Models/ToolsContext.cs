@@ -448,6 +448,8 @@ internal static class ToolsContext
             // RulesetCharacterHero.CanRest blocks a second long rest in a day only for a hero stamped with today. The party
             // check needs just one such hero, so without this a whole party that respecced could long rest again at once.
             newHero.lastLongRestDay = oldHero.lastLongRestDay;
+            // class corrections keep nothing for either hero: the rebuilt one is read afresh at its next long rest
+            HeroUpdateContext.OnRespec(oldHero, newHero);
 
             //Handle conditions
             TransferConditionsOfCategory(oldHero, newHero, AttributeDefinitions.TagEffect);
@@ -545,6 +547,8 @@ internal static class ToolsContext
                 // RulesetCharacterHero.CanRest blocks a second long rest in a day only for a hero stamped with today. The party
                 // check needs just one such hero, so without this a whole party that respecced could long rest again at once.
                 newHero.lastLongRestDay = oldHero.lastLongRestDay;
+                // class corrections keep nothing for either hero: the rebuilt one is read afresh at its next long rest
+                HeroUpdateContext.OnRespec(oldHero, newHero);
 
                 TransferConditionsOfCategory(oldHero, newHero, AttributeDefinitions.TagEffect);
                 CleanupOldHeroConditions(oldHero, newHero);

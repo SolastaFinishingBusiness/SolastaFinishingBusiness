@@ -1,5 +1,6 @@
 ﻿using SolastaUnfinishedBusiness.Api.LanguageExtensions;
 using SolastaUnfinishedBusiness.Api.ModKit;
+using SolastaUnfinishedBusiness.CustomUI;
 using SolastaUnfinishedBusiness.Models;
 using SolastaUnfinishedBusiness.Subclasses.Builders;
 
@@ -617,6 +618,27 @@ internal static class ClassesDisplay
             MenuDraft.Shared.EnableRangerFavoredEnemy2024 = toggle;
             MenuDraft.Run(() => Tabletop2024Context.SwitchRangerFavoredEnemy());
         }
+
+#if FB_DEVELOPMENT
+        // development builds only, not saved: each arms one forced outcome for the next Update Hero answer
+        toggle = HeroUpdateContext.DevFailNextCorrection;
+        if (UI.Toggle(Gui.Localize("ModUi/&HeroUpdateDevFailNext"), ref toggle, UI.AutoWidth()))
+        {
+            HeroUpdateContext.DevFailNextCorrection = toggle;
+        }
+
+        toggle = HeroUpdateContext.DevDelayNextAnswer;
+        if (UI.Toggle(Gui.Localize("ModUi/&HeroUpdateDevDelayNext"), ref toggle, UI.AutoWidth()))
+        {
+            HeroUpdateContext.DevDelayNextAnswer = toggle;
+        }
+
+        toggle = HeroUpdateContext.DevDropNextAnswer;
+        if (UI.Toggle(Gui.Localize("ModUi/&HeroUpdateDevDropNext"), ref toggle, UI.AutoWidth()))
+        {
+            HeroUpdateContext.DevDropNextAnswer = toggle;
+        }
+#endif
 
         toggle = MenuDraft.Shared.EnableRangerFeralSenses2024;
         if (UI.Toggle(Gui.Localize("ModUi/&EnableRangerFeralSenses2024"), ref toggle, UI.AutoWidth()))

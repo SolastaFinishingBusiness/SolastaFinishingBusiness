@@ -225,8 +225,20 @@ public static class CharacterBuildingManagerPatcher
     public static class LevelUpCharacter_Patch
     {
         [UsedImplicitly]
-        public static void Prefix([NotNull] RulesetCharacterHero hero, ref bool force)
+        public static bool Prefix([NotNull] RulesetCharacterHero hero, ref bool force)
         {
+            //PATCH: a hero frozen by a failed Update Hero can't level up (HeroUpdateOutcomes). Checked here, where the
+            //level-up runs at its tick on every computer, so all decide alike for a start sent before the failure
+            //message ran. Nothing of the level-up happens (no building data, no reservation); its acknowledgement then
+            //keeps the editor closed (CharacterLevelUpScreenPatcher.OnInitiateLevelUpInGameDone_Patch)
+            if (HeroUpdateOutcomes.IsCutOff(hero))
+            {
+                HeroUpdateOutcomes.RefuseLevelUp(hero);
+                Main.Info($"[HeroUpdate] {hero.Name}: level-up refused, the hero is frozen by a failed Update Hero");
+
+                return false;
+            }
+
             //PATCH: remembers the hero as it is before this level, to record what the level-up changes
             LevelDownContext.TakeSnapshot(hero);
 
@@ -242,6 +254,8 @@ public static class CharacterBuildingManagerPatcher
             //PATCH: notes each prepared spell list's limit before the level is given, so the Prepare Spells stage
             //can tell which lists the level-up raises
             LevelUpPreparationContext.BeginLevelUp(hero);
+
+            return true;
         }
     }
 

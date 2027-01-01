@@ -2131,6 +2131,9 @@ public static class RulesetCharacterPatcher
         [UsedImplicitly]
         public static void Prefix(RulesetCharacter __instance, RestType restType, bool simulate, out object __state)
         {
+            //PATCH: class corrections of a real long rest run first, so a power they give is refilled by the rest
+            HeroUpdateContext.OnApplyRest(__instance, restType, simulate);
+
             var scope = new ChannelDivinityRules.RestScope
             {
                 RecoversPoints = SpellPointsContext.RestRecoversPoints(__instance, restType)

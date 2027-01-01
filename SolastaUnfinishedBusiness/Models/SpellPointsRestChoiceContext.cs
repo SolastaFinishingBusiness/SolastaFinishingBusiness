@@ -545,7 +545,7 @@ internal static class SpellPointsRestChoiceContext
     #endregion
 
     // The button's clicks are handled by OnAfterRestItemClicked; the game only needs a functor by this name to exist.
-    private sealed class FunctorNothing : Functor
+    internal sealed class FunctorNothing : Functor
     {
         public override IEnumerator Execute(FunctorParametersDescription functorParameters,
             FunctorExecutionContext context)

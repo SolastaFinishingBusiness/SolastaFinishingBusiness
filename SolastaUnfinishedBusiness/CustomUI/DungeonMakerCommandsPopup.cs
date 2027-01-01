@@ -157,7 +157,7 @@ internal static class DungeonMakerCommandsPopup
     private const float HelpGap = 8f;
 
     // the screen's button wired in its prefab to this method of the screen
-    private static Button FindButton(GuiScreen screen, string method)
+    internal static Button FindButton(GuiScreen screen, string method)
     {
         return screen.GetComponentsInChildren<Button>(true).FirstOrDefault(button =>
             button.name != HelpButtonName &&
@@ -198,7 +198,7 @@ internal static class DungeonMakerCommandsPopup
 
     // A copy of one of the game's buttons with the mod's text and action: the game's own actions (set in the
     // prefab) and its tooltip are taken off the copy.
-    private static Button CopyButton(Button source, Transform parent, string name, string text, Action onClick)
+    internal static Button CopyButton(Button source, Transform parent, string name, string text, Action onClick)
     {
         if (!source)
         {

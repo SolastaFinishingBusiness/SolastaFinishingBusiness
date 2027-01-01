@@ -27,6 +27,10 @@ internal class CustomTooltipProvider : GuiBaseDefinitionWrapper, ISubTitleProvid
 
     public override string Description => BaseDefinition.FormatDescription();
 
+    // the prerequisites text is drawn at the description's font size instead of the prerequisites label's own,
+    // larger one (TooltipFeaturePrerequisitesPatcher)
+    internal bool PrerequisitesAtDescriptionSize { get; set; }
+
     public string EnumeratePrerequisites(RulesetCharacterHero hero)
     {
         return _prerequisites;

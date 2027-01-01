@@ -1,4 +1,5 @@
-﻿using System.Collections;
+﻿using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -63,6 +64,11 @@ internal static class LevelDownContext
         RestActivityLevelDown.condition = Main.Settings.EnableLevelDownAction
             ? RestActivityDefinition.ActivityCondition.None
             : ActivityConditionDisabled;
+    }
+
+    internal static bool IsLevelDownActivity(RestActivityDefinition activity)
+    {
+        return activity == RestActivityLevelDown;
     }
 
     // shown above level 1; without a recorded level the button is disabled and its tooltip says why
@@ -158,6 +164,30 @@ internal static class LevelDownContext
 
         history.Records.RemoveAll(x => x.Level >= record.Level);
         history.Records.Add(record);
+
+        // class corrections that remember choices (a Ranger's favored choices record, #261) learn what it chose
+        HeroUpdateContext.OnLevelUpRecorded(hero, record.Class, record.ClassLevel,
+            record.Feats.Added, record.Feats.Removed, record.Invocations.Added);
+    }
+
+    /// <summary>
+    ///     The recorded level-ups of a hero, oldest first, with the class and class level each gave and the feats and
+    ///     invocations it added or removed; null when the hero has no history. Read-only: the lists are the records'
+    ///     own and must not be changed.
+    /// </summary>
+    internal static List<(CharacterClassDefinition Class, int ClassLevel, List<FeatDefinition> FeatsAdded,
+        List<FeatDefinition> FeatsRemoved, List<InvocationDefinition> InvocationsAdded)> EnumerateLevelChanges(
+        RulesetCharacterHero hero)
+    {
+        if (hero == null || !Histories.TryGetValue(hero, out var history))
+        {
+            return null;
+        }
+
+        return history.Records
+            .OrderBy(x => x.Level)
+            .Select(x => (x.Class, x.ClassLevel, x.Feats.Added, x.Feats.Removed, x.Invocations.Added))
+            .ToList();
     }
 
     // Records an invocation added to a loaded hero for a feat it already had
@@ -179,6 +209,28 @@ internal static class LevelDownContext
         }
 
         record.Invocations.Added.Add(invocation);
+    }
+
+    // The invocation lists of a hero's level records as they are now, for an Update Hero transaction to put back if it
+    // fails (HeroUpdateImage): the returned action refills each record's list in place. Nothing for a hero with no
+    // history.
+    internal static Action CaptureGrantedInvocations(RulesetCharacterHero hero)
+    {
+        if (!Histories.TryGetValue(hero, out var history))
+        {
+            return null;
+        }
+
+        var lists = history.Records.Select(x => (x.Invocations.Added, x.Invocations.Added.ToList())).ToList();
+
+        return () =>
+        {
+            foreach (var (list, contents) in lists)
+            {
+                list.Clear();
+                list.AddRange(contents);
+            }
+        };
     }
 
     // Records a feat's spell list made for a loaded hero that already had the feat
@@ -261,6 +313,12 @@ internal static class LevelDownContext
     {
         var level = hero.ClassesHistory.Count;
 
+        // a hero frozen by a failed Update Hero can't level down; nothing is sent (HeroUpdateOutcomes)
+        if (HeroUpdateOutcomes.IsBlocked(hero))
+        {
+            return;
+        }
+
         if (TryGetLastRecord(hero, out var record) && record.FindSpellBlockingRevert(hero) is { } spell)
         {
             ShowLevelDownRefused(SpellInEffectDescription(hero, spell));
@@ -311,6 +369,15 @@ internal static class LevelDownContext
     // level is the hero's level when the level down was requested, so a repeated command does nothing
     private static void LevelDown(RulesetCharacterHero hero, int level)
     {
+        // refused at its execution once a failed Update Hero's message has run here, so every computer decides alike
+        // for a Level Down sent before it (HeroUpdateOutcomes)
+        if (HeroUpdateOutcomes.IsCutOff(hero))
+        {
+            Main.Info($"[HeroUpdate] {hero.Name}: Level Down refused, the hero is frozen by a failed Update Hero");
+
+            return;
+        }
+
         if (hero.ClassesHistory.Count != level ||
             !TryGetLastRecord(hero, out var record) ||
             ServiceRepository.GetService<ICharacterBuildingService>() is CharacterBuildingManager building &&
@@ -366,6 +433,9 @@ internal static class LevelDownContext
         history?.Records.Remove(record);
 
         hero.RemoveClassLevel();
+        // class corrections forget choices above the new level and fix their trained invocations before the
+        // invocations are rebuilt from the list (a Ranger's favored choices, #261)
+        HeroUpdateContext.AfterLevelDown(hero);
         hero.UpgradeSpellRepertoires();
         hero.GrantInvocations();
         // rebuilds and recharges every power; spell points spent before the level down stay spent
@@ -377,6 +447,13 @@ internal static class LevelDownContext
 
         Main.Info($"Level down [{hero.Name}] from level {level} to {level - 1}");
 
+        RefreshRestScreen();
+    }
+
+    // Shows a hero changed during the after-rest stage: the rest screen and its after-rest buttons are rebuilt, and
+    // the after-rest modules (hit dice and others), which are bound when the panel opens, are bound again.
+    internal static void RefreshRestScreen()
+    {
         var restModal = Gui.GuiService.GetScreen<RestModal>();
 
         if (restModal && restModal.Visible)
@@ -384,7 +461,6 @@ internal static class LevelDownContext
             restModal.Refresh();
         }
 
-        // the after-rest modules (hit dice and others) are bound when the panel opens, so they are bound again
         var restAfterPanel = UnityEngine.Object.FindObjectOfType<RestAfterPanel>();
 
         if (!restAfterPanel || !restAfterPanel.Visible)

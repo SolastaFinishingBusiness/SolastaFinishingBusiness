@@ -93,8 +93,17 @@ public static class CharacterEditionScreenPatcher
     public static class OnFinishCb_Patch
     {
         [UsedImplicitly]
-        public static void Prefix([NotNull] CharacterEditionScreen __instance, bool continueLevelUp)
+        public static bool Prefix([NotNull] CharacterEditionScreen __instance, bool continueLevelUp)
         {
+            //PATCH: Finish in an Update Hero session ends the session instead; the game's finalize, refresh and
+            //clean-up commands are never sent, as the session has no level-up to finalize
+            if (HeroUpdateSession.Owns(__instance))
+            {
+                HeroUpdateSession.Finish();
+
+                return false;
+            }
+
             //PATCH: remembers a Next Level pressed in a multiplayer game, for OnFinishCbDone_Patch. Taken at the
             //press because leaving the room before the acknowledgement turns the game back into a local one
             if (__instance is CharacterLevelUpScreen levelUpScreen && !__instance.onFinishCbLocked)
@@ -112,6 +121,71 @@ public static class CharacterEditionScreenPatcher
             {
                 LevelUpPreparationContext.SendChoices(__instance.currentHero);
             }
+
+            return true;
+        }
+    }
+
+    [HarmonyPatch(typeof(CharacterEditionScreen), nameof(CharacterEditionScreen.OnAbortCb))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class OnAbortCb_Patch
+    {
+        [UsedImplicitly]
+        public static bool Prefix([NotNull] CharacterEditionScreen __instance)
+        {
+            //PATCH: Cancel and Escape in an Update Hero session end it at once, without the "abort the level up?"
+            //question, and back to the rest screen; while its answer is on its way they do nothing
+            if (!HeroUpdateSession.Owns(__instance))
+            {
+                return true;
+            }
+
+            HeroUpdateSession.Abort();
+
+            return false;
+        }
+    }
+
+    [HarmonyPatch(typeof(CharacterEditionScreen), nameof(CharacterEditionScreen.OnPreviousStageCb))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class OnPreviousStageCb_Patch
+    {
+        [UsedImplicitly]
+        public static bool Prefix([NotNull] CharacterEditionScreen __instance)
+        {
+            //PATCH: Previous does nothing in an Update Hero session whose answer is on its way, so the pages it was
+            //made from stay as they were sent
+            return !HeroUpdateSession.Owns(__instance) || !HeroUpdateSession.Submitted;
+        }
+    }
+
+    [HarmonyPatch(typeof(CharacterEditionScreen), nameof(CharacterEditionScreen.RefreshStageButtons))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class RefreshStageButtons_Patch
+    {
+        [UsedImplicitly]
+        public static void Postfix([NotNull] CharacterEditionScreen __instance)
+        {
+            //PATCH: an Update Hero session's last stage shows Finish, never Next Level
+            HeroUpdateSession.ShowFinishOnLastStage(__instance);
+        }
+    }
+
+    [HarmonyPatch(typeof(CharacterEditionScreen),
+        nameof(CharacterEditionScreen.HandleInputControlSchemeChangedForShow))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class HandleInputControlSchemeChangedForShow_Patch
+    {
+        [UsedImplicitly]
+        public static void Postfix([NotNull] CharacterEditionScreen __instance)
+        {
+            //PATCH: switching between mouse and controller shows the buttons again from the hero's experience; an
+            //Update Hero session's last stage keeps Finish
+            HeroUpdateSession.ShowFinishOnLastStage(__instance);
         }
     }
 
@@ -163,9 +237,15 @@ public static class CharacterEditionScreenPatcher
                 return true;
             }
 
-            if (CharacterLevelUpScreenPatcher.InConnectionLossDrain)
+            // A failed Update Hero froze the hero here after this level was accepted: the level finishes normally,
+            // and the next one isn't asked for, as it would only be refused at its execution (HeroUpdateOutcomes)
+            var frozen = HeroUpdateOutcomes.IsBlocked(__instance.currentHero);
+
+            if (CharacterLevelUpScreenPatcher.InConnectionLossDrain || frozen)
             {
-                Main.Info("Next Level: the room was left before the next level could start; the level up ends here");
+                Main.Info(frozen
+                    ? "Next Level: the hero was frozen by a failed Update Hero; the level up ends here"
+                    : "Next Level: the room was left before the next level could start; the level up ends here");
                 CharacterLevelUpScreenPatcher.LiftLevelingUpReservation(__instance.currentHero);
 
                 if (__instance.CharacterBuildingService != null)

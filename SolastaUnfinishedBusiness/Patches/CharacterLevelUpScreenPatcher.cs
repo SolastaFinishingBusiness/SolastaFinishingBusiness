@@ -5,6 +5,7 @@ using System.Reflection.Emit;
 using HarmonyLib;
 using JetBrains.Annotations;
 using SolastaUnfinishedBusiness.Api.Helpers;
+using SolastaUnfinishedBusiness.CustomUI;
 using SolastaUnfinishedBusiness.Models;
 
 namespace SolastaUnfinishedBusiness.Patches;
@@ -70,12 +71,35 @@ public static class CharacterLevelUpScreenPatcher
     ///     ignores them on that panel (IsClassSelectionStage), but that flag isn't set on the other computers.
     ///     The rest of the method is unchanged, including the acknowledgement that closes the screen, which belongs
     ///     to the CleanHeroBuildingData command sent last.
+    ///     An Update Hero session skips the whole method (Prefix), as it assigned no level and has no building data.
     /// </remarks>
     [HarmonyPatch(typeof(CharacterLevelUpScreen), nameof(CharacterLevelUpScreen.DoAbort))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
     [UsedImplicitly]
     public static class DoAbort_Patch
     {
+        /// <summary>
+        ///     Ends an Update Hero session in place of the level up's abort.
+        /// </summary>
+        /// <remarks>
+        ///     The game's abort removes the hero's last subclass and class level and cleans its building data through
+        ///     building commands (IL_001a-008d). A session gained no level and has no building data, so none of that
+        ///     may run. Reached from the screen leaving the game for the main menu (RuntimeStateChanged); Cancel and
+        ///     Escape go through OnAbortCb.
+        /// </remarks>
+        [UsedImplicitly]
+        public static bool Prefix([NotNull] CharacterLevelUpScreen __instance)
+        {
+            if (!HeroUpdateSession.Owns(__instance))
+            {
+                return true;
+            }
+
+            HeroUpdateSession.Close(true);
+
+            return false;
+        }
+
         private static void UnassignLastSubclass(
             IHeroBuildingCommandService service, RulesetCharacterHero hero, bool onlyIfCurrentLevel)
         {
@@ -138,9 +162,14 @@ public static class CharacterLevelUpScreenPatcher
         [UsedImplicitly]
         public static bool Prefix([NotNull] CharacterLevelUpScreen __instance)
         {
+            // a start the freeze of a failed Update Hero refused at its execution (CharacterBuildingManagerPatcher.
+            // LevelUpCharacter_Patch) is read once here, the result recorded for that start, never the freeze itself:
+            // a freeze ordered after an accepted level-up doesn't strand its editor
+            var refused = HeroUpdateOutcomes.ConsumeRefusedLevelUp(__instance.currentHero);
+
             if (PendingContinuation != __instance)
             {
-                return true;
+                return !refused || KeepRefusedEditorClosed(__instance);
             }
 
             PendingContinuation = null;
@@ -176,6 +205,31 @@ public static class CharacterLevelUpScreenPatcher
         }
     }
 
+    /// <summary>
+    ///     A first level-up whose LevelUpCharacter the freeze refused: no level was started, so the editor stays
+    ///     hidden and the screen it was opened from comes back usable. The rest screen's kept state, which
+    ///     FunctorLevelUp sets before sending (IL_004B-004E) and only a return from the editor resets
+    ///     (RestModal.OnBeginShow IL_014D-0172), is cleared so the rest screen shows afresh. Returns false.
+    /// </summary>
+    private static bool KeepRefusedEditorClosed(CharacterLevelUpScreen screen)
+    {
+        Main.Info($"[HeroUpdate] {screen.currentHero?.Name}: refused level-up, the editor stays closed");
+
+        screen.currentHero = null;
+
+        if (Gui.GuiService.GetScreen<RestModal>() is { } restModal && restModal)
+        {
+            restModal.KeepCurrentState = false;
+        }
+
+        if (Gui.Game && screen.CharacterBuildingService != null)
+        {
+            screen.RestoreOriginScreen();
+        }
+
+        return false;
+    }
+
     [HarmonyPatch(typeof(NetworkingManager), nameof(NetworkingManager.ExecuteAllLocalActionReceivedCallbacks))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
     [UsedImplicitly]
@@ -195,14 +249,63 @@ public static class CharacterLevelUpScreenPatcher
         }
     }
 
+    [HarmonyPatch(typeof(CharacterLevelUpScreen), nameof(CharacterLevelUpScreen.OnEndHide))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class OnEndHide_Patch
+    {
+        //PATCH: an Update Hero session's hide doesn't release building data it doesn't have, and puts the level up's
+        //stages back afterwards (HeroUpdateSession)
+        [UsedImplicitly]
+        public static void Prefix([NotNull] CharacterLevelUpScreen __instance)
+        {
+            HeroUpdateSession.OnScreenHiding(__instance);
+        }
+
+        // a finalizer, so the level up's stages come back even if the hide throws
+        [UsedImplicitly]
+        public static void Finalizer([NotNull] CharacterLevelUpScreen __instance)
+        {
+            HeroUpdateSession.OnScreenHidden(__instance);
+        }
+    }
+
+    [HarmonyPatch(typeof(CharacterLevelUpScreen), nameof(CharacterLevelUpScreen.NextButtonDescription))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class NextButtonDescription_Patch
+    {
+        [UsedImplicitly]
+        public static void Postfix([NotNull] CharacterLevelUpScreen __instance, ref string __result)
+        {
+            //PATCH: an Update Hero session's Next tooltip speaks of updating the hero, not of a level up step.
+            //CharacterEditionScreen.RefreshStageButtons builds both the mouse and the controller Next tooltips from
+            //this text, adding the stage's failure reason to it when Next is disabled.
+            if (HeroUpdateSession.Owns(__instance))
+            {
+                __result = Gui.Localize("ModUi/&HeroUpdateNextDescription");
+            }
+        }
+    }
+
     [HarmonyPatch(typeof(CharacterLevelUpScreen), nameof(CharacterLevelUpScreen.InitiateLevelUpInGame))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
     [UsedImplicitly]
     public static class InitiateLevelUpInGame_Patch
     {
         [UsedImplicitly]
-        public static void Prefix(ref bool canUnlearn)
+        public static bool Prefix(
+            [NotNull] CharacterLevelUpScreen __instance,
+            RulesetCharacterHero hero,
+            ref bool canUnlearn)
         {
+            //PATCH: the level up screen is held by one user at a time; an open Update Hero session refuses a level up
+            //and one still opening is given up (HeroUpdateSession.OnLevelUpStarting)
+            if (!HeroUpdateSession.OnLevelUpStarting(__instance, hero))
+            {
+                return false;
+            }
+
             //PATCH: TA made it so that if you level up more than 1 level without closing level up screen
             //(like when starting PoI with low level party) then you can't unlearn spells or invocations.
             //This change removes that limitation.
@@ -218,6 +321,8 @@ public static class CharacterLevelUpScreenPatcher
             {
                 MultiplayerSessionContext.LevelUpStarting = true;
             }
+
+            return true;
         }
 
         // A command that couldn't be sent has no acknowledgement to clear the mark

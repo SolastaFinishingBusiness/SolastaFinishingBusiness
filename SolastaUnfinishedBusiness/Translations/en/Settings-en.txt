@@ -67,6 +67,9 @@ ModUi/&DungeonMakerCommandsPopupClose=Close
 ModUi/&DungeonMakerCommandsPopupHide=Hide this from now on
 ModUi/&DungeonMakerCommandsMenuButton=Campaign commands
 ModUi/&DungeonMakerCommandsMenuShowPopup=Show the list of campaign commands when a location, dialogue or quest editor is opened for the first time <i><color=#F0DAA0>[once each time the game starts; the editors' ? button opens it at any time]</color></i>
+ModUi/&HeroUpdateDevFailNext=Make the next Update Hero correction fail after its changes (development test)
+ModUi/&HeroUpdateDevDelayNext=Send the next Update Hero answer only after its wait has run out (development test)
+ModUi/&HeroUpdateDevDropNext=Never send the next Update Hero answer (development test)
 ModUi/&ShowDungeonMakerCommandHints=Show hints about campaign commands <i><color=#F0DAA0>[what a command variable does, shown while typing a variable's name or pointing at one in a list]</color></i>
 ModUi/&ShowDungeonMakerErrorHints=Show error hints for campaign commands <i><color=#F0DAA0>[a warning when a command's value names nothing in the campaign, so the command would do nothing]</color></i>
 ModUi/&ShowDungeonMakerNameSuggestions=Show the list of gadget names suggested while typing a command's value
