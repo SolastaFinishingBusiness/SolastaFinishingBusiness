@@ -8,6 +8,7 @@ using SolastaUnfinishedBusiness.Builders;
 using SolastaUnfinishedBusiness.Builders.Features;
 using SolastaUnfinishedBusiness.CustomUI;
 using SolastaUnfinishedBusiness.Interfaces;
+using SolastaUnfinishedBusiness.Models;
 using SolastaUnfinishedBusiness.Properties;
 using SolastaUnfinishedBusiness.Validators;
 using static RuleDefinitions;
@@ -193,9 +194,16 @@ public sealed class SorcerousFieldManipulator : AbstractSubclass
 
     internal static void LateLoad()
     {
-        foreach (var spellDefinition in SpellListDefinitions.SpellListAllSpells
-                     .SpellsByLevel
-                     .SelectMany(x => x.Spells)
+        RefreshHeightenedSpells();
+    }
+
+    // The 2024 smite and healing options move spells to another school, so the list is built again after a change.
+    // It starts empty, as a spell that left the schools below must lose the bonus.
+    internal static void RefreshHeightenedSpells()
+    {
+        MagicAffinityHeightened.WarListSpells.Clear();
+
+        foreach (var spellDefinition in SpellsContext.EnumerateAllSpells()
                      // don't use the constant as it has a typo
                      .Where(x => x.SchoolOfMagic is "SchoolEnchantment" or SchoolAbjuration or SchoolIllusion))
         {

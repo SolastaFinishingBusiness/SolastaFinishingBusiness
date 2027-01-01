@@ -529,12 +529,13 @@ public sealed class WayOfTheDragon : AbstractSubclass
             .Create($"FeatureSet{Name}Fury")
             .SetOrUpdateGuiPresentation(Category.Feature)
             .SetMode(FeatureDefinitionFeatureSet.FeatureSetMode.DeterminedByAncestry)
+            // in the order of the damage types below, which belong to them by position; the English titles sort the same
             .AddFeatureSet(
                 powerDragonFuryAcid,
-                powerDragonFuryLightning,
+                powerDragonFuryCold,
                 powerDragonFuryFire,
-                powerDragonFuryPoison,
-                powerDragonFuryCold)
+                powerDragonFuryLightning,
+                powerDragonFuryPoison)
             .SetAncestryType(ExtraAncestryType.WayOfTheDragon,
                 DamageTypeAcid, DamageTypeCold, DamageTypeFire, DamageTypeLightning, DamageTypePoison)
             .AddToDB();

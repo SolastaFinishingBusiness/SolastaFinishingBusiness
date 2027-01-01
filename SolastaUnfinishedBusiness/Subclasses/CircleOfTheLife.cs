@@ -7,6 +7,7 @@ using SolastaUnfinishedBusiness.Builders;
 using SolastaUnfinishedBusiness.Builders.Features;
 using SolastaUnfinishedBusiness.CustomUI;
 using SolastaUnfinishedBusiness.Interfaces;
+using SolastaUnfinishedBusiness.Models;
 using SolastaUnfinishedBusiness.Properties;
 using static RuleDefinitions;
 using static SolastaUnfinishedBusiness.Api.DatabaseHelper.CharacterClassDefinitions;
@@ -14,7 +15,6 @@ using static SolastaUnfinishedBusiness.Api.DatabaseHelper.ConditionDefinitions;
 using static SolastaUnfinishedBusiness.Api.DatabaseHelper.FeatureDefinitionDamageAffinitys;
 using static SolastaUnfinishedBusiness.Api.DatabaseHelper.FeatureDefinitionSavingThrowAffinitys;
 using static SolastaUnfinishedBusiness.Api.DatabaseHelper.SpellDefinitions;
-using static SolastaUnfinishedBusiness.Api.DatabaseHelper.SpellListDefinitions;
 using static SolastaUnfinishedBusiness.Builders.Features.AutoPreparedSpellsGroupBuilder;
 
 namespace SolastaUnfinishedBusiness.Subclasses;
@@ -27,6 +27,10 @@ public sealed class CircleOfTheLife : AbstractSubclass
     private const string ConditionSeedOfLife = $"Condition{Name}SeedOfLife";
     private const string ConditionVerdancy = $"Condition{Name}Verdancy";
     private const string ConditionVerdancy14 = $"Condition{Name}Verdancy14";
+
+    // These spells heal through their own code after the cast and have no healing effect to be found by. Both work out
+    // the healing from the level they are cast at. Aura of Vitality isn't here, as it heals the same at every level.
+    private static readonly string[] HealingSpellsWithoutHealingForm = ["VitalityTransfer", "WitherAndBloom"];
 
     private static readonly FeatureDefinitionMagicAffinity MagicAffinityHarmoniousBloom =
         FeatureDefinitionMagicAffinityBuilder
@@ -145,11 +149,11 @@ public sealed class CircleOfTheLife : AbstractSubclass
 
     internal static void LateLoad()
     {
-        foreach (var spellDefinition in SpellListAllSpells
-                     .SpellsByLevel
-                     .SelectMany(x => x.Spells)
-                     .Where(x => x.EffectDescription.EffectForms
-                         .Any(y => y.FormType == EffectForm.EffectFormType.Healing)))
+        // Filled once: no option gives a spell a healing effect or takes it away, so the list can't become outdated.
+        foreach (var spellDefinition in SpellsContext.EnumerateAllSpells()
+                     .Where(x => HealingSpellsWithoutHealingForm.Contains(x.Name) ||
+                                 x.EffectDescription.EffectForms
+                                     .Any(y => y.FormType == EffectForm.EffectFormType.Healing)))
         {
             if (spellDefinition.SpellsBundle)
             {
@@ -182,7 +186,51 @@ public sealed class CircleOfTheLife : AbstractSubclass
         var hasHealingForm =
             effectDescription.EffectForms.Any(x => x.FormType == EffectForm.EffectFormType.Healing);
 
-        return hasHealingForm || spellDefinition == LesserRestoration || spellDefinition == GreaterRestoration;
+        // Vitality Transfer's target is the creature it heals, so Verdancy and Revitalizing Boon can go with the spell.
+        // Wither and Bloom's targets are the enemies it hurts: see OnHealedByWitherAndBloom
+        return hasHealingForm ||
+               spellDefinition == LesserRestoration ||
+               spellDefinition == GreaterRestoration ||
+               spellDefinition.Name == "VitalityTransfer";
+    }
+
+    // Verdancy and Revitalizing Boon for the creature that Wither and Bloom has just healed. The spell calls this itself, as
+    // by then its list of targets only has the enemies around that creature.
+    internal static void OnHealedByWitherAndBloom(RulesetCharacter caster, RulesetCharacter healed, int slotLevel)
+    {
+        var subclassLevel = caster.GetSubclassLevel(Druid, Name);
+
+        if (subclassLevel < 2)
+        {
+            return;
+        }
+
+        AddCondition(DatabaseHelper.GetDefinition<ConditionDefinition>(
+            subclassLevel >= 14 ? ConditionVerdancy14 : ConditionVerdancy));
+
+        if (subclassLevel >= 10)
+        {
+            AddCondition(DatabaseHelper.GetDefinition<ConditionDefinition>(ConditionRevitalizingBoon));
+        }
+
+        return;
+
+        void AddCondition(ConditionDefinition condition)
+        {
+            healed.InflictCondition(
+                condition.Name,
+                condition.DurationType,
+                condition.DurationParameter,
+                condition.TurnOccurence,
+                AttributeDefinitions.TagEffect,
+                caster.Guid,
+                caster.CurrentFaction.Name,
+                slotLevel,
+                "WitherAndBloom",
+                0,
+                0,
+                0);
+        }
     }
 
     private static void RemoveRevitalizingBoonIfRequired(RulesetActor removedFrom)

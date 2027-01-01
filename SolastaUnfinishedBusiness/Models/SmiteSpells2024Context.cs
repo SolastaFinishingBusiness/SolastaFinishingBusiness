@@ -308,8 +308,9 @@ public static class SmiteSpells2024Context
             }
         }
 
+        // The choice travels to the other computers as a place in this list, so its order can't follow the language.
         options.Sort((a, b) => a.Spell.spellLevel == b.Spell.spellLevel
-            ? string.Compare(a.Spell.FormatTitle(), b.Spell.FormatTitle(), StringComparison.CurrentCulture)
+            ? Sorting.CompareSharedOrder(a.Spell, b.Spell)
             : a.Spell.spellLevel.CompareTo(b.Spell.spellLevel));
 
         return options;

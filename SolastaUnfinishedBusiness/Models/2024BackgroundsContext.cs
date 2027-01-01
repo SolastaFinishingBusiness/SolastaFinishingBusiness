@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.Linq;
 using JetBrains.Annotations;
 using SolastaUnfinishedBusiness.Builders;
@@ -62,7 +63,14 @@ public static partial class Tabletop2024Context
                         attrC.Substring(0, 3).ToUpper()),
                     Gui.Format($"Feature/&FeatureSetBackgroundASIDescription"))
                 .SetMode(FeatureDefinitionFeatureSet.FeatureSetMode.Exclusion)
-                .AddFeatureSet(setA, setB, setC, featureSet111)
+                // These titles are finished text, so the set keeps this order. The first one is preselected, the others
+                // go by the attribute that gets +2, whose short name is the same in every language.
+                .AddFeatureSet([
+                    featureSet111,
+                    .. new[] { (attrA, setA), (attrB, setB), (attrC, setC) }
+                        .OrderBy(x => x.Item1, StringComparer.Ordinal)
+                        .Select(x => x.Item2)
+                ])
                 .AddToDB();
 
             return finalSet;
@@ -348,19 +356,17 @@ public static partial class Tabletop2024Context
     {
         var allClasses = DatabaseRepository.GetDatabase<CharacterClassDefinition>();
 
+        // The automatic choice goes down this list, so in a multiplayer game it has to be the same for everyone, order
+        // included. This runs twice at startup and after every change, so it always starts from the list without these
+        // feats: adding them on top left a second copy behind, which stayed when the option was turned off.
         foreach (var characterClass in allClasses)
         {
+            characterClass.featAutolearnPreference.RemoveAll(originFeats.Contains);
+
             if (Main.Settings.EnableBackgroundBonusFeats &&
                     Main.Settings.AddOriginFeatsToAutoLearn)
             {
                 characterClass.featAutolearnPreference.AddRange(originFeats);
-            }
-            else
-            {
-                foreach (var feat in originFeats)
-                {
-                    characterClass.featAutolearnPreference.Remove(feat);
-                }
             }
         }
     }

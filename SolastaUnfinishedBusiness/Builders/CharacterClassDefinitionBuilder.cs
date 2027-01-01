@@ -125,7 +125,8 @@ internal class CharacterClassDefinitionBuilder
     internal CharacterClassDefinitionBuilder AddToolPreferences(params ToolTypeDefinition[] toolTypes)
     {
         Definition.ToolAutolearnPreference.AddRange(toolTypes.Select(tt => tt.Name));
-        Definition.ToolAutolearnPreference.Sort();
+        // the automatic choice goes by this order on every computer, so without the system's culture
+        Definition.ToolAutolearnPreference.Sort(StringComparer.InvariantCulture);
         return this;
     }
 
@@ -175,7 +176,7 @@ internal class CharacterClassDefinitionBuilder
     internal CharacterClassDefinitionBuilder AddFeatPreferences(params string[] feats)
     {
         Definition.FeatAutolearnPreference.AddRange(feats);
-        Definition.FeatAutolearnPreference.Sort();
+        Definition.FeatAutolearnPreference.Sort(StringComparer.InvariantCulture);
         return this;
     }
 

@@ -237,23 +237,22 @@ public static partial class Tabletop2024Context
             break;
         }
 
-        //Update all currently active characters
-        var locationCharacterService = ServiceRepository.GetService<IGameLocationCharacterService>();
-        if (locationCharacterService != null)
-        {
-            foreach (var partyCharacter in locationCharacterService.PartyCharacters)
-            {
-                // A party member in Wild Shape (or any other shape change) is listed as its form, a monster, which has
-                // no hero features; the hero behind it (OriginalFormCharacter) is updated instead, so it has the right
-                // smite features and prepared spells when it changes back, and the loop goes on to the members after
-                // it. A member with no hero behind it has no Paladin levels to update.
-                var hero = partyCharacter.RulesetCharacter?.GetOriginalHero();
+        // Features that choose from all classes' spells, like the bard's 2014 Magical Secrets, offer it while a class has it,
+        // as they do the other smites
+        SpellsContext.SetOnSpellList(
+            SpellListDefinitions.SpellListAllSpells, DivineSmiteSpell, Main.Settings.EnablePaladinSmite2024);
 
-                if (hero != null)
-                {
-                    UpdatePaladinSmite(hero);
-                }
-            }
+        if (Gui.Game == null)
+        {
+            return;
+        }
+
+        // Every hero in the game follows: guests and heroes who stay behind too, also on the world map. For a hero in Wild
+        // Shape (or any other shape change), which has no hero features, the list has the hero behind it, so it has the
+        // right smite features and prepared spells when it changes back.
+        foreach (var hero in SpellPointsContext.EnumerateHeroesWithGuests())
+        {
+            UpdatePaladinSmite(hero);
         }
     }
 

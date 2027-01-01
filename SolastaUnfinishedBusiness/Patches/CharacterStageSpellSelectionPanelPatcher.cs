@@ -159,6 +159,106 @@ public static class CharacterStageSpellSelectionPanelPatcher
                 //but there's problem if there's more spells that can fit - do not add space then, as it is not needed
                 totalWidth + Math.Max(viewWidth - lastWidth, 0),
                 levelTable.sizeDelta.y);
+
+            RefreshSkip(__instance);
+        }
+
+        //PATCH: support for skipping a cantrip or spell step that has points left but nothing left to pick
+        // A short list can run out, such as a Spell Sniper feat's when the hero already knows its only cantrip or lacks
+        // the DLC it comes from. The game only continues once every point is spent, so the level-up couldn't be
+        // finished. The boxes of the step decide, after they were bound: they already leave out everything the hero
+        // knows, gets from a feature or doesn't own. Set both ways, as going back a step can offer spells again.
+        private static void RefreshSkip(CharacterStageSpellSelectionPanel panel)
+        {
+            var item = CurrentLearnItem(panel);
+
+            if (!item)
+            {
+                return;
+            }
+
+            // Boxes and groups the page doesn't use now stay in the tables, switched off, with their old state.
+            // A spell the hero unlearned in an earlier step is greyed here too. Skipping would then leave the hero one
+            // spell short, while going back undoes the unlearning and the point that came with it. So the step can't be
+            // skipped as long as the page shows such a spell.
+            var canSkip = !panel.spellsByLevelTable
+                .Cast<Transform>()
+                .Where(x => x.gameObject.activeSelf)
+                .SelectMany(x => x.GetComponent<SpellsByLevelGroup>().SpellsTable.Cast<Transform>())
+                .Where(x => x.gameObject.activeSelf)
+                .Select(x => x.GetComponent<SpellBox>())
+                .Any(x => x.unlearnedSpell || (x.Interactive && !x.selectedToLearn));
+
+            if (item.ignoreAvailable == canSkip)
+            {
+                return;
+            }
+
+            item.ignoreAvailable = canSkip;
+            item.Refresh(LearnStepItem.Status.InProgress);
+        }
+    }
+
+    // The step the player is choosing cantrips or spells for. Null on a step that unlearns a spell, which the game itself
+    // lets the player skip, and once all steps are done.
+    [CanBeNull]
+    private static LearnStepItem CurrentLearnItem(CharacterStageSpellSelectionPanel panel)
+    {
+        if (panel.IsFinalStep || panel.currentLearnStep >= panel.learnStepsTable.childCount)
+        {
+            return null;
+        }
+
+        var item = panel.learnStepsTable.GetChild(panel.currentLearnStep).GetComponent<LearnStepItem>();
+
+        return item && item.PoolType is HeroDefinitions.PointsPoolType.Cantrip
+            or HeroDefinitions.PointsPoolType.Spell
+            or HeroDefinitions.PointsPoolType.CantripOrSpell
+            ? item
+            : null;
+    }
+
+    [HarmonyPatch(typeof(CharacterStageSpellSelectionPanel),
+        nameof(CharacterStageSpellSelectionPanel.OnLearnAutoImpl))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class OnLearnAutoImpl_Patch
+    {
+        [UsedImplicitly]
+        public static bool Prefix(CharacterStageSpellSelectionPanel __instance, System.Random rng)
+        {
+            //PATCH: support for skipping a cantrip or spell step that has points left but nothing left to pick
+            // The skip button calls the same method as the automatic choice, which stays on the step while points are
+            // left. Only the player's own page moves on: no spell changes, so the other computers need no command.
+            if (rng != null)
+            {
+                return true;
+            }
+
+            var item = CurrentLearnItem(__instance);
+
+            if (!item || !item.ignoreAvailable)
+            {
+                return true;
+            }
+
+            // With the spellbook pages rule, the checks for Next read this list for the spell steps of a spellbook caster
+            // and fail if it doesn't exist. It is only created with the first spell picked, so a step without any gets an
+            // empty one. For other casters an empty list means the same as none.
+            if (item.PoolType == HeroDefinitions.PointsPoolType.Spell)
+            {
+                var acquiredSpells = __instance.currentHero.GetHeroBuildingData().AcquiredSpells;
+
+                if (!acquiredSpells.ContainsKey(item.Tag))
+                {
+                    acquiredSpells.Add(item.Tag, []);
+                }
+            }
+
+            __instance.MoveToNextLearnStep();
+            __instance.ResetWasClickedFlag();
+
+            return false;
         }
     }
 }

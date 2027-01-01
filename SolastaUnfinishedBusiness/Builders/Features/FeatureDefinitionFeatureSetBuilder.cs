@@ -12,7 +12,7 @@ internal class FeatureDefinitionFeatureSetBuilder
     internal FeatureDefinitionFeatureSetBuilder AddFeatureSet(params FeatureDefinition[] featureDefinitions)
     {
         Definition.FeatureSet.AddRange(featureDefinitions);
-        Definition.FeatureSet.Sort(Sorting.CompareTitle);
+        Sorting.SortFeatureSet(Definition.FeatureSet);
         return this;
     }
 

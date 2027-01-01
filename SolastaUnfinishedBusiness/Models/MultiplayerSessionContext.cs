@@ -152,6 +152,9 @@ internal static partial class MultiplayerSessionContext
                 RestoreLocalSettings();
                 ApplySharedChanges(previous);
                 ReapplyDefinitionSwitches();
+                // The heroes follow with the takeover command, at the same tick as on the other computers. That
+                // command finds no difference here, as this host's own settings are already in use.
+                MarkOutdatedHeroes(previous, Main.Settings);
                 SpellPointsContext.ResolvePending();
             }))
         {
@@ -196,6 +199,11 @@ internal static partial class MultiplayerSessionContext
         // and not in RestoreLocalSettings, which does nothing when there are no saved local settings (a host) or the
         // launch uses a host's: a host leaving after a refused publish still gets its stored counts converted.
         Tabletop2024Context.CommitChannelDivinityRulesForAllHeroes();
+        // The game goes on in single player when the last other player leaves or the connection is lost. A takeover
+        // whose command never ran leaves its heroes to this. The rules are restored by now, so heroes that can't be
+        // refreshed don't count as a failure to restore them.
+        MarkOutdatedHeroes(previous, Main.Settings);
+        MultiplayerContext.Guarded("refreshing the heroes after leaving a room", RefreshOutdatedHeroes);
     }
 
     #endregion
@@ -702,7 +710,7 @@ internal static partial class MultiplayerSessionContext
         Tabletop2024Context.SwitchPaladinDivineSmite();
         // settings whose switch changes definitions: the Ranger's favored enemy choices (applied at once, or when the
         // next character-building screen opens if one is open), and the returning property of magical thrown weapons
-        // (a weapon in hand follows it from the hero's next turn, when the game rebuilds its equipment features)
+        // (the item's own features are read at each throw, so a weapon in hand follows it from the next one)
         ClassesContext.SwitchRangerHumanoidFavoredEnemy();
         CustomItemsContext.SwitchAllMagicThrownReturn();
         // the levels at which the Ranger class grants its favored enemy and terrain choices, or the 2024 Favored Enemy

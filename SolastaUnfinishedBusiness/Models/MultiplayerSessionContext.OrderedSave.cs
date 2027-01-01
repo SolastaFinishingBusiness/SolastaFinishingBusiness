@@ -561,11 +561,73 @@ internal static partial class MultiplayerSessionContext
         }
     }
 
+    // Set when the level 1 spellcasting rules changed and the heroes' spell slots and points don't follow them yet.
+    private static bool _heroSpellsOutdated;
+
+    // Only adds to the flag: a change that still waits for its refresh must not be lost when the next one, which may
+    // find no difference, is marked.
+    private static void MarkOutdatedHeroes(Settings previous, Settings settings)
+    {
+        _heroSpellsOutdated |= LevelOneCastingDiffers(previous, settings);
+    }
+
+    private static bool LevelOneCastingDiffers(Settings previous, Settings settings) =>
+        previous.EnablePaladinSpellCastingAtLevel1 != settings.EnablePaladinSpellCastingAtLevel1 ||
+        previous.EnableRangerSpellCastingAtLevel1 != settings.EnableRangerSpellCastingAtLevel1;
+
+    // Changes the heroes, so during a game in a room it runs at the same tick on every computer, from an ordered command
+    // (while a save loads it can also run outside one, on the heroes about to be replaced).
+    // The flag is cleared before its refresh: without a loaded game there are no heroes, and they load with the current
+    // rules.
+    private static void RefreshOutdatedHeroes()
+    {
+        if (_heroSpellsOutdated)
+        {
+            _heroSpellsOutdated = false;
+            SpellPointsContext.RefreshAfterRuleChange();
+        }
+
+        if (Gui.Game == null)
+        {
+            return;
+        }
+
+        // A hero keeps its proficiencies, attacks, armor class, movement and worn items' features as they were last
+        // worked out. Many options change those, by the contents of a feature the hero already has (the weapons of the
+        // scimitar and katana options, for example), by the slots an item is active in, or by a setting only read in a
+        // refresh (the main attack without a weapon). Without a refresh here a hero would follow at some later one, such
+        // as after changing equipment. Done after every change of the rules rather than for a list of options, which
+        // the next option would be missing from: with nothing changed, a refresh works out the same values again.
+        foreach (var hero in SpellPointsContext.EnumerateHeroesWithGuests())
+        {
+            hero.RefreshAll();
+        }
+
+        var characterService = ServiceRepository.GetService<IGameLocationCharacterService>();
+
+        if (!Gui.GameLocation || characterService == null)
+        {
+            return;
+        }
+
+        // A shape-changed hero is played as its form, which takes features and part of its armor class from the hero
+        // behind it, so the forms follow once the heroes are up to date.
+        foreach (var form in characterService.PartyCharacters
+                     .Concat(characterService.InactivePartyCharacters)
+                     .Concat(characterService.GuestCharacters)
+                     .Concat(characterService.InactiveGuestCharacters)
+                     .Select(x => x.RulesetCharacter)
+                     .Where(x => x is { IsSubstitute: true })
+                     .ToArray())
+        {
+            form.RefreshAll();
+        }
+    }
+
     // Both commit paths install the new settings before changing definitions and spell pools.
     private static void ApplySavedRules(Settings previous, Settings settings)
     {
-        var levelOneChanged = previous.EnablePaladinSpellCastingAtLevel1 != settings.EnablePaladinSpellCastingAtLevel1 ||
-                              previous.EnableRangerSpellCastingAtLevel1 != settings.EnableRangerSpellCastingAtLevel1;
+        var levelOneChanged = LevelOneCastingDiffers(previous, settings);
         ApplySharedChanges(previous);
         ReapplyDefinitionSwitches();
         if (levelOneChanged)
@@ -574,8 +636,11 @@ internal static partial class MultiplayerSessionContext
             {
                 Tabletop2024Context.SwitchOneDndPreparedSpellsTables();
             }
-            SpellPointsContext.RefreshAfterRuleChange();
         }
+        // Last, as the heroes are worked out from the definitions switched above. This also picks up what a new host
+        // marked when it took over: its command compares its own settings with themselves and finds no change.
+        MarkOutdatedHeroes(previous, settings);
+        RefreshOutdatedHeroes();
     }
 
     private static void ApplyRevision(Settings settings, string revision, byte[] data)

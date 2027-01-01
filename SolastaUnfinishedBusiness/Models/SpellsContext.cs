@@ -6,10 +6,10 @@ using SolastaUnfinishedBusiness.Api.Helpers;
 using SolastaUnfinishedBusiness.Builders;
 using SolastaUnfinishedBusiness.Classes;
 using SolastaUnfinishedBusiness.Displays;
+using SolastaUnfinishedBusiness.Feats;
 using SolastaUnfinishedBusiness.Interfaces;
 using TA.AI;
 using static SolastaUnfinishedBusiness.Spells.SpellBuilders;
-using static SolastaUnfinishedBusiness.Api.DatabaseHelper.CharacterClassDefinitions;
 using static SolastaUnfinishedBusiness.Api.DatabaseHelper.SpellListDefinitions;
 using static ActionDefinitions;
 using static RuleDefinitions;
@@ -258,6 +258,16 @@ internal static class SpellsContext
         {
             level.Spells.RemoveAll(x => x == spell);
         }
+    }
+
+    // The spells a feature picks by school or effect. The game's list of all spells only has the mod spells that a class
+    // list has at the moment, but such a feature also counts for a spell a hero already knows or gets another way, so
+    // all the mod's spells are added here.
+    internal static IEnumerable<SpellDefinition> EnumerateAllSpells()
+    {
+        return SpellListAllSpells.SpellsByLevel
+            .SelectMany(x => x.Spells)
+            .Union(Spells.Where(x => x.ContentPack == CeContentPackContext.CeContentPack));
     }
 
     internal static void RefreshShockArcanistSchools()
@@ -557,43 +567,78 @@ internal static class SpellsContext
 
             var enable = Main.Settings.SpellListSpellEnabled[spellList.Name].Contains(spellDefinition.Name);
 
-            SpellListContextTab[spellList].Switch(spellDefinition, enable);
+            // A saved official spell is added even while the menu hides official spells: hiding them only limits new
+            // edits. Joining a game takes over the host's saved names and changes only what differs from the player's
+            // own, so a name that both saved but one of them skipped here would leave them with different class lists.
+            // An official spell that isn't saved still goes through the filter, as nothing was chosen for it.
+            SpellListContextTab[spellList].ApplySelection(spellDefinition, enable, !enable);
         }
+    }
 
-        var isActiveInAtLeastOneRepertoire = SpellLists.Values.Any(x => x.ContainsSpell(spellDefinition));
+    // Some features don't choose from a class list itself. Their lists follow the class lists here, after every change of
+    // one, at startup too. So a saved menu change or a host's settings offer the same spells as a restart would, on all
+    // computers in a game. Only the order can differ, as a spell that comes back goes to the end:
+    // SpellLearnPriorityComparerPatcher keeps automatic picks the same. The 2024 Divine Smite isn't registered here:
+    // Tabletop2024Context.SwitchPaladinDivineSmite puts it on the Paladin's list and on the list of all spells itself.
+    private static void SyncDependentSpellLists(SpellDefinition spellDefinition)
+    {
+        SyncSpellSniperLists(spellDefinition);
 
-        if (!isActiveInAtLeastOneRepertoire || spellDefinition.contentPack != CeContentPackContext.CeContentPack)
+        // Only spells marked as the mod's follow. The game itself decides which of its own spells are on these lists.
+        if (spellDefinition.contentPack != CeContentPackContext.CeContentPack)
         {
             return;
         }
 
-        //Add cantrips to `All Cantrips` list, so that Warlock's `Pact of the Tome` and Loremaster's `Arcane Professor` would see them
-        if (spellDefinition.SpellLevel == 0)
+        // `All Spells` list, so that Warlock's `Book of Ancient Secrets` and Bard's `Magic Secrets` would see them.
+        // It isn't tied to one class, so one class that has the spell is enough.
+        var isActiveInAtLeastOneRepertoire = SpellLists.Values.Any(x => x.ContainsSpell(spellDefinition));
+
+        SetOnSpellList(SpellListAllSpells, spellDefinition, isActiveInAtLeastOneRepertoire);
+
+        if (spellDefinition.SpellLevel != 0)
         {
-            SpellListAllCantrips.AddSpell(spellDefinition);
+            return;
         }
 
-        //Add spells to `All Spells` list, so that Warlock's `Book of Ancient Secrets` and Bard's `Magic Secrets` would see them
-        SpellListAllSpells.AddSpell(spellDefinition);
+        // `All Cantrips` list, so that Warlock's `Pact of the Tome` and Loremaster's `Arcane Professor` would see them
+        SetOnSpellList(SpellListAllCantrips, spellDefinition, isActiveInAtLeastOneRepertoire);
+    }
 
-        //Add spells to Snipers lists
-        var spellSniperClasses = new List<CharacterClassDefinition>
+    private static void SyncSpellSniperLists(SpellDefinition spellDefinition)
+    {
+        // Snipers lists. The feat group promises a cantrip that requires an attack roll, from the spell list of the chosen
+        // class. So each list follows its own class only and, as for the game's cantrips, takes those that make a spell
+        // attack and deal damage. A game cantrip added to a class follows too. Classes without the feat have no list.
+        if (!OtherFeats.IsSpellSniperCantrip(spellDefinition))
         {
-            Cleric,
-            Druid,
-            Sorcerer,
-            Warlock,
-            Wizard
-        };
+            return;
+        }
 
-        foreach (var spellSniperClass in spellSniperClasses)
+        foreach (var classSpellList in SpellLists.Values)
         {
-            if (spellDefinition.SpellLevel == 0 &&
-                TryGetDefinition<SpellListDefinition>(
-                    $"SpellListFeatSpellSniper{spellSniperClass.Name}", out var spellListSniper))
+            var className = classSpellList.Name.Replace("SpellList", string.Empty);
+
+            if (TryGetDefinition<SpellListDefinition>($"SpellListFeatSpellSniper{className}", out var spellListSniper))
             {
-                spellListSniper.AddSpell(spellDefinition);
+                SetOnSpellList(spellListSniper, spellDefinition, classSpellList.ContainsSpell(spellDefinition));
             }
+        }
+    }
+
+    // Puts the spell on the list once, or takes it off on every level, so repeating a change leaves no second entry.
+    internal static void SetOnSpellList(SpellListDefinition spellList, SpellDefinition spellDefinition, bool active)
+    {
+        if (active)
+        {
+            spellList.AddSpell(spellDefinition);
+
+            return;
+        }
+
+        foreach (var spellsByLevel in spellList.SpellsByLevel)
+        {
+            spellsByLevel.Spells.RemoveAll(x => x == spellDefinition);
         }
     }
 
@@ -1056,6 +1101,14 @@ internal static class SpellsContext
                 return;
             }
 
+            // The class always has these spells, and the menu doesn't list them. An older version may have saved the name
+            // of one that joined the class's own list since. Startup passes over such a name, so it must not decide here
+            // either: joining or leaving a host would take the spell off the class on one computer only.
+            if (MinimumSpells.Contains(spellDefinition))
+            {
+                return;
+            }
+
             // only the Inventor's own spell list decides which spells its Spell-Storing Item can hold
             if (SpellList == InventorClass.SpellList)
             {
@@ -1088,6 +1141,9 @@ internal static class SpellsContext
 
                 Main.Settings.SpellListSpellEnabled[spellListName].Remove(spellName);
             }
+
+            // last, as it looks at what all class lists have now
+            SyncDependentSpellLists(spellDefinition);
         }
     }
 

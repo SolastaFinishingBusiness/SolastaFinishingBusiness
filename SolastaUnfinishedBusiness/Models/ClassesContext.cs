@@ -31,7 +31,6 @@ internal static class ClassesContext
         SwitchBardScimitarSpecialization();
         SwitchMonkAbundantKi();
         SwitchMonkFightingStyle();
-        SwitchMonkHandwrapsGauntletSlot();
         SwitchMonkImprovedUnarmoredMovement();
         SwitchMonkKatanaSpecialization();
         SwitchRangerHumanoidFavoredEnemy();
@@ -39,6 +38,14 @@ internal static class ClassesContext
         SwitchRogueScimitarSpecialization();
         SwitchRogueStrSaving();
         SwitchSorcererMagicalGuidance();
+    }
+
+    // Goes over all items, so it waits until the subclasses are loaded: the Path of the Beast makes weapons of this kind
+    // too. Done earlier, a host who started with the option on would have them without the slot, while a player who only
+    // gets the option on joining has them with it.
+    internal static void LateLoad()
+    {
+        SwitchMonkHandwrapsGauntletSlot();
     }
 
     #region Ranger
@@ -109,7 +116,7 @@ internal static class ClassesContext
         var humanoid = CommonBuilders.AdditionalDamageMarshalFavoredEnemyHumanoid;
 
         DeferredDefinitionSwitch.SetMembership(AdditionalDamageRangerFavoredEnemyChoice.FeatureSet, humanoid, include);
-        AdditionalDamageRangerFavoredEnemyChoice.FeatureSet.Sort(Sorting.CompareTitle);
+        AdditionalDamageRangerFavoredEnemyChoice.FeatureSet.Sort(Sorting.CompareSharedOrder);
 
         if (!TryGetDefinition<FeatureDefinitionFeatureSet>("FeatureSetHatredElevatedHate", out var elevatedHate))
         {
@@ -117,7 +124,7 @@ internal static class ClassesContext
         }
 
         DeferredDefinitionSwitch.SetMembership(elevatedHate.FeatureSet, humanoid, include);
-        elevatedHate.FeatureSet.Sort(Sorting.CompareTitle);
+        elevatedHate.FeatureSet.Sort(Sorting.CompareSharedOrder);
     }
 
     #endregion
@@ -245,8 +252,10 @@ internal static class ClassesContext
 
             if (Main.Settings.EnableMonkHandwrapsOnGauntletSlot)
             {
-                item.SlotTypes.Add(EquipmentDefinitions.SlotTypeGloves);
-                item.SlotsWhereActive.Add(EquipmentDefinitions.SlotTypeGloves);
+                // This runs at startup and on every change of the option. Turning it off removes one entry, so a second
+                // one would keep the item allowed in the gauntlet slot.
+                item.SlotTypes.TryAdd(EquipmentDefinitions.SlotTypeGloves);
+                item.SlotsWhereActive.TryAdd(EquipmentDefinitions.SlotTypeGloves);
             }
             else
             {

@@ -264,11 +264,9 @@ public sealed class DomainOrder : AbstractSubclass
             new OrdersWrathAdditionalDamageHandler(conditionCursedByOrdersWrath, conditionApplyAdditionalDamage));
 
 
-        var description = Gui.Format($"Feature/&Power{Name}OrdersWrathDescription",
-            Main.Settings.EnableClericBlessedStrikes2024 ? "Blessed Strikes" : "Divine Strike");
         var powerOrdersWrath = FeatureDefinitionPowerBuilder
             .Create($"Power{Name}OrdersWrath")
-            .SetGuiPresentation(Category.Feature, description)
+            .SetGuiPresentation(Category.Feature, FormatOrdersWrathDescription())
             .SetUsesFixed(ActivationTime.NoCost, RechargeRate.TurnStart)
             .AddToDB();
 
@@ -305,6 +303,22 @@ public sealed class DomainOrder : AbstractSubclass
     internal override FeatureDefinitionSubclassChoice SubclassChoice { get; }
 
     internal override DeityDefinition DeityDefinition => DeityDefinitions.Pakri;
+
+    // The text names the feature that triggers it, which the 2024 Blessed Strikes option replaces.
+    internal static void SwitchOrdersWrathDescription()
+    {
+        GetDefinition<FeatureDefinitionPower>($"Power{Name}OrdersWrath").GuiPresentation.description =
+            FormatOrdersWrathDescription();
+    }
+
+    // Uses the features' own titles, so the name is the one the player sees on the character sheet, in every language.
+    private static string FormatOrdersWrathDescription()
+    {
+        return Gui.Format($"Feature/&Power{Name}OrdersWrathDescription",
+            Gui.Localize(Main.Settings.EnableClericBlessedStrikes2024
+                ? "Feature/&FeatureSetClericBlessedStrikesTitle"
+                : $"Feature/&AdditionalDamage{Name}DivineStrikeTitle"));
+    }
 
     private sealed class VoiceOfAuthorityHandler(FeatureDefinitionPower powerVoiceOfAuthority)
         : IMagicEffectFinishedByMe

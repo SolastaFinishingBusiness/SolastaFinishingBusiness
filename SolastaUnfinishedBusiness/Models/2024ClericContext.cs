@@ -13,6 +13,7 @@ using SolastaUnfinishedBusiness.CustomUI;
 using SolastaUnfinishedBusiness.Feats;
 using SolastaUnfinishedBusiness.Interfaces;
 using SolastaUnfinishedBusiness.Properties;
+using SolastaUnfinishedBusiness.Subclasses;
 using SolastaUnfinishedBusiness.Validators;
 using static ActionDefinitions;
 using static RuleDefinitions;
@@ -432,6 +433,9 @@ public static partial class Tabletop2024Context
                 otherSub.FeatureUnlocks.Where(x => x.Level == localFromLevel).Do(x => x.level = localToLevel);
             }
         }
+
+        // Order's Wrath triggers on the feature this option replaces, and its text names that feature.
+        DomainOrder.SwitchOrdersWrathDescription();
     }
 
     internal static void SwitchClericChannelDivinity()
