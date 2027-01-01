@@ -269,12 +269,21 @@ internal static class RacesContext
         }
     }
 
+    private static bool IsDragonbornBreath(FeatureDefinitionPower power)
+    {
+        return power.Name.StartsWith("PowerDragonbornBreathWeapon") || power.Name == "PowerFeatDragonFear";
+    }
+
     internal static void SwitchDragonbornElementalBreathUsages()
     {
-        var powers = DatabaseRepository.GetDatabase<FeatureDefinitionPower>()
-            .Where(x =>
-                x.Name.StartsWith("PowerDragonbornBreathWeapon") ||
-                x.Name == "PowerFeatDragonFear");
+        var powers = DatabaseRepository.GetDatabase<FeatureDefinitionPower>().Where(IsDragonbornBreath);
+        var heroes = Gui.Game == null ? [] : SpellPointsContext.EnumerateHeroesWithGuests();
+
+        // counted before the switch, as it changes how many uses there are
+        var spent = heroes
+            .SelectMany(x => x.UsablePowers)
+            .Where(x => IsDragonbornBreath(x.PowerDefinition))
+            .ToDictionary(x => x, x => Math.Max(0, x.MaxUses - x.RemainingUses));
 
         foreach (var power in powers)
         {
@@ -289,6 +298,38 @@ internal static class RacesContext
                 power.usesAbilityScoreName = AttributeDefinitions.Charisma;
                 power.usesDetermination = UsesDetermination.Fixed;
                 power.fixedUsesPerRecharge = 1;
+            }
+        }
+
+        heroes.ForEach(RefreshDragonbornBreathUses);
+
+        // the new number of uses counts at once, less the ones already spent
+        foreach (var usablePower in spent.Keys)
+        {
+            usablePower.remainingUses = Math.Max(0, usablePower.MaxUses - spent[usablePower]);
+        }
+    }
+
+    // Each hero has its own record of a power. The game fills in what the uses are counted from only when the hero gets the
+    // power or is loaded, for the way of counting at that moment. After a switch the record lacks the other one:
+    // - by ability score, there is no attribute to read. The game asks for the uses at every turn start, and the error
+    //   stopped that hero's turn start there;
+    // - by a fixed number, the number is still the 0 of a power gained while the option was on, so no rest ever gave a use
+    //   back. That number is saved with the hero, so this also runs when a hero is loaded.
+    internal static void RefreshDragonbornBreathUses(RulesetCharacterHero hero)
+    {
+        foreach (var usablePower in hero.UsablePowers.Where(x => IsDragonbornBreath(x.PowerDefinition)))
+        {
+            var power = usablePower.PowerDefinition;
+
+            if (power.UsesDetermination == UsesDetermination.AbilityBonusPlusFixed)
+            {
+                usablePower.UsesAttribute = hero.GetAttribute(power.UsesAbilityScoreName);
+            }
+            else
+            {
+                usablePower.maxUses = power.FixedUsesPerRecharge;
+                usablePower.remainingUses = Math.Min(usablePower.RemainingUses, usablePower.MaxUses);
             }
         }
     }
