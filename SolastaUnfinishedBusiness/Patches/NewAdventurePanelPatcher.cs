@@ -43,6 +43,28 @@ public static class NewAdventurePanelPatcher
         }
     }
 
+    private static void SetCampaignPartySize(int partySize)
+    {
+        DatabaseRepository.GetDatabase<CampaignDefinition>().Do(x => x.partySize = partySize);
+    }
+
+    // The lobby has a place for each hero of the party size, and the host can only start once every place has one. A saved
+    // game brings its own heroes and nobody can add one, so its lobby gets as many places as the save has heroes, also when
+    // the setting is another number by now. The room holds the save's heroes by place, the same for the host and the players.
+    private static int GetPartySize()
+    {
+        var networkingService = ServiceRepository.GetService<INetworkingService>();
+
+        if (networkingService is { InOnlineRoom: true } &&
+            networkingService.TryGetRoomSetting(NetworkingDefinitions.PropertyIsLoadMode, out bool isLoadMode) &&
+            isLoadMode)
+        {
+            return networkingService.GetCharacterGuidBySlotMapping().Count;
+        }
+
+        return Main.Settings.OverridePartySize;
+    }
+
     //PATCH: tweaks the UI to allow less/more heroes to be selected on a campaign (PARTYSIZE)
     [HarmonyPatch(typeof(NewAdventurePanel), nameof(NewAdventurePanel.OnBeginShow))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
@@ -52,14 +74,15 @@ public static class NewAdventurePanelPatcher
         [UsedImplicitly]
         public static void Prefix([NotNull] NewAdventurePanel __instance)
         {
+            var partySize = GetPartySize();
+
             // overrides campaign party size
-            DatabaseRepository.GetDatabase<CampaignDefinition>()
-                .Do(x => x.partySize = Main.Settings.OverridePartySize);
+            SetCampaignPartySize(partySize);
 
             // adds new PlayerInfoGroups if required
             var template = __instance.playersInRoomInfoGroups[3];
 
-            while (__instance.playersInRoomInfoGroups.Count < Main.Settings.OverridePartySize)
+            while (__instance.playersInRoomInfoGroups.Count < Math.Max(partySize, Main.Settings.OverridePartySize))
             {
                 var playerInRoomInfoGroup = Object.Instantiate(template, template.transform.parent);
 
@@ -67,7 +90,7 @@ public static class NewAdventurePanelPatcher
             }
 
             // adds new character plates if required
-            for (var i = ToolsContext.GamePartySize; i < Main.Settings.OverridePartySize; i++)
+            for (var i = __instance.characterSessionPlatesTable.childCount; i < partySize; i++)
             {
                 var firstChild = __instance.characterSessionPlatesTable.GetChild(0);
 
@@ -77,7 +100,7 @@ public static class NewAdventurePanelPatcher
             // scales down the plates table if required
             var parentRectTransform = __instance.characterSessionPlatesTable.parent.GetComponent<RectTransform>();
 
-            switch (Main.Settings.OverridePartySize)
+            switch (partySize)
             {
                 case 6:
                     parentRectTransform.anchoredPosition = new Vector2(45, -78);
@@ -141,6 +164,9 @@ public static class NewAdventurePanelPatcher
         public static void Prefix()
         {
             Global.IsSettingUpMultiplayer = false;
+
+            //PATCH: after the lobby of a saved game, a new session finds the party size from the settings again (PARTYSIZE)
+            SetCampaignPartySize(Main.Settings.OverridePartySize);
         }
     }
 }

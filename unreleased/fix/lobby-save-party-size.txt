@@ -1,0 +1,2 @@
+- **Multiplayer lobby of a saved game:** the lobby now has as many places as the save has heroes. Before, it had as many as the party size in the mod's settings, so with fewer heroes in the save a place stayed empty and the host couldn't start the game, and with more heroes the extra ones weren't shown or given to a player.
+- Tested in game on two computers (host and one player): saves with four and six heroes were started with a party size of 6. A save with six heroes and a party size of 4 was only looked at in the lobby. Not tested: more than two players.
