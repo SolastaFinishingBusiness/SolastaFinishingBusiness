@@ -6,6 +6,7 @@ using System.Linq;
 using System.Reflection;
 using HarmonyLib;
 using JetBrains.Annotations;
+using SolastaUnfinishedBusiness.Models;
 using SolastaUnfinishedBusiness.Subclasses;
 using TA.AI;
 
@@ -34,6 +35,21 @@ public static class AiLocationManagerPatcher
             {
                 yield return values.Current;
             }
+        }
+    }
+
+    //PATCH: EnableEnemiesControlledByPlayer: the computer doesn't answer a hero's reaction while the players play the
+    // enemies' turn, ReactionModalPatcher asks the hero's player. The computer's answer isn't sent to the others in
+    // multiplayer, so a computer that waited for the player waited forever.
+    [HarmonyPatch(typeof(AiLocationManager), nameof(AiLocationManager.ReactionTriggered))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class ReactionTriggered_Patch
+    {
+        [UsedImplicitly]
+        public static bool Prefix(ReactionRequest reactionRequest)
+        {
+            return !PlayerControllerContext.IsLentHero(reactionRequest.Character);
         }
     }
 

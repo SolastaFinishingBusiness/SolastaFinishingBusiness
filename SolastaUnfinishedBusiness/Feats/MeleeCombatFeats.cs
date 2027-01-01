@@ -816,9 +816,10 @@ internal static class MeleeCombatFeats
 
         var standingUpCharacter = action.ActingCharacter;
 
+        // not by side: while the players play the enemies' turn (EnableEnemiesControlledByPlayer), the enemy is on theirs
         if (Gui.Battle == null ||
             action.ActionId != Id.StandUp ||
-            standingUpCharacter.Side == Side.Ally)
+            Gui.Battle.PlayerContenders.Contains(standingUpCharacter))
         {
             yield break;
         }

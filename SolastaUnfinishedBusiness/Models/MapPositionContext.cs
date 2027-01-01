@@ -131,18 +131,7 @@ internal static class MapPositionContext
 
             request = new ReactionRequestMapPosition(reactionParams, power, feature) { IsLent = isLent };
 
-            if (isLent)
-            {
-                // as AddInterruptRequest does, but without telling the computer, which would answer at once
-                request.AssignGuid(actionManager.currentReactionGuid++);
-                actionManager.pendingReactionRequestGroups.Push(new ReactionRequestGroup(request.DefinitionName));
-                actionManager.pendingReactionRequestGroups.Peek().Requests.Add(request);
-            }
-            else
-            {
-                actionManager.AddInterruptRequest(request);
-            }
-
+            actionManager.AddInterruptRequest(request);
             actionManager.StartCoroutine(Show(actionManager, request));
 
             var stepsWithoutPlayer = 0;
@@ -317,8 +306,8 @@ internal static class MapPositionContext
     // without answering, and the map cursor kept open here answers.
     private static IEnumerator Show(GameLocationActionManager actionManager, ReactionRequestMapPosition request)
     {
-        // the game shows a new request to the player who controls the character, but not one it wasn't told about
-        var isShown = !request.IsLent && IsControlledHere(request);
+        // a new request is shown to the player who controls the character (ReactionModal.ReactionTriggered)
+        var isShown = IsControlledHere(request);
         var elapsed = 0f;
 
         while (IsInPlay(actionManager) &&
@@ -391,7 +380,7 @@ internal static class MapPositionContext
             x.ReactionRequest == request && x.CurrentState == CharacterReactionItem.ReactionState.Pending);
     }
 
-    private static void OpenWindow(ReactionRequest request)
+    internal static void OpenWindow(ReactionRequest request)
     {
         var modal = Gui.GuiService.GetScreen<ReactionModal>();
 
@@ -411,7 +400,7 @@ internal static class MapPositionContext
     }
 
     // the window's own way for a question that doesn't matter anymore (CharacterReactionItem.CheckRelevance)
-    private static void CloseWindow(ReactionRequest request)
+    internal static void CloseWindow(ReactionRequest request)
     {
         var modal = Gui.GuiService.GetScreen<ReactionModal>();
 
@@ -632,12 +621,11 @@ internal static class MapPositionContext
     {
         var controller = Gui.ActivePlayerController;
 
-        // a lent hero isn't in its player's list, but keeps the player's number. the enemies' turn can also begin while
-        // the question is open
+        // the enemies' turn can also begin while the question is open
         return controller != null &&
                (request is ReactionRequestMapPosition { IsLent: true } ||
                 PlayerControllerContext.IsLentHero(request.Character)
-                   ? !Global.IsMultiplayer || controller.ControllerId == request.Character.ControllerId
+                   ? PlayerControllerContext.IsLentHeroPlayedHere(request.Character)
                    : controller.IsCharacterControlled(request.Character));
     }
 

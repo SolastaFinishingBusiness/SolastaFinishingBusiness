@@ -292,8 +292,9 @@ public static class GameLocationActionManagerPatcher
         {
             //PATCH: replace `OpportunityAttack` reaction with warcaster one
 
-            //replace only for player characters
-            if (reactionParams.ActingCharacter.Side != Side.Ally)
+            //replace only for player characters. not by side: while the players play the enemies' turn
+            //(EnableEnemiesControlledByPlayer), the heroes are on the enemies' side
+            if (Gui.Battle?.PlayerContenders.Contains(reactionParams.ActingCharacter) != true)
             {
                 return true;
             }
@@ -549,6 +550,17 @@ public static class GameLocationActionManagerPatcher
 
             validated = false;
             SpellPointsContext.TakeShift(reactionRequest.Character?.RulesetCharacter);
+        }
+
+        //PATCH: EnableEnemiesControlledByPlayer in multiplayer: a question for a played enemy is open for every player, and
+        // the first answer counts. It closes the question for the others
+        [UsedImplicitly]
+        public static void Postfix(ReactionRequest reactionRequest)
+        {
+            if (Global.IsMultiplayer && PlayerControllerContext.IsPlayedEnemy(reactionRequest.Character))
+            {
+                MapPositionContext.CloseWindow(reactionRequest);
+            }
         }
     }
 }

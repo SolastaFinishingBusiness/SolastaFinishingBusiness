@@ -223,15 +223,55 @@ public static class GameLocationBattlePatcher
         }
     }
 
-    //PATCH: supports `SenseNormalVisionRangeMultiplier`
+    //PATCH: EnableEnemiesControlledByPlayer: another enemy's death during the enemies' turn doesn't end the battle
+    [HarmonyPatch(typeof(GameLocationBattle), nameof(GameLocationBattle.CheckVictoryOrDefeat))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class CheckVictoryOrDefeat_Patch
+    {
+        [UsedImplicitly]
+        public static void Prefix(
+            GameLocationBattle __instance, out Dictionary<RulesetActor, RuleDefinitions.Side> __state)
+        {
+            __state = PlayerControllerContext.UseRealSides(__instance);
+        }
+
+        // a finalizer, so that an error in the check can't leave the turn with the wrong sides
+        [UsedImplicitly]
+        public static void Finalizer(
+            GameLocationBattle __instance, Dictionary<RulesetActor, RuleDefinitions.Side> __state)
+        {
+            PlayerControllerContext.PutSidesBack(__instance, __state);
+        }
+    }
+
     [HarmonyPatch(typeof(GameLocationBattle), nameof(GameLocationBattle.IntroduceNewContender))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
     [UsedImplicitly]
     public static class IntroduceNewContender_Patch
     {
+        // the replaced contender is out of its list when the method is done
         [UsedImplicitly]
-        public static void Postfix(GameLocationCharacter character)
+        public static void Prefix(
+            GameLocationBattle __instance, GameLocationCharacter characterToReplace, out bool __state)
         {
+            __state = characterToReplace != null && __instance.PlayerContenders.Contains(characterToReplace);
+        }
+
+        [UsedImplicitly]
+        public static void Postfix(
+            GameLocationBattle __instance,
+            GameLocationCharacter character,
+            GameLocationCharacter characterToReplace,
+            bool __state)
+        {
+            //PATCH: EnableEnemiesControlledByPlayer: a shape change during the enemies' turn keeps the creature's team
+            if (characterToReplace != null)
+            {
+                PlayerControllerContext.ContenderReplaced(__instance, character, __state);
+            }
+
+            //PATCH: supports `SenseNormalVisionRangeMultiplier`
             var multiplier = Main.Settings.SenseNormalVisionRangeMultiplier;
 
             if (multiplier == 0)

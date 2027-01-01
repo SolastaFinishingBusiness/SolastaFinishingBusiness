@@ -24,14 +24,26 @@ public static class ReactionModalPatcher
             // wildshape heroes should not be able to cast spells
             var rulesetCharacter = request.Character.RulesetCharacter;
 
-            if (!rulesetCharacter.IsSubstitute
-                || request is not (ReactionRequestCastSpell or ReactionRequestCastFallPreventionSpell
-                    or ReactionRequestCastImmunityToSpell))
+            if (rulesetCharacter.IsSubstitute
+                && request is ReactionRequestCastSpell or ReactionRequestCastFallPreventionSpell
+                    or ReactionRequestCastImmunityToSpell)
+            {
+                ServiceRepository.GetService<IGameLocationActionService>().ProcessReactionRequest(request, false);
+                return false;
+            }
+
+            //PATCH: EnableEnemiesControlledByPlayer: on the enemies' turn the game leaves out the heroes, which count as
+            // the computer's then. The hero's own player is still the one to ask, and the answer reaches every computer
+            if (!PlayerControllerContext.IsLentHero(request.Character))
             {
                 return true;
             }
 
-            ServiceRepository.GetService<IGameLocationActionService>().ProcessReactionRequest(request, false);
+            if (PlayerControllerContext.IsLentHeroPlayedHere(request.Character))
+            {
+                MapPositionContext.OpenWindow(request);
+            }
+
             return false;
         }
     }
