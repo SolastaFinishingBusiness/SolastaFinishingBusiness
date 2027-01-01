@@ -34,6 +34,41 @@ public static class ContainerPanelPatcher
     [UsedImplicitly]
     public static class Bind_Patch
     {
+        //PATCH: showing the open container again leaves no handlers behind
+        // While the inventory is open, the game binds the container beside it again without unbinding it first: the ground when
+        // the hero moves, any container when an item is dropped, and in multiplayer whenever an item appears or goes on the
+        // hero's spot. The handlers it already had were added once more, and closing the inventory takes only one of each
+        // off. The slots themselves are left alone, as the bind that follows sorts out which ones are still shown.
+        [UsedImplicitly]
+        public static void Prefix(ContainerPanel __instance)
+        {
+            var container = __instance.Container;
+
+            // Unbind forgets the container, so a panel that has one still has its handlers
+            if (container == null)
+            {
+                return;
+            }
+
+            container.ContainerContentModified -= __instance.ContainerContentModified;
+
+            foreach (var slot in container.InventorySlots)
+            {
+                slot.ItemUnequiped -= __instance.ItemUnequiped;
+            }
+
+            if (ServiceRepository.GetService<IGameLocationItemService>() is { } itemService)
+            {
+                itemService.ItemDestroyed -= __instance.ItemDestroyed;
+                itemService.ItemCreated -= __instance.ItemCreated;
+            }
+
+            if (ServiceRepository.GetService<IInputService>() is { } inputService)
+            {
+                inputService.InputControlSchemeChanged -= __instance.HandleInputControlSchemeChangedForBind;
+            }
+        }
+
         [UsedImplicitly]
         internal static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
         {
