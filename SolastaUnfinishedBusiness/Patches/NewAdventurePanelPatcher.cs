@@ -15,7 +15,7 @@ public static class NewAdventurePanelPatcher
     private static void AssignDefaultHeroes(NewAdventurePanel __instance)
     {
         var max = Math.Min(
-            Main.Settings.DefaultPartyHeroes.Count,
+            MultiplayerSessionContext.SettingsToSave.DefaultPartyHeroes.Count,
             __instance.characterSessionPlatesTable.childCount);
 
         __instance.RecreateSession();
@@ -30,7 +30,7 @@ public static class NewAdventurePanelPatcher
                 continue;
             }
 
-            var name = Main.Settings.DefaultPartyHeroes[i];
+            var name = MultiplayerSessionContext.SettingsToSave.DefaultPartyHeroes[i];
             var isBuiltIn = ToolsContext.IsBuiltIn(name);
             var filename =
                 Path.Combine(

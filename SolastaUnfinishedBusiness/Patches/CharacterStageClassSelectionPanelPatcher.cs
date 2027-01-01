@@ -59,6 +59,15 @@ public static class CharacterStageClassSelectionPanelPatcher
             {
                 commonData.PersonalityMapPanel.RefreshNow();
             }
+
+            // Going back from the level gains removes the pending class level, and the stage changes to this panel only
+            // once that command is acknowledged, so the hero's level is already the lower one here. The plate's own
+            // Refresh, which the game calls next, doesn't update the level number, experience gauge or their tooltip.
+            // NOTE: don't use CharacterPlate?. which bypasses Unity object lifetime check
+            if (commonData.CharacterPlate)
+            {
+                commonData.CharacterPlate.RefreshLevelAndExperience();
+            }
         }
 
         //PATCH: draws the class tiles' bottom lines and corner marks for the grid's real column count. The game's

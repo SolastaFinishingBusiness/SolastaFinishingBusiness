@@ -40,27 +40,39 @@ any mod content used by that save.
 
 # How to contribute
 
-Do you have a mod you want to see included here? We are happy to take new contributions! The best way to get involved is to:
+We welcome contributions! Branch from the latest `develop` and open your pull request against `develop`. You can submit a change with partial testing or no testing if you explicitly state what you skipped.
 
-1. Make a branch off of the `Dev` branch, name it something related to the changes you are making.
-2. Commit your edits to your branch.
-3. Make sure to test your changes. This is a good opportunity to take screen shots so you can show off the changes.
-4. Make a pull request to merge your branch into `Dev`. You can help this process by sharing screen shots to show off the change as well as including an english description of what the change does.
-5. Wait for a review. We try to stay on top of this, but it's a hobby.
-6. Once the review is done, the changes will get merged in to the `Dev` branch. The `Dev` branch will periodically be tested and merged in to `master` to build releases.
+See the [contribution guide](CONTRIBUTING.md) for the workflow and examples of how to report test coverage.
+
+Keep personal agent instructions in the ignored `AGENTS.override.md`. See [personal agent setup](CONTRIBUTING.md#personal-agent-instructions) for tools that need an explicit reference.
 
 # How to compile
 
-0. Install all required development pre-requisites:
-    - [Visual Studio 2022 Community Edition](https://visualstudio.microsoft.com/downloads/)
-    - [.NET x64 6.00.300 SDK](https://dotnet.microsoft.com/download/visual-studio-sdks)
-1. Download and install [Unity Mod Manager (UMM)](https://www.nexusmods.com/site/mods/21)
-2. Execute UMM, Select Solasta, and Install
-3. Create the environment variable *SolastaInstallDir* and point it to your Solasta game home folder
-    - tip: search for "edit the system environment variables" on windows search bar
-4. Open the project and clean the solution. This is key to allow the publicize assembly to be created
-5. Build project on "Release Workflow" to create translation data
-6. Use "Release Install" or "Debug Install" to have the Mod installed directly to your Game Mods folder
+1. Install [Visual Studio 2022](https://visualstudio.microsoft.com/downloads/) with C# 13 support, the .NET Framework 4.8.1 targeting pack and the [.NET 9 SDK](https://dotnet.microsoft.com/download/dotnet/9.0) used by CI.
+2. Run [Unity Mod Manager](https://www.nexusmods.com/site/mods/21), select Solasta and click **Install**.
+3. Find the game folder containing `Solasta.exe` and `Solasta_Data`. In the examples below, replace `{SteamLibraryLocation}` with the Steam library folder that contains `steamapps`. Choose one of the following ways to set `SolastaInstallDir`.
+
+   **Visual Studio only**
+
+   Create `SolastaUnfinishedBusiness/Directory.Build.props` beside [SolastaUnfinishedBusiness.csproj](SolastaUnfinishedBusiness/SolastaUnfinishedBusiness.csproj). Paste the following XML into the new file.
+
+   ```xml
+   <Project>
+     <PropertyGroup Condition="'$(BuildingInsideVisualStudio)' == 'true' and '$(SolastaInstallDir)' == ''">
+       <SolastaInstallDir>{SteamLibraryLocation}\steamapps\common\Slasta_COTM</SolastaInstallDir>
+     </PropertyGroup>
+   </Project>
+   ```
+
+   This sets up the `SolastaInstallDir` variable for Visual Studio exclusively, replacing `SteamLibraryLocation` appropriately with your correct path.
+
+   **Command line or multiple checkouts**
+
+   Set the `SolastaInstallDir` environment variable to your game folder before starting the build. It takes precedence over the local file. For a single command-line build, you can instead pass `-p:SolastaInstallDir="{SteamLibraryLocation}\steamapps\common\Slasta_COTM"` to MSBuild, replacing `SteamLibraryLocation` appropriately with your correct path.
+
+4. Open `SolastaUnfinishedBusiness.sln` and select **Build > Clean Solution** to generate the publicized game assembly.
+5. Build **Release Workflow** to generate translation data. All configurations write to `Mods/SolastaUnfinishedBusiness` in your game folder.
+6. Build **Release Install** or **Debug Install** for local testing.
 
 NOTE Unity Mod Manager and this mod template make use of [Harmony](https://go.microsoft.com/fwlink/?linkid=874338)
 

@@ -29,6 +29,10 @@ internal static class FeatsContext
 
     internal static HashSet<FeatDefinition> Feats { get; private set; } = [];
     internal static HashSet<FeatDefinition> FeatGroups { get; private set; } = [];
+
+    // The mod's feats that require casting spells unless "Disable cast spell pre-requisites on mod feats" is on (their
+    // builder's SetMustCastSpellsPrerequisite), so the setting applies to them without a restart (issue #27).
+    internal static List<FeatDefinition> FeatsWithCastSpellPrerequisite { get; } = [];
     private static int PreviousTotalFeatsGrantedFirstLevel { get; set; } = -1;
     private static bool PreviousAlternateHuman { get; set; }
 
@@ -164,6 +168,32 @@ internal static class FeatsContext
     private static void UpdateFeatGroupsVisibility([NotNull] BaseDefinition featDefinition)
     {
         featDefinition.GuiPresentation.hidden = !Main.Settings.FeatGroupEnabled.Contains(featDefinition.Name);
+    }
+
+    // Feat selection checks this prerequisite each time it lists the feats, so a change made while a
+    // character-building screen is open is applied when the next one opens (CharacterEditionScreenPatcher) instead of
+    // under the open screen, where a feat already picked could lose its prerequisite (issue #27).
+    private static readonly DeferredDefinitionSwitch CastSpellPrerequisiteSwitch = new();
+
+    internal static void SwitchCastSpellPrerequisiteOnModFeats()
+    {
+        CastSpellPrerequisiteSwitch.Reconcile(Main.Settings.DisableCastSpellPreRequisitesOnModFeats,
+            ClassesContext.IsCharacterBuildingScreenOpen(), ApplyCastSpellPrerequisite);
+    }
+
+    /// <summary>Called as a character-building screen opens, before it builds its stage panels.</summary>
+    internal static void ReconcileCastSpellPrerequisiteOnScreenOpening()
+    {
+        CastSpellPrerequisiteSwitch.Reconcile(Main.Settings.DisableCastSpellPreRequisitesOnModFeats, false,
+            ApplyCastSpellPrerequisite);
+    }
+
+    private static void ApplyCastSpellPrerequisite(bool disable)
+    {
+        foreach (var feat in FeatsWithCastSpellPrerequisite)
+        {
+            feat.mustCastSpellsPrerequisite = !disable;
+        }
     }
 
     internal static void SwitchFeat(FeatDefinition featDefinition, bool active)

@@ -16,6 +16,10 @@ internal sealed class FeatureDefinitionReduceDamage : FeatureDefinition
     public ReducedDamageHandler ReducedDamage { get; set; }
     public List<string> DamageTypes { get; set; }
     public string NotificationTag { get; set; }
+
+    // reduces only the damage of an attack: a weapon's, or a spell's or power's with an attack roll
+    public bool OnlyFromAttacks { get; set; }
+
     public CharacterClassDefinition SpellCastingClass { get; set; }
 
     // for powers that reduce based on a point count

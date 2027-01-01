@@ -25,7 +25,7 @@ public static class TextBreakerPatcher
             TextFragmentStyleDescription style,
             bool handleSprites = false)
         {
-            if (!Main.Settings.FixAsianLanguagesTextWrap)
+            if (!MultiplayerSessionContext.SettingsToSave.FixAsianLanguagesTextWrap)
             {
                 return true;
             }
@@ -178,7 +178,7 @@ public static class TextBreakerPatcher
             float currentY,
             ref float __result)
         {
-            if (!Main.Settings.FixAsianLanguagesTextWrap)
+            if (!MultiplayerSessionContext.SettingsToSave.FixAsianLanguagesTextWrap)
             {
                 return true;
             }

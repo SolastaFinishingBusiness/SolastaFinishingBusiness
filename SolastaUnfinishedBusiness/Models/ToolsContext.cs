@@ -91,9 +91,9 @@ internal static class ToolsContext
 
     public static void Rebase(Transform parent, int max)
     {
-        while (Main.Settings.DefaultPartyHeroes.Count > max)
+        while (MultiplayerSessionContext.SettingsToSave.DefaultPartyHeroes.Count > max)
         {
-            var heroToDelete = Main.Settings.DefaultPartyHeroes.ElementAt(0);
+            var heroToDelete = MultiplayerSessionContext.SettingsToSave.DefaultPartyHeroes.ElementAt(0);
 
             var child = parent.FindChildRecursive(heroToDelete);
 

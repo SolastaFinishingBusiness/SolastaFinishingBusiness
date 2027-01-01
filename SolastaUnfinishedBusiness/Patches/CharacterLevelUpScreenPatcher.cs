@@ -1,6 +1,10 @@
-﻿using System.Diagnostics.CodeAnalysis;
+﻿using System;
+using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
+using System.Reflection.Emit;
 using HarmonyLib;
 using JetBrains.Annotations;
+using SolastaUnfinishedBusiness.Api.Helpers;
 using SolastaUnfinishedBusiness.CustomUI;
 using SolastaUnfinishedBusiness.Models;
 
@@ -31,6 +35,17 @@ public static class CharacterLevelUpScreenPatcher
     internal static bool InConnectionLossDrain { get; private set; }
 
     /// <summary>
+    ///     True while the level-up open on this computer has sent an AssignClassLevel command that no
+    ///     UnassignLastClassLevel command has undone. It follows the order the commands are sent in, not when they
+    ///     run, so it is also right while a command is on its way to the other computers.
+    /// </summary>
+    /// <remarks>
+    ///     CharacterStageLevelGainsPanel.EnterStage assigns the level and its CancelStage (Back) undoes it. That
+    ///     panel's RefreshCharacter sends an undo and a new assignment together, which changes nothing here.
+    /// </remarks>
+    internal static bool HasPendingClassLevel { get; set; }
+
+    /// <summary>
     ///     Removes the hero from this computer's list of heroes currently leveling up (CharacterBuildingManager), for
     ///     a Next Level that ends without its next level. Uses the service from the repository rather than the
     ///     screen's cached one, which CharacterEditionScreen.Unload clears (IL_0008). Removing a hero not in the list
@@ -44,6 +59,83 @@ public static class CharacterLevelUpScreenPatcher
         }
 
         ServiceRepository.GetService<ICharacterBuildingService>()?.RemoveHeroFromCurrentlyLevelingUp(hero);
+    }
+
+    /// <summary>
+    ///     Cancel only undoes a class level, and its subclass, if this level-up has assigned one.
+    /// </summary>
+    /// <remarks>
+    ///     The game sends both undo commands (IL_001a, IL_0026) every time, as its own level-up starts by assigning
+    ///     the level. With the multiclass class panel first, no level is assigned until the player goes past it, and
+    ///     the undo commands would remove the hero's last finished level. The computer that is leveling the hero
+    ///     ignores them on that panel (IsClassSelectionStage), but that flag isn't set on the other computers.
+    ///     The rest of the method is unchanged, including the acknowledgement that closes the screen, which belongs
+    ///     to the CleanHeroBuildingData command sent last.
+    ///     An Update Hero session skips the whole method (Prefix), as it assigned no level and has no building data.
+    /// </remarks>
+    [HarmonyPatch(typeof(CharacterLevelUpScreen), nameof(CharacterLevelUpScreen.DoAbort))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class DoAbort_Patch
+    {
+        /// <summary>
+        ///     Ends an Update Hero session in place of the level up's abort.
+        /// </summary>
+        /// <remarks>
+        ///     The game's abort removes the hero's last subclass and class level and cleans its building data through
+        ///     building commands (IL_001a-008d). A session gained no level and has no building data, so none of that
+        ///     may run. Reached from the screen leaving the game for the main menu (RuntimeStateChanged); Cancel and
+        ///     Escape go through OnAbortCb.
+        /// </remarks>
+        [UsedImplicitly]
+        public static bool Prefix([NotNull] CharacterLevelUpScreen __instance)
+        {
+            if (!HeroUpdateSession.Owns(__instance))
+            {
+                return true;
+            }
+
+            HeroUpdateSession.Close(true);
+
+            return false;
+        }
+
+        private static void UnassignLastSubclass(
+            IHeroBuildingCommandService service, RulesetCharacterHero hero, bool onlyIfCurrentLevel)
+        {
+            if (HasPendingClassLevel)
+            {
+                service.UnassignLastSubclass(hero, onlyIfCurrentLevel);
+            }
+        }
+
+        private static void UnassignLastClassLevel(IHeroBuildingCommandService service, RulesetCharacterHero hero)
+        {
+            if (HasPendingClassLevel)
+            {
+                service.UnassignLastClassLevel(hero);
+            }
+        }
+
+        [NotNull]
+        [UsedImplicitly]
+        public static IEnumerable<CodeInstruction> Transpiler([NotNull] IEnumerable<CodeInstruction> instructions)
+        {
+            var unassignSubclass = AccessTools.Method(
+                typeof(IHeroBuildingCommandService), nameof(IHeroBuildingCommandService.UnassignLastSubclass));
+            var unassignClassLevel = AccessTools.Method(
+                typeof(IHeroBuildingCommandService), nameof(IHeroBuildingCommandService.UnassignLastClassLevel));
+
+            return instructions
+                .ReplaceCalls(unassignSubclass, "CharacterLevelUpScreen.DoAbort.UnassignLastSubclass",
+                    new CodeInstruction(OpCodes.Call,
+                        new Action<IHeroBuildingCommandService, RulesetCharacterHero, bool>(UnassignLastSubclass)
+                            .Method))
+                .ReplaceCalls(unassignClassLevel, "CharacterLevelUpScreen.DoAbort.UnassignLastClassLevel",
+                    new CodeInstruction(OpCodes.Call,
+                        new Action<IHeroBuildingCommandService, RulesetCharacterHero>(UnassignLastClassLevel)
+                            .Method));
+        }
     }
 
     [HarmonyPatch(typeof(CharacterLevelUpScreen), nameof(CharacterLevelUpScreen.OnInitiateLevelUpInGameDone))]
@@ -102,6 +194,15 @@ public static class CharacterLevelUpScreenPatcher
 
             return false;
         }
+
+        //PATCH: the level up is no longer on its way (MULTIPLAYER). GuiPanel.Show makes the screen Visible before it
+        //builds its stages, so from here its visibility alone keeps a host's settings change waiting. A finalizer
+        //also runs when the prefix keeps the screen closed or the game's method throws
+        [UsedImplicitly]
+        public static void Finalizer()
+        {
+            MultiplayerSessionContext.LevelUpStarting = false;
+        }
     }
 
     /// <summary>
@@ -145,34 +246,6 @@ public static class CharacterLevelUpScreenPatcher
         public static void Finalizer()
         {
             InConnectionLossDrain = false;
-        }
-    }
-
-    [HarmonyPatch(typeof(CharacterLevelUpScreen), nameof(CharacterLevelUpScreen.DoAbort))]
-    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
-    [UsedImplicitly]
-    public static class DoAbort_Patch
-    {
-        /// <summary>
-        ///     Ends an Update Hero session in place of the level up's abort.
-        /// </summary>
-        /// <remarks>
-        ///     The game's abort removes the hero's last subclass and class level and cleans its building data through
-        ///     building commands (IL_001a-008d). A session gained no level and has no building data, so none of that
-        ///     may run. Reached from the screen leaving the game for the main menu (RuntimeStateChanged); Cancel and
-        ///     Escape go through OnAbortCb.
-        /// </remarks>
-        [UsedImplicitly]
-        public static bool Prefix([NotNull] CharacterLevelUpScreen __instance)
-        {
-            if (!HeroUpdateSession.Owns(__instance))
-            {
-                return true;
-            }
-
-            HeroUpdateSession.Close(true);
-
-            return false;
         }
     }
 
@@ -241,7 +314,25 @@ public static class CharacterLevelUpScreenPatcher
                 canUnlearn = true;
             }
 
+            //PATCH: in an online room the level up command runs a few ticks after it is sent, and only its
+            //acknowledgement (OnInitiateLevelUpInGameDone) shows the screen. A host's settings change must not start
+            //in between. Set before sending, as a local command service acknowledges inside this method
+            if (MultiplayerSessionContext.IsOnlineRoom)
+            {
+                MultiplayerSessionContext.LevelUpStarting = true;
+            }
+
             return true;
+        }
+
+        // A command that couldn't be sent has no acknowledgement to clear the mark
+        [UsedImplicitly]
+        public static void Finalizer(Exception __exception)
+        {
+            if (__exception != null)
+            {
+                MultiplayerSessionContext.LevelUpStarting = false;
+            }
         }
     }
 }

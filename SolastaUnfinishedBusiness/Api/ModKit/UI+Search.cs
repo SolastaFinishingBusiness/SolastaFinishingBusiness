@@ -4,6 +4,7 @@ using System.Linq;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using SolastaUnfinishedBusiness.Api.LanguageExtensions;
+using SolastaUnfinishedBusiness.Models;
 using UnityEngine;
 using GL = UnityEngine.GUILayout;
 
@@ -33,7 +34,8 @@ internal static partial class UI
         nameof(Settings.DisplayPactSlotsOnSpellSelectionPanel)
     ];
 
-    // collapsed or expanded sections are stored in the settings' Display... switches
+    // collapsed or expanded sections are stored in the settings' Display... switches, which are this computer's own
+    // (MenuDraft.Local), so a search never changes the settings a host shares with the room through them
     private static readonly PropertyInfo[] SectionStateProperties = typeof(Settings)
         .GetProperties(BindingFlags.Instance | BindingFlags.Public)
         .Where(x => x.PropertyType == typeof(bool) && x.CanRead && x.CanWrite && x.Name.StartsWith("Display") &&
@@ -57,6 +59,11 @@ internal static partial class UI
     private static readonly HashSet<PropertyInfo> SettingsOpenedBySearch = [];
     private static Dictionary<PropertyInfo, bool> _boolSettingsAtFrameStart;
     private static bool _sectionForcedOpen;
+
+    // the shared settings the search opened sections in, and whether they were this computer's own active settings,
+    // rather than a draft or a host's copy
+    private static Settings _searchedSettings;
+    private static bool _searchedOwnActive;
 
     private static Dictionary<PropertyInfo, bool> _sectionStatesBeforeSearch;
     private static Dictionary<PropertyInfo, Dictionary<string, bool>> _sectionDictionariesBeforeSearch;
@@ -124,24 +131,25 @@ internal static partial class UI
             SettingsOpenedBySearch.Clear();
             _sectionForcedOpen = false;
             _sectionStatesBeforeSearch = SectionStateProperties
-                .ToDictionary(x => x, x => (bool)x.GetValue(Main.Settings));
+                .ToDictionary(x => x, x => (bool)x.GetValue(MenuDraft.Local));
             _sectionDictionariesBeforeSearch = SectionStateDictionaries
-                .Where(x => x.GetValue(Main.Settings) is IDictionary<string, bool>)
+                .Where(x => x.GetValue(MenuDraft.Local) is IDictionary<string, bool>)
                 .ToDictionary(x => x,
-                    x => new Dictionary<string, bool>((IDictionary<string, bool>)x.GetValue(Main.Settings)));
+                    x => new Dictionary<string, bool>((IDictionary<string, bool>)x.GetValue(MenuDraft.Local)));
             OpenAllSections();
+            RememberSearchedSettings();
             _boolSettingsAtFrameStart = ReadBoolSettings();
         }
         else if (wasSearching && !IsSearching && _sectionStatesBeforeSearch != null)
         {
             foreach (var state in _sectionStatesBeforeSearch)
             {
-                state.Key.SetValue(Main.Settings, state.Value);
+                state.Key.SetValue(MenuDraft.Local, state.Value);
             }
 
             foreach (var states in _sectionDictionariesBeforeSearch ?? [])
             {
-                if (states.Key.GetValue(Main.Settings) is not IDictionary<string, bool> current)
+                if (states.Key.GetValue(MenuDraft.Local) is not IDictionary<string, bool> current)
                 {
                     continue;
                 }
@@ -156,11 +164,12 @@ internal static partial class UI
 
             foreach (var setting in SettingsOpenedBySearch)
             {
-                setting.SetValue(Main.Settings, false);
+                setting.SetValue(MenuDraft.For(setting.Name), false);
             }
 
             SettingsOpenedBySearch.Clear();
             _boolSettingsAtFrameStart = null;
+            _searchedSettings = null;
             _sectionStatesBeforeSearch = null;
             _sectionDictionariesBeforeSearch = null;
         }
@@ -173,12 +182,12 @@ internal static partial class UI
     {
         foreach (var property in SectionStateProperties)
         {
-            property.SetValue(Main.Settings, true);
+            property.SetValue(MenuDraft.Local, true);
         }
 
         foreach (var property in SectionStateDictionaries)
         {
-            if (property.GetValue(Main.Settings) is not IDictionary<string, bool> states)
+            if (property.GetValue(MenuDraft.Local) is not IDictionary<string, bool> states)
             {
                 continue;
             }
@@ -195,9 +204,47 @@ internal static partial class UI
         _sectionForcedOpen = true;
     }
 
+    private static void RememberSearchedSettings()
+    {
+        _searchedSettings = MenuDraft.Shared;
+        _searchedOwnActive = !MenuDraft.IsPending && !MultiplayerSessionContext.IsUsingHostSettings;
+    }
+
+    // The menu's shared settings are another object after a room is joined or left, or when a client gets the host's
+    // saved settings. A setting that differs between the two wasn't turned on by the search, so the comparison starts
+    // again from the new object, and the sections opened so far are closed where the search opened them. A draft is a
+    // copy of this computer's own active settings, so when the search opened sections in those, the opened state was
+    // copied along and they are closed in the new objects too. Nothing is copied out of a draft without a Save, which
+    // ends the search first, so on leaving a draft the new objects are left alone. Sections stored in the local settings
+    // are put back when the search ends.
+    private static void MoveSearchToNewSettings()
+    {
+        var copied = _searchedOwnActive && !MultiplayerSessionContext.IsUsingHostSettings;
+
+        foreach (var setting in SettingsOpenedBySearch.Where(x => !MenuDraft.IsLocal(x.Name)).ToList())
+        {
+            setting.SetValue(_searchedSettings, false);
+
+            if (copied)
+            {
+                setting.SetValue(MenuDraft.Shared, false);
+                setting.SetValue(MenuDraft.Local, false);
+            }
+
+            SettingsOpenedBySearch.Remove(setting);
+        }
+
+        _sectionForcedOpen = false;
+        RememberSearchedSettings();
+        _boolSettingsAtFrameStart = ReadBoolSettings();
+    }
+
     private static Dictionary<PropertyInfo, bool> ReadBoolSettings()
     {
-        return BoolSettings.ToDictionary(x => x, x => (bool)x.GetValue(Main.Settings));
+        var shared = MenuDraft.Shared;
+        var local = MenuDraft.Local;
+
+        return BoolSettings.ToDictionary(x => x, x => (bool)x.GetValue(MenuDraft.IsLocal(x.Name) ? local : shared));
     }
 
     // a frame that forced a section open: the settings that turned on in it are that section's (a click on a real
@@ -209,11 +256,16 @@ internal static partial class UI
             return;
         }
 
+        if (!ReferenceEquals(_searchedSettings, MenuDraft.Shared))
+        {
+            MoveSearchToNewSettings();
+        }
+
         if (_sectionForcedOpen)
         {
             foreach (var setting in BoolSettings)
             {
-                if (!_boolSettingsAtFrameStart[setting] && (bool)setting.GetValue(Main.Settings) &&
+                if (!_boolSettingsAtFrameStart[setting] && (bool)setting.GetValue(MenuDraft.For(setting.Name)) &&
                     !_sectionStatesBeforeSearch.ContainsKey(setting))
                 {
                     SettingsOpenedBySearch.Add(setting);

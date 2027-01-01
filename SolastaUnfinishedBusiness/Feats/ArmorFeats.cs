@@ -4,6 +4,7 @@ using JetBrains.Annotations;
 using SolastaUnfinishedBusiness.Api.GameExtensions;
 using SolastaUnfinishedBusiness.Api.LanguageExtensions;
 using SolastaUnfinishedBusiness.Behaviors;
+using SolastaUnfinishedBusiness.Behaviors.Specific;
 using SolastaUnfinishedBusiness.Builders;
 using SolastaUnfinishedBusiness.Builders.Features;
 using SolastaUnfinishedBusiness.Interfaces;
@@ -78,6 +79,7 @@ internal static class ArmorFeats
                     .SetGuiPresentation("FeatHeavyArmorMaster", Category.Feat)
                     .SetAlwaysActiveReducedDamage((_, _) => 3,
                         DamageTypeBludgeoning, DamageTypePiercing, DamageTypeSlashing)
+                    .SetOnlyFromAttacks()
                     .AddCustomSubFeatures(ValidatorsCharacter.HasHeavyArmor)
                     .AddToDB())
             .SetArmorProficiencyPrerequisite(HeavyArmorCategory)
@@ -111,11 +113,11 @@ internal static class ArmorFeats
     {
         const string Name = "FeatShieldTechniques";
 
-        var conditionMark = ConditionDefinitionBuilder
+        // Keep the definition resolvable in saves containing a mark. A mark cannot identify a particular cast.
+        ConditionDefinitionBuilder
             .Create($"Condition{Name}Mark")
             .SetGuiPresentationNoContent(true)
             .SetSilent(Silent.WhenAddedOrRemoved)
-            .SetSpecialInterruptions(ExtraConditionInterruption.AfterWasAttacked)
             .AddToDB();
 
         var actionAffinityShieldTechniques = FeatureDefinitionActionAffinityBuilder
@@ -135,7 +137,7 @@ internal static class ArmorFeats
 
         powerShieldTechniques.AddCustomSubFeatures(
             ModifyPowerVisibility.Hidden,
-            new CustomBehaviorShieldTechniques(powerShieldTechniques, conditionMark));
+            new CustomBehaviorShieldTechniques(powerShieldTechniques));
 
         return FeatDefinitionBuilder
             .Create(Name)
@@ -146,12 +148,10 @@ internal static class ArmorFeats
     }
 
     private sealed class CustomBehaviorShieldTechniques(
-        FeatureDefinitionPower powerShieldTechniques,
-        // ReSharper disable once SuggestBaseTypeForParameterInConstructor
-        ConditionDefinition conditionMark)
+        FeatureDefinitionPower powerShieldTechniques)
         : IRollSavingThrowInitiated, ITryAlterOutcomeAttack, IMagicEffectBeforeHitConfirmedOnMe
     {
-        // halve any damage taken
+        // Offer one reaction against this effect, regardless of the saving throw outcome.
         public IEnumerator OnMagicEffectBeforeHitConfirmedOnMe(
             GameLocationBattleManager battleManager,
             GameLocationCharacter attacker,
@@ -191,25 +191,10 @@ internal static class ArmorFeats
             {
                 defender.SpendActionType(ActionType.Reaction);
 
-                actionModifier.DefenderDamageMultiplier *= 0.5f;
-                Models.DamageBreakdownContext.Ledger(actionModifier).Defense.Add(Models.DamageOrigins.Title(powerShieldTechniques));
+                // Halve each immediate component in RulesetActorPatcher.InflictDamage_Patch. DefenderDamageMultiplier
+                // can't: a successful save overwrites it, and on a failed save it would halve the damage again (#230)
+                ShieldMasterProtection.Protect(rulesetDefender, rulesetEffect);
                 rulesetDefender.DamageHalved(rulesetDefender, powerShieldTechniques);
-
-                var rulesetAttacker = attacker.RulesetCharacter;
-
-                rulesetDefender.InflictCondition(
-                    conditionMark.Name,
-                    DurationType.Round,
-                    0,
-                    TurnOccurenceType.EndOfSourceTurn,
-                    AttributeDefinitions.TagEffect,
-                    rulesetAttacker.guid,
-                    rulesetAttacker.CurrentFaction.Name,
-                    1,
-                    conditionMark.Name,
-                    0,
-                    0,
-                    0);
             }
         }
 

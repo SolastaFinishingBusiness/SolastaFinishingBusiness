@@ -99,61 +99,62 @@ internal static class DungeonMakerListTools
         Sort
     }
 
-    // each page's setting, and each of its features' settings, in the order the mod menu shows them
-    private static readonly Dictionary<Page, (Func<bool> Get, Action<bool> Set)> PageSettings = new()
+    // each page's setting, and each of its features' settings, in the order the mod menu shows them. The screens read
+    // them from the active settings; the mod menu reads and changes them in the settings it edits (MenuDraft.Shared).
+    private static readonly Dictionary<Page, (Func<Settings, bool> Get, Action<Settings, bool> Set)> PageSettings = new()
     {
-        { Page.Editor, (() => Main.Settings.DungeonMakerEditorTools, v => Main.Settings.DungeonMakerEditorTools = v) },
-        { Page.Picker, (() => Main.Settings.DungeonMakerPickerTools, v => Main.Settings.DungeonMakerPickerTools = v) },
-        { Page.Cheats, (() => Main.Settings.DungeonMakerCheatsTools, v => Main.Settings.DungeonMakerCheatsTools = v) },
+        { Page.Editor, (s => s.DungeonMakerEditorTools, (s, v) => s.DungeonMakerEditorTools = v) },
+        { Page.Picker, (s => s.DungeonMakerPickerTools, (s, v) => s.DungeonMakerPickerTools = v) },
+        { Page.Cheats, (s => s.DungeonMakerCheatsTools, (s, v) => s.DungeonMakerCheatsTools = v) },
         {
             Page.Palettes,
-            (() => Main.Settings.DungeonMakerPaletteTools, v => Main.Settings.DungeonMakerPaletteTools = v)
+            (s => s.DungeonMakerPaletteTools, (s, v) => s.DungeonMakerPaletteTools = v)
         }
     };
 
-    internal static readonly Dictionary<Page, List<(Feature Feature, Func<bool> Get, Action<bool> Set)>>
+    internal static readonly Dictionary<Page, List<(Feature Feature, Func<Settings, bool> Get, Action<Settings, bool> Set)>>
         FeatureSettings = new()
         {
             {
                 Page.Editor,
                 [
-                    (Feature.Search, () => Main.Settings.DungeonMakerEditorSearch,
-                        v => Main.Settings.DungeonMakerEditorSearch = v),
-                    (Feature.PageSort, () => Main.Settings.DungeonMakerEditorPageSort,
-                        v => Main.Settings.DungeonMakerEditorPageSort = v),
-                    (Feature.CategoryOrder, () => Main.Settings.DungeonMakerEditorCategoryOrder,
-                        v => Main.Settings.DungeonMakerEditorCategoryOrder = v),
-                    (Feature.ListSort, () => Main.Settings.DungeonMakerEditorListSort,
-                        v => Main.Settings.DungeonMakerEditorListSort = v)
+                    (Feature.Search, s => s.DungeonMakerEditorSearch,
+                        (s, v) => s.DungeonMakerEditorSearch = v),
+                    (Feature.PageSort, s => s.DungeonMakerEditorPageSort,
+                        (s, v) => s.DungeonMakerEditorPageSort = v),
+                    (Feature.CategoryOrder, s => s.DungeonMakerEditorCategoryOrder,
+                        (s, v) => s.DungeonMakerEditorCategoryOrder = v),
+                    (Feature.ListSort, s => s.DungeonMakerEditorListSort,
+                        (s, v) => s.DungeonMakerEditorListSort = v)
                 ]
             },
             {
                 Page.Picker,
                 [
-                    (Feature.Search, () => Main.Settings.DungeonMakerPickerSearch,
-                        v => Main.Settings.DungeonMakerPickerSearch = v),
-                    (Feature.Sort, () => Main.Settings.DungeonMakerPickerSort,
-                        v => Main.Settings.DungeonMakerPickerSort = v)
+                    (Feature.Search, s => s.DungeonMakerPickerSearch,
+                        (s, v) => s.DungeonMakerPickerSearch = v),
+                    (Feature.Sort, s => s.DungeonMakerPickerSort,
+                        (s, v) => s.DungeonMakerPickerSort = v)
                 ]
             },
             {
                 Page.Cheats,
                 [
-                    (Feature.Search, () => Main.Settings.DungeonMakerCheatsSearch,
-                        v => Main.Settings.DungeonMakerCheatsSearch = v),
-                    (Feature.Sort, () => Main.Settings.DungeonMakerCheatsSort,
-                        v => Main.Settings.DungeonMakerCheatsSort = v)
+                    (Feature.Search, s => s.DungeonMakerCheatsSearch,
+                        (s, v) => s.DungeonMakerCheatsSearch = v),
+                    (Feature.Sort, s => s.DungeonMakerCheatsSort,
+                        (s, v) => s.DungeonMakerCheatsSort = v)
                 ]
             },
             {
                 Page.Palettes,
                 [
-                    (Feature.Search, () => Main.Settings.DungeonMakerPaletteSearch,
-                        v => Main.Settings.DungeonMakerPaletteSearch = v),
-                    (Feature.PageSort, () => Main.Settings.DungeonMakerPalettePageSort,
-                        v => Main.Settings.DungeonMakerPalettePageSort = v),
-                    (Feature.CategoryOrder, () => Main.Settings.DungeonMakerPaletteCategoryOrder,
-                        v => Main.Settings.DungeonMakerPaletteCategoryOrder = v)
+                    (Feature.Search, s => s.DungeonMakerPaletteSearch,
+                        (s, v) => s.DungeonMakerPaletteSearch = v),
+                    (Feature.PageSort, s => s.DungeonMakerPalettePageSort,
+                        (s, v) => s.DungeonMakerPalettePageSort = v),
+                    (Feature.CategoryOrder, s => s.DungeonMakerPaletteCategoryOrder,
+                        (s, v) => s.DungeonMakerPaletteCategoryOrder = v)
                 ]
             }
         };
@@ -171,20 +172,20 @@ internal static class DungeonMakerListTools
         };
     }
 
-    internal static bool PageOn(Page page)
+    internal static bool PageOn(Page page, Settings settings)
     {
-        return PageSettings[page].Get();
+        return PageSettings[page].Get(settings);
     }
 
     // Switching a page sets all its features with it (off switches them all off; on brings them all back, so a page
     // switched on is never an empty bar), after which each can be switched on its own.
-    internal static void SetPage(Page page, bool on)
+    internal static void SetPage(Page page, bool on, Settings settings)
     {
-        PageSettings[page].Set(on);
+        PageSettings[page].Set(settings, on);
 
         foreach (var feature in FeatureSettings[page])
         {
-            feature.Set(on);
+            feature.Set(settings, on);
         }
     }
 
@@ -205,7 +206,8 @@ internal static class DungeonMakerListTools
             feature = Feature.Sort;
         }
 
-        return PageOn(page) && FeatureSettings[page].Any(x => x.Feature == feature && x.Get());
+        return PageOn(page, Main.Settings) &&
+               FeatureSettings[page].Any(x => x.Feature == feature && x.Get(Main.Settings));
     }
 
     // The settings the bars' choices are read from and written to (the main sort, its direction, the category order
@@ -217,14 +219,13 @@ internal static class DungeonMakerListTools
     private static Settings ViewSettings => MultiplayerSessionContext.SettingsToSave;
 
     // A choice made on a bar is saved at once. The mod's settings are otherwise written when the mod manager window
-    // closes or the game quits, so a crash before that would lose the sorts chosen in that session. The mod's own save
-    // handler is used, which writes MultiplayerSessionContext.SettingsToSave: the same local copy ViewSettings
-    // changes, also while the host's settings are in use.
+    // closes or the game quits, so a crash before that would lose the sorts chosen in that session. Only this computer's
+    // settings file is written, from the same local copy ViewSettings changes.
     private static void SaveChoice()
     {
         try
         {
-            Main.SaveSettingsNow();
+            Main.SaveLocalSettingsNow();
         }
         catch (Exception e)
         {

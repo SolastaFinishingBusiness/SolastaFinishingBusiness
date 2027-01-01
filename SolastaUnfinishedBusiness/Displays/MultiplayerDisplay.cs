@@ -122,49 +122,49 @@ internal static class MultiplayerDisplay
         UI.Label(Gui.Localize("ModUi/&MultiplayerDesyncTitle"));
         UI.Label();
 
-        var toggle = Main.Settings.MultiplayerDeterministicStandAgainstTheTide;
+        var toggle = MenuDraft.Shared.MultiplayerDeterministicStandAgainstTheTide;
         if (UI.Toggle(Gui.Localize("ModUi/&MultiplayerDeterministicStandAgainstTheTide"), ref toggle,
                 UI.AutoWidth()))
         {
-            Main.Settings.MultiplayerDeterministicStandAgainstTheTide = toggle;
+            MenuDraft.Shared.MultiplayerDeterministicStandAgainstTheTide = toggle;
         }
 
-        toggle = Main.Settings.MultiplayerDeterministicHitCounting;
+        toggle = MenuDraft.Shared.MultiplayerDeterministicHitCounting;
         if (UI.Toggle(Gui.Localize("ModUi/&MultiplayerDeterministicHitCounting"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.MultiplayerDeterministicHitCounting = toggle;
+            MenuDraft.Shared.MultiplayerDeterministicHitCounting = toggle;
         }
 
-        toggle = Main.Settings.SyncAiPerceptionChecks;
+        toggle = MenuDraft.Shared.SyncAiPerceptionChecks;
         if (UI.Toggle(Gui.Localize("ModUi/&SyncAiPerceptionChecks"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.SyncAiPerceptionChecks = toggle;
+            MenuDraft.Shared.SyncAiPerceptionChecks = toggle;
         }
 
-        toggle = Main.Settings.MultiplayerEnemyTurnSpeedUp;
+        toggle = MenuDraft.Shared.MultiplayerEnemyTurnSpeedUp;
         if (UI.Toggle(Gui.Localize("ModUi/&MultiplayerEnemyTurnSpeedUp"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.MultiplayerEnemyTurnSpeedUp = toggle;
+            MenuDraft.Shared.MultiplayerEnemyTurnSpeedUp = toggle;
         }
 
-        toggle = Main.Settings.MultiplayerEnableDesyncDetection;
+        toggle = MenuDraft.Shared.MultiplayerEnableDesyncDetection;
         if (UI.Toggle(Gui.Localize("ModUi/&MultiplayerEnableDesyncDetection"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.MultiplayerEnableDesyncDetection = toggle;
+            MenuDraft.Shared.MultiplayerEnableDesyncDetection = toggle;
         }
 
-        if (Main.Settings.MultiplayerEnableDesyncDetection)
+        if (MenuDraft.Shared.MultiplayerEnableDesyncDetection)
         {
-            toggle = Main.Settings.MultiplayerEnableStateFingerprint;
+            toggle = MenuDraft.Shared.MultiplayerEnableStateFingerprint;
             if (UI.Toggle(Gui.Localize("ModUi/&MultiplayerEnableStateFingerprint"), ref toggle, UI.AutoWidth()))
             {
-                Main.Settings.MultiplayerEnableStateFingerprint = toggle;
+                MenuDraft.Shared.MultiplayerEnableStateFingerprint = toggle;
             }
 
-            toggle = Main.Settings.MultiplayerOfferHostResync;
+            toggle = MenuDraft.Shared.MultiplayerOfferHostResync;
             if (UI.Toggle(Gui.Localize("ModUi/&MultiplayerOfferHostResync"), ref toggle, UI.AutoWidth()))
             {
-                Main.Settings.MultiplayerOfferHostResync = toggle;
+                MenuDraft.Shared.MultiplayerOfferHostResync = toggle;
             }
         }
 
@@ -172,67 +172,67 @@ internal static class MultiplayerDisplay
         UI.Label(Gui.Localize("ModUi/&MultiplayerLagTitle"));
         UI.Label();
 
-        toggle = Main.Settings.MultiplayerFlushCommandsImmediately;
+        toggle = MenuDraft.Shared.MultiplayerFlushCommandsImmediately;
         if (UI.Toggle(Gui.Localize("ModUi/&MultiplayerFlushCommandsImmediately"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.MultiplayerFlushCommandsImmediately = toggle;
+            MenuDraft.Shared.MultiplayerFlushCommandsImmediately = toggle;
         }
 
-        toggle = Main.Settings.MultiplayerPingVisibleToHostOnly;
+        toggle = MenuDraft.Shared.MultiplayerPingVisibleToHostOnly;
         if (UI.Toggle(Gui.Localize("ModUi/&MultiplayerPingVisibleToHostOnly"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.MultiplayerPingVisibleToHostOnly = toggle;
+            MenuDraft.Shared.MultiplayerPingVisibleToHostOnly = toggle;
         }
 
         UI.Label(Gui.Localize("ModUi/&MultiplayerFpsVisibility"));
 
-        var visibility = Main.Settings.MultiplayerFpsVisibility;
+        var visibility = MenuDraft.Shared.MultiplayerFpsVisibility;
         if (UI.SelectionGrid(ref visibility, FpsVisibilityChoices, 2, UI.Width(700f)))
         {
-            Main.Settings.MultiplayerFpsVisibility = visibility;
+            MenuDraft.Shared.MultiplayerFpsVisibility = visibility;
         }
 
-        toggle = Main.Settings.MultiplayerShowFpsOverlay;
+        toggle = MenuDraft.Shared.MultiplayerShowFpsOverlay;
         if (UI.Toggle(Gui.Localize("ModUi/&MultiplayerShowFpsOverlay"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.MultiplayerShowFpsOverlay = toggle;
+            MenuDraft.Shared.MultiplayerShowFpsOverlay = toggle;
         }
 
-        toggle = Main.Settings.MultiplayerEnableTickBufferTuning;
+        toggle = MenuDraft.Shared.MultiplayerEnableTickBufferTuning;
         if (UI.Toggle(Gui.Localize("ModUi/&MultiplayerEnableTickBufferTuning"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.MultiplayerEnableTickBufferTuning = toggle;
+            MenuDraft.Shared.MultiplayerEnableTickBufferTuning = toggle;
         }
 
-        if (Main.Settings.MultiplayerEnableTickBufferTuning)
+        if (MenuDraft.Shared.MultiplayerEnableTickBufferTuning)
         {
-            toggle = Main.Settings.MultiplayerPingBasedTickBuffer;
+            toggle = MenuDraft.Shared.MultiplayerPingBasedTickBuffer;
             if (UI.Toggle(Gui.Localize("ModUi/&MultiplayerPingBasedTickBuffer"), ref toggle, UI.AutoWidth()))
             {
-                Main.Settings.MultiplayerPingBasedTickBuffer = toggle;
+                MenuDraft.Shared.MultiplayerPingBasedTickBuffer = toggle;
             }
 
-            var intValue = Main.Settings.MultiplayerInitialTickBuffer;
+            var intValue = MenuDraft.Shared.MultiplayerInitialTickBuffer;
             if (UI.Slider(Gui.Localize("ModUi/&MultiplayerInitialTickBuffer"), ref intValue,
                     MultiplayerContext.MinTickBuffer, MultiplayerContext.MaxTickBuffer,
                     MultiplayerContext.DefaultInitialTickBuffer, string.Empty, UI.AutoWidth()))
             {
-                Main.Settings.MultiplayerInitialTickBuffer = intValue;
+                MenuDraft.Shared.MultiplayerInitialTickBuffer = intValue;
             }
 
-            intValue = Main.Settings.MultiplayerMinimumTickBuffer;
+            intValue = MenuDraft.Shared.MultiplayerMinimumTickBuffer;
             if (UI.Slider(Gui.Localize("ModUi/&MultiplayerMinimumTickBuffer"), ref intValue,
                     MultiplayerContext.MinTickBuffer, MultiplayerContext.MaxTickBuffer,
                     MultiplayerContext.DefaultMinimumTickBuffer, string.Empty, UI.AutoWidth()))
             {
-                Main.Settings.MultiplayerMinimumTickBuffer = intValue;
+                MenuDraft.Shared.MultiplayerMinimumTickBuffer = intValue;
             }
 
-            intValue = Main.Settings.MultiplayerSecondsBeforeLowerTickBuffer;
+            intValue = MenuDraft.Shared.MultiplayerSecondsBeforeLowerTickBuffer;
             if (UI.Slider(Gui.Localize("ModUi/&MultiplayerSecondsBeforeLowerTickBuffer"), ref intValue,
                     1, 10, MultiplayerContext.DefaultSecondsBeforeLowerTickBuffer, string.Empty, UI.AutoWidth()))
             {
-                Main.Settings.MultiplayerSecondsBeforeLowerTickBuffer = intValue;
+                MenuDraft.Shared.MultiplayerSecondsBeforeLowerTickBuffer = intValue;
             }
         }
 
@@ -240,41 +240,41 @@ internal static class MultiplayerDisplay
         UI.Label(Gui.Localize("ModUi/&MultiplayerTimeTitle"));
         UI.Label();
 
-        toggle = Main.Settings.MultiplayerRequireApprovalForTimeConsumingActions;
+        toggle = MenuDraft.Shared.MultiplayerRequireApprovalForTimeConsumingActions;
         if (UI.Toggle(Gui.Localize("ModUi/&MultiplayerRequireApprovalForTimeConsumingActions"), ref toggle,
                 UI.AutoWidth()))
         {
-            Main.Settings.MultiplayerRequireApprovalForTimeConsumingActions = toggle;
+            MenuDraft.Shared.MultiplayerRequireApprovalForTimeConsumingActions = toggle;
         }
 
-        if (Main.Settings.MultiplayerRequireApprovalForTimeConsumingActions)
+        if (MenuDraft.Shared.MultiplayerRequireApprovalForTimeConsumingActions)
         {
-            toggle = Main.Settings.MultiplayerApprovalSkipActionsOfTenMinutesOrLess;
+            toggle = MenuDraft.Shared.MultiplayerApprovalSkipActionsOfTenMinutesOrLess;
             if (UI.Toggle(Gui.Localize("ModUi/&MultiplayerApprovalSkipActionsOfTenMinutesOrLess"), ref toggle,
                     UI.AutoWidth()))
             {
-                Main.Settings.MultiplayerApprovalSkipActionsOfTenMinutesOrLess = toggle;
+                MenuDraft.Shared.MultiplayerApprovalSkipActionsOfTenMinutesOrLess = toggle;
             }
         }
 
-        toggle = Main.Settings.MultiplayerAllowPlayersToStartRests;
+        toggle = MenuDraft.Shared.MultiplayerAllowPlayersToStartRests;
         if (UI.Toggle(Gui.Localize("ModUi/&MultiplayerAllowPlayersToStartRests"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.MultiplayerAllowPlayersToStartRests = toggle;
+            MenuDraft.Shared.MultiplayerAllowPlayersToStartRests = toggle;
         }
 
         // the same setting is also under Campaigns
-        toggle = Main.Settings.AllowShortRestWithPartySpreadOut;
+        toggle = MenuDraft.Shared.AllowShortRestWithPartySpreadOut;
         if (UI.Toggle(Gui.Localize("ModUi/&AllowShortRestWithPartySpreadOut"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.AllowShortRestWithPartySpreadOut = toggle;
+            MenuDraft.Shared.AllowShortRestWithPartySpreadOut = toggle;
         }
 
         // the same setting is also under Campaigns
-        toggle = Main.Settings.GatherPartyForCampfireRest;
+        toggle = MenuDraft.Shared.GatherPartyForCampfireRest;
         if (UI.Toggle(Gui.Localize("ModUi/&GatherPartyForCampfireRest"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.GatherPartyForCampfireRest = toggle;
+            MenuDraft.Shared.GatherPartyForCampfireRest = toggle;
         }
 
 #if FB_DEVELOPMENT
@@ -314,24 +314,24 @@ internal static class MultiplayerDisplay
         UI.Label(Gui.Localize("ModUi/&MultiplayerMovementTitle"));
         UI.Label();
 
-        toggle = Main.Settings.MultiplayerAllowCharactersToOverlapOutOfCombat;
+        toggle = MenuDraft.Shared.MultiplayerAllowCharactersToOverlapOutOfCombat;
         if (UI.Toggle(Gui.Localize("ModUi/&MultiplayerAllowCharactersToOverlapOutOfCombat"), ref toggle,
                 UI.AutoWidth()))
         {
-            Main.Settings.MultiplayerAllowCharactersToOverlapOutOfCombat = toggle;
+            MenuDraft.Shared.MultiplayerAllowCharactersToOverlapOutOfCombat = toggle;
         }
 
-        toggle = Main.Settings.MultiplayerAllowAlliesToPassThroughInCombat;
+        toggle = MenuDraft.Shared.MultiplayerAllowAlliesToPassThroughInCombat;
         if (UI.Toggle(Gui.Localize("ModUi/&MultiplayerAllowAlliesToPassThroughInCombat"), ref toggle,
                 UI.AutoWidth()))
         {
-            Main.Settings.MultiplayerAllowAlliesToPassThroughInCombat = toggle;
+            MenuDraft.Shared.MultiplayerAllowAlliesToPassThroughInCombat = toggle;
         }
 
-        toggle = Main.Settings.MultiplayerSpreadOverlappedCharacters;
+        toggle = MenuDraft.Shared.MultiplayerSpreadOverlappedCharacters;
         if (UI.Toggle(Gui.Localize("ModUi/&MultiplayerSpreadOverlappedCharacters"), ref toggle, UI.AutoWidth()))
         {
-            Main.Settings.MultiplayerSpreadOverlappedCharacters = toggle;
+            MenuDraft.Shared.MultiplayerSpreadOverlappedCharacters = toggle;
         }
 
         UI.Label();

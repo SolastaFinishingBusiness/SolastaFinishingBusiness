@@ -5,6 +5,8 @@
 
 /SolastaUnfinishedBusiness/Resources/Translations.zip
 /SolastaUnfinishedBusiness/SolastaCustomCode.cs
+/SolastaUnfinishedBusiness/Directory.Build.props
+/SolastaFiles
 
 # publicise files
 Assembly-CSharp_public.dll
@@ -344,3 +346,7 @@ ASALocalRun/
 
 /SolastaUnfinishedBusiness.7z
 /SolastaUnfinishedBusiness/Assembly-CSharp.dll
+
+# Personal agent instructions, including directory-specific overrides
+AGENTS.override.md
+CLAUDE.local.md

@@ -16,7 +16,7 @@ namespace SolastaUnfinishedBusiness.CustomUI;
 //   - Each of them gets a "?" button beside its own CLOSE button, which opens the list at any time.
 //   - The list opens by itself the first time one of these editors is shown in a game launch, unless the setting
 //     DungeonMakerHideCommandsPopup is on. "Hide this from now on" turns that setting on and saves the settings at
-//     once (Main.SaveSettingsNow); "Close" only closes. One setting and one "already shown" for all three.
+//     once (Main.SaveLocalSettingsNow); "Close" only closes. One setting and one "already shown" for all three.
 //
 // WHAT IT SHOWS: every name the mod uses, in groups (DungeonMakerNamesContext.Catalogue), each in the colour the
 // editor draws it in (DungeonMakerNameHints.NameColor) with the text of its hint (DungeonMakerNamesContext.
@@ -77,7 +77,7 @@ internal static class DungeonMakerCommandsPopup
 
             EnsureHelpButton(screen, close);
 
-            if (_shown || Main.Settings.DungeonMakerHideCommandsPopup)
+            if (_shown || MultiplayerSessionContext.SettingsToSave.DungeonMakerHideCommandsPopup)
             {
                 return;
             }
@@ -493,8 +493,8 @@ internal static class DungeonMakerCommandsPopup
             Gui.Localize("ModUi/&DungeonMakerCommandsPopupClose"), Close);
         var hideButton = MakeButton(close, "Hide", Gui.Localize("ModUi/&DungeonMakerCommandsPopupHide"), () =>
         {
-            Main.Settings.DungeonMakerHideCommandsPopup = true;
-            Main.SaveSettingsNow();
+            MultiplayerSessionContext.SettingsToSave.DungeonMakerHideCommandsPopup = true;
+            Main.SaveLocalSettingsNow();
             Close();
         });
 

@@ -119,19 +119,40 @@ internal static class CustomizedWeaponTypesContext
             .ToDictionary(x => x.Key, x => x.Value.Select(t => t.Title).ToList());
     }
 
+    // A form picked in the mod menu. While it waits for Save only the draft changes; the weapon itself then
+    // follows when SetTransform runs for the saved settings.
+    internal static void SelectTransform(ItemDefinition item, int index)
+    {
+        if (MenuDraft.IsPending)
+        {
+            StoreTransform(MenuDraft.Shared, item, index);
+        }
+        else
+        {
+            SetTransform(item, index);
+        }
+    }
+
+    // the base form (index 0) is stored as no entry at all
+    private static void StoreTransform(Settings settings, ItemDefinition item, int index)
+    {
+        if (index <= 0)
+        {
+            settings.WeaponTweakedTypes.Remove(item.Name);
+        }
+        else
+        {
+            settings.WeaponTweakedTypes[item.Name] = index;
+        }
+    }
+
+    // Changes the active settings and the weapon
     internal static void SetTransform(ItemDefinition item, int index)
     {
         var current = Main.Settings.WeaponTweakedTypes.GetValueOrDefault(item.Name);
         if (current == index) { return; }
 
-        if (index <= 0)
-        {
-            Main.Settings.WeaponTweakedTypes.Remove(item.Name);
-        }
-        else
-        {
-            Main.Settings.WeaponTweakedTypes[item.Name] = index;
-        }
+        StoreTransform(Main.Settings, item, index);
 
         DoTransform(item, index);
     }

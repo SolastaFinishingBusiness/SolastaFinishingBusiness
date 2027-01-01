@@ -25,6 +25,9 @@ public static class CharacterStageLevelGainPanelPatcher
             out CharacterClassDefinition lastClassDefinition,
             out int level)
         {
+            // EnterStage sends AssignClassLevel right after this call. From here on Cancel has a level to undo.
+            CharacterLevelUpScreenPatcher.HasPendingClassLevel = true;
+
             if (LevelUpHelper.IsLevelingUp(hero))
             {
                 //PATCH: mark we are beyond selecting classes (MULTICLASS)
@@ -52,6 +55,20 @@ public static class CharacterStageLevelGainPanelPatcher
             return instructions.ReplaceCalls(getLastAssignedClassAndLevelMethod,
                 "CharacterStageLevelGainPanel.EnterStage",
                 new CodeInstruction(OpCodes.Call, customGetLastAssignedClassAndLevelMethod));
+        }
+    }
+
+    [HarmonyPatch(typeof(CharacterStageLevelGainsPanel), nameof(CharacterStageLevelGainsPanel.CancelStage))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class CancelStage_Patch
+    {
+        // Back has sent the undo of EnterStage's level. In multiplayer the class panel only shows once that command
+        // has run, and Cancel stays clickable meanwhile, so it must already know that nothing is left to undo.
+        [UsedImplicitly]
+        public static void Postfix()
+        {
+            CharacterLevelUpScreenPatcher.HasPendingClassLevel = false;
         }
     }
 

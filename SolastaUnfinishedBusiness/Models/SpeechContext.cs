@@ -533,7 +533,10 @@ internal static class SpeechContext
         var subject = subjects[Quoteziner.Next(0, subjects.Length)];
         var quote = Quotes[quoteNumber].Replace("{Subject}", subject);
 
-        Speak(quote, Main.Settings.SpeechChoice, false);
+        // speaks with the voice and speed the menu shows, which a host may not have saved yet
+        var settings = MenuDraft.Shared;
+
+        Speak(quote, settings.SpeechChoice, false, settings);
     }
 
     internal static void Speak(string inputText, GameLocationCharacter character)
@@ -555,10 +558,14 @@ internal static class SpeechContext
     }
 
     // heroId zero is the Narrator and 1-6 map to heroes in party
-    internal static async void Speak(string inputText, int heroId, bool forceUseCampaign = true)
+    // settings are the active ones unless given
+    internal static async void Speak(string inputText, int heroId, bool forceUseCampaign = true,
+        Settings settings = null)
     {
         try
         {
+            settings ??= Main.Settings;
+
             ShutUp();
 
             // only if audio enabled
@@ -569,7 +576,7 @@ internal static class SpeechContext
                 return;
             }
 
-            if (!Main.Settings.EnableSpeech || heroId < 0 || heroId > MaxHeroes)
+            if (!settings.EnableSpeech || heroId < 0 || heroId > MaxHeroes)
             {
                 return;
             }
@@ -595,14 +602,14 @@ internal static class SpeechContext
             string voice;
             float scale;
 
-            if (!Main.Settings.ForceModSpeechOnNpcs &&
+            if (!settings.ForceModSpeechOnNpcs &&
                 CampaignVoices.TryGetValue("NARRATOR", out var voiceData))
             {
                 (voice, scale) = voiceData;
             }
             else
             {
-                (voice, scale) = Main.Settings.SpeechVoices[heroId];
+                (voice, scale) = settings.SpeechVoices[heroId];
             }
 
             if (voice == DefaultVoice)

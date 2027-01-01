@@ -34,18 +34,19 @@ internal sealed class MenuManager : INotifyPropertyChanged
     private readonly List<IMenuBottomPage> _bottomPages = [];
     private readonly List<IMenuSelectablePage> _selectablePages = [];
     private readonly List<IMenuTopPage> _topPages = [];
-    private static int SelectedTab => Main.Settings.SelectedTab;
+    private static int SelectedTab => MultiplayerSessionContext.SettingsToSave.SelectedTab;
 
     private int TabIndex
     {
         set
         {
-            if (Main.Settings.SelectedTab == value)
+            // the open tab is this computer's own state, also while the menu shows a draft or a host's settings
+            if (MultiplayerSessionContext.SettingsToSave.SelectedTab == value)
             {
                 return;
             }
 
-            Main.Settings.SelectedTab = value;
+            MultiplayerSessionContext.SettingsToSave.SelectedTab = value;
             NotifyPropertyChanged();
         }
     }
@@ -86,13 +87,8 @@ internal sealed class MenuManager : INotifyPropertyChanged
         _bottomPages.Sort(Comparison);
 
         modEntry.OnGUI += OnGUI;
-        modEntry.OnHideGUI += _ =>
-        {
-            UI.EndSearch();
-            // Hiding the window doesn't save the settings (Unity Mod Manager saves from its Save button and on
-            // exit), so a multiplayer host shares its Channel Divinity options with the room here.
-            MultiplayerSessionContext.ModMenuHidden();
-        };
+        // Hiding the window saves nothing: gameplay changes stay in the draft until the Save button
+        modEntry.OnHideGUI += _ => UI.EndSearch();
 
         return;
 

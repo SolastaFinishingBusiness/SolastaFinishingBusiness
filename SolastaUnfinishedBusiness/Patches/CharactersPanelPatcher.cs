@@ -65,7 +65,7 @@ public static class CharactersPanelPatcher
             var max = Main.Settings.OverridePartySize;
             var characterPoolService = ServiceRepository.GetService<ICharacterPoolService>();
 
-            Main.Settings.DefaultPartyHeroes.RemoveAll(x => !characterPoolService.ContainsCharacter(x));
+            MultiplayerSessionContext.SettingsToSave.DefaultPartyHeroes.RemoveAll(x => !characterPoolService.ContainsCharacter(x));
 
             for (var i = 0; i < __instance.charactersTable.childCount; i++)
             {
@@ -79,17 +79,17 @@ public static class CharactersPanelPatcher
 
                 checkBoxToggle.gameObject.SetActive(true);
                 checkBoxToggle.onValueChanged = new Toggle.ToggleEvent();
-                checkBoxToggle.isOn = Main.Settings.DefaultPartyHeroes.Contains(character.name);
+                checkBoxToggle.isOn = MultiplayerSessionContext.SettingsToSave.DefaultPartyHeroes.Contains(character.name);
                 checkBoxToggle.onValueChanged.AddListener(delegate
                 {
                     if (checkBoxToggle.isOn)
                     {
-                        Main.Settings.DefaultPartyHeroes.Add(character.name);
+                        MultiplayerSessionContext.SettingsToSave.DefaultPartyHeroes.Add(character.name);
                         ToolsContext.Rebase(character.parent.transform, max);
                     }
                     else
                     {
-                        Main.Settings.DefaultPartyHeroes.Remove(character.name);
+                        MultiplayerSessionContext.SettingsToSave.DefaultPartyHeroes.Remove(character.name);
                     }
                 });
             }

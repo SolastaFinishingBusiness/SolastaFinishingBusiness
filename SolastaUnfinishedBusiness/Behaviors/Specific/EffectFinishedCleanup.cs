@@ -6,8 +6,8 @@ namespace SolastaUnfinishedBusiness.Behaviors.Specific;
 
 /// <summary>
 ///     Clean-ups a feature registers on a magic effect while it runs, done once the effect's action has finished
-///     (CharacterActionMagicEffect, after every target was handled). They hold their own references to what they undo,
-///     so they don't depend on the targets' state or features at that point.
+///     (CharacterActionMagicEffect or CharacterActionSpendPower, after every target was handled). They hold their own
+///     references to what they undo, so they don't depend on the targets' state or features at that point.
 /// </summary>
 internal static class EffectFinishedCleanup
 {
