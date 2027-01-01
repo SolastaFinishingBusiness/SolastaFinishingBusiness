@@ -525,7 +525,15 @@ public static class GameLocationBattleManagerPatcher
                 var tag = $"{feature.Name}:{defender.Guid}:{totalReducedDamage}";
 
                 attackMode?.AddAttackTagAsNeeded(tag);
-                rulesetEffect?.SourceTags.Add(tag);
+
+                if (rulesetEffect != null)
+                {
+                    rulesetEffect.SourceTags.Add(tag);
+
+                    // the rest still counts for the spell's other hits, for example Magic Missile's, and ends with the spell
+                    EffectFinishedCleanup.Add(rulesetEffect, () =>
+                        FeatureDefinitionReduceDamage.ForgetUnusedReductions(rulesetEffect.SourceTags, defender.Guid));
+                }
 
                 defenderCharacter.DamageReduced(defenderCharacter, feature, totalReducedDamage);
             }

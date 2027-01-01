@@ -36,7 +36,9 @@ internal sealed class FeatureDefinitionReduceDamage : FeatureDefinition
         var defender = formsParams.targetCharacter;
         var reduction = 0;
 
-        if (defender is not { Side: RuleDefinitions.Side.Ally })
+        // Whose side the defender is on doesn't matter. A tag is only there when a feature of this defender was used, and
+        // while the players control the enemies the heroes count as the enemy side
+        if (defender == null)
         {
             return reduction;
         }
@@ -107,5 +109,13 @@ internal sealed class FeatureDefinitionReduceDamage : FeatureDefinition
         }
 
         return reduction;
+    }
+
+    // A reduction counts for one spell or power with all its hits. The game gives all spells and powers one and the same tag
+    // list, so what wasn't used up came off any later spell that hurt this defender. A weapon attack's tags are on its
+    // attack mode, which is made anew by the attacker's next turn.
+    internal static void ForgetUnusedReductions(List<string> tags, ulong defenderGuid)
+    {
+        tags.RemoveAll(x => x.Contains($":{defenderGuid}:"));
     }
 }
