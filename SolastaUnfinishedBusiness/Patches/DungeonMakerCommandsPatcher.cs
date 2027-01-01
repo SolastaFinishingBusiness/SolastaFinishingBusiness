@@ -845,9 +845,17 @@ public static class DungeonMakerCommandsPatcher
         }
 
         [UsedImplicitly]
-        public static bool Prefix()
+        public static bool Prefix(GameGadgetListener __instance)
         {
-            return !DungeonMakerClockContext.HoldTimers;
+            var held = DungeonMakerClockContext.HoldTimers;
+
+            // Observe the actual guard decision, including checks skipped during a clock jump.
+            if (__instance is GameGadgetListenerHourUpdate && ObjectIdDiagnosticsContext.Active)
+            {
+                GadgetFlowDiagnostics.Checked(held);
+            }
+
+            return !held;
         }
     }
 }

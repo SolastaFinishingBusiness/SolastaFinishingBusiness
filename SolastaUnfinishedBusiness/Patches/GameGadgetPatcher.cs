@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics.CodeAnalysis;
+using System.Collections.Generic;
 using HarmonyLib;
 using JetBrains.Annotations;
 using SolastaUnfinishedBusiness.Models;
@@ -65,6 +66,53 @@ public static class GameGadgetPatcher
             }
 
             CampaignsContext.HideExitsAndTeleportersGizmosIfNotDiscovered(__instance, conditionIndex, state);
+        }
+    }
+
+    //BUGFIX: a map's timers and counters (the hour a plant's next refill counts from, for example) are the same on every computer
+    //when the party returns. The game writes them down in flowsSaveData only while a save is written, and leaving
+    //the map keeps whatever is in there: nothing on a computer that made no save during the visit, old values on one
+    //that did. In multiplayer a plant then refilled on one computer only. They are written down here as a save
+    //made at this moment would (the first part of GameGadget.SerializeElements)
+    [HarmonyPatch(typeof(GameGadget), nameof(GameGadget.SavePersistentData))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class SavePersistentData_Patch
+    {
+        [UsedImplicitly]
+        public static void Prefix(GameGadget __instance, out Dictionary<string, GameGadget.FlowSaveData> __state)
+        {
+            // Capture the old cache before Clear. The rebuild creates fresh entries, so a
+            // shallow copy preserves the previous values without running listeners twice.
+            __state = GadgetFlowDiagnostics.BeforeDeparture(__instance);
+            __instance.flowsSaveData.Clear();
+
+            foreach (var listener in __instance.activeListeners)
+            {
+                var pendingTrigger = listener.CanSavePendingTrigger &&
+                                     (listener.IsTriggered || listener.PendingSavedTrigger);
+
+                if (!pendingTrigger && !listener.HasSaveData())
+                {
+                    continue;
+                }
+
+                var flowSaveData = new GameGadget.FlowSaveData { PendingTrigger = pendingTrigger };
+
+                listener.PrepareSaveData(flowSaveData);
+                __instance.flowsSaveData[listener.FlowId] = flowSaveData;
+            }
+        }
+
+        [UsedImplicitly]
+        public static void Postfix(GameGadget __instance, GameGadgetPersistentData __result,
+            Dictionary<string, GameGadget.FlowSaveData> __state)
+        {
+            // Compare with what the game actually returned for travel, including removed flows.
+            if (__state != null && __result != null)
+            {
+                GadgetFlowDiagnostics.Depart(__instance, __state, __result.FlowsSaveData);
+            }
         }
     }
 }
