@@ -312,7 +312,8 @@ public sealed class RangerFeyWanderer : AbstractSubclass
                 helper,
                 powerBeguilingTwist.Name,
                 reactionValidated: ReactionValidated,
-                battleManager: battleManager);
+                battleManager: battleManager,
+                takesReaction: true);
 
             yield break;
 

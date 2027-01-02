@@ -3,6 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 using HarmonyLib;
 using JetBrains.Annotations;
 using SolastaUnfinishedBusiness.Api.Helpers;
+using SolastaUnfinishedBusiness.Models;
 using UnityEngine;
 
 namespace SolastaUnfinishedBusiness.Patches;
@@ -29,6 +30,27 @@ internal class BattleInitiativeTablePatcher
                     __instance.RectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, expanded);
                 }
             }
+        }
+    }
+
+    //PATCH: EnableEnemiesControlledByPlayer: the turn order marks the characters on the player's own side with the player's
+    // badge. That must stay the heroes during an enemy's turn that the player plays (PlayerControllerContext)
+    [HarmonyPatch(typeof(CharacterPlateGameInitiative), nameof(CharacterPlateGameInitiative.Bind),
+        typeof(RulesetCharacter), typeof(TooltipDefinitions.AnchorMode))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class CharacterPlateGameInitiative_Bind_Patch
+    {
+        [UsedImplicitly]
+        public static void Prefix(out bool __state)
+        {
+            __state = PlayerControllerContext.UseRealPlayerSide();
+        }
+
+        [UsedImplicitly]
+        public static void Finalizer(bool __state)
+        {
+            PlayerControllerContext.PutPlayerSideBack(__state);
         }
     }
 }

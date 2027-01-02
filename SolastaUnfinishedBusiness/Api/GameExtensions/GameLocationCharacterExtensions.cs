@@ -274,7 +274,9 @@ public static class GameLocationCharacterExtensions
         Action reactionValidated = null,
         Action reactionNotValidated = null,
         GameLocationBattleManager battleManager = null,
-        ICustomReactionResource resource = null)
+        ICustomReactionResource resource = null,
+        bool isFree = false,
+        bool takesReaction = false)
     {
         var actionManager = ServiceRepository.GetService<IGameLocationActionService>() as GameLocationActionManager;
 
@@ -290,6 +292,19 @@ public static class GameLocationCharacterExtensions
             StringParameter = stringParameter, IsReactionEffect = actionId == ExtraActionId.DoNothingReaction
         };
         var reactionRequest = new ReactionRequestCustom(type, reactionParams) { Resource = resource };
+
+        // works with no reaction left too, so a yes is never refused as a second reaction
+        if (isFree)
+        {
+            ReactionAnswerContext.MarkFree(reactionParams);
+        }
+
+        // costs nothing by itself: the feature takes the reaction after the yes, and until then it must not be spent twice
+        if (takesReaction)
+        {
+            ReactionAnswerContext.MarkTakenByFeature(reactionParams);
+        }
+
         var count = actionManager.PendingReactionRequestGroups.Count;
 
         actionManager.AddInterruptRequest(reactionRequest);
@@ -313,7 +328,8 @@ public static class GameLocationCharacterExtensions
         string stringParameter,
         string stringParameter2 = "",
         Action reactionValidated = null,
-        GameLocationBattleManager battleManager = null)
+        GameLocationBattleManager battleManager = null,
+        bool takesReaction = false)
     {
         battleManager ??= ServiceRepository.GetService<IGameLocationBattleService>() as GameLocationBattleManager;
 
@@ -332,6 +348,12 @@ public static class GameLocationCharacterExtensions
                 implementationService.InstantiateEffectPower(character.RulesetCharacter, usablePower, false),
             UsablePower = usablePower
         };
+
+        if (takesReaction)
+        {
+            ReactionAnswerContext.MarkTakenByFeature(reactionParams);
+        }
+
         var count = actionService.PendingReactionRequestGroups.Count;
 
         actionService.ReactToSpendPower(reactionParams);
@@ -353,7 +375,9 @@ public static class GameLocationCharacterExtensions
         string stringParameter2 = "",
         Action<ReactionRequestSpendBundlePower> reactionValidated = null,
         Action<ReactionRequestSpendBundlePower> reactionNotValidated = null,
-        GameLocationBattleManager battleManager = null)
+        GameLocationBattleManager battleManager = null,
+        Action requestBuilt = null,
+        bool takesReaction = false)
     {
         var actionManager = ServiceRepository.GetService<IGameLocationActionService>() as GameLocationActionManager;
 
@@ -375,8 +399,18 @@ public static class GameLocationCharacterExtensions
             UsablePower = usablePower,
             targetCharacters = targets
         };
+
+        if (takesReaction)
+        {
+            ReactionAnswerContext.MarkTakenByFeature(reactionParams);
+        }
+
         var reactionRequest =
             new ReactionRequestSpendBundlePower(reactionParams, reactionValidated, reactionNotValidated);
+
+        // the offered sub-powers are fixed from here on: a caller that changed the character's powers to limit the
+        // offer puts them back now, not after the wait, which may never end
+        requestBuilt?.Invoke();
 
         // A bundle with no sub-power left to use (each one owned, allowed by its validators and with a use left,
         // ReactionRequestSpendBundlePower.BuildSuboptions) is never shown: the reaction counts as declined, the
@@ -427,6 +461,7 @@ public static class GameLocationCharacterExtensions
             targetCharacters = targets,
             IsReactionEffect = actionId == Id.PowerReaction
         };
+
         var count = actionService.PendingReactionRequestGroups.Count;
 
         actionService.ReactToUsePower(actionParams, "UsePower", character);

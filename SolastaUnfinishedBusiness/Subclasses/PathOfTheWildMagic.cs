@@ -87,9 +87,14 @@ public sealed class PathOfTheWildMagic : AbstractSubclass
         powerWildSurgeReroll.AddCustomSubFeatures(
             new WildSurgeRerollHandler(wildSurgeHandler, conditionWildSurgeReroll));
 
-        var effectMagicAwareness = SpellDefinitions.DetectMagic.EffectDescription
-            .GetFirstFormOfType(EffectForm.EffectFormType.Divination)
-            .DeepCopy();
+        // the game's own copy only takes the divination part. a DeepCopy follows an unused part of the spell's form to
+        // one of the game's conditions and its AnimationCurve, whose native memory must have one owner only
+        var effectMagicAwareness = EffectForm.GetCopy(SpellDefinitions.DetectMagic.EffectDescription
+            .GetFirstFormOfType(EffectForm.EffectFormType.Divination));
+
+        // 60 feet, as the description says. the spell itself only reaches 30. this is the power's own copy, so the
+        // spell keeps its range
+        effectMagicAwareness.DivinationForm.rangeCells = 12;
 
         var powerWildMagicAwareness = FeatureDefinitionPowerBuilder
             .Create($"Power{Name}MagicAwareness")
@@ -108,7 +113,7 @@ public sealed class PathOfTheWildMagic : AbstractSubclass
         // Bolstering Magic
         var featureBolsteringMagic = BuildFeatureBolsteringMagic();
 
-        // Unstable Backslash
+        // Unstable Backlash
         var featureUnstableBacklash = BuildFeatureUnstableBacklash(wildSurgeHandler);
 
         Subclass = CharacterSubclassDefinitionBuilder
@@ -269,13 +274,10 @@ public sealed class PathOfTheWildMagic : AbstractSubclass
                                 .Create()
                                 .SetDamageForm(DamageTypeNecrotic, 1, DieType.D12)
                                 .HasSavingThrow(EffectSavingThrowType.Negates)
-                                .Build(),
-                            EffectFormBuilder
-                                .Create()
-                                .SetTempHpForm(0, DieType.D12, 1, true)
                                 .Build())
                         .SetParticleEffectParameters(SpellDefinitions.ChillTouch)
                         .Build())
+                .AddCustomSubFeatures(new WildSurgeDrainTemporaryHitPoints())
                 .AddToDB();
 
             return new WildSurgeEffect { EffectName = "Drain", Power = powerDrain };
@@ -501,7 +503,6 @@ public sealed class PathOfTheWildMagic : AbstractSubclass
                                 .Create()
                                 .SetDamageForm(DamageTypeForce, 1, DieType.D6)
                                 .Build())
-                        .UseQuickAnimations()
                         .SetParticleEffectParameters(SpellDefinitions.MagicMissile)
                         .Build())
                 .AddToDB();
@@ -766,20 +767,31 @@ public sealed class PathOfTheWildMagic : AbstractSubclass
 
             var rulesetCharacter = character.RulesetCharacter;
 
-            var cursorService = ServiceRepository.GetService<ICursorService>();
             var implementationService = ServiceRepository.GetService<IRulesetImplementationService>();
 
             var dieRoll = new List<int> { 1 };
             var battleManager = ServiceRepository.GetService<IGameLocationBattleService>() as GameLocationBattleManager;
-            var reactingOutOfTurn = battleManager?.Battle?.ActiveContender != character && attacker != null;
+            var battle = battleManager?.Battle;
+            var reactingOutOfTurn = battle?.ActiveContender != character && attacker != null;
 
-            var feedback = "Feedback/&WidSurgeDieRoll";
+            // The attacker can have been the last enemy, and the battle won before the surge. A surge ends with the rage and the
+            // battle, and both are over when the victory begins: it would go on for its whole minute
+            if (IsBattleWon())
+            {
+                yield break;
+            }
+
+            var feedback = "Feedback/&WildSurgeDieRoll";
             var title = _featureWildSurge.FormatTitle();
+            var tooltip = _featureWildSurge.Name;
+
             if (rulesetCharacter.HasAnyFeature(_featureControlledSurge))
             {
                 yield return HandleControlledSurge(character, dieRoll);
                 feedback = "Feedback/&ControlledChaosDieChoice";
                 title = _featureControlledSurge.FormatTitle();
+                // the log entry explains the feature it names: this one only when the player chose the surge with it
+                tooltip = _featureControlledSurge.Name;
             }
             else
             {
@@ -789,12 +801,18 @@ public sealed class PathOfTheWildMagic : AbstractSubclass
                     title: "Feature/&FeaturePathOfTheWildMagicWildSurgeTitle");
             }
 
+            // or while the player chose it
+            if (IsBattleWon())
+            {
+                yield break;
+            }
+
             var wildSurgeEffect = _wildSurgeEffects.ElementAt(dieRoll[0] - 1);
 
             rulesetCharacter.LogCharacterActivatesPower(
                 title,
                 feedback,
-                tooltipContent: _featureControlledSurge.Name,
+                tooltipContent: tooltip,
                 tooltipClass: "PowerDefinition",
                 extra:
                 [
@@ -862,81 +880,72 @@ public sealed class PathOfTheWildMagic : AbstractSubclass
 
             var usablePower = PowerProvider.Get(power, rulesetCharacter);
 
-            if (power.EffectDescription.TargetType != TargetType.Position)
+            // Teleport and Spirit Blast need a place on the map. they only get here on somebody else's turn: on the
+            // hero's own turn they are actions the player takes, and there is no power above
+            if (power.EffectDescription.TargetType == TargetType.Position ||
+                power.EffectDescription is { TargetType: TargetType.Cube, RangeType: RangeType.Distance })
             {
-                if (power.EffectDescription.TargetType is not (TargetType.Individuals or TargetType.IndividualsUnique))
+                // every computer gets here: the hero's player chooses, and all go on with the same place. without one
+                // the enemy goes on as if nothing happened
+                yield return MapPositionContext.Ask(character, power, power, (position, hasMagneticTargeting) =>
                 {
-                    if (power.EffectDescription.TargetType == TargetType.Cube &&
-                        power.EffectDescription.RangeType == RangeType.Distance)
+                    var actionParams = new CharacterActionParams(character, Id.PowerNoCost)
                     {
-                        var actionParams = new CharacterActionParams(character, Id.PowerNoCost)
-                        {
-                            RulesetEffect = implementationService
-                                .InstantiateEffectPower(rulesetCharacter, usablePower, false)
-                        };
+                        RulesetEffect =
+                            implementationService.InstantiateEffectPower(rulesetCharacter, usablePower, false),
+                        UsablePower = usablePower,
+                        Positions = { position },
+                        HasMagneticTargeting = hasMagneticTargeting
+                    };
 
-                        if (reactingOutOfTurn)
-                        {
-                            CampaignsContext.ResetCamera();
-                            PreventEnemyAction(attacker, rulesetCharacter);
-                        }
-
-                        cursorService.ActivateCursor<CursorLocationGeometricShape>(actionParams);
-
-                        while (reactingOutOfTurn && cursorService.CurrentCursor is CursorLocationGeometricShape)
-                        {
-                            yield return null;
-                        }
-                    }
-                    else
+                    // the attacker may have died while the place was chosen
+                    if (attacker is { RulesetCharacter.IsDeadOrDyingOrUnconscious: false })
                     {
-                        if (!reactingOutOfTurn)
-                        {
-                            character.MyExecuteActionPowerNoCost(usablePower);
-                            yield break;
-                        }
-
-                        if (power.ActivationTime == ActivationTime.Permanent)
-                        {
-                            if (rulesetCharacter.IsPowerActive(usablePower))
-                            {
-                                yield break;
-                            }
-
-                            CampaignsContext.ResetCamera();
-                            PreventEnemyAction(attacker, rulesetCharacter);
-                        }
-
-                        character.MyExecuteActionPowerNoCost(usablePower);
+                        PreventEnemyAction(attacker, rulesetCharacter);
                     }
-                }
-                else if (reactingOutOfTurn)
-                {
-                    character.MyExecuteActionSpendPower(usablePower, attacker);
-                }
+
+                    ServiceRepository.GetService<IGameLocationActionService>().ExecuteAction(actionParams, null, true);
+                });
             }
-            else
+            else if (power.EffectDescription.TargetType is not (TargetType.Individuals or TargetType.IndividualsUnique))
             {
-                var actionParams = new CharacterActionParams(character, Id.PowerNoCost)
-                {
-                    RulesetEffect =
-                        implementationService.InstantiateEffectPower(rulesetCharacter, usablePower, true)
-                };
-
                 if (!reactingOutOfTurn)
                 {
+                    character.MyExecuteActionPowerNoCost(usablePower);
                     yield break;
                 }
 
-                CampaignsContext.ResetCamera();
-                PreventEnemyAction(attacker, rulesetCharacter);
-
-                cursorService.ActivateCursor<CursorLocationSelectPosition>(actionParams);
-
-                while (cursorService.CurrentCursor is CursorLocationSelectPosition)
+                if (power.ActivationTime == ActivationTime.Permanent)
                 {
-                    yield return null;
+                    if (rulesetCharacter.IsPowerActive(usablePower))
+                    {
+                        yield break;
+                    }
+
+                    CampaignsContext.ResetCamera();
+
+                    // the attacker may have died while the surge was chosen
+                    if (attacker is { RulesetCharacter.IsDeadOrDyingOrUnconscious: false })
+                    {
+                        PreventEnemyAction(attacker, rulesetCharacter);
+                    }
                 }
+
+                character.MyExecuteActionPowerNoCost(usablePower);
+            }
+            else if (reactingOutOfTurn && attacker is { RulesetCharacter.IsDeadOrDyingOrUnconscious: false })
+            {
+                character.MyExecuteActionSpendPower(usablePower, attacker);
+            }
+
+            yield break;
+
+            // the battle itself is only taken away some seconds after the victory
+            bool IsBattleWon()
+            {
+                return reactingOutOfTurn && battle != null &&
+                       (battleManager.Battle != battle ||
+                        battle.FiniteStateMachine.CurrentState is BattleState_Victory);
             }
         }
 
@@ -993,6 +1002,10 @@ public sealed class PathOfTheWildMagic : AbstractSubclass
                 myUsablePowers.Add(PowerProvider.Get(_powers[secondRoll - 1], rulesetAttacker));
             }
 
+            // the request offers the bundle's powers found in this list, and only looks while it is built. so the hero's
+            // own list is back before the wait: the game can drop this coroutine while the choice is open (the attacker
+            // whose action it runs in dies and is removed), and nothing after the wait would run then, not even a
+            // finally. the hero would be left with the offered surges only
             var usablePowersOrig = rulesetAttacker.usablePowers;
 
             rulesetAttacker.usablePowers = myUsablePowers;
@@ -1003,9 +1016,14 @@ public sealed class PathOfTheWildMagic : AbstractSubclass
                 character,
                 "ControlledSurge",
                 reactionValidated: ReactionValidated,
-                reactionNotValidated: ReactionNotValidated);
+                reactionNotValidated: ReactionNotValidated,
+                requestBuilt: () => rulesetAttacker.usablePowers = usablePowersOrig);
 
-            rulesetAttacker.usablePowers = usablePowersOrig;
+            // no request was built (no battle or action manager)
+            if (ReferenceEquals(rulesetAttacker.usablePowers, myUsablePowers))
+            {
+                rulesetAttacker.usablePowers = usablePowersOrig;
+            }
 
             yield break;
 
@@ -1017,6 +1035,34 @@ public sealed class PathOfTheWildMagic : AbstractSubclass
             void ReactionNotValidated(ReactionRequestSpendBundlePower reactionRequest)
             {
                 result[0] = firstRoll;
+            }
+        }
+
+        // the hero gains these once per surge, with or without an enemy in reach. as a form of the power they would be
+        // rolled for each enemy it affects: never without one, and the highest of several rolls with more
+        private sealed class WildSurgeDrainTemporaryHitPoints : IPowerOrSpellFinishedByMe
+        {
+            private readonly TemporaryHitPointsForm _temporaryHitPoints =
+                new() { DieType = DieType.D12, DiceNumber = 1, BonusHitPoints = 0, ApplyToSelf = true };
+
+            public IEnumerator OnPowerOrSpellFinishedByMe(
+                CharacterActionMagicEffect action, BaseDefinition baseDefinition)
+            {
+                var rulesetCharacter = action.ActingCharacter.RulesetCharacter;
+
+                RulesetCharacter.RollForTemporaryHitPoints(
+                    _temporaryHitPoints,
+                    0,
+                    rulesetCharacter,
+                    rulesetCharacter,
+                    0,
+                    1,
+                    DurationType.Minute,
+                    1,
+                    TurnOccurenceType.StartOfTurn,
+                    rulesetCharacter.Guid);
+
+                yield break;
             }
         }
 
@@ -1331,7 +1377,9 @@ public sealed class PathOfTheWildMagic : AbstractSubclass
 
             defender.UsedSpecialFeatures.Remove(TagUnstableBacklash);
 
-            yield return wildSurgeHandler.HandleWildSurge(defender, attacker);
+            // not inside the attacker's action: with Controlled Surge the player chooses between two surges, and when the
+            // attacker is removed meanwhile, the surge was lost although the reaction was spent
+            yield return MapPositionContext.RunOnItsOwn(wildSurgeHandler.HandleWildSurge(defender, attacker));
         }
 
         public IEnumerator OnPhysicalAttackFinishedOnMe(
@@ -1350,7 +1398,9 @@ public sealed class PathOfTheWildMagic : AbstractSubclass
 
             defender.UsedSpecialFeatures.Remove(TagUnstableBacklash);
 
-            yield return wildSurgeHandler.HandleWildSurge(defender, attacker);
+            // not inside the attacker's action: with Controlled Surge the player chooses between two surges, and when the
+            // attacker is removed meanwhile, the surge was lost although the reaction was spent
+            yield return MapPositionContext.RunOnItsOwn(wildSurgeHandler.HandleWildSurge(defender, attacker));
         }
 
         public IEnumerator OnPowerOrSpellFinishedByMe(CharacterActionMagicEffect action, BaseDefinition baseDefinition)

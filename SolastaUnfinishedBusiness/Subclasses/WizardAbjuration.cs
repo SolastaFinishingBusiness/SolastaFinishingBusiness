@@ -591,8 +591,8 @@ public sealed class WizardAbjuration : AbstractSubclass
                 "SpendPowerProjectedWardDescription".Formatted(
                     Category.Reaction, defender.Name, helper.Name),
                 ReactionValidated,
-                battleManager
-            );
+                battleManager,
+                takesReaction: true);
 
             yield break;
 

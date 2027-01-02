@@ -183,7 +183,8 @@ internal static class ArmorFeats
                 attacker,
                 "ShieldTechniques",
                 reactionValidated: ReactionValidated,
-                battleManager: battleManager);
+                battleManager: battleManager,
+                takesReaction: true);
 
             yield break;
 

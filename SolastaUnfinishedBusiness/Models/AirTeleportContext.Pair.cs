@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using SolastaUnfinishedBusiness.Api.GameExtensions;
 using TA;
 
 namespace SolastaUnfinishedBusiness.Models;
@@ -493,6 +494,42 @@ internal static partial class AirTeleportContext
         return AirTeleportGeometry.BoxesOverlap(
             (a.Min.x, a.Min.y, a.Min.z), (a.Max.x, a.Max.y, a.Max.z),
             (b.Min.x, b.Min.y, b.Min.z), (b.Max.x, b.Max.y, b.Max.z));
+    }
+
+    /// <summary>
+    ///     Whether another creature stands, or is walking to, where this one would be on that cell. A walking creature
+    ///     only counts as being on a cell once its step is finished, so the cell it is stepping on and the end of its
+    ///     walk are asked too. Creatures that are down don't take up room, as in the game's own occupant rule. That
+    ///     rule alone isn't enough: it doesn't know who is on the way, and leaves out a creature that is being pushed.
+    /// </summary>
+    internal static bool IsRoomTaken(GameLocationCharacter character, int3 cell)
+    {
+        var characterService = ServiceRepository.GetService<IGameLocationCharacterService>();
+
+        if (characterService == null)
+        {
+            return false;
+        }
+
+        var box = SizeBox(character, cell);
+
+        return characterService.ValidCharacters.Any(IsInTheWay) || characterService.AllProxyCharacters.Any(IsInTheWay);
+
+        bool IsInTheWay(GameLocationCharacter other)
+        {
+            return other != null &&
+                   other != character &&
+                   other.RulesetCharacter is { ImpactsPlacement: true, IsDeadOrDyingOrUnconscious: false } &&
+                   (BoxesShareCell(box, other.LocationBoundingBox) ||
+                    GameLocationActionService.GetCellsWalkedTo(other)
+                        .Any(x => BoxesShareCell(box, SizeBox(other, x))));
+        }
+    }
+
+    /// <summary>Whether this creature would still take up some of the room it takes up now.</summary>
+    internal static bool OverlapsItself(GameLocationCharacter character, int3 cell)
+    {
+        return BoxesShareCell(SizeBox(character, cell), character.LocationBoundingBox);
     }
 
     private static BoxInt SizeBox(GameLocationCharacter character, int3 cell)

@@ -221,10 +221,11 @@ internal static class PactChoiceContext
         return PactPaysAnswer(request, subOption) ? subOption + PactAnswerOffset : subOption;
     }
 
-    // sub options are row indexes or -1, so anything above half the offset carries it
+    // sub options are row indexes or -1, so anything above half the offset carries it. A prompt for a place sends the place
+    // as a larger number and never spends a slot
     internal static int DecodeAnswer([CanBeNull] ReactionRequest request, int subOption)
     {
-        var pact = subOption >= PactAnswerOffset / 2;
+        var pact = request is not ReactionRequestMapPosition && subOption >= PactAnswerOffset / 2;
 
         if (request != null)
         {

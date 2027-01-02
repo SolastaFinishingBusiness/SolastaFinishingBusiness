@@ -143,6 +143,9 @@ internal static class EldritchBlastMoveContext
         // creatures a beam of this cast has already hit (used when only the first beam on a creature moves it)
         internal readonly HashSet<ulong> DecidedTargets = [];
 
+        // Creatures the cast hit in the middle of an action of their own, which waits for this cast to end. See WaitUntilQuiet.
+        internal readonly HashSet<ulong> WaitingTargets = [];
+
         // who cast it: while this character is still acting, the cast's queued moves can still run
         internal GameLocationCharacter Caster;
 
@@ -222,7 +225,11 @@ internal static class EldritchBlastMoveContext
 
             var cast = Casts.GetOrCreateValue(castAction);
 
-            cast.Caster ??= castAction.ActingCharacter;
+            if (cast.Caster == null)
+            {
+                cast.Caster = castAction.ActingCharacter;
+                NoteWaitingTargets(cast, castAction);
+            }
 
             var beam = new Beam { Cast = cast, HasPush = pushIndex >= 0, HasPull = pullIndex >= 0 };
 
@@ -242,6 +249,26 @@ internal static class EldritchBlastMoveContext
         {
             // never break an attack over this: the beam then simply moves as if both invocations were On
             Main.Error($"EldritchBlastMove.TagHit: {e}");
+        }
+    }
+
+    // A readied Eldritch Blast, or War Caster's on an opportunity attack, is cast while the creature it hits moves or
+    // attacks, on its own turn or on the caster's (Dissonant Whispers makes it flee at once). That action goes on only when
+    // the reaction is over. Read at the cast's first hit, before the cast has moved anything, from game state that is the
+    // same on every computer.
+    private static void NoteWaitingTargets(CastState cast, CharacterAction castAction)
+    {
+        if (castAction.ActionId is not (ActionDefinitions.Id.CastReadied or ActionDefinitions.Id.CastReaction))
+        {
+            return;
+        }
+
+        var actions = ServiceRepository.GetService<IGameLocationActionService>() as GameLocationActionManager;
+
+        foreach (var target in castAction.ActionParams.TargetCharacters
+                     .Where(target => target != null && ForcedMovementFallContext.IsActing(actions, target)))
+        {
+            cast.WaitingTargets.Add(target.Guid);
         }
     }
 
@@ -316,8 +343,13 @@ internal static class EldritchBlastMoveContext
             yield break;
         }
 
-        // The move is worked out from where the creature stands, so the one before it has to have finished.
-        yield return WaitUntilQuiet(target);
+        // The move is worked out from where the creature stands, so the one before it has to have finished. Not for a
+        // creature whose own action waits for this cast: each would wait for the other, and the game would be stuck.
+        // Its moves are then worked out as with the invocations On, which doesn't wait either.
+        if (!beam.Cast.WaitingTargets.Contains(target.Guid))
+        {
+            yield return WaitUntilQuiet(target);
+        }
 
         // The creature is gone (an area it was moved through killed it and its body was removed, say): there is
         // nothing left to ask about or to move, so this action applies no move and raises no prompt.

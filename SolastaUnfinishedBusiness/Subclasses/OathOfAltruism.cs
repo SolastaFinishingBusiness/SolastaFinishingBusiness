@@ -263,8 +263,9 @@ public sealed class OathOfAltruism : AbstractSubclass
                 yield break;
             }
 
+            // asked as a reaction is, but the feature only costs a use of Channel Divinity, not the paladin's reaction
             yield return helper.MyReactToUsePower(
-                Id.PowerReaction,
+                Id.PowerNoCost,
                 usablePower,
                 [defender],
                 attacker,

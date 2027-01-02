@@ -135,6 +135,9 @@ public static class GameLocationManagerPatcher
             //PATCH: Dungeon Maker campaign commands: take up what the campaign's variables ask for in this location
             DungeonMakerCommandsContext.OnLocationReady();
 
+            //PATCH: EnableHeroesControlledByComputer: a game saved during a battle holds heroes that the computer plays
+            PlayerControllerContext.GiveHeroesBack();
+
             //PATCH: lasting area tooltip and fill: the location's effects can be read from here on
             LastingAreaContext.OnLocationReady();
 

@@ -855,7 +855,7 @@ Many places in the multiverse abound with beauty, intense emotion, and rampant m
 
 * Magic Awareness
 
-As an action, you can open your awareness to the presence of concentrated magic. Over the next minute, you know the location of any spell or magic item within 60 feet of you.
+As an action, you can open your awareness to the presence of concentrated magic. At that moment, you learn the location of any spell or magic item within 60 feet of you that you can see.
 
 * Wild Surge
 
@@ -886,7 +886,7 @@ You can take this action a number of times equal to your proficiency bonus, and 
 
 ### Level 10
 
-* Unstable Backslash
+* Unstable Backlash
 
 Immediately after you take damage while raging, you can use your reaction to roll on the Wild Magic table and immediately produce the effect rolled. This effect replaces your current Wild Magic effect.
 

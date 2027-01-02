@@ -12,6 +12,7 @@ using SolastaUnfinishedBusiness.CustomUI;
 using SolastaUnfinishedBusiness.Interfaces;
 using SolastaUnfinishedBusiness.Models;
 using SolastaUnfinishedBusiness.Properties;
+using TA;
 using static RuleDefinitions;
 using static SolastaUnfinishedBusiness.Api.DatabaseHelper;
 using static SolastaUnfinishedBusiness.Api.DatabaseHelper.FeatureDefinitionPowers;
@@ -408,46 +409,35 @@ public class PatronArchfey : AbstractSubclass
 
         private IEnumerator SelectPositionAndExecutePower(GameLocationCharacter defender)
         {
-            CampaignsContext.ResetCamera();
-
             var rulesetDefender = defender.RulesetCharacter;
-            var cursorManager = ServiceRepository.GetService<ICursorService>() as CursorManager;
             var implementationService = ServiceRepository.GetService<IRulesetImplementationService>();
             var usablePower = PowerProvider.Get(powerMistyEscape, rulesetDefender);
-            var rulesetEffect = implementationService
-                .InstantiateEffectPower(defender.RulesetCharacter, usablePower, false);
 
-            var actionParams = new CharacterActionParams(defender, (ActionDefinitions.Id)ExtraActionId.DoNothingFree)
+            // every computer gets here: the warlock's player chooses, and all go on with the same place
+            yield return MapPositionContext.Ask(defender, powerMistyEscape, powerMistyEscape, Teleport, SpendUse);
+
+            yield break;
+
+            void Teleport(int3 position, bool hasMagneticTargeting)
             {
-                RulesetEffect = rulesetEffect, UsablePower = usablePower
-            };
-
-            var cursorLocationSelectPosition =
-                cursorManager!.cursorsByType[typeof(CursorLocationSelectPosition)] as CursorLocationSelectPosition;
-
-            cursorLocationSelectPosition!.selectedPositions.Clear();
-
-            // need this outer loop to ensure we re-activate cursor if game cancels it
-            while (cursorLocationSelectPosition.selectedPositions.Count == 0)
-            {
-                cursorManager!.ActivateCursor<CursorLocationSelectPosition>(actionParams);
-
-                while (cursorManager.CurrentCursor is CursorLocationSelectPosition)
+                var actionParams = new CharacterActionParams(defender, ActionDefinitions.Id.PowerNoCost)
                 {
-                    yield return null;
-                }
+                    ActionModifiers = { new ActionModifier() },
+                    RulesetEffect =
+                        implementationService.InstantiateEffectPower(rulesetDefender, usablePower, false),
+                    UsablePower = usablePower,
+                    TargetCharacters = { defender },
+                    Positions = { position }
+                };
+
+                ServiceRepository.GetService<IGameLocationActionService>().ExecuteAction(actionParams, null, true);
             }
 
-            actionParams = new CharacterActionParams(defender, ActionDefinitions.Id.PowerNoCost)
+            // the player did without. the reaction already stopped the enemy's other attacks, so the use is spent
+            void SpendUse()
             {
-                ActionModifiers = { new ActionModifier() },
-                RulesetEffect = rulesetEffect,
-                UsablePower = usablePower,
-                TargetCharacters = { defender },
-                positions = [.. cursorLocationSelectPosition!.selectedPositions]
-            };
-
-            ServiceRepository.GetService<IGameLocationActionService>().ExecuteAction(actionParams, null, true);
+                rulesetDefender.UsePower(usablePower);
+            }
         }
 
         private IEnumerator HandleReaction(

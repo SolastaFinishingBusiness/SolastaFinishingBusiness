@@ -621,7 +621,12 @@ public static partial class Tabletop2024Context
             RollOutcome rollOutcome,
             int damageAmount)
         {
-            foreach (var selectedPower in _selectedPowers)
+            // taken out first: Withdraw waits for the player's choice, and another rogue's attack can use the list then
+            var selectedPowers = _selectedPowers.ToList();
+
+            _selectedPowers.Clear();
+
+            foreach (var selectedPower in selectedPowers)
             {
                 if (selectedPower == powerKnockOut)
                 {
@@ -632,13 +637,11 @@ public static partial class Tabletop2024Context
                     yield return HandleWithdraw(action, attacker);
                 }
             }
-
-            _selectedPowers.Clear();
         }
 
         private IEnumerator HandleWithdraw(CharacterAction action, GameLocationCharacter attacker)
         {
-            yield return CampaignsContext.SelectPosition(action, powerWithdraw);
+            yield return CampaignsContext.SelectPosition(action, powerWithdraw, powerWithdraw);
 
             var position = action.ActionParams.Positions[0];
 

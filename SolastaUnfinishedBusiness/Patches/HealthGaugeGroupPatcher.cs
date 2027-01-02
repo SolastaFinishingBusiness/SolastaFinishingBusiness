@@ -28,7 +28,9 @@ public static class HealthGaugeGroupPatcher
                 return;
             }
 
-            if (__instance.GuiCharacter.RulesetCharacterMonster is not { Side: Side.Enemy })
+            // the player sees them while playing its turn
+            if (__instance.GuiCharacter.RulesetCharacterMonster is not { Side: Side.Enemy } ||
+                PlayerControllerContext.IsPlayedNow(__instance.GuiCharacter.GameLocationCharacter))
             {
                 return;
             }

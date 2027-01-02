@@ -6,6 +6,7 @@ using System.Linq;
 using System.Reflection;
 using HarmonyLib;
 using JetBrains.Annotations;
+using SolastaUnfinishedBusiness.Models;
 using SolastaUnfinishedBusiness.Subclasses;
 using TA.AI;
 
@@ -28,11 +29,40 @@ public static class AiLocationManagerPatcher
         [UsedImplicitly]
         public static IEnumerator Postfix(IEnumerator values, AiLocationManager __instance)
         {
-            yield return CircleOfTheWildfire.HandleCauterizingFlamesBehavior(__instance.battle.ActiveContender);
+            var activeContender = __instance.battle.ActiveContender;
+
+            //PATCH: EnableEnemiesControlledByPlayer: a boss that is frightened in the middle of its legendary action
+            if (PlayedLegendaryActionContext.IsPlayed(activeContender))
+            {
+                yield return PlayedLegendaryActionContext.WaitForEnd(activeContender);
+                yield break;
+            }
+
+            yield return CircleOfTheWildfire.HandleCauterizingFlamesBehavior(activeContender);
 
             while (values.MoveNext())
             {
                 yield return values.Current;
+            }
+        }
+    }
+
+    //PATCH: EnableEnemiesControlledByPlayer: a played boss's Legendary Resistance is the computer's to decide. The game
+    // only lets it answer for creatures that no player has. Every computer does this for itself, in step, as for those
+    [HarmonyPatch(typeof(AiLocationManager), nameof(AiLocationManager.ReactionTriggered))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class ReactionTriggered_Patch
+    {
+        [UsedImplicitly]
+        public static void Postfix(AiLocationManager __instance, ReactionRequest reactionRequest)
+        {
+            if (PlayerControllerContext.IsDecidedByComputer(reactionRequest) &&
+                !__instance.IsAiControlled(reactionRequest.Character) &&
+                __instance.charactersMap.TryGetValue(reactionRequest.Character, out var aiCharacter))
+            {
+                __instance.agentReactionsCoroutineList.Add(
+                    __instance.DelayedReactionResponse(reactionRequest, aiCharacter));
             }
         }
     }

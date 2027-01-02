@@ -145,6 +145,10 @@ public static class CharacterActionPatcher
         {
             var actingCharacter = __instance.ActingCharacter;
 
+            //PATCH: EnableEnemiesControlledByPlayer: which legendary action a boss uses. Before the surprise fix below,
+            // which can change the action
+            PlayedLegendaryActionContext.ActionStarted(__instance);
+
             //PATCH: falls put off until an action's last push or pull (issue #39): note the action as running, and
             // join a power started in the middle of another action of its character to that action. Its end is
             // noted by Execute_FallGroups_Patch below.

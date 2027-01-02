@@ -13,10 +13,45 @@ namespace SolastaUnfinishedBusiness.Patches;
 public static class BattleState_TurnInitialize_Begin
 {
     [UsedImplicitly]
+    // last, as another mod can give the player a side for its own turns here
+    [HarmonyPriority(Priority.Last)]
     public static void Prefix(BattleState_TurnInitialize __instance)
     {
         //PATCH: EnableHeroesControlledByComputer and EnableEnemiesControlledByPlayer
         PlayerControllerContext.Start(__instance.Battle);
+    }
+
+    [UsedImplicitly]
+    public static void Postfix(BattleState_TurnInitialize __instance)
+    {
+        //PATCH: EnableEnemiesControlledByPlayer
+        PlayerControllerContext.GiveForcedTurnBack(__instance.Battle);
+    }
+}
+
+//PATCH: EnableEnemiesControlledByPlayer: the game can be saved during an enemy's turn that the player plays, as on a hero's.
+// The game refuses that for an enemy. Not while the enemy rolls a death save or loses its turn, as for a hero. Nor during a
+// legendary action: the save wouldn't hold it, and the hero whose turn had just ended would have that turn again
+[HarmonyPatch(typeof(BattleState_TurnReady), nameof(BattleState_TurnReady.Begin))]
+[SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+[UsedImplicitly]
+public static class BattleState_TurnReady_Begin
+{
+    [UsedImplicitly]
+    public static void Postfix(BattleState_TurnReady __instance)
+    {
+        var activeContender = __instance.Battle.ActiveContender;
+
+        PlayedLegendaryActionContext.Begin(activeContender);
+
+        if (PlayerControllerContext.IsPlayedEnemy(activeContender) &&
+            !activeContender.IsActingLegendarily &&
+            !activeContender.RulesetCharacter.IsDeadOrDying &&
+            __instance.coroutine.Empty)
+        {
+            ServiceRepository.GetService<IGameSerializationService>()
+                .SetSaveLoadPermissions(EPermissionToken.Default, true, true);
+        }
     }
 }
 

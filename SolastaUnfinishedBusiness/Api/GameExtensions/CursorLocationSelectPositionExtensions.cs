@@ -75,14 +75,27 @@ internal static class CursorLocationSelectPositionExtensions
         GameLocationCharacter character,
         int3 position)
     {
+        return CanEndMoveAt(positioningService, character, position, cursor.isTeleportingSpell);
+    }
+
+    /// <summary>
+    ///     The same rule without a cursor, for a place that is worked out on every computer
+    ///     (<see cref="MapPositionContext" />). Only the choosing player's computer has the cursor.
+    /// </summary>
+    internal static bool CanEndMoveAt(
+        IGameLocationPositioningService positioningService,
+        GameLocationCharacter character,
+        int3 position,
+        bool isTeleport)
+    {
         if (positioningService.CanCharacterStayAtPosition_Floor(
-                character, position, onlyCheckCellsWithRealGround: cursor.isTeleportingSpell))
+                character, position, onlyCheckCellsWithRealGround: isTeleport))
         {
             return true;
         }
 
         return Main.Settings.EnableAllyMovementToWalls &&
-               !cursor.isTeleportingSpell &&
+               !isTeleport &&
                character.CanMoveInSituation(RulesetCharacter.MotionRange.OnWalls) &&
                positioningService.CanCharacterStayAtPosition_Walls(character, position, false);
     }

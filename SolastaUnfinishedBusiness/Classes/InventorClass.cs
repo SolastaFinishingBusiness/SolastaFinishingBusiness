@@ -1065,7 +1065,8 @@ internal class TryAlterOutcomeSavingThrowFlashOfGenius(FeatureDefinitionPower po
             "SpendPowerInventorFlashOfGeniusCheckDescription".Formatted(
                 Category.Reaction, defender.Name, helper.Name),
             ReactionValidated,
-            battleManager);
+            battleManager,
+            takesReaction: true);
 
         yield break;
 
@@ -1142,7 +1143,8 @@ internal class TryAlterOutcomeSavingThrowFlashOfGenius(FeatureDefinitionPower po
             "InventorFlashOfGenius",
             FormatReactionDescription(savingThrowData.Title, attacker, defender, helper),
             ReactionValidated,
-            battleManager);
+            battleManager,
+            takesReaction: true);
 
         yield break;
 

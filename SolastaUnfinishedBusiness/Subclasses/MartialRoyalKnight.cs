@@ -257,7 +257,8 @@ public sealed class MartialRoyalKnight : AbstractSubclass
                 "RoyalKnightInspiringProtection",
                 FormatReactionDescription(savingThrowData.Title, attacker, defender, originalHelper),
                 ReactionValidated,
-                battleManager);
+                battleManager,
+                takesReaction: true);
 
             yield break;
 

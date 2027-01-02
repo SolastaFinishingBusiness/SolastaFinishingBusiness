@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Reflection;
 using JetBrains.Annotations;
+using UnityEngine;
 using Object = UnityEngine.Object;
 
 namespace SolastaUnfinishedBusiness.Api.LanguageExtensions;
@@ -43,6 +44,14 @@ internal static class ObjectExtensions
         if (typeof(Delegate).IsAssignableFrom(typeToReflect))
         {
             return null;
+        }
+
+        // share what Unity owns instead of cloning it. these objects are handles to memory outside of .NET, and a
+        // memberwise clone holds the same handle. curves and gradients free it when they are collected, so a clone
+        // frees it a second time and the game crashes, usually while it closes
+        if (originalObject is Object or AnimationCurve or Gradient)
+        {
+            return originalObject;
         }
 
         var cloneObject = CloneMethod.Invoke(originalObject, null);

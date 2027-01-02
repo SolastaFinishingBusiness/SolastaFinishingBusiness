@@ -76,54 +76,6 @@ public static class GameLocationBattlePatcher
         }
     }
 
-    //PATCH: EnableEnemiesControlledByPlayer
-    [HarmonyPatch(typeof(GameLocationBattle), nameof(GameLocationBattle.GetMyContenders))]
-    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
-    [UsedImplicitly]
-    public static class GetMyContenders_Patch
-    {
-        [UsedImplicitly]
-        public static void Postfix(GameLocationBattle __instance, ref List<GameLocationCharacter> __result)
-        {
-            if (!Main.Settings.EnableEnemiesControlledByPlayer || __instance == null)
-            {
-                return;
-            }
-
-            var characterService = ServiceRepository.GetService<IGameLocationCharacterService>();
-
-            if (!characterService.PartyCharacters.Contains(__instance.ActiveContender)
-                && !characterService.GuestCharacters.Contains(__instance.ActiveContender))
-            {
-                __result = __instance.EnemyContenders;
-            }
-        }
-    }
-
-    //PATCH: EnableEnemiesControlledByPlayer
-    [HarmonyPatch(typeof(GameLocationBattle), nameof(GameLocationBattle.GetOpposingContenders))]
-    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
-    [UsedImplicitly]
-    public static class GetOpposingContenders_Patch
-    {
-        [UsedImplicitly]
-        public static void Postfix(GameLocationBattle __instance, ref List<GameLocationCharacter> __result)
-        {
-            if (!Main.Settings.EnableEnemiesControlledByPlayer || __instance == null)
-            {
-                return;
-            }
-
-            var characterService = ServiceRepository.GetService<IGameLocationCharacterService>();
-
-            if (!characterService.PartyCharacters.Contains(__instance.ActiveContender)
-                && !characterService.GuestCharacters.Contains(__instance.ActiveContender))
-            {
-                __result = __instance.PlayerContenders;
-            }
-        }
-    }
-
     [HarmonyPatch(typeof(GameLocationBattle), nameof(GameLocationBattle.RollInitiative))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
     [UsedImplicitly]
@@ -223,6 +175,19 @@ public static class GameLocationBattlePatcher
         }
     }
 
+    //PATCH: EnableHeroesControlledByComputer and EnableEnemiesControlledByPlayer: a battle can end in the middle of a turn
+    [HarmonyPatch(typeof(GameLocationBattle), nameof(GameLocationBattle.Shutdown))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class Shutdown_Patch
+    {
+        [UsedImplicitly]
+        public static void Prefix(GameLocationBattle __instance)
+        {
+            PlayerControllerContext.Stop(__instance);
+        }
+    }
+
     //PATCH: supports `SenseNormalVisionRangeMultiplier`
     [HarmonyPatch(typeof(GameLocationBattle), nameof(GameLocationBattle.IntroduceNewContender))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
@@ -230,8 +195,14 @@ public static class GameLocationBattlePatcher
     public static class IntroduceNewContender_Patch
     {
         [UsedImplicitly]
-        public static void Postfix(GameLocationCharacter character)
+        public static void Postfix(GameLocationCharacter character, GameLocationCharacter characterToReplace)
         {
+            //PATCH: EnableHeroesControlledByComputer: a shape that ends in the middle of the computer's turn
+            if (characterToReplace != null)
+            {
+                PlayerControllerContext.ContenderReplaced(characterToReplace, character);
+            }
+
             var multiplier = Main.Settings.SenseNormalVisionRangeMultiplier;
 
             if (multiplier == 0)

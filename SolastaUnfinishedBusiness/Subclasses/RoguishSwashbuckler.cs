@@ -768,7 +768,8 @@ public sealed class RoguishSwashbuckler : AbstractSubclass
                 "MasterDuelist",
                 "UseRoguishSwashbucklerMasterDuelistDescription".Localized(Category.Reaction),
                 ReactionValidated,
-                battleManager: battleManager);
+                battleManager: battleManager,
+                isFree: true);
 
             yield break;
 

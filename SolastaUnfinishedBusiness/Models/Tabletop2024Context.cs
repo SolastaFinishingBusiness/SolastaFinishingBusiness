@@ -271,7 +271,8 @@ public static partial class Tabletop2024Context
 
             var rulesetAttacker = attacker.RulesetCharacter;
 
-            yield return CampaignsContext.SelectPosition(action, powerDummyTargeting);
+            yield return CampaignsContext.SelectPosition(
+                action, powerDummyTargeting, FeatureSetChampionRemarkableAthlete);
 
             var position = action.ActionParams.Positions[0];
 
@@ -335,7 +336,8 @@ public static partial class Tabletop2024Context
 
             // any reaction within an attack flow must use the attacker as waiter
             yield return helper.MyReactToDoNothing(
-                ExtraActionId.DoNothingReaction,
+                // free: its description doesn't ask for the hero's reaction
+                ExtraActionId.DoNothingFree,
                 attacker,
                 "HeroicWarriorAttack",
                 "CustomReactionHeroicWarriorAttackDescription".Formatted(Category.Reaction, attacker.Name,
@@ -406,7 +408,8 @@ public static partial class Tabletop2024Context
 
             // any reaction within an attribute check flow must use the yielder as waiter
             yield return helper.MyReactToDoNothing(
-                ExtraActionId.DoNothingReaction,
+                // free: its description doesn't ask for the hero's reaction
+                ExtraActionId.DoNothingFree,
                 helper,
                 "HeroicWarriorCheck",
                 "CustomReactionHeroicWarriorCheckDescription".Formatted(Category.Reaction, defender.Name, helper.Name),
@@ -485,7 +488,8 @@ public static partial class Tabletop2024Context
 
             // any reaction within a saving flow must use the yielder as waiter
             yield return helper.MyReactToDoNothing(
-                ExtraActionId.DoNothingReaction,
+                // free: its description doesn't ask for the hero's reaction
+                ExtraActionId.DoNothingFree,
                 helper,
                 "HeroicWarriorSaving",
                 "CustomReactionHeroicWarriorSavingDescription".Formatted(
@@ -534,16 +538,22 @@ public static partial class Tabletop2024Context
         }
     }
 
-    private sealed class CustomBehaviorFilterTargetingPositionHalfMove
+    internal sealed class CustomBehaviorFilterTargetingPositionHalfMove
         : IFilterTargetingPosition, IIgnoreInvisibilityInterruptionCheck
     {
+        /// <summary>How far the creature may be sent, in cells: half its speed, rounded up.</summary>
+        internal static int GetReach(GameLocationCharacter character)
+        {
+            return (character.MaxTacticalMoves + 1) / 2;
+        }
+
         public IEnumerator ComputeValidPositions(CursorLocationSelectPosition cursorLocationSelectPosition)
         {
             cursorLocationSelectPosition.validPositionsCache.Clear();
 
             var actingCharacter = cursorLocationSelectPosition.ActionParams.ActingCharacter;
             var positioningService = ServiceRepository.GetService<IGameLocationPositioningService>();
-            var halfMaxTacticalMoves = (actingCharacter.MaxTacticalMoves + 1) / 2; // half-rounded up
+            var halfMaxTacticalMoves = GetReach(actingCharacter);
             var boxInt = new BoxInt(actingCharacter.LocationPosition, int3.zero, int3.zero);
 
             // every height within reach, as the game's own position cursor searches

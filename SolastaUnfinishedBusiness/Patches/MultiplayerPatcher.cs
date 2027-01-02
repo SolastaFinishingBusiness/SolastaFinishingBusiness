@@ -181,6 +181,12 @@ public static class MultiplayerPatcher
         [UsedImplicitly]
         public static void Prefix(ReactionRequest reactionRequest, ref int subOption)
         {
+            // an answer that had to wait for another prompt was read when it arrived
+            if (ReactionAnswerContext.IsHandlingHeldCommand)
+            {
+                return;
+            }
+
             subOption = MultiplayerContext.DecodeShiftKeyState(subOption, reactionRequest?.Character);
 
             // the pact slot decision sent with the answer, kept for the request until the game handles it
@@ -220,6 +226,19 @@ public static class MultiplayerPatcher
         }
     }
 
+    //PATCH: a command to end a turn names the turn, so that a late one can't end the next creature's (MULTIPLAYER)
+    [HarmonyPatch(typeof(NetworkingManager), nameof(NetworkingManager.EndTurn))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class EndTurn_Patch
+    {
+        [UsedImplicitly]
+        public static bool Prefix(NetworkingManager __instance)
+        {
+            return !EndTurnContext.TrySend(__instance);
+        }
+    }
+
     //PATCH: runs a level down (and the other mod commands sent the same way: ending an infusion, perception, after-rest
     //changes) sent through the class level command at the same tick on every computer
     [HarmonyPatch(typeof(NetworkingManager), nameof(NetworkingManager.AssignClassLevelAsync))]
@@ -236,6 +255,7 @@ public static class MultiplayerPatcher
                    !InfusionTrackingContext.TryHandleEndInfusionCommand(
                        __instance, heroGuid, classDefinitionName, ref __result) &&
                    !PerceptionContext.TryHandleCommand(classDefinitionName, ref __result) &&
+                   !EndTurnContext.TryHandleCommand(__instance, heroGuid, classDefinitionName, ref __result) &&
                    !RestCommandContext.TryHandleCommand(__instance, heroGuid, classDefinitionName, ref __result) &&
                    !LevelUpPreparationContext.TryHandleCommand(
                        __instance, heroGuid, classDefinitionName, ref __result);

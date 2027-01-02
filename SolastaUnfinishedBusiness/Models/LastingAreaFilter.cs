@@ -303,7 +303,8 @@ internal static class LastingAreaFilter
     ///         </item>
     ///         <item>
     ///             the position cursor of a teleport, of a power that picks a creature and then where it goes, or of a
-    ///             move of the acting character (CampaignsContext.SelectPosition), on a cell a click would take
+    ///             move of the acting character (CampaignsContext.SelectPosition, MapPositionContext), on a cell a
+    ///             click would take
     ///             (OnClickMainPointer_Patch.AcceptsHoveredCell): the creature moved
     ///             (LastingAreaFilterRules.MoverOfPosition); summon placement is not a move;
     ///         </item>
@@ -389,7 +390,8 @@ internal static class LastingAreaFilter
         CursorLocationSelectPosition cursor,
         CharacterActionParams actionParams)
     {
-        // a move of the acting character chosen through the position cursor (CampaignsContext.SelectPosition)
+        // a move of the acting character chosen through the position cursor (CampaignsContext.SelectPosition,
+        // MapPositionContext)
         if (CampaignsContext.IsActorMoveSelection(actionParams))
         {
             return actionParams.ActingCharacter;
