@@ -880,7 +880,8 @@ public sealed class CircleOfTheCosmos : AbstractSubclass
                 "SpendPowerWealCosmosOmenAttackDescription".Formatted(
                     Category.Reaction, attacker.Name, defender.Name, helper.Name),
                 ReactionValidated,
-                battleManager);
+                battleManager,
+                takesReaction: true);
 
             yield break;
 
@@ -946,7 +947,8 @@ public sealed class CircleOfTheCosmos : AbstractSubclass
                 "SpendPowerWealCosmosOmenCheckDescription".Formatted(
                     Category.Reaction, defender.Name, helper.Name),
                 ReactionValidated,
-                battleManager);
+                battleManager,
+                takesReaction: true);
 
             yield break;
 
@@ -1022,7 +1024,8 @@ public sealed class CircleOfTheCosmos : AbstractSubclass
                     Category.Reaction, defender.Name, attacker?.Name ?? ReactionRequestCustom.EnvTitle,
                     savingThrowData.Title),
                 ReactionValidated,
-                battleManager);
+                battleManager,
+                takesReaction: true);
 
             yield break;
 
@@ -1105,7 +1108,8 @@ public sealed class CircleOfTheCosmos : AbstractSubclass
                 "SpendPowerWoeCosmosOmenAttackDescription".Formatted(
                     Category.Reaction, attacker.Name, defender.Name, helper.Name),
                 ReactionValidated,
-                battleManager);
+                battleManager,
+                takesReaction: true);
 
             yield break;
 
@@ -1172,7 +1176,8 @@ public sealed class CircleOfTheCosmos : AbstractSubclass
                 "SpendPowerWoeCosmosOmenCheckDescription".Formatted(
                     Category.Reaction, defender.Name, helper.Name),
                 ReactionValidated,
-                battleManager);
+                battleManager,
+                takesReaction: true);
 
             yield break;
 
@@ -1249,7 +1254,8 @@ public sealed class CircleOfTheCosmos : AbstractSubclass
                     Category.Reaction, defender.Name, attacker?.Name ?? ReactionRequestCustom.EnvTitle,
                     savingThrowData.Title),
                 ReactionValidated,
-                battleManager);
+                battleManager,
+                takesReaction: true);
 
             yield break;
 

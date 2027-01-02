@@ -29,7 +29,16 @@ public static class AiLocationManagerPatcher
         [UsedImplicitly]
         public static IEnumerator Postfix(IEnumerator values, AiLocationManager __instance)
         {
-            yield return CircleOfTheWildfire.HandleCauterizingFlamesBehavior(__instance.battle.ActiveContender);
+            var activeContender = __instance.battle.ActiveContender;
+
+            //PATCH: EnableEnemiesControlledByPlayer: a boss that is frightened in the middle of its legendary action
+            if (PlayedLegendaryActionContext.IsPlayed(activeContender))
+            {
+                yield return PlayedLegendaryActionContext.WaitForEnd(activeContender);
+                yield break;
+            }
+
+            yield return CircleOfTheWildfire.HandleCauterizingFlamesBehavior(activeContender);
 
             while (values.MoveNext())
             {
@@ -38,18 +47,23 @@ public static class AiLocationManagerPatcher
         }
     }
 
-    //PATCH: EnableEnemiesControlledByPlayer: the computer doesn't answer a hero's reaction while the players play the
-    // enemies' turn, ReactionModalPatcher asks the hero's player. The computer's answer isn't sent to the others in
-    // multiplayer, so a computer that waited for the player waited forever.
+    //PATCH: EnableEnemiesControlledByPlayer: a played boss's Legendary Resistance is the computer's to decide. The game
+    // only lets it answer for creatures that no player has. Every computer does this for itself, in step, as for those
     [HarmonyPatch(typeof(AiLocationManager), nameof(AiLocationManager.ReactionTriggered))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
     [UsedImplicitly]
     public static class ReactionTriggered_Patch
     {
         [UsedImplicitly]
-        public static bool Prefix(ReactionRequest reactionRequest)
+        public static void Postfix(AiLocationManager __instance, ReactionRequest reactionRequest)
         {
-            return !PlayerControllerContext.IsLentHero(reactionRequest.Character);
+            if (PlayerControllerContext.IsDecidedByComputer(reactionRequest) &&
+                !__instance.IsAiControlled(reactionRequest.Character) &&
+                __instance.charactersMap.TryGetValue(reactionRequest.Character, out var aiCharacter))
+            {
+                __instance.agentReactionsCoroutineList.Add(
+                    __instance.DelayedReactionResponse(reactionRequest, aiCharacter));
+            }
         }
     }
 

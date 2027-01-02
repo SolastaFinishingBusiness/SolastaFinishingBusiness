@@ -26,6 +26,24 @@ namespace SolastaUnfinishedBusiness.Patches;
 [UsedImplicitly]
 public static class GameLocationBattleManagerPatcher
 {
+    //PATCH: EnableEnemiesControlledByPlayer: when a creature that a player plays hurts a bystander or an ally of the computer's,
+    // the game holds it against the party: that creature becomes an enemy, and the save keeps that. An enemy whose turn the
+    // players play isn't the party, and its attack does nothing of the kind when the computer plays it
+    [HarmonyPatch(typeof(GameLocationBattleManager), nameof(GameLocationBattleManager.CharacterDamageReceived))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class CharacterDamageReceived_Patch
+    {
+        [UsedImplicitly]
+        public static bool Prefix(ulong sourceGuid)
+        {
+            return sourceGuid == 0 ||
+                   !RulesetEntity.TryGetEntity<RulesetActor>(sourceGuid, out var source) ||
+                   source.EntityImplementation is not GameLocationCharacter attacker ||
+                   !PlayerControllerContext.IsPlayedEnemy(attacker);
+        }
+    }
+
     [HarmonyPatch(typeof(GameLocationBattleManager), nameof(GameLocationBattleManager.CanCharacterUsePower))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
     [UsedImplicitly]

@@ -68,6 +68,35 @@ internal static class MapPositionContext
         }
     }
 
+    /// <summary>
+    ///     Carries something out that asks a player and must happen after the answer, also when the action it belongs to is
+    ///     dropped meanwhile because its character is removed. That action waits for it.
+    /// </summary>
+    internal static IEnumerator RunOnItsOwn(IEnumerator work)
+    {
+        if (ServiceRepository.GetService<IGameLocationActionService>() is not GameLocationActionManager actionManager)
+        {
+            yield break;
+        }
+
+        var asking = new Asking();
+
+        // the first step runs at once, as if it was still part of that action
+        actionManager.unstoppableCoroutines.Add(Run(asking, work), true);
+
+        while (!asking.IsOver)
+        {
+            yield return null;
+        }
+    }
+
+    private static IEnumerator Run(Asking asking, IEnumerator work)
+    {
+        yield return work;
+
+        asking.IsOver = true;
+    }
+
     // whether the action that asked can go on
     private sealed class Asking
     {
@@ -80,7 +109,7 @@ internal static class MapPositionContext
     // leaves, the character gets another one at once.
     private const int StepsWithoutPlayer = 300;
 
-    private static bool IsPlayed(GameLocationCharacter character)
+    internal static bool IsPlayed(GameLocationCharacter character)
     {
         return ServiceRepository.GetService<IPlayerControllerService>()?.IsHumanControlled(character) == true;
     }
@@ -113,11 +142,7 @@ internal static class MapPositionContext
                 yield return null;
             }
 
-            // while the player plays the enemies' turn (EnableEnemiesControlledByPlayer), the game counts the heroes as
-            // the computer's. their player is still the one to ask, and the computer must not answer
-            var isLent = PlayerControllerContext.IsLentHero(character);
-
-            if (!isLent && !IsPlayed(character))
+            if (!IsPlayed(character))
             {
                 yield break;
             }
@@ -129,29 +154,21 @@ internal static class MapPositionContext
                 IsReactionEffect = true
             };
 
-            request = new ReactionRequestMapPosition(reactionParams, power, feature) { IsLent = isLent };
+            request = new ReactionRequestMapPosition(reactionParams, power, feature);
 
             actionManager.AddInterruptRequest(request);
             actionManager.StartCoroutine(Show(actionManager, request));
 
             var stepsWithoutPlayer = 0;
 
-            while (IsPending(actionManager, request))
+            while (ReactionAnswerContext.IsPending(actionManager, request))
             {
-                // IsLentHero is asked again: the enemies' turn can begin while the question is open
-                stepsWithoutPlayer = isLent || PlayerControllerContext.IsLentHero(character) || IsPlayed(character)
-                    ? 0
-                    : stepsWithoutPlayer + 1;
+                stepsWithoutPlayer = IsPlayed(character) ? 0 : stepsWithoutPlayer + 1;
 
-                if (!request.Processed && !request.HasHeldAnswer && stepsWithoutPlayer > StepsWithoutPlayer)
+                if (!request.Processed && !ReactionAnswerContext.IsHeld(request) &&
+                    stepsWithoutPlayer > StepsWithoutPlayer)
                 {
-                    request.HoldAnswer(false, -1);
-                }
-
-                // the requests on top are gone: the answer that arrived meanwhile is handled now
-                if (request.HasHeldAnswer && !request.Processed && IsOnTop(actionManager, request))
-                {
-                    actionManager.ProcessReactionRequest(request, request.HeldAnswerValidated);
+                    actionManager.ProcessReactionRequest(request, false);
                 }
 
                 yield return null;
@@ -248,56 +265,6 @@ internal static class MapPositionContext
         }
     }
 
-    /// <summary>
-    ///     An answer reached this computer. True when the game must not handle it now: it is kept, because another
-    ///     request is on top, or ignored, because the request already has its answer. That second answer can come from
-    ///     the player who took over the character of one who left.
-    /// </summary>
-    internal static bool TryHold(ReactionRequest reactionRequest, bool validated, int subOption)
-    {
-        if (reactionRequest is not ReactionRequestMapPosition request ||
-            ServiceRepository.GetService<IGameLocationActionService>() is not GameLocationActionManager actionManager)
-        {
-            return false;
-        }
-
-        if (request.Processed || request.HasHeldAnswer)
-        {
-            return true;
-        }
-
-        if (IsOnTop(actionManager, request))
-        {
-            return false;
-        }
-
-        request.HoldAnswer(validated, subOption);
-
-        return true;
-    }
-
-    /// <summary>The place request with this number that is waiting below others, where the game doesn't look.</summary>
-    internal static bool TryFindCovered(GameLocationActionManager actionManager, ulong guid, out ReactionRequest found)
-    {
-        found = actionManager.pendingReactionRequestGroups?
-            .SelectMany(x => x.Requests)
-            .OfType<ReactionRequestMapPosition>()
-            .FirstOrDefault(x => x.Guid == guid);
-
-        return found != null;
-    }
-
-    private static bool IsPending(GameLocationActionManager actionManager, ReactionRequest request)
-    {
-        return actionManager.pendingReactionRequestGroups?.Any(x => x.Requests.Contains(request)) == true;
-    }
-
-    private static bool IsOnTop(GameLocationActionManager actionManager, ReactionRequest request)
-    {
-        return actionManager.pendingReactionRequestGroups is { Count: > 0 } groups &&
-               groups.Peek().Requests.Contains(request);
-    }
-
     #endregion
 
     #region This computer's screen
@@ -307,26 +274,26 @@ internal static class MapPositionContext
     private static IEnumerator Show(GameLocationActionManager actionManager, ReactionRequestMapPosition request)
     {
         // a new request is shown to the player who controls the character (ReactionModal.ReactionTriggered)
-        var isShown = IsControlledHere(request);
+        var isShown = ReactionAnswerContext.IsControlledHere(request);
         var elapsed = 0f;
 
-        while (IsInPlay(actionManager) &&
-               IsPending(actionManager, request) &&
+        while (ReactionAnswerContext.IsInPlay(actionManager) &&
+               ReactionAnswerContext.IsPending(actionManager, request) &&
                !request.Processed &&
-               !request.HasHeldAnswer)
+               !ReactionAnswerContext.IsHeld(request))
         {
-            if (!IsControlledHere(request))
+            if (!ReactionAnswerContext.IsControlledHere(request))
             {
                 isShown = false;
                 request.IsOnMap = false;
-                CloseWindow(request);
+                ReactionAnswerContext.CloseWindow(request);
             }
             else if (!isShown)
             {
                 // the player who was choosing left, and this one has the character now: the game doesn't ask again
                 isShown = true;
                 elapsed = 0f;
-                OpenWindow(request);
+                ReactionAnswerContext.OpenWindow(request);
             }
 
             if (isShown)
@@ -353,13 +320,13 @@ internal static class MapPositionContext
         }
 
         // another player's answer or the character's fall can end the request while its window is open here
-        if (IsInPlay(actionManager))
+        if (ReactionAnswerContext.IsInPlay(actionManager))
         {
-            CloseWindow(request);
+            ReactionAnswerContext.CloseWindow(request);
         }
 
         // the character sheet has the cursor hidden and brings it back when it closes: wait for that
-        while (_open == request && IsInPlay(actionManager))
+        while (_open == request && ReactionAnswerContext.IsInPlay(actionManager))
         {
             CloseCursor(request);
 
@@ -371,50 +338,6 @@ internal static class MapPositionContext
         {
             _open = null;
         }
-    }
-
-    // the window's entry for this question that still waits for an answer
-    private static CharacterReactionItem FindItem(ReactionModal modal, ReactionRequest request)
-    {
-        return modal.reactionItems.FirstOrDefault(x =>
-            x.ReactionRequest == request && x.CurrentState == CharacterReactionItem.ReactionState.Pending);
-    }
-
-    internal static void OpenWindow(ReactionRequest request)
-    {
-        var modal = Gui.GuiService.GetScreen<ReactionModal>();
-
-        if (FindItem(modal, request))
-        {
-            return;
-        }
-
-        // as ReactionModal.ReactionTriggered does, which leaves out heroes the game counts as the computer's
-        if (modal.Hiding)
-        {
-            modal.OnEndHide();
-        }
-
-        modal.Show();
-        modal.RegisterReactionRequest(request);
-    }
-
-    // the window's own way for a question that doesn't matter anymore (CharacterReactionItem.CheckRelevance)
-    internal static void CloseWindow(ReactionRequest request)
-    {
-        var modal = Gui.GuiService.GetScreen<ReactionModal>();
-
-        var item = FindItem(modal, request);
-
-        if (!item)
-        {
-            return;
-        }
-
-        item.CurrentState = CharacterReactionItem.ReactionState.Irrelevant;
-        item.ReactButton.gameObject.SetActive(false);
-        item.PassButton.gameObject.SetActive(false);
-        modal.CheckPanelRelevance();
     }
 
     private static void UpdateCursor(ReactionRequestMapPosition request, float elapsed)
@@ -608,25 +531,6 @@ internal static class MapPositionContext
 
         request.IsSent = true;
         ServiceRepository.GetService<ICommandService>()?.ProcessReactionRequest(request, validated, packed);
-    }
-
-    private static bool IsInPlay(GameLocationActionManager actionManager)
-    {
-        return actionManager &&
-               ServiceRepository.GetService<IGameLocationService>() is
-                   { LocationShuttingDown: false, LocationIsReady: true };
-    }
-
-    private static bool IsControlledHere(ReactionRequest request)
-    {
-        var controller = Gui.ActivePlayerController;
-
-        // the enemies' turn can also begin while the question is open
-        return controller != null &&
-               (request is ReactionRequestMapPosition { IsLent: true } ||
-                PlayerControllerContext.IsLentHero(request.Character)
-                   ? PlayerControllerContext.IsLentHeroPlayedHere(request.Character)
-                   : controller.IsCharacterControlled(request.Character));
     }
 
     private static bool IsCursorOf(ReactionRequestMapPosition request, Cursor cursor)

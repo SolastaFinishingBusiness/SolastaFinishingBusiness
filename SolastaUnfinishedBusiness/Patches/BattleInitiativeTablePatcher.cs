@@ -1,5 +1,4 @@
 ﻿using System;
-using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using HarmonyLib;
 using JetBrains.Annotations;
@@ -34,26 +33,24 @@ internal class BattleInitiativeTablePatcher
         }
     }
 
-    //PATCH: EnableEnemiesControlledByPlayer: the heroes stay in the turn order when it is drawn again during the enemies'
-    // turn
-    [HarmonyPatch(typeof(BattleInitiativeTable), nameof(BattleInitiativeTable.Refresh))]
+    //PATCH: EnableEnemiesControlledByPlayer: the turn order marks the characters on the player's own side with the player's
+    // badge. That must stay the heroes during an enemy's turn that the player plays (PlayerControllerContext)
+    [HarmonyPatch(typeof(CharacterPlateGameInitiative), nameof(CharacterPlateGameInitiative.Bind),
+        typeof(RulesetCharacter), typeof(TooltipDefinitions.AnchorMode))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
     [UsedImplicitly]
-    public static class Refresh_Patch
+    public static class CharacterPlateGameInitiative_Bind_Patch
     {
         [UsedImplicitly]
-        public static void Prefix(
-            BattleInitiativeTable __instance, out Dictionary<RulesetActor, RuleDefinitions.Side> __state)
+        public static void Prefix(out bool __state)
         {
-            __state = PlayerControllerContext.UseRealSides(__instance.battle);
+            __state = PlayerControllerContext.UseRealPlayerSide();
         }
 
-        // a finalizer, so that an error can't leave the turn with the wrong sides
         [UsedImplicitly]
-        public static void Finalizer(
-            BattleInitiativeTable __instance, Dictionary<RulesetActor, RuleDefinitions.Side> __state)
+        public static void Finalizer(bool __state)
         {
-            PlayerControllerContext.PutSidesBack(__instance.battle, __state);
+            PlayerControllerContext.PutPlayerSideBack(__state);
         }
     }
 }

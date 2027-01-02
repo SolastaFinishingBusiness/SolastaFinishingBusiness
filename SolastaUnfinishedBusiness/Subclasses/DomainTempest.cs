@@ -378,7 +378,8 @@ public sealed class DomainTempest : AbstractSubclass
                 [attacker],
                 attacker,
                 "WrathOfTheStorm",
-                reactionValidated: ReactionValidated);
+                reactionValidated: ReactionValidated,
+                takesReaction: true);
 
             yield break;
 

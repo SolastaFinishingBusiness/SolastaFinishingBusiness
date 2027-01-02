@@ -14,9 +14,9 @@ public static class GraphicsLocationSeeThroughManagerPatcher
     public static class CharacterSelectionChange_Patch
     {
         //BUGFIX: loading a save hangs after the player played an enemy's turn (EnableEnemiesControlledByPlayer) and
-        // that enemy was killed later. A selected ally gets an outline that shows through walls. The game takes it off
-        // again only if the creature is still an ally when it is deselected, but the enemy has changed back by then.
-        // The outline is destroyed with the enemy and stays in the game's list, and clearing that list stops the
+        // that enemy was killed later. A selected creature gets an outline that shows through walls, an enemy too when it
+        // comes into view while it is selected (CharacterDisplayChanged). The game takes it off again only if the creature
+        // is an ally when it is deselected. The outline is destroyed with the enemy and stays in the game's list, and clearing that list stops the
         // unloading of the location with an error. So a deselected creature loses its outline whatever its side is.
         // Does nothing for one that has none, or that the game has handled already
         [UsedImplicitly]

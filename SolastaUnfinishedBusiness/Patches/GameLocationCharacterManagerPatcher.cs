@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
 using HarmonyLib;
@@ -18,6 +19,21 @@ namespace SolastaUnfinishedBusiness.Patches;
 [UsedImplicitly]
 public static class GameLocationCharacterManagerPatcher
 {
+    //PATCH: EnableHeroesControlledByComputer: heroes that the computer played in a one-player game get a player when that
+    // game is hosted (MULTIPLAYER)
+    [HarmonyPatch(typeof(GameLocationCharacterManager), nameof(GameLocationCharacterManager.ReassignUncontrolledCharactersIfNeeded))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class ReassignUncontrolledCharactersIfNeeded_Patch
+    {
+        [UsedImplicitly]
+        public static void Prefix(GameLocationCharacterManager __instance)
+        {
+            PlayerControllerContext.UnassignComputerHeroes(
+                __instance.PartyCharacters.Concat(__instance.GuestCharacters));
+        }
+    }
+
     //BUGFIX: fix demonic influence getting all enemies agro on a custom map
     [HarmonyPatch(typeof(GameLocationCharacterManager), nameof(GameLocationCharacterManager.CreateCharacter))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]

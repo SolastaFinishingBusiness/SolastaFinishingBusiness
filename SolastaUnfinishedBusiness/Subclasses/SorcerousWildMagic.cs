@@ -872,7 +872,8 @@ public sealed class SorcerousWildMagic : AbstractSubclass
                 stringParameter,
                 $"SpendPower{stringParameter}Description".Formatted(Category.Reaction, defender.Name),
                 ReactionValidated,
-                battleManager);
+                battleManager,
+                takesReaction: true);
 
             yield break;
 
@@ -985,7 +986,8 @@ public sealed class SorcerousWildMagic : AbstractSubclass
                 stringParameter,
                 $"SpendPower{stringParameter}Description".Formatted(Category.Reaction, defender.Name),
                 ReactionValidated,
-                battleManager);
+                battleManager,
+                takesReaction: true);
 
             yield break;
 
@@ -1106,7 +1108,8 @@ public sealed class SorcerousWildMagic : AbstractSubclass
                 $"SpendPower{stringParameter}Description".Formatted(Category.Reaction,
                     defender.Name, attacker?.Name ?? ReactionRequestCustom.EnvTitle, savingThrowData.Title),
                 ReactionValidated,
-                battleManager);
+                battleManager,
+                takesReaction: true);
 
             yield break;
 

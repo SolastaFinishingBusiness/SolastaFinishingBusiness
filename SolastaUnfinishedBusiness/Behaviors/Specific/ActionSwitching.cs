@@ -8,6 +8,7 @@ using SolastaUnfinishedBusiness.Builders;
 using SolastaUnfinishedBusiness.Builders.Features;
 using SolastaUnfinishedBusiness.CustomUI;
 using SolastaUnfinishedBusiness.Interfaces;
+using SolastaUnfinishedBusiness.Models;
 using SolastaUnfinishedBusiness.Properties;
 using static SolastaUnfinishedBusiness.Api.DatabaseHelper;
 
@@ -264,7 +265,8 @@ public static class ActionSwitching
             return;
         }
 
-        if (character.Side != RuleDefinitions.Side.Ally)
+        // an enemy whose turn the player plays has the same action panel (EnableEnemiesControlledByPlayer)
+        if (character.Side != RuleDefinitions.Side.Ally && !PlayerControllerContext.IsPlayedEnemy(character))
         {
             return;
         }
@@ -355,7 +357,7 @@ public static class ActionSwitching
             return;
         }
 
-        if (character.IsOppositeSide(RuleDefinitions.Side.Ally))
+        if (character.IsOppositeSide(RuleDefinitions.Side.Ally) && !PlayerControllerContext.IsPlayedEnemy(character))
         {
             return;
         }

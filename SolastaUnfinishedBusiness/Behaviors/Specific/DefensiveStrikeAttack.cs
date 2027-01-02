@@ -94,8 +94,10 @@ internal static class DefensiveStrikeAttack
         var charisma = unitCharacter.TryGetAttributeValue(AttributeDefinitions.Charisma);
         var bonus = AttributeDefinitions.ComputeAbilityScoreModifier(charisma);
 
+        // asked as a reaction is, but it only costs the paladin a use of Channel Divinity. The reaction is the ally's, who
+        // strikes back
         yield return unit.MyReactToDoNothing(
-            ExtraActionId.DoNothingReaction,
+            ExtraActionId.DoNothingFree,
             attacker,
             OathOfAltruism.DefensiveStrike,
             $"CustomReaction{OathOfAltruism.DefensiveStrike}Description"
@@ -108,6 +110,13 @@ internal static class DefensiveStrikeAttack
 
         void ReactionValidated()
         {
+            // the attacker can have died since, by a reaction to a prompt that was open at the same time. There is nobody to
+            // strike back at then, so neither the Channel Divinity nor the ally's reaction is spent
+            if (attacker.RulesetCharacter is not { IsDeadOrDyingOrUnconscious: false })
+            {
+                return;
+            }
+
             // The Paladin's pool is worked out again and its remaining uses checked again: the Channel Divinity
             // rules can have changed between the prompt and the answer, and then the pool chosen above may no
             // longer be the Paladin's, or may have no use left. Without a use the reaction does nothing.

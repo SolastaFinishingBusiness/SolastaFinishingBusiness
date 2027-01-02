@@ -19,8 +19,16 @@ public static class ReactionModalPatcher
     public static class ReactionTriggered_Patch
     {
         [UsedImplicitly]
-        public static bool Prefix(ReactionRequest request)
+        public static bool Prefix(ReactionRequest request, out bool __state)
         {
+            __state = false;
+
+            //PATCH: EnableEnemiesControlledByPlayer: the computer answers this one (AiLocationManagerPatcher)
+            if (PlayerControllerContext.IsDecidedByComputer(request))
+            {
+                return false;
+            }
+
             // wildshape heroes should not be able to cast spells
             var rulesetCharacter = request.Character.RulesetCharacter;
 
@@ -32,19 +40,19 @@ public static class ReactionModalPatcher
                 return false;
             }
 
-            //PATCH: EnableEnemiesControlledByPlayer: on the enemies' turn the game leaves out the heroes, which count as
-            // the computer's then. The hero's own player is still the one to ask, and the answer reaches every computer
-            if (!PlayerControllerContext.IsLentHero(request.Character))
-            {
-                return true;
-            }
+            //PATCH: EnableEnemiesControlledByPlayer: the game only asks about characters on the player's own side, and that is
+            // the enemy's during a turn that the player plays (PlayerControllerContext). The prompts of the heroes, and of a
+            // neutral creature among the enemies, must still open: whoever asked waits for the answer
+            __state = PlayerControllerContext.UsePlayerSide(request.Character.Side);
 
-            if (PlayerControllerContext.IsLentHeroPlayedHere(request.Character))
-            {
-                MapPositionContext.OpenWindow(request);
-            }
+            return true;
+        }
 
-            return false;
+        // a finalizer, so that an error can't leave the turn with the wrong side
+        [UsedImplicitly]
+        public static void Finalizer(bool __state)
+        {
+            PlayerControllerContext.PutPlayerSideBack(__state);
         }
     }
 

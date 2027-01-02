@@ -336,7 +336,8 @@ public static partial class Tabletop2024Context
 
             // any reaction within an attack flow must use the attacker as waiter
             yield return helper.MyReactToDoNothing(
-                ExtraActionId.DoNothingReaction,
+                // free: its description doesn't ask for the hero's reaction
+                ExtraActionId.DoNothingFree,
                 attacker,
                 "HeroicWarriorAttack",
                 "CustomReactionHeroicWarriorAttackDescription".Formatted(Category.Reaction, attacker.Name,
@@ -407,7 +408,8 @@ public static partial class Tabletop2024Context
 
             // any reaction within an attribute check flow must use the yielder as waiter
             yield return helper.MyReactToDoNothing(
-                ExtraActionId.DoNothingReaction,
+                // free: its description doesn't ask for the hero's reaction
+                ExtraActionId.DoNothingFree,
                 helper,
                 "HeroicWarriorCheck",
                 "CustomReactionHeroicWarriorCheckDescription".Formatted(Category.Reaction, defender.Name, helper.Name),
@@ -486,7 +488,8 @@ public static partial class Tabletop2024Context
 
             // any reaction within a saving flow must use the yielder as waiter
             yield return helper.MyReactToDoNothing(
-                ExtraActionId.DoNothingReaction,
+                // free: its description doesn't ask for the hero's reaction
+                ExtraActionId.DoNothingFree,
                 helper,
                 "HeroicWarriorSaving",
                 "CustomReactionHeroicWarriorSavingDescription".Formatted(

@@ -220,7 +220,8 @@ public static partial class Tabletop2024Context
                     defender,
                     "BardCounterCharm",
                     FormatReactionDescription(savingThrowData.Title, attacker, defender, helper),
-                    ReactionValidated);
+                    ReactionValidated,
+                    takesReaction: true);
             }
 
             yield break;

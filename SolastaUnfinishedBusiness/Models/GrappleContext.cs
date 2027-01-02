@@ -1267,7 +1267,7 @@ internal static class GrappleContext
     //    coroutine counts as over, and so does the held creature's chain when its running action's coroutine is
     //    suspended.
     // What is left as the game has it: a reaction whose coroutine throws before it finishes leaves its group on the
-    // pending stack (ExecuteReactionRequestGroupAsync only pops it when it completes, IL_0304), and the game's own
+    // pending stack (it is only taken off when that method completes, by ReactionAnswerContext.RemoveFinished), and the game's own
     // WaitForReactions then waits forever too (it loops while the count is above the one it started with,
     // IL_0045 to IL_006F, with no other way out), so whatever action raised that reaction stalls already. This wait
     // stalls in that case as well, rather than walking on past a reaction the game itself treats as unfinished.
@@ -1422,6 +1422,8 @@ internal static class GrappleContext
     // its animation no longer hold the walk.
     private static bool TiedToHeldCreature(IEnumerator root, GameLocationCharacter target)
     {
+        root = Unwrap(root);
+
         var type = root.GetType();
         var name = type.Name;
 
@@ -1430,6 +1432,13 @@ internal static class GrappleContext
             return ReadField(root, "<>4__this") is not CharacterAction action ||
                    action.ActingCharacter == target ||
                    Concerns(action.ActionParams, target);
+        }
+
+        // An answer that waits until the prompts above it are gone. This walk can be part of the reaction on top, so waiting
+        // for that answer here would be each waiting for the other. The same for an End Turn that waits for this walk.
+        if (type.DeclaringType == typeof(ReactionAnswerContext) || type.DeclaringType == typeof(EndTurnContext))
+        {
+            return false;
         }
 
         if (type.DeclaringType == typeof(GameLocationActionManager))
@@ -1455,6 +1464,19 @@ internal static class GrappleContext
         }
 
         return true;
+    }
+
+    // The mod's patches on these methods hand over coroutines of their own, which run the game's one inside. Those were
+    // not recognised, so everything counted: somebody else's damage, reaction or instant action held the walk. The game's
+    // coroutine is the "values" parameter of such a patch, or the inner one of a ScopedEnumerator.
+    private static IEnumerator Unwrap(IEnumerator root)
+    {
+        while ((ReadField(root, "values") ?? ReadField(root, "_inner")) is IEnumerator inner)
+        {
+            root = inner;
+        }
+
+        return root;
     }
 
     private static bool Concerns([CanBeNull] ReactionRequest request, GameLocationCharacter target)

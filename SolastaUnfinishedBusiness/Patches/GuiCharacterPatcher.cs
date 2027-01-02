@@ -17,6 +17,19 @@ namespace SolastaUnfinishedBusiness.Patches;
 [UsedImplicitly]
 public static class GuiCharacterPatcher
 {
+    //PATCH: EnableEnemiesControlledByPlayer: the player sees the hit points of an enemy while playing its turn
+    [HarmonyPatch(typeof(GuiCharacter), nameof(GuiCharacter.HasHitPointsKnowledge), MethodType.Getter)]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class HasHitPointsKnowledge_Getter_Patch
+    {
+        [UsedImplicitly]
+        public static void Postfix(GuiCharacter __instance, ref bool __result)
+        {
+            __result = __result || PlayerControllerContext.IsPlayedNow(__instance.GameLocationCharacter);
+        }
+    }
+
     [HarmonyPatch(typeof(GuiCharacter), nameof(GuiCharacter.DisplayUniqueLevelSpellSlots))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
     [UsedImplicitly]
@@ -233,7 +246,9 @@ public static class GuiCharacterPatcher
                 return; // health wasn't dirty so healthGauge hasn't been updated
             }
 
-            if (__instance.RulesetCharacterMonster is not { Side: Side.Enemy })
+            // the player sees them while playing its turn
+            if (__instance.RulesetCharacterMonster is not { Side: Side.Enemy } ||
+                PlayerControllerContext.IsPlayedNow(__instance.GameLocationCharacter))
             {
                 return;
             }
@@ -339,7 +354,8 @@ public static class GuiCharacterPatcher
                     return false;
                 }
 
-                return __instance.RulesetCharacter.Side == Side.Enemy;
+                return __instance.RulesetCharacter.Side == Side.Enemy &&
+                       !PlayerControllerContext.IsPlayedNow(__instance.GameLocationCharacter);
             }
         }
     }

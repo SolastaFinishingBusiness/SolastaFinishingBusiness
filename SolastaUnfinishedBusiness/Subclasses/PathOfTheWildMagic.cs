@@ -771,7 +771,15 @@ public sealed class PathOfTheWildMagic : AbstractSubclass
 
             var dieRoll = new List<int> { 1 };
             var battleManager = ServiceRepository.GetService<IGameLocationBattleService>() as GameLocationBattleManager;
-            var reactingOutOfTurn = battleManager?.Battle?.ActiveContender != character && attacker != null;
+            var battle = battleManager?.Battle;
+            var reactingOutOfTurn = battle?.ActiveContender != character && attacker != null;
+
+            // The attacker can have been the last enemy, and the battle won before the surge. A surge ends with the rage and the
+            // battle, and both are over when the victory begins: it would go on for its whole minute
+            if (IsBattleWon())
+            {
+                yield break;
+            }
 
             var feedback = "Feedback/&WildSurgeDieRoll";
             var title = _featureWildSurge.FormatTitle();
@@ -791,6 +799,12 @@ public sealed class PathOfTheWildMagic : AbstractSubclass
                     rulesetCharacter.RollDie(DieType.D8, RollContext.None, false, AdvantageType.None, out _, out _);
                 rulesetCharacter.ShowDieRoll(DieType.D8, dieRoll[0],
                     title: "Feature/&FeaturePathOfTheWildMagicWildSurgeTitle");
+            }
+
+            // or while the player chose it
+            if (IsBattleWon())
+            {
+                yield break;
             }
 
             var wildSurgeEffect = _wildSurgeEffects.ElementAt(dieRoll[0] - 1);
@@ -909,14 +923,29 @@ public sealed class PathOfTheWildMagic : AbstractSubclass
                     }
 
                     CampaignsContext.ResetCamera();
-                    PreventEnemyAction(attacker, rulesetCharacter);
+
+                    // the attacker may have died while the surge was chosen
+                    if (attacker is { RulesetCharacter.IsDeadOrDyingOrUnconscious: false })
+                    {
+                        PreventEnemyAction(attacker, rulesetCharacter);
+                    }
                 }
 
                 character.MyExecuteActionPowerNoCost(usablePower);
             }
-            else if (reactingOutOfTurn)
+            else if (reactingOutOfTurn && attacker is { RulesetCharacter.IsDeadOrDyingOrUnconscious: false })
             {
                 character.MyExecuteActionSpendPower(usablePower, attacker);
+            }
+
+            yield break;
+
+            // the battle itself is only taken away some seconds after the victory
+            bool IsBattleWon()
+            {
+                return reactingOutOfTurn && battle != null &&
+                       (battleManager.Battle != battle ||
+                        battle.FiniteStateMachine.CurrentState is BattleState_Victory);
             }
         }
 
@@ -1348,7 +1377,9 @@ public sealed class PathOfTheWildMagic : AbstractSubclass
 
             defender.UsedSpecialFeatures.Remove(TagUnstableBacklash);
 
-            yield return wildSurgeHandler.HandleWildSurge(defender, attacker);
+            // not inside the attacker's action: with Controlled Surge the player chooses between two surges, and when the
+            // attacker is removed meanwhile, the surge was lost although the reaction was spent
+            yield return MapPositionContext.RunOnItsOwn(wildSurgeHandler.HandleWildSurge(defender, attacker));
         }
 
         public IEnumerator OnPhysicalAttackFinishedOnMe(
@@ -1367,7 +1398,9 @@ public sealed class PathOfTheWildMagic : AbstractSubclass
 
             defender.UsedSpecialFeatures.Remove(TagUnstableBacklash);
 
-            yield return wildSurgeHandler.HandleWildSurge(defender, attacker);
+            // not inside the attacker's action: with Controlled Surge the player chooses between two surges, and when the
+            // attacker is removed meanwhile, the surge was lost although the reaction was spent
+            yield return MapPositionContext.RunOnItsOwn(wildSurgeHandler.HandleWildSurge(defender, attacker));
         }
 
         public IEnumerator OnPowerOrSpellFinishedByMe(CharacterActionMagicEffect action, BaseDefinition baseDefinition)

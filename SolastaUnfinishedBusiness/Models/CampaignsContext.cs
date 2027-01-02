@@ -139,6 +139,15 @@ internal static class CampaignsContext
             yield break;
         }
 
+        // nobody is there to choose for a hero the computer plays (EnableHeroesControlledByComputer), who would wait for the
+        // player. as in multiplayer, the hero stays
+        if (!MapPositionContext.IsPlayed(character))
+        {
+            action.actionParams.Positions.SetRange(character.LocationPosition);
+
+            yield break;
+        }
+
         var implementationService = ServiceRepository.GetService<IRulesetImplementationService>();
         var rulesetCharacter = character.RulesetCharacter;
         var usablePower = PowerProvider.Get(power, rulesetCharacter);

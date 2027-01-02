@@ -18,10 +18,10 @@ internal sealed class ReactionRequestMapPosition : ReactionRequest
 {
     internal const string Name = "MapPosition";
 
-    // The place is sent as cells away from the character, up to this many in each direction (60 feet, the longest
-    // range that asks). 25 x 25 x 25 places x 2 is 31250. The number must stay below 32768: from there on the mod
-    // reads it as an answer that spends a pact slot (PactChoiceContext.DecodeAnswer).
-    private const int Reach = 12;
+    // The place is sent as cells away from the character, up to this many in each direction. Some features reach half the
+    // character's speed, which is 16 cells for a hasted hero who dashes. 63 x 63 x 63 places x 2 is 500094. The number
+    // must stay below 524288: from there on the mod reads the Shift key from it (MultiplayerContext.DecodeShiftKeyState).
+    private const int Reach = 31;
     private const int Side = (2 * Reach) + 1;
     private const int PlaceCount = Side * Side * Side;
 
@@ -51,22 +51,8 @@ internal sealed class ReactionRequestMapPosition : ReactionRequest
     /// <summary>Whether an area was centered on a creature instead of standing on the ground.</summary>
     internal bool HasMagneticTargeting { get; private set; }
 
-    /// <summary>
-    ///     True for a hero during an enemy's turn that the player plays. The game counts the hero as the computer's then.
-    /// </summary>
-    internal bool IsLent { get; set; }
-
     /// <summary>True once the outcome was carried out, on every computer.</summary>
     internal bool Finished { get; set; }
-
-    /// <summary>
-    ///     True when the answer arrived while another request was on top of this one. The game only handles answers to
-    ///     the request on top, so every computer keeps it until then.
-    /// </summary>
-    internal bool HasHeldAnswer { get; private set; }
-
-    /// <summary>Whether the held answer has a place.</summary>
-    internal bool HeldAnswerValidated { get; private set; }
 
     /// <summary>This computer only: React was pressed, so the choice is on the map now.</summary>
     internal bool IsOnMap { get; set; }
@@ -81,18 +67,6 @@ internal sealed class ReactionRequestMapPosition : ReactionRequest
     public override bool IsStillValid =>
         ServiceRepository.GetService<IGameLocationCharacterService>().ValidCharacters.Contains(Character) &&
         Character.RulesetCharacter is { IsDeadOrDyingOrUnconscious: false };
-
-    /// <summary>Keeps an answer that can't be handled yet.</summary>
-    internal void HoldAnswer(bool validated, int option)
-    {
-        HasHeldAnswer = true;
-        HeldAnswerValidated = validated;
-
-        if (validated)
-        {
-            SelectSubOption(option);
-        }
-    }
 
     /// <summary>Packs a place into the answer's number. False when it is too far away to fit.</summary>
     internal bool TryPack(int3 position, bool hasMagneticTargeting, out int packed)

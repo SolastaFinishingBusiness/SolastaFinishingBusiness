@@ -1,6 +1,7 @@
 ﻿using System.Diagnostics.CodeAnalysis;
 using HarmonyLib;
 using JetBrains.Annotations;
+using SolastaUnfinishedBusiness.Models;
 using UnityEngine;
 
 namespace SolastaUnfinishedBusiness.Patches;
@@ -80,7 +81,9 @@ public static class CameraControllerLocationPatcher
         [UsedImplicitly]
         public static bool Prefix(CameraControllerLocation __instance, GameLocationCharacter character)
         {
-            if (Main.Settings.NeverMoveCameraOnEnemyTurn && character.Side == RuleDefinitions.Side.Enemy)
+            // not for an enemy whose turn the player plays (EnableEnemiesControlledByPlayer)
+            if (Main.Settings.NeverMoveCameraOnEnemyTurn && character.Side == RuleDefinitions.Side.Enemy &&
+                !PlayerControllerContext.IsPlayedNow(character))
             {
                 return false;
             }
@@ -97,7 +100,9 @@ public static class CameraControllerLocationPatcher
         [UsedImplicitly]
         public static bool Prefix(CameraControllerLocation __instance, GameLocationCharacter character)
         {
-            if (Main.Settings.NeverMoveCameraOnEnemyTurn && character.Side == RuleDefinitions.Side.Enemy)
+            // not for an enemy whose turn the player plays (EnableEnemiesControlledByPlayer)
+            if (Main.Settings.NeverMoveCameraOnEnemyTurn && character.Side == RuleDefinitions.Side.Enemy &&
+                !PlayerControllerContext.IsPlayedNow(character))
             {
                 return false;
             }

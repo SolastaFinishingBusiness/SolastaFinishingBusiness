@@ -2326,7 +2326,8 @@ internal static class OtherFeats
                 "ReactiveResistance",
                 "SpendPowerReactiveResistanceDescription".Formatted(Category.Reaction, attacker.Name, damageTitle),
                 ReactionValidated,
-                battleManager);
+                battleManager,
+                takesReaction: true);
 
             yield break;
 

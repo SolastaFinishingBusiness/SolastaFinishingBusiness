@@ -19,6 +19,20 @@ namespace SolastaUnfinishedBusiness.Patches;
 [UsedImplicitly]
 public static class RulesetCharacterMonsterPatcher
 {
+    //PATCH: EnableEnemiesControlledByPlayer: a played boss pays for the legendary action it uses, when it uses it
+    // (PlayedLegendaryActionContext). The game takes the price of the one the computer chose when the turn begins
+    [HarmonyPatch(typeof(RulesetCharacterMonster), nameof(RulesetCharacterMonster.UseLegendaryAction))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class UseLegendaryAction_Patch
+    {
+        [UsedImplicitly]
+        public static bool Prefix(RulesetCharacterMonster __instance)
+        {
+            return PlayedLegendaryActionContext.CanPay(__instance);
+        }
+    }
+
     [HarmonyPatch(typeof(RulesetCharacterMonster), nameof(RulesetCharacterMonster.FinalizeMonster))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
     [UsedImplicitly]

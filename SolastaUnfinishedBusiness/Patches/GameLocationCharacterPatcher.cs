@@ -30,6 +30,25 @@ namespace SolastaUnfinishedBusiness.Patches;
 [UsedImplicitly]
 public static class GameLocationCharacterPatcher
 {
+    //PATCH: EnableEnemiesControlledByPlayer: an invisible enemy that no hero has noticed isn't drawn. On its own turn, when
+    // the player plays it, it is, as an ally is
+    [HarmonyPatch(typeof(GameLocationCharacter), nameof(GameLocationCharacter.PositionKnownToTheParty),
+        MethodType.Getter)]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class PositionKnownToTheParty_Getter_Patch
+    {
+        [UsedImplicitly]
+        public static void Postfix(GameLocationCharacter __instance, ref bool __result)
+        {
+            if (!__result && PlayerControllerContext.IsPlayedNow(__instance) &&
+                __instance.RulesetCharacter is { IsRemovedFromTheGame: false })
+            {
+                __result = __instance.IsInVisitedCell;
+            }
+        }
+    }
+
     //PATCH: forced movement through areas (issue #29, ForcedMovementContext). FinishMoveTo is where a move changes the
     // creature's cell. A push does it once, from its start straight to its landing cell, so areas in between never
     // acted on the creature. Just before that change, a pushed creature is stepped through the cells its push goes
@@ -532,6 +551,9 @@ public static class GameLocationCharacterPatcher
             //PATCH: support grapple
             GrappleContext.ValidateActionAvailability(__instance, ref __result, actionId);
 
+            //PATCH: EnableEnemiesControlledByPlayer: only legendary actions in a boss's legendary turn
+            PlayedLegendaryActionContext.CheckAction(__instance, actionId, ref __result);
+
             //PATCH: support blinded don't allow AoO
             if (Main.Settings.BlindedConditionDontAllowAttackOfOpportunity &&
                 actionId == Id.AttackOpportunity &&
@@ -655,6 +677,12 @@ public static class GameLocationCharacterPatcher
         {
             //PATCH: support for action switching
             ActionSwitching.SpendActionType(__instance, actionType);
+
+            //PATCH: a feature has taken the reaction that it was promised
+            if (actionType == ActionType.Reaction)
+            {
+                ReactionAnswerContext.ReactionTaken(__instance);
+            }
         }
     }
 
@@ -701,6 +729,9 @@ public static class GameLocationCharacterPatcher
         {
             //PATCH: support for `IReplaceAttackWithCantrip`
             ReplaceAttackWithCantrip.AllowAttacksAfterCantrip(__instance, actionParams, scope);
+
+            //PATCH: EnableEnemiesControlledByPlayer: a boss that walked can only use some of its legendary actions
+            PlayedLegendaryActionContext.ActionExecuted(__instance, actionParams);
 
             //PATCH: support for action switching
             ActionSwitching.CheckIfActionSwitched(

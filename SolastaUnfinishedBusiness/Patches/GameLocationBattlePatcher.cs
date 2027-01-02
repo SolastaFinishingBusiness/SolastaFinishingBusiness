@@ -76,54 +76,6 @@ public static class GameLocationBattlePatcher
         }
     }
 
-    //PATCH: EnableEnemiesControlledByPlayer
-    [HarmonyPatch(typeof(GameLocationBattle), nameof(GameLocationBattle.GetMyContenders))]
-    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
-    [UsedImplicitly]
-    public static class GetMyContenders_Patch
-    {
-        [UsedImplicitly]
-        public static void Postfix(GameLocationBattle __instance, ref List<GameLocationCharacter> __result)
-        {
-            if (!Main.Settings.EnableEnemiesControlledByPlayer || __instance == null)
-            {
-                return;
-            }
-
-            var characterService = ServiceRepository.GetService<IGameLocationCharacterService>();
-
-            if (!characterService.PartyCharacters.Contains(__instance.ActiveContender)
-                && !characterService.GuestCharacters.Contains(__instance.ActiveContender))
-            {
-                __result = __instance.EnemyContenders;
-            }
-        }
-    }
-
-    //PATCH: EnableEnemiesControlledByPlayer
-    [HarmonyPatch(typeof(GameLocationBattle), nameof(GameLocationBattle.GetOpposingContenders))]
-    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
-    [UsedImplicitly]
-    public static class GetOpposingContenders_Patch
-    {
-        [UsedImplicitly]
-        public static void Postfix(GameLocationBattle __instance, ref List<GameLocationCharacter> __result)
-        {
-            if (!Main.Settings.EnableEnemiesControlledByPlayer || __instance == null)
-            {
-                return;
-            }
-
-            var characterService = ServiceRepository.GetService<IGameLocationCharacterService>();
-
-            if (!characterService.PartyCharacters.Contains(__instance.ActiveContender)
-                && !characterService.GuestCharacters.Contains(__instance.ActiveContender))
-            {
-                __result = __instance.PlayerContenders;
-            }
-        }
-    }
-
     [HarmonyPatch(typeof(GameLocationBattle), nameof(GameLocationBattle.RollInitiative))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
     [UsedImplicitly]
@@ -223,55 +175,34 @@ public static class GameLocationBattlePatcher
         }
     }
 
-    //PATCH: EnableEnemiesControlledByPlayer: another enemy's death during the enemies' turn doesn't end the battle
-    [HarmonyPatch(typeof(GameLocationBattle), nameof(GameLocationBattle.CheckVictoryOrDefeat))]
+    //PATCH: EnableHeroesControlledByComputer and EnableEnemiesControlledByPlayer: a battle can end in the middle of a turn
+    [HarmonyPatch(typeof(GameLocationBattle), nameof(GameLocationBattle.Shutdown))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
     [UsedImplicitly]
-    public static class CheckVictoryOrDefeat_Patch
+    public static class Shutdown_Patch
     {
         [UsedImplicitly]
-        public static void Prefix(
-            GameLocationBattle __instance, out Dictionary<RulesetActor, RuleDefinitions.Side> __state)
+        public static void Prefix(GameLocationBattle __instance)
         {
-            __state = PlayerControllerContext.UseRealSides(__instance);
-        }
-
-        // a finalizer, so that an error in the check can't leave the turn with the wrong sides
-        [UsedImplicitly]
-        public static void Finalizer(
-            GameLocationBattle __instance, Dictionary<RulesetActor, RuleDefinitions.Side> __state)
-        {
-            PlayerControllerContext.PutSidesBack(__instance, __state);
+            PlayerControllerContext.Stop(__instance);
         }
     }
 
+    //PATCH: supports `SenseNormalVisionRangeMultiplier`
     [HarmonyPatch(typeof(GameLocationBattle), nameof(GameLocationBattle.IntroduceNewContender))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
     [UsedImplicitly]
     public static class IntroduceNewContender_Patch
     {
-        // the replaced contender is out of its list when the method is done
         [UsedImplicitly]
-        public static void Prefix(
-            GameLocationBattle __instance, GameLocationCharacter characterToReplace, out bool __state)
+        public static void Postfix(GameLocationCharacter character, GameLocationCharacter characterToReplace)
         {
-            __state = characterToReplace != null && __instance.PlayerContenders.Contains(characterToReplace);
-        }
-
-        [UsedImplicitly]
-        public static void Postfix(
-            GameLocationBattle __instance,
-            GameLocationCharacter character,
-            GameLocationCharacter characterToReplace,
-            bool __state)
-        {
-            //PATCH: EnableEnemiesControlledByPlayer: a shape change during the enemies' turn keeps the creature's team
+            //PATCH: EnableHeroesControlledByComputer: a shape that ends in the middle of the computer's turn
             if (characterToReplace != null)
             {
-                PlayerControllerContext.ContenderReplaced(__instance, character, __state);
+                PlayerControllerContext.ContenderReplaced(characterToReplace, character);
             }
 
-            //PATCH: supports `SenseNormalVisionRangeMultiplier`
             var multiplier = Main.Settings.SenseNormalVisionRangeMultiplier;
 
             if (multiplier == 0)

@@ -379,14 +379,12 @@ internal static class EldritchBlastMoveContext
         ApplyMove(effectForms, makesPush, makesPush ? decision.PushCells : decision.PullCells);
     }
 
-    // Shared state only: this is evaluated on every computer and all must agree. During an enemies' turn that the players
-    // play (EnableEnemiesControlledByPlayer), the game counts the heroes as the computer's. Their players are still asked.
+    // Shared state only: this is evaluated on every computer and all must agree.
     private static bool IsManaged(GameLocationCharacter caster, RulesetCharacter hero, Beam beam)
     {
         var controllers = ServiceRepository.GetService<IPlayerControllerService>();
 
-        if (controllers == null ||
-            (!controllers.IsHumanControlled(caster) && !PlayerControllerContext.IsLentHero(caster)))
+        if (controllers == null || !controllers.IsHumanControlled(caster))
         {
             return false;
         }

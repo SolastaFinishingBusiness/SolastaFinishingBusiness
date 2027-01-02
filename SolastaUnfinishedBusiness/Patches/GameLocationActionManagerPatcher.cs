@@ -88,6 +88,8 @@ public static class GameLocationActionManagerPatcher
     // that isn't to the request's clean-up (IL_02b2-02c0), so no action is made, announced or counted and the other
     // requests of the group still run. The first IsStillValid call is replaced by one that also refuses a stale pact
     // choice (and ends its effect and clears its confirmation itself, as the later IsStillValid call stays true).
+    // The method's last step takes the group on top off the open prompts, whichever it is. It is left out here:
+    // ExecuteReactionRequestGroupAsync_Patch takes off the group that was carried out.
     [HarmonyPatch]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
     [UsedImplicitly]
@@ -107,22 +109,36 @@ public static class GameLocationActionManagerPatcher
         {
             if (!request.IsStillValid)
             {
+                // The target can die after a yes, by a reaction to a prompt above this one. The game leaves the reaction out
+                // then, but the feature that asked still took it for a yes and spent its use or its die
+                request.ReactionParams.ReactionValidated = false;
+
                 return false;
             }
 
-            if (!PactChoiceContext.IsStalePactChoice(request.ReactionParams))
+            if (PactChoiceContext.IsStalePactChoice(request.ReactionParams))
             {
-                return true;
+                PactChoiceContext.RefuseStaleAction(request.ReactionParams);
+
+                return false;
             }
 
-            PactChoiceContext.RefuseStaleAction(request.ReactionParams);
+            // the character can have spent the reaction on another prompt that was open at the same time
+            return !ReactionAnswerContext.TryRefuseSecondReaction(request);
+        }
 
-            return false;
+        // the game doesn't use what it gets back
+        private static ReactionRequestGroup LeaveOnTop(Stack<ReactionRequestGroup> groups)
+        {
+            return null;
         }
 
         [UsedImplicitly]
         public static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
         {
+            var pop = typeof(Stack<ReactionRequestGroup>).GetMethod(nameof(Stack<ReactionRequestGroup>.Pop));
+            var myPop = new System.Func<Stack<ReactionRequestGroup>, ReactionRequestGroup>(LeaveOnTop).Method;
+            var left = false;
             var isStillValid = typeof(ReactionRequest).GetProperty(nameof(ReactionRequest.IsStillValid))!.GetGetMethod();
             var myCheck = new System.Func<ReactionRequest, bool>(IsStillValidAndPayable).Method;
             var replaced = false;
@@ -138,12 +154,26 @@ public static class GameLocationActionManagerPatcher
                     continue;
                 }
 
+                if (code.Calls(pop))
+                {
+                    left = true;
+
+                    yield return new CodeInstruction(OpCodes.Call, myPop).MoveLabelsFrom(code);
+
+                    continue;
+                }
+
                 yield return code;
             }
 
             if (!replaced)
             {
                 Main.Error("Harmony patch ExecuteReactionRequestGroupAsync: IsStillValid call not found");
+            }
+
+            if (!left)
+            {
+                Main.Error("Harmony patch ExecuteReactionRequestGroupAsync: Pop call not found");
             }
         }
     }
@@ -180,6 +210,9 @@ public static class GameLocationActionManagerPatcher
         public static void Prefix(GameLocationActionManager __instance, CharacterAction action)
         {
             ForcedMovementFallContext.ResultingActionsQueued(__instance, action);
+
+            //PATCH: EnableEnemiesControlledByPlayer: one legendary action, for its own price, also when it was broken off
+            PlayedLegendaryActionContext.ActionFinished(action);
         }
 
         //PATCH: Misty Step and Dimension Door into the air (issue #159, AirTeleportContext, a setting). The creatures
@@ -292,9 +325,8 @@ public static class GameLocationActionManagerPatcher
         {
             //PATCH: replace `OpportunityAttack` reaction with warcaster one
 
-            //replace only for player characters. not by side: while the players play the enemies' turn
-            //(EnableEnemiesControlledByPlayer), the heroes are on the enemies' side
-            if (Gui.Battle?.PlayerContenders.Contains(reactionParams.ActingCharacter) != true)
+            //replace only for player characters
+            if (reactionParams.ActingCharacter.Side != Side.Ally)
             {
                 return true;
             }
@@ -410,6 +442,7 @@ public static class GameLocationActionManagerPatcher
         [UsedImplicitly]
         public static IEnumerator Postfix(
             [NotNull] IEnumerator values,
+            GameLocationActionManager __instance,
             ReactionRequestGroup reactionRequestGroup)
         {
             //PATCH: ensure whoever reacts first will get the reaction handled first by game
@@ -427,6 +460,15 @@ public static class GameLocationActionManagerPatcher
             while (values.MoveNext())
             {
                 yield return values.Current;
+            }
+
+            //PATCH: a finished reaction only takes its own group off (see LeaveOnTop). Stepped here, not handed over, so
+            // that the group goes in the same step as before when it is on top
+            var removal = ReactionAnswerContext.RemoveFinished(__instance, reactionRequestGroup);
+
+            while (removal.MoveNext())
+            {
+                yield return removal.Current;
             }
         }
     }
@@ -453,7 +495,18 @@ public static class GameLocationActionManagerPatcher
         {
             reactionRequest.AssignGuid(__instance.currentReactionGuid++);
 
-            if (__instance.pendingReactionRequestGroups.Count > 0 &&
+            //BEGIN PATCH
+            // looked at again when the reaction is carried out (TryRefuseSecondReaction)
+            ReactionAnswerContext.NoteReactionCost(reactionRequest);
+
+            // only joins prompts that still wait for an answer. in a group whose reactions are already carried out, nobody
+            // would wait for the new one, and the player's answer could be lost or carry out the first reaction again. below
+            // an answer that is held, it would be skipped as a repeated prompt. and only prompts about the same creature:
+            // another one that sets off meanwhile would not wait for its own
+            if (ReactionAnswerContext.IsTopOpen(__instance) &&
+                ReactionAnswerContext.IsAboutSameCreature(
+                    __instance.pendingReactionRequestGroups.Peek(), reactionRequest) &&
+                //END PATCH
                 __instance.pendingReactionRequestGroups.Peek().ReactionDefinitionName == reactionRequest.DefinitionName)
             {
                 var isSameCharacter = __instance.pendingReactionRequestGroups.Peek().Requests
@@ -477,6 +530,15 @@ public static class GameLocationActionManagerPatcher
 
                     __instance.pendingReactionRequestGroups.Peek().Requests.Add(reactionRequest);
                 }
+                //BEGIN PATCH
+                // the game showed this prompt without adding it to the open ones, so nobody waited for its answer
+                else
+                {
+                    ReactionAnswerContext.PassUnasked(reactionRequest);
+
+                    return;
+                }
+                //END PATCH
             }
             else
             {
@@ -487,6 +549,15 @@ public static class GameLocationActionManagerPatcher
             if (!reactionRequest.Automated)
             {
                 __instance.ReactionTriggered?.Invoke(reactionRequest);
+
+                //BEGIN PATCH
+                // whoever takes over the character of a player who leaves is asked too, and a prompt that has lost its
+                // target counts as passed. a prompt for a place looks after that itself (MapPositionContext.Show)
+                if (reactionRequest is not ReactionRequestMapPosition)
+                {
+                    __instance.StartCoroutine(ReactionAnswerContext.Watch(__instance, reactionRequest));
+                }
+                //END PATCH
             }
             else
             {
@@ -496,8 +567,8 @@ public static class GameLocationActionManagerPatcher
         }
     }
 
-    //PATCH: finds a prompt for a place that is waiting below another one, so that its answer isn't lost in multiplayer
-    // (MapPositionContext). The game only looks at the prompts on top and drops an answer to any other
+    //PATCH: finds a prompt that is waiting below another one, so that its answer isn't lost in multiplayer
+    // (ReactionAnswerContext). The game only looks at the prompts on top and drops an answer to any other
     [HarmonyPatch(typeof(GameLocationActionManager), nameof(GameLocationActionManager.TryGetReactionRequest))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
     [UsedImplicitly]
@@ -511,11 +582,27 @@ public static class GameLocationActionManagerPatcher
             ref bool __result)
         {
             if (!__result &&
-                MapPositionContext.TryFindCovered(__instance, reactionRequestGuid, out var covered))
+                ReactionAnswerContext.TryFind(__instance, reactionRequestGuid, out var covered))
             {
                 request = covered;
                 __result = true;
             }
+        }
+    }
+
+    //PATCH: an answer that isn't a player's command (the computer's, for example) waits too while another prompt is on top
+    // (ReactionAnswerContext). First, so that it is only checked and marked when the game handles it
+    [HarmonyPatch(typeof(GameLocationActionManager), nameof(GameLocationActionManager.ProcessReactionRequest))]
+    [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
+    [UsedImplicitly]
+    public static class HoldAnswer_Patch
+    {
+        [HarmonyPriority(Priority.First)]
+        [UsedImplicitly]
+        public static bool Prefix(
+            GameLocationActionManager __instance, ReactionRequest reactionRequest, bool validated)
+        {
+            return !ReactionAnswerContext.TryHoldDirect(__instance, reactionRequest, validated);
         }
     }
 
@@ -559,7 +646,7 @@ public static class GameLocationActionManagerPatcher
         {
             if (Global.IsMultiplayer && PlayerControllerContext.IsPlayedEnemy(reactionRequest.Character))
             {
-                MapPositionContext.CloseWindow(reactionRequest);
+                ReactionAnswerContext.CloseWindow(reactionRequest);
             }
         }
     }

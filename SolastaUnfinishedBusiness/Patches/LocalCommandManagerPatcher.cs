@@ -74,7 +74,12 @@ public static class LocalCommandManagerPatcher
         [UsedImplicitly]
         public static void Prefix(ReactionRequest reactionRequest, ref bool validated, ref int subOption)
         {
-            if (!validated || ReactionChoiceContext.IsOfferedOption(reactionRequest, subOption))
+            // a bundle's feature is told right after this, and takes the reaction then (ReactionAnswerContext). So it must not hear
+            // of a yes when the target has died since, under a prompt above this one: nothing would be carried out for it
+            if (!validated ||
+                (ReactionChoiceContext.IsOfferedOption(reactionRequest, subOption) &&
+                 !(reactionRequest is ReactionRequestSpendBundlePower &&
+                   (!reactionRequest.IsStillValid || ReactionAnswerContext.IsSecondReaction(reactionRequest)))))
             {
                 return;
             }
@@ -84,10 +89,11 @@ public static class LocalCommandManagerPatcher
             SpellPointsContext.TakeShift(reactionRequest.Character?.RulesetCharacter);
         }
 
+        // not for an answer that is held or ignored (ReactionAnswerContext): a held one comes through here again
         [UsedImplicitly]
-        public static void Postfix(ReactionRequest reactionRequest, bool validated)
+        public static void Postfix(ReactionRequest reactionRequest, bool validated, bool __runOriginal)
         {
-            if (reactionRequest is not IReactionRequestWithCallbacks callbacks) { return; }
+            if (!__runOriginal || reactionRequest is not IReactionRequestWithCallbacks callbacks) { return; }
 
             if (validated)
             {
@@ -103,15 +109,18 @@ public static class LocalCommandManagerPatcher
     [HarmonyPatch(typeof(LocalCommandManager), nameof(LocalCommandManager.ProcessReactionRequest))]
     [SuppressMessage("Minor Code Smell", "S101:Types should be named in PascalCase", Justification = "Patch")]
     [UsedImplicitly]
-    public static class HoldMapPositionAnswer_Patch
+    public static class HoldAnswer_Patch
     {
-        //PATCH: the answer to a prompt for a place counts even when another prompt is on top of it, and only once
-        // (MapPositionContext). Last, so that the number is decoded already (MultiplayerPatcher, first priority)
-        [HarmonyPriority(Priority.Last)]
+        //PATCH: the answer to a prompt counts even when another prompt is on top of it, and only once
+        // (ReactionAnswerContext). Before everything else that reads the answer (MultiplayerPatcher has the first
+        // priority): a held one comes through here again, and is only then checked and applied. Returning false also skips
+        // those patches now, as they can change the answer
+        [HarmonyPriority(Priority.First + 1)]
         [UsedImplicitly]
-        public static bool Prefix(ReactionRequest reactionRequest, bool validated, int subOption)
+        public static bool Prefix(
+            LocalCommandManager __instance, ReactionRequest reactionRequest, bool validated, int subOption)
         {
-            return !MapPositionContext.TryHold(reactionRequest, validated, subOption);
+            return !ReactionAnswerContext.TryHoldCommand(__instance, reactionRequest, validated, subOption);
         }
     }
 
