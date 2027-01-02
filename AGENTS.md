@@ -11,6 +11,10 @@ translations, gameplay and compatibility.
 
 ## Before editing
 
+- [Check for related work](CONTRIBUTING.md#check-for-related-work) before planning or implementing a change.
+  Report only PRs addressing the same issue or symptoms to the requester. Include links, status,
+  coverage and remaining gaps. Shared functionality or code alone does not warrant an alert.
+  Wait for direction before duplicating work. Disclose any limits on your search.
 - Check the branch, working tree and relevant issue. Start new work from the latest `develop`
   on a dedicated branch. Preserve unrelated changes and existing contributor attribution.
 - For a bug, trace the cause through the affected code, game behaviour or logs. Explain what
@@ -38,6 +42,8 @@ translations, gameplay and compatibility.
 
 ## Verification and handoff
 
+- Repeat the [related work check](CONTRIBUTING.md#check-for-related-work) before opening a PR.
+  If another PR now addresses the same issue or symptoms, report it and wait for direction before publishing.
 - Follow the [build instructions](README.md#how-to-compile). Prefer checks that exercise the
   changed behaviour. Identify the build, commands, observed results and any failures.
 - For multiplayer, a real session can replace a [solo online room](CONTRIBUTING.md#hosting-a-solo-multiplayer-game).
